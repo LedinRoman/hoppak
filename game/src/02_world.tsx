@@ -749,14 +749,14 @@ function landOn(w: any, p: any, pl: any) {
     spawnParts(w, p.x + 6, pl.y - 2, 9, "#c088ff", 2.4, -0.02);
   } else {
     p.vy = JUMP_V;
-    if (pl.type === "ice") {
-      p.iceT = 32;
-      if (Math.abs(p.vx) > 0.2) p.vx = clamp(p.vx * 1.15, -MAX_VX * 1.15, MAX_VX * 1.15);
-      spawnParts(w, p.x + 6, pl.y, 6, "#c0f8ff", 1.8, 0.02, 1);
-    } else {
+    if (pl.type !== "ice") {
       spawnParts(w, p.x + 2, pl.y, 2, "rgba(255,245,220,0.85)", 1.2, -0.01, 1);
       spawnParts(w, p.x + 10, pl.y, 2, "rgba(255,245,220,0.85)", 1.2, -0.01, 1);
     }
+  }
+  if (pl.type === "ice") {
+    p.iceT = ICE_BOOST_T;
+    spawnParts(w, p.x + 6, pl.y, 6, "#c0f8ff", 1.8, 0.02, 1);
   }
   if (p.poundT > 0) {
     p.poundT = 0;
@@ -1169,7 +1169,7 @@ function tickWorld(w: any, inputs: any) {
     if (p.freezeT > 0) { dir = 0; p.vx *= 0.9; }
     else if (inp.ax || dir) {
       /* Touch, keys and tilt share one accel / cap path so left/right and devices match. */
-      var cap = p.iceT > 0 ? MAX_VX * 1.15 : MAX_VX;
+      var cap = p.iceT > 0 ? MAX_VX * ICE_SPEED_MUL : MAX_VX;
       var target: number;
       if (inp.ax) {
         target = cap * clamp(inp.ax, -1, 1);
@@ -1179,11 +1179,12 @@ function tickWorld(w: any, inputs: any) {
       }
       var want = target - p.vx;
       var acc = (target * p.vx < 0) ? TURN_ACCEL : ACCEL;
+      if (p.iceT > 0) acc *= ICE_ACCEL_MUL;
       if (Math.abs(want) <= acc) p.vx = target;
       else p.vx += (want < 0 ? -1 : 1) * acc;
       p.vx = clamp(p.vx, -cap, cap);
     } else {
-      p.vx *= p.iceT > 0 ? ICE_FRIC : AIR_FRIC;
+      p.vx *= AIR_FRIC;
       if (Math.abs(p.vx) < 0.04) p.vx = 0;
     }
     if (dir) p.face = dir;

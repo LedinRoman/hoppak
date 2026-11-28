@@ -2832,33 +2832,34 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       }
     }
   }
-  var BON_HUD: any[] = [["shieldT", "shield", 500], ["magnetT", "magnet", 450], ["rocketT", "rocket", 85], ["domeT", "shield", 200], ["wallT", "rocket", 300]];
+  var BON_HUD: any[] = [["shieldT", "shield", 500], ["magnetT", "magnet", 450], ["rocketT", "rocket", 85], ["domeT", "shield", 200], ["wallT", "rocket", 300], ["iceT", "ice", ICE_BOOST_T]];
   function drawBonusHud(me: any) {
     /* v1.0: 16×18 game (32×36 art) plates, hand-drawn 20×20 icons, timer bar 20×4.
        Slot size unchanged. Bar blinks for the last min(90, duration/3) ticks
        (rocket ~28 ticks; shield/magnet stay at 90). */
     var x = 3, y = hudY(36);
     var icons = typeof fx64Sheet === "function" ? fx64Sheet("hudIcons") : null;
-    var BAR: any = { shield: "#3e6eb4", magnet: "#c03a3a", rocket: "#e0602a" };
+    var BAR: any = { shield: "#3e6eb4", magnet: "#c03a3a", rocket: "#e0602a", ice: "#a4e8ff" };
     var IDX: any = { shield: 0, magnet: 1, rocket: 2 };
     for (var i = 0; i < BON_HUD.length; i++) {
       var b = BON_HUD[i], left = me[b[0]];
       if (!(left > 0)) continue;
-      if (b[0] === "domeT" || b[0] === "wallT") continue;
+      if (b[0] === "domeT" || b[0] === "wallT" || (b[0] === "iceT" && !me.alive)) continue;
       var f = clamp(left / b[2], 0, 1);
       var blinkT = Math.min(90, b[2] / 3);
-      var blink = left <= blinkT && (((left >> 2) % 2) === 0);
+      var blink = b[1] !== "ice" && left <= blinkT && (((left >> 2) % 2) === 0);
+      var iconIndex = IDX[b[1]];
       ctx.save();
       ctx.imageSmoothingEnabled = false;
       ctx.translate(x, y);
       ctx.scale(0.5, 0.5);
       rect(ctx, 0, 0, 32, 36, "#140c1c");
       rect(ctx, 2, 2, 28, 32, "#1a1430");
-      if (icons && IDX[b[1]] != null) ctx.drawImage(icons, IDX[b[1]] * 20, 0, 20, 20, 6, 3, 20, 20);
+      if (icons && iconIndex != null) ctx.drawImage(icons, iconIndex * 20, 0, 20, 20, 6, 3, 20, 20);
       rect(ctx, 6, 28, 20, 4, "#2c2a52");
       if (!blink) rect(ctx, 6, 28, Math.max(1, Math.round(20 * f)), 4, BAR[b[1]] || "#f6ecd0");
       ctx.restore();
-      if (!icons) drawHudIcon(ctx, b[1], x + 3, y + 2);
+      if (!icons || iconIndex == null) drawHudIcon(ctx, b[1], x + 3, y + 2);
       y += 20;
     }
   }

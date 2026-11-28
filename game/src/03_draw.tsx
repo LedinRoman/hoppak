@@ -438,7 +438,7 @@ function drawPlatform(ctx: Ctx, p: any, cam: number, mapId?: string, tick?: numb
     rect(ctx, x + 2, y - 2 + dy, w - 4, 1, "#ffa858");
     for (i = 3; i < w - 3; i += 6) rect(ctx, x + i, y - 1 + dy, 2, 1, "#fff6d0");
   } else if (p.type === "ice") {
-    /* Glacier slippery ice block */
+    /* Glacier ice platform */
     rect(ctx, x, y, w, 5, "#8ef4ff"); rect(ctx, x, y + 4, w, 2, "#46a8dc");
     rect(ctx, x, y, w, 1, "#ffffff");
     for (i = 3; i < w - 4; i += 8) { rect(ctx, x + i, y + 1, 3, 1, "#ffffff"); rect(ctx, x + i + 1, y + 2, 2, 1, "#d8ffff"); }

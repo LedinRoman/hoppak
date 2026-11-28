@@ -123,7 +123,7 @@
   "map.effect_bounce": "MORE SPRINGS",
   "map.effect_bubble": "BUBBLES",
   "map.effect_gravity": "LOW GRAVITY",
-  "map.effect_ice": "SLIPPERY ICE",
+  "map.effect_ice": "ICE: SIDE BOOST",
   "map.effect_lava": "HOT PLATFORMS",
   "map.goal_prev": "REACH {n} M ON THE PREVIOUS MAP",
   "map.ice.destination": "GLACIER",

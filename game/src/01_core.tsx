@@ -25,7 +25,12 @@ function viewBottom() { return LH - VIEW_BOT; } /* screen y (world px) of the vi
    then narrow side strips. 346 -> bottom <= 91, top <= 80 world px. */
 function viewBotMax(lh: number) { return Math.max(0, Math.floor(lh - (lh * 0.42 + PH + JUMP_H + 12))); }
 var TOP_CROP_MAX = 80;
-function dimView(ctx: Ctx, col: string) { rect(ctx, -VIEW_PAD, 0, LW + VIEW_PAD * 2, LH, col); }
+function dimView(ctx: Ctx, col: string) {
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  rect(ctx, 0, 0, ctx.canvas.width, ctx.canvas.height, col);
+  ctx.restore();
+}
 var PX_PER_M = 8;
 /* Online and bots. Fixed: the staging slider is gone. */
 var REMOTE_ALPHA = 0.84;
@@ -62,7 +67,9 @@ var HOLE_KILL_RADIUS = 7.2;
 var HOLE_PULL_ACCEL = 0.10;
 var HOLE_PULL_ACCEL_CAP = 0.10;
 var HOLE_PULL_VY = 0.6;
-var ICE_FRIC = 0.975;
+var ICE_BOOST_T = 32;
+var ICE_ACCEL_MUL = 1.25;
+var ICE_SPEED_MUL = 1.15;
 var STEP = 1 / 50; /* slowed in v0.1.1, keep */
 var ROW_SEP = 28; /* min vertical distance between platform rows */
 var GAP_CAP = Math.floor(JUMP_H - 6); /* hard max gap, ~75 px: still one-jump reachable */
@@ -1491,6 +1498,7 @@ var THREAT: any = null;
 var HUD_PAL: any = { k: "#140c1c", S: "#f4f6fc", s: "#b8c0d4", m: "#6a7090", L: "#a4e8ff", B: "#3ca4ec", b: "#2a5cb4", g: "#ffcc40", G: "#cc7418",
   R: "#ff8f70", r: "#e8363c", d: "#a81e3a", W: "#ffffff", w: "#d6dbea", v: "#8a92b4", f: "#ff7418", F: "#ffd040" };
 var HUD_ICONS: any = {
+  ice: ["..........", "...L..L...", "..LB..BL..", ".LBB..BBL.", "LWWWWWWWWL", "LWWWWWWWWL", ".LBB..BBL.", "..LB..BL..", "...L..L...", ".........."],
   shield: [".kkkkkkkk.", "kSSssssssk", "kSLLBBBbmk", "ksLBBgBbmk", "ksBBgggbmk", "ksBBBgbbmk", ".ksBBbbmk.", ".kssbbmmk.", "..kssmmk..", "...kkkk..."],
   magnet: ["kkkk..kkkk", "kSsk..kSsk", "kmmk..kmmk", "kRrk..kRdk", "kRrk..kRdk", "kRrkkkkrdk", "kRRrrrrrdk", ".kRrrrrdk.", "..kkkkkk..", ".........."],
   rocket: ["....kk....", "...kRrk...", "...kWwk...", "..kWBbwk..", "..kWbbvk..", "..kWwwvk..", ".kRkWvkRk.", ".kdkrdkdk.", "..kkFfkk..", "....ff...."],
