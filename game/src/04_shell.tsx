@@ -15,6 +15,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var shopHero = save.char;
   var abHintRun = false;
   var abTap = false;
+  var lastAbilityTap: any = null;
+  var AB_TAP_DURATION = 180, AB_TAP_INTERVAL = 260, AB_TAP_MOVE = 16, AB_TAP_DISTANCE = 32;
   var lobbyMap = save.bg;
   var flash = "", flashT = 0, flashPh = "";
   var tiltOn = false, tiltDenied = false, tiltAx = 0;
@@ -740,7 +742,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     fieldLocked = true;
     acc = 0; uiAcc = 0; lastT = -1;
     held.left = held.right = false;
-    pointers = {}; abTap = false; pressId = null;
+    pointers = {}; abTap = false; lastAbilityTap = null; pressId = null;
     resumeCd = 0; landPause = false; manualPause = false; abDenyT = 0; refuseT = 0; popT = -1; wasReady = false; coinT0 = -1; coinSkip = false;
     try { canvas.focus(); } catch (_e) {}
     VIEW_SHIFT = 0;
@@ -982,6 +984,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var loc = toLogic(e.clientX, e.clientY);
     var id = hitAt(loc.x, loc.y);
     pressId = id;
+    if (phase !== "play" || paused || id === "ab" || id === "pause") lastAbilityTap = null;
     if (id === "vol") { setSlider(id, loc.x); return; }
     if (phase === "results") coinSkip = true;
     if (phase === "ency" && encyCard < 0 && id !== "back" && !(id && id.indexOf("ency:tab:") === 0)) {
@@ -990,7 +993,16 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (phase !== "play") return;
     if (paused) return;
     if (id === "ab" || id === "pause") return;
-    pointers[e.pointerId != null ? e.pointerId : 1] = { x: loc.x, y: loc.y, sx: loc.x, sy: loc.y, sxCss: e.clientX, syCss: e.clientY, t0: e.timeStamp || Date.now(), swiped: false };
+    var active = Object.keys(pointers);
+    if (active.length) {
+      lastAbilityTap = null;
+      for (var i = 0; i < active.length; i++) pointers[active[i]].tap = false;
+    }
+    pointers[e.pointerId != null ? e.pointerId : 1] = {
+      x: loc.x, y: loc.y, sx: loc.x, sy: loc.y,
+      sxCss: e.clientX, syCss: e.clientY, t0: e.timeStamp || Date.now(),
+      tap: e.pointerType === "touch" && !active.length
+    };
     recomputeHold();
   }
   function onPtrMove(e: any) {
@@ -1006,23 +1018,24 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var p = pointers[pid];
     if (!p) return;
     p.x = loc.x; p.y = loc.y;
-    if (!p.swiped) {
-      var dy = (p.syCss != null ? p.syCss : e.clientY) - e.clientY;
-      var dx = e.clientX - (p.sxCss != null ? p.sxCss : e.clientX);
-      var dt = (e.timeStamp || Date.now()) - (p.t0 || 0);
-      if (dt <= 300 && dy >= 30 && dy > 1.5 * Math.abs(dx)) {
-        p.swiped = true;
-        requestAbility();
-      }
+    if (p.tap && Math.hypot(e.clientX - p.sxCss, e.clientY - p.syCss) > AB_TAP_MOVE) {
+      p.tap = false;
+      lastAbilityTap = null;
     }
     recomputeHold();
   }
   function onPtrUp(e: any) {
+    var pid = e.pointerId != null ? e.pointerId : 1;
+    if (e.type === "pointercancel") {
+      delete pointers[pid];
+      recomputeHold();
+      lastAbilityTap = encyDrag = pressId = null;
+      return;
+    }
     var loc = toLogic(e.clientX, e.clientY);
     var id = hitAt(loc.x, loc.y);
     if (phase === "play") {
-      var pidUp = e.pointerId != null ? e.pointerId : 1;
-      var sw = pointers[pidUp];
+      var sw = pointers[pid];
       if (sw && world && world.net && world.players[0] && !world.players[0].alive && typeof NET !== "undefined" && NET.cycleWatch) {
         var sdx = loc.x - sw.sx, sdy = loc.y - sw.sy;
         if (Math.abs(sdx) >= 18 && Math.abs(sdx) > Math.abs(sdy)) NET.cycleWatch(world, sdx < 0 ? -1 : 1);
@@ -1030,7 +1043,18 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (paused) { if (id === "resume" || id === "menu" || (id === "vol:mute" && pressId === id)) activate(id); }
       else if (id === "pause" && pressId === "pause") activate("pause");
       else if (id === "ab" && pressId === "ab") requestAbility();
-      delete pointers[e.pointerId != null ? e.pointerId : 1];
+      else if (sw) {
+        var now = e.timeStamp || Date.now();
+        var first = lastAbilityTap;
+        lastAbilityTap = null;
+        if (sw.tap && !id && now - sw.t0 <= AB_TAP_DURATION
+          && Math.hypot(e.clientX - sw.sxCss, e.clientY - sw.syCss) <= AB_TAP_MOVE) {
+          if (first && sw.t0 - first.t <= AB_TAP_INTERVAL
+            && Math.hypot(e.clientX - first.x, e.clientY - first.y) <= AB_TAP_DISTANCE) requestAbility();
+          else lastAbilityTap = { t: now, x: e.clientX, y: e.clientY };
+        }
+      }
+      delete pointers[pid];
       recomputeHold();
     } else if (pressId === "vol") {
       if (id === pressId) setSlider(pressId, loc.x);
@@ -1068,7 +1092,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       e.preventDefault(); return;
     }
     if (phase === "play" && (k === " " || k === "ArrowUp" || k === "w" || k === "W" || k === "ц" || k === "Ц" || k === "Shift")) { requestAbility(); e.preventDefault(); return; }
-    if (k === "Escape" && phase === "play") { paused = true; manualPause = true; acc = 0; uiAcc = 0; lastT = -1; return; }
+    if (k === "Escape" && phase === "play") { paused = true; manualPause = true; lastAbilityTap = null; acc = 0; uiAcc = 0; lastT = -1; return; }
     if (k === "Escape" && phase !== "menu" && phase !== "play") activate(phase === "results" ? "menu" : "back");
     if (phase === "shop" && (k === "ArrowLeft" || k === "ArrowRight")) activate(k === "ArrowLeft" ? "hero:prev" : "hero:next");
     if ((k === "Enter" || k === " ") && phase === "menu") activate("start");
@@ -1614,7 +1638,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       addHit("hero:" + k, bx, by, pw, pw);
       box(ctx, bx, by, pw, pw, sel ? "#2a2050" : C.navy, sel ? C.gold : own ? C.cream : "#5a4a72");
       ctx.imageSmoothingEnabled = false;
-      drawPortrait(ctx, k, bx + 1, by + 1, 1);
+      drawPortrait(ctx, k, bx + 1, by + 1, 1, !own);
       if (on) {
         var qx = bx + pw - 9, qy = by + 1;
         rect(ctx, qx, qy, 7, 7, C.mint);
@@ -1707,7 +1731,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     drawMenuPlat(platX, platTop, platW);
     var mh = demoHop(makeLook(i, save.color, save.hat), hopRoom), pose = mh.pose, hop = mh.hop;
     if (hop > hopRoom) hop = hopRoom;
-    drawJumper(ctx, jumperXForCenter(LW / 2, H2.id, pose, fit.sc), platTop - 16 * fit.sc - hop, makeLook(i, save.color, save.hat), 1, pose, ui % 170 < 6, true, fit.sc, true);
+    drawJumper(ctx, jumperXForCenter(LW / 2, H2.id, pose, fit.sc), platTop - 16 * fit.sc - hop, makeLook(i, save.color, save.hat), 1, pose, ui % 170 < 6, true, fit.sc, true, !own2);
     lastHop = { where: "shop", hop: hop, room: hopRoom, sc: fit.sc, k: fit.k, h: fit.h, platY: platTop, budget: budget, platW: platW, y0: y0, ch: ch, textH: textH, name: nameRole, chip: chipRole, desc: descRole, slotH: slotH };
     var ny = textTop;
     var by0 = ny + typeH(nameRole) + 1;
@@ -1863,16 +1887,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     g.imageSmoothingEnabled = false;
     if (g.webkitImageSmoothingEnabled !== undefined) g.webkitImageSmoothingEnabled = false;
   }
-  function encyTint(cv: any) {
-    var g = cv.getContext("2d");
-    if (!g) return cv;
-    var img = g.getImageData(0, 0, cv.width, cv.height), d = img.data, i;
-    for (i = 0; i < d.length; i += 4) {
-      if (d[i + 3] > 0) { d[i] = 106; d[i + 1] = 96; d[i + 2] = 148; d[i + 3] = 255; }
-    }
-    g.putImageData(img, 0, 0);
-    return cv;
-  }
   function encyBBox(cv: any, aMin?: number) {
     var g = cv.getContext("2d");
     if (!g) return null;
@@ -1900,7 +1914,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (!g) return null;
     encyNoSmooth(g);
     g.drawImage(im, 0, 0);
-    if (locked) encyTint(out);
+    if (locked) tintSilhouette(out);
     encyArtCache[key] = out;
     return out;
   }
@@ -1960,7 +1974,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (!g) return null;
     encyNoSmooth(g);
     g.drawImage(cv, fi * fw, 0, fw, fh, 0, 0, fw, fh);
-    if (locked) encyTint(out);
+    if (locked) tintSilhouette(out);
     encyArtCache[key] = out;
     return out;
   }
@@ -1985,7 +1999,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (!g) return null;
     encyNoSmooth(g);
     g.drawImage(spr, fi * fw, 0, fw, fh, 0, 0, fw, fh);
-    if (locked) encyTint(out);
+    if (locked) tintSilhouette(out);
     encyArtCache[key] = out;
     return out;
   }
@@ -3354,6 +3368,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   } else NET.tryResume(netApi);
   function onVis() {
     acc = 0; uiAcc = 0; lastT = -1;
+    lastAbilityTap = null;
     if (!document.hidden && audioUnlocked) {
       ensureCtx();
       if (audioOn && masterVol > 0) {
@@ -3428,7 +3443,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     return { x: LW - edgePad("right") - 22, y: hudY(0), w: 22, h: 22 };
   }
   /* Expand the Mini App and turn off Telegram's own swipe-to-collapse (the white bottom pull bar).
-     Version-guarded; does not touch the in-game upward swipe that fires the hero ability (onPtrMove).
+     Version-guarded; in-game touch controls are handled by the canvas.
      Never logs initData or the token. */
   function lockTgSwipes() {
     try {

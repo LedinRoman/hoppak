@@ -840,18 +840,19 @@ function addCharge(p: any, kind: string, n: number) {
   var H = CHARS[p.kind];
   if (H.charge === kind) p.abCharge = Math.min(abChargeCap(H), p.abCharge + n);
 }
-/* Pirate hook: a visible mob takes priority over the highest visible platform. */
+/* Pirate hook: take the highest visible mob above the hero, then try platforms. */
 function hookTarget(w: any, p: any) {
   var cx = p.x + PW / 2, cy = p.y + PH / 2;
   var top = p.camY + (p.isBot ? 0 : VIEW_SHIFT + viewY0());
   var bot = p.camY + (p.isBot ? LH : VIEW_SHIFT + viewY1());
-  var best: any = null, bd = Infinity, i;
+  var best: any = null, bd = Infinity, bestY = cy, i;
   for (i = 0; i < w.monsters.length; i++) {
     var mo = w.monsters[i];
     if (!mo.alive || mo.y + mo.h <= top || mo.y >= bot) continue;
-    var dx = wrapDx(mo.x + mo.w / 2 - cx), dy = mo.y + mo.h / 2 - cy;
-    var d2 = dx * dx + dy * dy;
-    if (d2 < bd) { bd = d2; best = mo; }
+    var mobY = mo.y + mo.h / 2;
+    if (mobY >= cy || mobY > bestY) continue;
+    var dx = Math.abs(wrapDx(mo.x + mo.w / 2 - cx));
+    if (mobY < bestY || dx < bd) { bestY = mobY; bd = dx; best = mo; }
   }
   if (best) return { mob: best, pl: null };
   for (i = 0; i < w.platforms.length; i++) {

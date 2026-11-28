@@ -298,6 +298,30 @@ function heroSprite(id: string) {
   return cv;
 }
 function warmHeroSprites() { for (var k in HERO_SPRITES) heroSprite(k); }
+function tintSilhouette(cv: HTMLCanvasElement) {
+  var g = cv.getContext("2d");
+  if (!g) return cv;
+  var pixels = g.getImageData(0, 0, cv.width, cv.height), d = pixels.data;
+  for (var i = 0; i < d.length; i += 4) {
+    if (d[i + 3] > 0) { d[i] = 106; d[i + 1] = 96; d[i + 2] = 148; d[i + 3] = 255; }
+  }
+  g.putImageData(pixels, 0, 0);
+  return cv;
+}
+var silhouetteCache = new WeakMap<object, HTMLCanvasElement>();
+function spriteSilhouette(source: HTMLCanvasElement | HTMLImageElement) {
+  var cached = silhouetteCache.get(source);
+  if (cached) return cached;
+  var cv = document.createElement("canvas");
+  cv.width = "naturalWidth" in source ? source.naturalWidth : source.width;
+  cv.height = "naturalHeight" in source ? source.naturalHeight : source.height;
+  var g = cv.getContext("2d");
+  if (!g) return null;
+  g.drawImage(source, 0, 0);
+  tintSilhouette(cv);
+  silhouetteCache.set(source, cv);
+  return cv;
+}
 var spriteBoxCache: any = {};
 /** Opaque pixels of one pose, in art pixels of that cell. */
 function spriteFrameBox(id: string, pose: string) {
@@ -1296,7 +1320,7 @@ function drawNineSlice(ctx: Ctx, key: string, x: number, y: number, w: number, h
 /* v1.0: portraits are drawn on the DEVICE pixel grid with an integer scale (menus are 7.31 device px per
    game px, so game-px scaling would smear them). Uses the 64 px file when 64*k still fills >= 80% of the
    slot, else the 32 px one. Falls back to the plain game-px path if the transform is not available. */
-function portraitSnap(ctx: Ctx, id: string, x: number, y: number, size: number, crop: boolean) {
+function portraitSnap(ctx: Ctx, id: string, x: number, y: number, size: number, crop: boolean, locked?: boolean) {
   var g: any = ctx as any;
   var im64 = UI_IMGS["portrait64_" + id], im32 = UI_IMGS["portrait_" + id];
   if (!g.getTransform || !(im64 || im32)) return -1;
@@ -1323,6 +1347,10 @@ function portraitSnap(ctx: Ctx, id: string, x: number, y: number, size: number, 
     if (score > best) { best = score; im = c; k = kk; srcN = n; }
   }
   if (!im) return -1;
+  if (locked) {
+    im = spriteSilhouette(im);
+    if (!im) return -1;
+  }
   var side = crop ? Math.min(srcN, Math.floor(dev / k)) : srcN;
   var sx = crop ? Math.round((srcN - side) / 2) : 0;
   var sy = crop ? Math.max(0, Math.round((srcN - side) / 2) - Math.round(srcN / 16)) : 0;
@@ -1335,10 +1363,19 @@ function portraitSnap(ctx: Ctx, id: string, x: number, y: number, size: number, 
   g.restore();
   return size;
 }
-function drawPortrait(ctx: Ctx, kind: number, x: number, y: number, mul?: number) {
+function drawPortrait(ctx: Ctx, kind: number, x: number, y: number, mul?: number, locked?: boolean) {
   var id = (CHARS[kind] && CHARS[kind].id) || "pilot";
-  var r = portraitSnap(ctx, id, Math.round(x), Math.round(y), 32 * (mul || 1), false);
+  var size = 32 * (mul || 1);
+  var r = portraitSnap(ctx, id, Math.round(x), Math.round(y), size, false, locked);
   if (r > 0) return r;
+  if (locked) {
+    var portrait = UI_IMGS["portrait_" + id];
+    if (!(portrait && portrait.complete && portrait.naturalWidth)) return -1;
+    var mask = spriteSilhouette(portrait);
+    if (!mask) return -1;
+    ctx.drawImage(mask, Math.round(x), Math.round(y), size, size);
+    return size;
+  }
   return drawUiPx(ctx, "portrait_" + id, x, y, mul || 1);
 }
 function drawPortraitCrop(ctx: Ctx, kind: number, x: number, y: number, size: number) {
@@ -1399,15 +1436,17 @@ function makeLook(kind: number, _color?: string, _hat?: string) {
   var b = CHARS[kind] || CHARS[0];
   return { id: b.id, name: b.name, hood: b.hood, kind: kind };
 }
-function drawJumper(ctx: Ctx, x: number, y: number, lk: any, face: number, pose: string, blink: boolean, alive: boolean, sc?: number, fine?: boolean) {
+function drawJumper(ctx: Ctx, x: number, y: number, lk: any, face: number, pose: string, blink: boolean, alive: boolean, sc?: number, fine?: boolean, locked?: boolean) {
+  if (locked) { drawJumperRaw(ctx, x, y, lk, face, pose, blink, alive, sc, fine, true); return; }
   applyHeroContrast(ctx, function () { drawJumperRaw(ctx, x, y, lk, face, pose, blink, alive, sc, fine); });
 }
-function drawJumperRaw(ctx: Ctx, x: number, y: number, lk: any, face: number, pose: string, blink: boolean, alive: boolean, sc?: number, fine?: boolean) {
+function drawJumperRaw(ctx: Ctx, x: number, y: number, lk: any, face: number, pose: string, blink: boolean, alive: boolean, sc?: number, fine?: boolean, locked?: boolean) {
   var s = sc || 1;
   var mt: any = fine && ctx.getTransform ? ctx.getTransform() : null;
   if (!mt || !(mt.a > 0) || !(mt.d > 0) || mt.b || mt.c) { mt = null; x = Math.round(x); y = Math.round(y); }
   var flip = face < 0;
   var spr = heroSprite(lk.id);
+  if (spr && locked) spr = spriteSilhouette(spr);
   if (spr) {
     var pn = !alive ? "ko" : pose === "idle" || !pose ? (blink ? "blink" : "idle") : pose;
     var PL = posesFor(lk.id);

@@ -72,7 +72,7 @@
   "hero.pilot.name": "Captain",
   "hero.pilot.type": "BASIC",
   "hero.pirate.ability": "HOOK",
-  "hero.pirate.hook_mob": "HOOK, STRIKE AND BOUNCE",
+  "hero.pirate.hook_mob": "HIT A MOB ABOVE, BOUNCE",
   "hero.pirate.hook_platform": "ELSE TOP PLATFORM",
   "hero.pirate.destination": "PIRATE",
   "hero.pirate.name": "Pirate",

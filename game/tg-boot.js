@@ -29,7 +29,7 @@
     try { tg.ready(); } catch (e) {}
     try { tg.expand(); } catch (e) {}
     /* disableVerticalSwipes: Telegram's swipe-to-collapse only (Bot API 7.7+).
-       The in-game upward swipe for the hero ability is handled by the game and is left alone. */
+       The game handles its own touch controls. */
     try {
       var atLeast = function (v) {
         try { return !(tg.isVersionAtLeast) || tg.isVersionAtLeast(v); } catch (e) { return true; }
