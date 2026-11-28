@@ -2537,15 +2537,18 @@ function genRow(w: any) {
     w.nextBonusM = m + randInt(r, 200, 300);
     bonus = true;
   }
-  if (bonus) {} else if (!isMove && !mob && r() < 0.4) {
-    var cps = row.filter(function (p: any) { return isPerm(p.type); });
-    if (cps.length) {
-      var cp = cps[Math.floor(r() * cps.length)];
-      w.coins.push({ x: Math.round(cp.x + cp.w / 2 - 3), y: y - 13, taken: false });
+  if (!bonus && !mob) {
+    var lateCoins = m >= 1000;
+    if (!isMove && r() < (lateCoins ? 0.48 : 0.20)) {
+      var cps = row.filter(function (p: any) { return isPerm(p.type); });
+      if (cps.length) {
+        var cp = cps[Math.floor(r() * cps.length)];
+        w.coins.push({ x: Math.round(cp.x + cp.w / 2 - 3), y: y - 13, taken: false });
+      }
+    } else if (lateCoins && gap >= 30 && r() < 0.22) {
+      var cx = randInt(r, 6, LW - 30);
+      for (var q = 0; q < 3; q++) w.coins.push({ x: cx + q * 9, y: Math.round(y - gap / 2 - 3), taken: false });
     }
-  } else if (!mob && gap >= 30 && r() < 0.12) {
-    var cx = randInt(r, 6, LW - 30);
-    for (var q = 0; q < 3; q++) w.coins.push({ x: cx + q * 9, y: Math.round(y - gap / 2 - 3), taken: false });
   }
   /* Safety platforms are added after coins so they do not change the coin rows. */
   ensureReach(w, row, y);
@@ -4963,7 +4966,7 @@ function roomErrorText(code: string) {
 /* Must match server PROTOCOL_VERSION in net @ 2e6bfc0 (hello { v, s }). */
 var NET_PROTO = 1;
 /* Room generation. 0.59 clients omit this and only meet each other. */
-var NET_GEN = "1.0"; /* v1.0: 180-wide field + new generator; rooms never mix with 0.6rc (server GEN check) */
+var NET_GEN = "1.0.1"; /* New coin distribution changes seeded rows and coin indices. */
 var NET_SEND_MS = 66; /* own state ~15 Hz */
 var NET_DELAY_MS = 150; /* interpolation buffer */
 var NET_GRACE_MS = 10000;

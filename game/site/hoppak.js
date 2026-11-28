@@ -193,7 +193,7 @@
   }
   function buildSha() {
     try {
-      if ("f318744") return String("f318744");
+      if ("bc683c8") return String("bc683c8");
     } catch (_e) {
     }
     return "";
@@ -3102,18 +3102,20 @@
       w.nextBonusM = m + randInt(r, 200, 300);
       bonus = true;
     }
-    if (bonus) {
-    } else if (!isMove && !mob && r() < 0.4) {
-      var cps = row.filter(function(p) {
-        return isPerm(p.type);
-      });
-      if (cps.length) {
-        var cp = cps[Math.floor(r() * cps.length)];
-        w.coins.push({ x: Math.round(cp.x + cp.w / 2 - 3), y: y - 13, taken: false });
+    if (!bonus && !mob) {
+      var lateCoins = m >= 1e3;
+      if (!isMove && r() < (lateCoins ? 0.48 : 0.2)) {
+        var cps = row.filter(function(p) {
+          return isPerm(p.type);
+        });
+        if (cps.length) {
+          var cp = cps[Math.floor(r() * cps.length)];
+          w.coins.push({ x: Math.round(cp.x + cp.w / 2 - 3), y: y - 13, taken: false });
+        }
+      } else if (lateCoins && gap >= 30 && r() < 0.22) {
+        var cx = randInt(r, 6, LW - 30);
+        for (var q = 0; q < 3; q++) w.coins.push({ x: cx + q * 9, y: Math.round(y - gap / 2 - 3), taken: false });
       }
-    } else if (!mob && gap >= 30 && r() < 0.12) {
-      var cx = randInt(r, 6, LW - 30);
-      for (var q = 0; q < 3; q++) w.coins.push({ x: cx + q * 9, y: Math.round(y - gap / 2 - 3), taken: false });
     }
     ensureReach(w, row, y);
     w.reachGap = gap;
@@ -6115,7 +6117,7 @@
     }
   }
   var NET_PROTO = 1;
-  var NET_GEN = "1.0";
+  var NET_GEN = "1.0.1";
   var NET_SEND_MS = 66;
   var NET_DELAY_MS = 150;
   var NET_GRACE_MS = 1e4;
