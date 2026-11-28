@@ -1045,7 +1045,10 @@ function tickWorld(w: any, inputs: any) {
       if (mo.shootT <= 0) {
         mo.shootT = Math.round(lerp(170, 95, mo.d));
         if (nearPlayer(mo)) {
-          if (MOBS[mo.kind].freeze) w.bullets.push({ kind: "ice", x: mo.x + 6, y: mo.y + 11, vx: 0, vy: 1.2, g: 0, life: 240 });
+          if (MM.freeze) {
+            mo.fx = -12; /* Cast and recovery frames start when the ice shot spawns. */
+            w.bullets.push({ kind: "ice", x: mo.x + 6, y: mo.y + 11, vx: 0, vy: 1.2, g: 0, life: 240 });
+          }
           else w.bullets.push({ kind: "shot", x: mo.x + 6, y: mo.y + 8, vx: 0, vy: 1.3, g: 0, life: 240 });
         }
       }
