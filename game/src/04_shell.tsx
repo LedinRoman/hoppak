@@ -2629,8 +2629,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       });
     }
     applyMobContrast(ctx, function () {
+      var wind = w.map === "ice" ? visibleWind(w.monsters, cam, me0) : null;
       for (i = 0; i < w.monsters.length; i++) {
         var mo = w.monsters[i];
+        if (mo.b === "wind" && mo !== wind) continue;
         var mw = (MOBS[mo.kind] && MOBS[mo.kind].w) || 12;
         withWrapX(mo.x, mw, function (xx: number) {
           var ox = mo.x; mo.x = xx; drawMob(ctx, mo, cam, w.map, w.freezeMobT > 0); mo.x = ox;

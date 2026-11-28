@@ -756,6 +756,20 @@ function glacierMobFrame(m: any, tick: number) {
   }
   return -1;
 }
+function visibleWind(monsters: any[], cam: number, player: any) {
+  var top = cam + viewY0(), bottom = cam + viewY1();
+  var focus = player && player.alive ? clamp(player.y + PH / 2, top, bottom) : (top + bottom) / 2;
+  var best = null, distance = Infinity;
+  for (var i = 0; i < monsters.length; i++) {
+    var m = monsters[i];
+    if (m.b !== "wind" || !m.alive) continue;
+    var center = m.baseY + m.h / 2;
+    if (center + WIND_HALF_H <= top || center - WIND_HALF_H >= bottom) continue;
+    var d = Math.abs(center - focus);
+    if (d < distance) { best = m; distance = d; }
+  }
+  return best;
+}
 function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean) {
   var map = mapInfo(mapId || "city").id;
   var pal = MOBPAL[m.kind] || MOBPAL.blob;

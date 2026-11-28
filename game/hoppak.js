@@ -133,6 +133,7 @@
   var TURN_ACCEL = 0.24;
   var AIR_FRIC = 0.91;
   var WIND_HALF_H = 48;
+  var WIND_MIN_GAP = 600;
   var WIND_PUSH = 0.15;
   var HOLE_W = 17;
   var HOLE_H = 17;
@@ -193,7 +194,7 @@
   }
   function buildSha() {
     try {
-      if ("1319ffb") return String("1319ffb");
+      if ("a6da610") return String("a6da610");
     } catch (_e) {
     }
     return "";
@@ -2901,6 +2902,7 @@
     for (var ri = 0; ri < roster.length; ri++) {
       var k = roster[ri][0], from = roster[ri][1], M = MOBS[k];
       if (m < from) continue;
+      if (M.b === "wind" && w.lastWindY != null && w.lastWindY - Math.round(y - gap / 2 - M.h / 2) < WIND_MIN_GAP) continue;
       if (M.b === "snake") {
         if (!snakeHangs(w, row, M).length) continue;
       } else {
@@ -3027,6 +3029,7 @@
     if (M2.b === "fly" && M2.dive) ex.amp = clamp(Math.floor((gap - M2.h) / 2) - 6, 0, 7);
     if (M2.b === "wind") {
       mx = randInt(r, 0, LW - M2.w);
+      w.lastWindY = my;
     }
     if (M2.b === "comet") {
       ex.cT = randInt(r, 20, 90);
@@ -3272,6 +3275,7 @@
       netBreaks: {},
       lastKind: "",
       lastMobRow: {},
+      lastWindY: null,
       cameraY: -LH + 70,
       tick: 0,
       shake: 0,
@@ -3559,8 +3563,11 @@
     }
     if (p.id === 0) hopSfx("jump");
   }
+  function isTargetableMob(mo) {
+    return mo.alive && mo.b !== "wind" && mo.b !== "pull";
+  }
   function killMob(w, mo, p, noBounce) {
-    if (!mo.alive) return;
+    if (!isTargetableMob(mo)) return;
     mo.alive = false;
     mo.squish = mo.kind === "trash" ? 16 : 10;
     if (!noBounce) {
@@ -3627,7 +3634,7 @@
     var best = null, bd = Infinity, bestY = cy, i;
     for (i = 0; i < w.monsters.length; i++) {
       var mo = w.monsters[i];
-      if (!mo.alive || mo.y + mo.h <= top || mo.y >= bot) continue;
+      if (!isTargetableMob(mo) || mo.y + mo.h <= top || mo.y >= bot) continue;
       var mobY = mo.y + mo.h / 2;
       if (mobY >= cy || mobY > bestY) continue;
       var dx = Math.abs(wrapDx(mo.x + mo.w / 2 - cx));
@@ -4194,7 +4201,7 @@
       }
       for (k = 0; k < w.monsters.length; k++) {
         var m2 = w.monsters[k];
-        if (!m2.alive || m2.b === "pull" || m2.b === "wind") continue;
+        if (!isTargetableMob(m2)) continue;
         if ((m2.kind === "blob" || m2.kind === "magma") && p.id === 0) {
           var sdx = wrapDx(m2.x + m2.w / 2 - (p.x + PW / 2));
           var sdy = m2.y + m2.h / 2 - (p.y + PH / 2);
@@ -5197,6 +5204,23 @@
     }
     return -1;
   }
+  function visibleWind(monsters, cam, player) {
+    var top = cam + viewY0(), bottom = cam + viewY1();
+    var focus = player && player.alive ? clamp(player.y + PH / 2, top, bottom) : (top + bottom) / 2;
+    var best = null, distance = Infinity;
+    for (var i = 0; i < monsters.length; i++) {
+      var m = monsters[i];
+      if (m.b !== "wind" || !m.alive) continue;
+      var center = m.baseY + m.h / 2;
+      if (center + WIND_HALF_H <= top || center - WIND_HALF_H >= bottom) continue;
+      var d = Math.abs(center - focus);
+      if (d < distance) {
+        best = m;
+        distance = d;
+      }
+    }
+    return best;
+  }
   function drawMob(ctx, m, cam, mapId, frozen) {
     var map = mapInfo(mapId || "city").id;
     var pal = MOBPAL[m.kind] || MOBPAL.blob;
@@ -6164,7 +6188,7 @@
     }
   }
   var NET_PROTO = 1;
-  var NET_GEN = "1.0.1";
+  var NET_GEN = "1.0.2";
   var NET_SEND_MS = 66;
   var NET_DELAY_MS = 150;
   var NET_GRACE_MS = 1e4;
@@ -11760,8 +11784,10 @@
         });
       }
       applyMobContrast(ctx, function() {
+        var wind = w.map === "ice" ? visibleWind(w.monsters, cam, me0) : null;
         for (i = 0; i < w.monsters.length; i++) {
           var mo = w.monsters[i];
+          if (mo.b === "wind" && mo !== wind) continue;
           var mw = MOBS[mo.kind] && MOBS[mo.kind].w || 12;
           withWrapX(mo.x, mw, function(xx) {
             var ox = mo.x;

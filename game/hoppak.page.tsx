@@ -135,6 +135,7 @@ var ACCEL = 0.16;
 var TURN_ACCEL = 0.24;
 var AIR_FRIC = 0.91;
 var WIND_HALF_H = 48;
+var WIND_MIN_GAP = 600;
 var WIND_PUSH = 0.15;
 /* Black hole (city + space). Visual +15% and hitbox ~+20% vs the previous
    14×14 / scale 0.5. Pull is an extra local acceleration only — ACCEL, GRAVITY
@@ -2361,6 +2362,8 @@ function spawnMob(w: any, row: any[], y: number, gap: number, m: number, d: numb
   for (var ri = 0; ri < roster.length; ri++) {
     var k = roster[ri][0], from = roster[ri][1], M = MOBS[k];
     if (m < from) continue;
+    if (M.b === "wind" && w.lastWindY != null &&
+      w.lastWindY - Math.round(y - gap / 2 - M.h / 2) < WIND_MIN_GAP) continue;
     if (M.b === "snake") {
       if (!snakeHangs(w, row, M).length) continue;
     } else {
@@ -2459,7 +2462,10 @@ function spawnMob(w: any, row: any[], y: number, gap: number, m: number, d: numb
   var sp = lerp(0.4, 0.95, d) * (0.8 + r() * 0.4);
   if (M2.b === "fly" || M2.b === "shoot") ex.vx = r() < 0.5 ? -sp : sp;
   if (M2.b === "fly" && M2.dive) ex.amp = clamp(Math.floor((gap - M2.h) / 2) - 6, 0, 7);
-  if (M2.b === "wind") { mx = randInt(r, 0, LW - M2.w); }
+  if (M2.b === "wind") {
+    mx = randInt(r, 0, LW - M2.w);
+    w.lastWindY = my;
+  }
   if (M2.b === "comet") { ex.cT = randInt(r, 20, 90); }
   w.monsters.push(mkMob(kind, mx, my, d, ex));
   return true;
@@ -2636,7 +2642,7 @@ function createWorld(seed: number, mode: string, humanKind: number, humanLook: a
   var w: any = {
     seed: seed >>> 0, rng: mulberry32(seed >>> 0), mode: mode, map: mapInfo(mapId || "city").id,
     platforms: [], monsters: [], bullets: [], coins: [], items: [], particles: [],
-    nextY: -24, rowN: 1, platSeq: 0, netBreaks: {}, lastKind: "", lastMobRow: {}, cameraY: -LH + 70, tick: 0, shake: 0,
+    nextY: -24, rowN: 1, platSeq: 0, netBreaks: {}, lastKind: "", lastMobRow: {}, lastWindY: null, cameraY: -LH + 70, tick: 0, shake: 0,
     reachFrom: [{ x: 8, w: LW - 16 }], reachGap: 24,
     phase: "play", players: [], finishWait: 0, runCoins: 0, bonusCoins: 0, paid: false, freezeMobT: 0, toast: "", toastT: 0, nextBonusM: 0, fallWarn: 0, liftWarn: 0, warnSfxT: 0
   };
@@ -2868,8 +2874,11 @@ function landOn(w: any, p: any, pl: any) {
   /* Takeoff: every landing here is the bounce that leaves the platform. */
   if (p.id === 0) hopSfx("jump");
 }
+function isTargetableMob(mo: any) {
+  return mo.alive && mo.b !== "wind" && mo.b !== "pull";
+}
 function killMob(w: any, mo: any, p: any, noBounce?: boolean) {
-  if (!mo.alive) return;
+  if (!isTargetableMob(mo)) return;
   mo.alive = false;
   /* Trash gets a longer death so the lid-pop / fall can play (16 ticks). Others stay at 10. */
   mo.squish = mo.kind === "trash" ? 16 : 10;
@@ -2946,7 +2955,7 @@ function hookTarget(w: any, p: any) {
   var best: any = null, bd = Infinity, bestY = cy, i;
   for (i = 0; i < w.monsters.length; i++) {
     var mo = w.monsters[i];
-    if (!mo.alive || mo.y + mo.h <= top || mo.y >= bot) continue;
+    if (!isTargetableMob(mo) || mo.y + mo.h <= top || mo.y >= bot) continue;
     var mobY = mo.y + mo.h / 2;
     if (mobY >= cy || mobY > bestY) continue;
     var dx = Math.abs(wrapDx(mo.x + mo.w / 2 - cx));
@@ -3337,7 +3346,7 @@ function tickWorld(w: any, inputs: any) {
     }
     for (k = 0; k < w.monsters.length; k++) {
       var m2 = w.monsters[k];
-      if (!m2.alive || m2.b === "pull" || m2.b === "wind") continue;
+      if (!isTargetableMob(m2)) continue;
       if ((m2.kind === "blob" || m2.kind === "magma") && p.id === 0) {
         var sdx = wrapDx((m2.x + m2.w / 2) - (p.x + PW / 2));
         var sdy = (m2.y + m2.h / 2) - (p.y + PH / 2);
@@ -4260,6 +4269,20 @@ function glacierMobFrame(m: any, tick: number) {
   }
   return -1;
 }
+function visibleWind(monsters: any[], cam: number, player: any) {
+  var top = cam + viewY0(), bottom = cam + viewY1();
+  var focus = player && player.alive ? clamp(player.y + PH / 2, top, bottom) : (top + bottom) / 2;
+  var best = null, distance = Infinity;
+  for (var i = 0; i < monsters.length; i++) {
+    var m = monsters[i];
+    if (m.b !== "wind" || !m.alive) continue;
+    var center = m.baseY + m.h / 2;
+    if (center + WIND_HALF_H <= top || center - WIND_HALF_H >= bottom) continue;
+    var d = Math.abs(center - focus);
+    if (d < distance) { best = m; distance = d; }
+  }
+  return best;
+}
 function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean) {
   var map = mapInfo(mapId || "city").id;
   var pal = MOBPAL[m.kind] || MOBPAL.blob;
@@ -5004,7 +5027,7 @@ function roomErrorText(code: string) {
 /* Must match server PROTOCOL_VERSION in net @ 2e6bfc0 (hello { v, s }). */
 var NET_PROTO = 1;
 /* Room generation. 0.59 clients omit this and only meet each other. */
-var NET_GEN = "1.0.1"; /* New coin distribution changes seeded rows and coin indices. */
+var NET_GEN = "1.0.2"; /* Blizzard spacing changes seeded rows. */
 var NET_SEND_MS = 66; /* own state ~15 Hz */
 var NET_DELAY_MS = 150; /* interpolation buffer */
 var NET_GRACE_MS = 10000;
@@ -9572,8 +9595,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       });
     }
     applyMobContrast(ctx, function () {
+      var wind = w.map === "ice" ? visibleWind(w.monsters, cam, me0) : null;
       for (i = 0; i < w.monsters.length; i++) {
         var mo = w.monsters[i];
+        if (mo.b === "wind" && mo !== wind) continue;
         var mw = (MOBS[mo.kind] && MOBS[mo.kind].w) || 12;
         withWrapX(mo.x, mw, function (xx: number) {
           var ox = mo.x; mo.x = xx; drawMob(ctx, mo, cam, w.map, w.freezeMobT > 0); mo.x = ox;
