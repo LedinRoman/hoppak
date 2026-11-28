@@ -27,7 +27,6 @@ var ENCY_BLURB: any = {
     map: {
       city: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
       jungle: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
-      ice: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
       lava: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
       aqua: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
       space: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА."
@@ -56,7 +55,6 @@ var ENCY_BLURB: any = {
     map: {
       city: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
       jungle: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
-      ice: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
       lava: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
       aqua: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
       space: "PLACEHOLDER. LORE AND A JOKE GO HERE."

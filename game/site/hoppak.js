@@ -193,7 +193,7 @@
   }
   function buildSha() {
     try {
-      if ("bc683c8") return String("bc683c8");
+      if ("a6c43c3") return String("a6c43c3");
     } catch (_e) {
     }
     return "";
@@ -2488,7 +2488,6 @@
       map: {
         city: "\u041F\u041E\u041A\u0410 \u0417\u0410\u0413\u041B\u0423\u0428\u041A\u0410. \u0417\u0414\u0415\u0421\u042C \u0411\u0423\u0414\u0415\u0422 \u0418\u0421\u0422\u041E\u0420\u0418\u042F \u0418 \u0428\u0423\u0422\u041A\u0410.",
         jungle: "\u041F\u041E\u041A\u0410 \u0417\u0410\u0413\u041B\u0423\u0428\u041A\u0410. \u0417\u0414\u0415\u0421\u042C \u0411\u0423\u0414\u0415\u0422 \u0418\u0421\u0422\u041E\u0420\u0418\u042F \u0418 \u0428\u0423\u0422\u041A\u0410.",
-        ice: "\u041F\u041E\u041A\u0410 \u0417\u0410\u0413\u041B\u0423\u0428\u041A\u0410. \u0417\u0414\u0415\u0421\u042C \u0411\u0423\u0414\u0415\u0422 \u0418\u0421\u0422\u041E\u0420\u0418\u042F \u0418 \u0428\u0423\u0422\u041A\u0410.",
         lava: "\u041F\u041E\u041A\u0410 \u0417\u0410\u0413\u041B\u0423\u0428\u041A\u0410. \u0417\u0414\u0415\u0421\u042C \u0411\u0423\u0414\u0415\u0422 \u0418\u0421\u0422\u041E\u0420\u0418\u042F \u0418 \u0428\u0423\u0422\u041A\u0410.",
         aqua: "\u041F\u041E\u041A\u0410 \u0417\u0410\u0413\u041B\u0423\u0428\u041A\u0410. \u0417\u0414\u0415\u0421\u042C \u0411\u0423\u0414\u0415\u0422 \u0418\u0421\u0422\u041E\u0420\u0418\u042F \u0418 \u0428\u0423\u0422\u041A\u0410.",
         space: "\u041F\u041E\u041A\u0410 \u0417\u0410\u0413\u041B\u0423\u0428\u041A\u0410. \u0417\u0414\u0415\u0421\u042C \u0411\u0423\u0414\u0415\u0422 \u0418\u0421\u0422\u041E\u0420\u0418\u042F \u0418 \u0428\u0423\u0422\u041A\u0410."
@@ -2517,7 +2516,6 @@
       map: {
         city: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
         jungle: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
-        ice: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
         lava: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
         aqua: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
         space: "PLACEHOLDER. LORE AND A JOKE GO HERE."
@@ -10836,8 +10834,8 @@
       var out = [];
       for (var i = 0; i < MAPS.length; i++) {
         var M = MAPS[i];
-        var v09 = M.id === "city" || M.id === "jungle";
-        out.push({ type: "map", i, M, open: v09 && mapOpen(i), soon: !v09 });
+        var available = M.id === "city" || M.id === "jungle" || M.id === "ice";
+        out.push({ type: "map", i, M, open: available && mapOpen(i), soon: !available });
       }
       return out;
     }

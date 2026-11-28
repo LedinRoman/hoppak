@@ -1823,8 +1823,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var out: any[] = [];
     for (var i = 0; i < MAPS.length; i++) {
       var M = MAPS[i];
-      var v09 = M.id === "city" || M.id === "jungle";
-      out.push({ type: "map", i: i, M: M, open: v09 && mapOpen(i), soon: !v09 });
+      var available = M.id === "city" || M.id === "jungle" || M.id === "ice";
+      out.push({ type: "map", i: i, M: M, open: available && mapOpen(i), soon: !available });
     }
     return out;
   }

@@ -2016,7 +2016,6 @@ var ENCY_BLURB: any = {
     map: {
       city: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
       jungle: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
-      ice: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
       lava: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
       aqua: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
       space: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА."
@@ -2045,7 +2044,6 @@ var ENCY_BLURB: any = {
     map: {
       city: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
       jungle: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
-      ice: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
       lava: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
       aqua: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
       space: "PLACEHOLDER. LORE AND A JOKE GO HERE."
@@ -8728,8 +8726,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var out: any[] = [];
     for (var i = 0; i < MAPS.length; i++) {
       var M = MAPS[i];
-      var v09 = M.id === "city" || M.id === "jungle";
-      out.push({ type: "map", i: i, M: M, open: v09 && mapOpen(i), soon: !v09 });
+      var available = M.id === "city" || M.id === "jungle" || M.id === "ice";
+      out.push({ type: "map", i: i, M: M, open: available && mapOpen(i), soon: !available });
     }
     return out;
   }
