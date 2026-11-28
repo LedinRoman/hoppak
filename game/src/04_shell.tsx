@@ -862,6 +862,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     if (id === "acct") { showSet = false; showProf = !showProf; return; }
     if (id === "set:language") { toggleGameLanguage(); try { document.documentElement.lang = gameLanguage(); } catch (_e) {} updateDesktopLanguage(); resize(); return; }
+    if (id === "set:gesture:swipe" || id === "set:gesture:doubleTap") {
+      save.abilityGesture = id === "set:gesture:swipe" ? "swipe" : "doubleTap";
+      lastAbilityTap = null;
+      writeSave(save);
+      return;
+    }
     if (id === "set:prof") { showSet = false; showProf = true; return; }
     if (id === "prof:close" || id === "prof:out") { showProf = false; return; }
     if (id === "prof:login") {
@@ -996,14 +1002,21 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var active = Object.keys(pointers);
     if (active.length) {
       lastAbilityTap = null;
-      for (var i = 0; i < active.length; i++) pointers[active[i]].tap = false;
+      for (var i = 0; i < active.length; i++) pointers[active[i]].gesture = false;
     }
     pointers[e.pointerId != null ? e.pointerId : 1] = {
       x: loc.x, y: loc.y, sx: loc.x, sy: loc.y,
       sxCss: e.clientX, syCss: e.clientY, t0: e.timeStamp || Date.now(),
-      tap: e.pointerType === "touch" && !active.length
+      gesture: e.pointerType === "touch" && !active.length
     };
     recomputeHold();
+  }
+  function tryAbilitySwipe(p: any, e: any) {
+    if (!p.gesture) return;
+    var dy = p.syCss - e.clientY, dx = e.clientX - p.sxCss;
+    if ((e.timeStamp || Date.now()) - p.t0 > 300 || dy < 30 || dy <= 1.5 * Math.abs(dx)) return;
+    p.gesture = false;
+    requestAbility();
   }
   function onPtrMove(e: any) {
     var loc = toLogic(e.clientX, e.clientY);
@@ -1018,8 +1031,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var p = pointers[pid];
     if (!p) return;
     p.x = loc.x; p.y = loc.y;
-    if (p.tap && Math.hypot(e.clientX - p.sxCss, e.clientY - p.syCss) > AB_TAP_MOVE) {
-      p.tap = false;
+    if (save.abilityGesture === "swipe") tryAbilitySwipe(p, e);
+    else if (p.gesture && Math.hypot(e.clientX - p.sxCss, e.clientY - p.syCss) > AB_TAP_MOVE) {
+      p.gesture = false;
       lastAbilityTap = null;
     }
     recomputeHold();
@@ -1044,14 +1058,18 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       else if (id === "pause" && pressId === "pause") activate("pause");
       else if (id === "ab" && pressId === "ab") requestAbility();
       else if (sw) {
-        var now = e.timeStamp || Date.now();
-        var first = lastAbilityTap;
-        lastAbilityTap = null;
-        if (sw.tap && !id && now - sw.t0 <= AB_TAP_DURATION
-          && Math.hypot(e.clientX - sw.sxCss, e.clientY - sw.syCss) <= AB_TAP_MOVE) {
-          if (first && sw.t0 - first.t <= AB_TAP_INTERVAL
-            && Math.hypot(e.clientX - first.x, e.clientY - first.y) <= AB_TAP_DISTANCE) requestAbility();
-          else lastAbilityTap = { t: now, x: e.clientX, y: e.clientY };
+        if (save.abilityGesture === "swipe") {
+          if (!id) tryAbilitySwipe(sw, e);
+        } else {
+          var now = e.timeStamp || Date.now();
+          var first = lastAbilityTap;
+          lastAbilityTap = null;
+          if (sw.gesture && !id && now - sw.t0 <= AB_TAP_DURATION
+            && Math.hypot(e.clientX - sw.sxCss, e.clientY - sw.syCss) <= AB_TAP_MOVE) {
+            if (first && sw.t0 - first.t <= AB_TAP_INTERVAL
+              && Math.hypot(e.clientX - first.x, e.clientY - first.y) <= AB_TAP_DISTANCE) requestAbility();
+            else lastAbilityTap = { t: now, x: e.clientX, y: e.clientY };
+          }
         }
       }
       delete pointers[pid];
@@ -1491,7 +1509,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       screenLay = [];
       dimView(ctx, "rgba(8,6,20,0.62)");
       var py0 = contentTop();
-      var setH = 178;
+      var setH = 214;
       box(ctx, x, py0, 152, setH, C.navy, C.cream);
       markBox("settings", x, py0, 152, setH);
       drawText(ctx, t('settings.title'), LW / 2, py0 + 6, TYPECOL.accent, TYPE.M, "center");
@@ -1499,9 +1517,13 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       volRow("vol", x + 8, py0 + 44, 136, t('settings.volume'), masterVol, audioOn);
       btn("vib", x + 8, py0 + 70, 136, 20, vibOn ? C.mint : "#1a1430", t('settings.vibration', { state: vibOn ? t('common.on') : t('common.off') }), vibOn ? TYPECOL.ink : TYPECOL.primary);
       btn("set:language", x + 8, py0 + 94, 136, 20, C.navy, t('settings.language', { mode: gameLanguageLabel() }));
-      btn("set:prof", x + 8, py0 + 118, 136, 20, "#1a1430", t('profile.title'), TYPECOL.primary);
-      btn("set", x + 26, py0 + 142, 100, 16, C.navy, t('common.close'));
-      uiText(ctx, buildVersionText(), LW / 2, py0 + 164, TYPECOL.muted, "S", "center");
+      drawText(ctx, t('settings.ability_gesture'), x + 8, py0 + 118, TYPECOL.primary, TYPE.M, "left");
+      var swipeOn = save.abilityGesture === "swipe";
+      btn("set:gesture:swipe", x + 8, py0 + 130, 67, 20, swipeOn ? C.mint : C.navy, t('settings.swipe_up'), swipeOn ? TYPECOL.ink : TYPECOL.primary);
+      btn("set:gesture:doubleTap", x + 77, py0 + 130, 67, 20, swipeOn ? C.navy : C.mint, t('settings.double_tap'), swipeOn ? TYPECOL.primary : TYPECOL.ink);
+      btn("set:prof", x + 8, py0 + 154, 136, 20, "#1a1430", t('profile.title'), TYPECOL.primary);
+      btn("set", x + 26, py0 + 178, 100, 16, C.navy, t('common.close'));
+      uiText(ctx, buildVersionText(), LW / 2, py0 + 200, TYPECOL.muted, "S", "center");
     }
     drawFlash();
   }

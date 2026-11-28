@@ -612,6 +612,7 @@ function loadSave() {
   if (typeof s.mapBest.city !== "number") s.mapBest.city = s.best;
   if (s.sfx !== false) s.sfx = true; else s.sfx = false;
   if (s.vib !== false) s.vib = true; else s.vib = false;
+  if (s.abilityGesture !== "swipe") s.abilityGesture = "doubleTap";
   if (!s.seen || typeof s.seen !== "object") s.seen = {};
   if (!s.ency || typeof s.ency !== "object") s.ency = {};
   if (!s.ency.mobs || typeof s.ency.mobs !== "object") s.ency.mobs = {};
