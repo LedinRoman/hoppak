@@ -1179,7 +1179,9 @@ function tickWorld(w: any, inputs: any) {
       var h = w.monsters[k];
       if (!h.alive) continue;
       if (h.b === "wind") {
-        if (!mobFrozen && Math.abs(h.baseY + 5 - (p.y + PH / 2)) < 16) p.vx = clamp(p.vx + h.dir * 0.075, -MAX_VX * 1.3, MAX_VX * 1.3);
+        if (!mobFrozen && Math.abs(h.baseY + h.h / 2 - (p.y + PH / 2)) < WIND_HALF_H) {
+          p.vx = clamp(p.vx + h.dir * WIND_PUSH, -MAX_VX * 1.3, MAX_VX * 1.3);
+        }
         continue;
       }
       if (h.b !== "pull" || p.rocketT > 0 || mobFrozen) continue;

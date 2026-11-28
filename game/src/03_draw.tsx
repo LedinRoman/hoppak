@@ -761,7 +761,11 @@ function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean
   var pal = MOBPAL[m.kind] || MOBPAL.blob;
   if (m.kind === "bob" && map === "aqua") pal = ["#ff6ec8", "#b83088", "#ffc8ec"];
   var x = Math.round(m.x), y = Math.round(m.y - cam), t = Math.floor(m.t);
-  if (y < -60 || y > LH + 40) return;
+  var windY = 0;
+  if (m.b === "wind" && m.alive) {
+    windY = m.baseY + m.h / 2 - cam;
+    if (windY + WIND_HALF_H <= viewY0() || windY - WIND_HALF_H >= viewY1()) return;
+  } else if (y < -60 || y > LH + 40) return;
   var glacierFrame = glacierMobFrame(m, t);
   var glacierFlip = m.kind === "wind" ? m.dir < 0 : m.vx < 0;
   if (!m.alive) {
@@ -916,7 +920,8 @@ function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean
   } else if (b === "wind") {
     ctx.globalAlpha = 0.55;
     for (k = 0; k < 9; k++) {
-      var sx = mod(Math.floor(hash(k * 3.3 + m.baseY) * LW) + t * m.dir * 1.6, LW), sy = y + (k % 4) * 3;
+      var sx = mod(Math.floor(hash(k * 3.3 + m.baseY) * LW) + t * m.dir * 1.6, LW);
+      var sy = windY + WIND_HALF_H * ((2 * k + 1) / 9 - 1);
       rect(ctx, sx, sy, 8 + (k % 3) * 3, 1, k % 2 ? pal[0] : pal[1]);
     }
     ctx.globalAlpha = 1;

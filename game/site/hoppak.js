@@ -132,6 +132,8 @@
   var ACCEL = 0.16;
   var TURN_ACCEL = 0.24;
   var AIR_FRIC = 0.91;
+  var WIND_HALF_H = 48;
+  var WIND_PUSH = 0.15;
   var HOLE_W = 17;
   var HOLE_H = 17;
   var HOLE_SPRITE_SCALE = 0.575;
@@ -191,7 +193,7 @@
   }
   function buildSha() {
     try {
-      if ("38b1934") return String("38b1934");
+      if ("f318744") return String("f318744");
     } catch (_e) {
     }
     return "";
@@ -4062,7 +4064,9 @@
         var h = w.monsters[k];
         if (!h.alive) continue;
         if (h.b === "wind") {
-          if (!mobFrozen && Math.abs(h.baseY + 5 - (p.y + PH / 2)) < 16) p.vx = clamp(p.vx + h.dir * 0.075, -MAX_VX * 1.3, MAX_VX * 1.3);
+          if (!mobFrozen && Math.abs(h.baseY + h.h / 2 - (p.y + PH / 2)) < WIND_HALF_H) {
+            p.vx = clamp(p.vx + h.dir * WIND_PUSH, -MAX_VX * 1.3, MAX_VX * 1.3);
+          }
           continue;
         }
         if (h.b !== "pull" || p.rocketT > 0 || mobFrozen) continue;
@@ -5149,7 +5153,11 @@
     var pal = MOBPAL[m.kind] || MOBPAL.blob;
     if (m.kind === "bob" && map === "aqua") pal = ["#ff6ec8", "#b83088", "#ffc8ec"];
     var x = Math.round(m.x), y = Math.round(m.y - cam), t2 = Math.floor(m.t);
-    if (y < -60 || y > LH + 40) return;
+    var windY = 0;
+    if (m.b === "wind" && m.alive) {
+      windY = m.baseY + m.h / 2 - cam;
+      if (windY + WIND_HALF_H <= viewY0() || windY - WIND_HALF_H >= viewY1()) return;
+    } else if (y < -60 || y > LH + 40) return;
     var glacierFrame = glacierMobFrame(m, t2);
     var glacierFlip = m.kind === "wind" ? m.dir < 0 : m.vx < 0;
     if (!m.alive) {
@@ -5425,7 +5433,8 @@
     } else if (b === "wind") {
       ctx.globalAlpha = 0.55;
       for (k = 0; k < 9; k++) {
-        var sx = mod(Math.floor(hash(k * 3.3 + m.baseY) * LW) + t2 * m.dir * 1.6, LW), sy = y + k % 4 * 3;
+        var sx = mod(Math.floor(hash(k * 3.3 + m.baseY) * LW) + t2 * m.dir * 1.6, LW);
+        var sy = windY + WIND_HALF_H * ((2 * k + 1) / 9 - 1);
         rect(ctx, sx, sy, 8 + k % 3 * 3, 1, k % 2 ? pal[0] : pal[1]);
       }
       ctx.globalAlpha = 1;
