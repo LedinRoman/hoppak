@@ -136,7 +136,7 @@ var TURN_ACCEL = 0.24;
 var AIR_FRIC = 0.91;
 var WIND_HALF_H = 48;
 var WIND_MIN_GAP = 600;
-var WIND_PUSH = 0.15;
+var WIND_PUSH = 0.1275;
 /* Black hole (city + space). Visual +15% and hitbox ~+20% vs the previous
    14×14 / scale 0.5. Pull is an extra local acceleration only — ACCEL, GRAVITY
    and springs stay as they are. Cap is below ACCEL (0.16) so a held direction

@@ -134,7 +134,7 @@
   var AIR_FRIC = 0.91;
   var WIND_HALF_H = 48;
   var WIND_MIN_GAP = 600;
-  var WIND_PUSH = 0.15;
+  var WIND_PUSH = 0.1275;
   var HOLE_W = 17;
   var HOLE_H = 17;
   var HOLE_SPRITE_SCALE = 0.575;
@@ -194,7 +194,7 @@
   }
   function buildSha() {
     try {
-      if ("a6da610") return String("a6da610");
+      if ("52bcfa5") return String("52bcfa5");
     } catch (_e) {
     }
     return "";
