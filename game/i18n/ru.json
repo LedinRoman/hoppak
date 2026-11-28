@@ -123,7 +123,7 @@
   "map.effect_bounce": "ПРУЖИНЫ ЧАЩЕ",
   "map.effect_bubble": "ПУЗЫРИ",
   "map.effect_gravity": "СЛАБАЯ ГРАВИТАЦИЯ",
-  "map.effect_ice": "ЛЁД: БОКОВОЙ РАЗГОН",
+  "map.effect_ice_boost": "ЛЁД: БОКОВОЙ РАЗГОН",
   "map.effect_lava": "ЖАРКИЕ ПЛАТФОРМЫ",
   "map.goal_prev": "{n} М НА ПРЕДЫДУЩЕЙ КАРТЕ",
   "map.ice.destination": "ЛЕДНИКА",

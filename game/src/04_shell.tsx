@@ -404,7 +404,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function heroOwned(i: number) { return CHARS[i].price === 0 || !!save.owned["char:" + i]; }
   function mapTip(id: string) {
     var s = mapInfo(id).special;
-    return s === "ice" ? t('map.effect_ice') : s === "bounce" ? t('map.effect_bounce') : s === "lava" ? t('map.effect_lava') : s === "bubble" ? t('map.effect_bubble') : s === "grav" ? t('map.effect_gravity') : "";
+    return s === "ice" ? t('map.effect_ice_boost') : s === "bounce" ? t('map.effect_bounce') : s === "lava" ? t('map.effect_lava') : s === "bubble" ? t('map.effect_bubble') : s === "grav" ? t('map.effect_gravity') : "";
   }
   function mapOpened(M: any) { return M.id === "jungle" ? t('map.jungle.opened') : t('map.opened', { name: M.name }); }
   function say(s: string) { flash = s; flashT = 90; flashPh = phase; }
