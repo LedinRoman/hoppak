@@ -128,8 +128,11 @@ export class ProfileService {
   }
 
   async leaderboard(player: Player, map: unknown = 'all') {
-    if (map !== 'all' && !(MAP_IDS as readonly unknown[]).includes(map)) {
+    if (map !== 'all' && (typeof map !== 'string' || !(MAP_IDS as readonly string[]).includes(map))) {
       throw new HttpException({ ok: false, error: 'INVALID_LEADERBOARD_MAP' }, HttpStatus.BAD_REQUEST);
+    }
+    if (map !== 'all' && map !== MAP_IDS[0] && !player.purchases?.[`map:${map}`]) {
+      throw new HttpException({ ok: false, error: 'LEADERBOARD_MAP_LOCKED' }, HttpStatus.FORBIDDEN);
     }
     const limit = 50;
     // Use accepted finishes, since campaign and profile records can include progress imported from local saves.

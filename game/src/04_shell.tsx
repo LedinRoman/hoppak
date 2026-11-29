@@ -1527,6 +1527,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     loadLeaderboard();
   }
   function loadLeaderboard() {
+    if (boardMap && !mapOpen(boardMap - 1)) boardMap = boardPage = 0;
     var owner = profileOwner(), request = ++boardRequest;
     boardOwner = owner;
     boardData = null;
@@ -1534,14 +1535,21 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     PROFILE.leaderboard(boardMap ? MAPS[boardMap - 1].id : "all").then(function (res: any) {
       if (request !== boardRequest) return;
       boardLoading = false;
-      if (owner === profileOwner() && res.ok && res.data) boardData = res.data.leaderboard;
+      if (phase !== "leaderboard" || owner !== profileOwner()) return;
+      if (res.ok && res.data) boardData = res.data.leaderboard;
+      else if (boardMap && res.data?.error === "LEADERBOARD_MAP_LOCKED") {
+        boardMap = boardPage = 0;
+        loadLeaderboard();
+      }
     });
   }
   function boardTap(id: string) {
     if (id === "board:back") goMenu();
     else if (id === "board:reload") loadLeaderboard();
     else if (id === "board:map-prev" || id === "board:map-next") {
-      boardMap = mod(boardMap + (id === "board:map-next" ? 1 : -1), MAPS.length + 1);
+      var step = id === "board:map-next" ? 1 : -1;
+      do { boardMap = mod(boardMap + step, MAPS.length + 1); }
+      while (boardMap && !mapOpen(boardMap - 1));
       boardPage = 0;
       loadLeaderboard();
     } else if (id === "board:prev" || id === "board:next") {
@@ -4430,6 +4438,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         if (!heroOwned(save.char)) save.char = 0;
         var bi = mapIdx(save.bg);
         if (bi > 0 && !mapOpen(bi)) save.bg = MAPS[0].id;
+        if (phase === "leaderboard" && (boardOwner !== profileOwner() || (boardMap && !mapOpen(boardMap - 1)))) loadLeaderboard();
       }
       if (wRef && world === wRef && typeof awarded === "number") {
         wRef.earned = awarded;
