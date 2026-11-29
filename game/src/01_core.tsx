@@ -1232,7 +1232,9 @@ function applyContrast(ctx: Ctx, pct: number, fn: any) {
   st.pct = pct;
   try { fn(); } finally { st.pct = prev; ctx.restore(); }
 }
-function applyBgContrast(ctx: Ctx, fn: any) { applyContrast(ctx, VISUAL_CONTRAST.bg, fn); }
+function applyBgContrast(ctx: Ctx, fn: any, mapId: string) {
+  applyContrast(ctx, VISUAL_CONTRAST.bg + (mapId === "lava" ? 5 : 0), fn);
+}
 var LAVA_CONTRAST_BONUS = 7;
 function applyPlatContrast(ctx: Ctx, fn: any, mapId?: string) {
   applyContrast(ctx, VISUAL_CONTRAST.platforms + (mapId === "lava" ? LAVA_CONTRAST_BONUS : 0), fn);

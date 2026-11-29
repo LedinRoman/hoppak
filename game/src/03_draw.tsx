@@ -4,7 +4,7 @@ var SKY: any = {
   city: [[0, "#2a1868", "#622c9a", "#e66e9a"], [700, "#222c7c", "#4854ba", "#9c7ee6"], [1600, "#1e2678", "#3444aa", "#666ce0"], [3000, "#1a1860", "#3a2898", "#7a3ec8"]],
   jungle: [[0, "#185c74", "#2ca098", "#96e896"], [700, "#1e709e", "#38b4c8", "#a8f0c8"], [1600, "#205898", "#4290d8", "#92d4ff"], [3000, "#263888", "#5064c4", "#86a8f8"]],
   ice: [[0, "#2c68a8", "#58ace8", "#c4f2ff"], [700, "#2658a4", "#4ea2e6", "#b2e8ff"], [1600, "#264c9e", "#4e80d4", "#a8c8ff"], [3000, "#2c3c94", "#5a5ec4", "#b096f4"]],
-  lava: [[0, "#5a1c36", "#b83a38", "#ff9648"], [700, "#642248", "#c84644", "#ffaa58"], [1600, "#562468", "#a83e68", "#f67c68"], [3000, "#482278", "#8e3a92", "#e8648c"]],
+  lava: [[0, "#692338", "#c8483a", "#ffa050"], [700, "#742944", "#d65046", "#ffb15b"], [1600, "#662960", "#b9475f", "#ff8669"], [3000, "#562870", "#a04185", "#f06d86"]],
   aqua: [[0, "#126096", "#2098c8", "#68e6e8"], [700, "#16589c", "#268cd0", "#58d4f0"], [1600, "#204ea4", "#367ce0", "#68b8ff"], [3000, "#2a44a8", "#4e66e4", "#8a9eff"]],
   space: [[0, "#242078", "#4838b8", "#8264f4"], [700, "#1e2e8c", "#3a56d0", "#64a4f8"], [1600, "#2a2284", "#5a34be", "#a458e8"], [3000, "#24248a", "#4844c4", "#7888f8"]]
 };
@@ -70,6 +70,9 @@ function drawPeaks(ctx: Ctx, baseY: number, seed: number, col: string, capCol: s
 }
 function drawBg(ctx: Ctx, camY: number, tick: number, skin: string, menu?: boolean) {
   var map = mapInfo(skin).id;
+  applyBgContrast(ctx, function () { drawBgLayers(ctx, camY, tick, map, menu); }, map);
+}
+function drawBgLayers(ctx: Ctx, camY: number, tick: number, map: string, menu?: boolean) {
   var alt = Math.max(0, -camY - (LH - 70));
   var m = alt / PX_PER_M;
   var sky = skyAt(map, m);
@@ -632,6 +635,29 @@ function holeDarkenCanvas(cv: any, mul: number) {
   }
   c.putImageData(img, 0, 0);
 }
+var mobRimCache: any = {};
+function mobRimCanvas(cv: HTMLCanvasElement, m: any, pad: number) {
+  var out = document.createElement("canvas");
+  var fw = m.fw + 2 * pad, fh = m.fh + 2 * pad;
+  out.width = fw * m.n; out.height = fh;
+  var g = out.getContext("2d");
+  if (!g) return null;
+  var offsets = [[-2, 0], [2, 0], [0, -2], [0, 2], [-1, -1], [1, -1], [-1, 1], [1, 1]];
+  for (var i = 0; i < m.n; i++) {
+    for (var j = 0; j < offsets.length; j++) {
+      var p = offsets[j];
+      g.drawImage(cv, i * m.fw, 0, m.fw, m.fh, i * fw + pad + p[0], pad + p[1], m.fw, m.fh);
+    }
+  }
+  g.globalCompositeOperation = "source-in";
+  g.fillStyle = "#f5c79d";
+  g.fillRect(0, 0, out.width, out.height);
+  g.globalCompositeOperation = "source-over";
+  for (var f = 0; f < m.n; f++) {
+    g.drawImage(cv, f * m.fw, 0, m.fw, m.fh, f * fw + pad, pad, m.fw, m.fh);
+  }
+  return out;
+}
 function drawMobSprite(ctx: Ctx, kind: string, x: number, y: number, frame: number, flip: boolean) {
   var m = MOB_SPRITES[kind];
   if (!m || !m.src) return false;
@@ -644,14 +670,20 @@ function drawMobSprite(ctx: Ctx, kind: string, x: number, y: number, frame: numb
   if (!cv) return false;
   var f = Math.max(0, Math.min(m.n - 1, frame | 0));
   var sc = m.scale != null ? m.scale : 1;
-  var dw = m.fw * sc, dh = m.fh * sc, dx = x + (m.ox || 0), dy = y + (m.oy || 0);
+  var pad = 0;
+  if (m.rim) {
+    if (mobRimCache[kind] === undefined) mobRimCache[kind] = mobRimCanvas(cv, m, 2);
+    if (mobRimCache[kind]) { cv = mobRimCache[kind]; pad = 2; }
+  }
+  var fw = m.fw + 2 * pad, fh = m.fh + 2 * pad;
+  var dw = fw * sc, dh = fh * sc, dx = x + (m.ox || 0) - pad * sc, dy = y + (m.oy || 0) - pad * sc;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   if (flip) {
     /* 64-px sheets flip about the sprite's own centre. The ray keeps its original pivot (hitbox 16 + ox). */
-    if (sc !== 1) { ctx.translate(dx + dw, dy); ctx.scale(-1, 1); ctx.drawImage(cv, f * m.fw, 0, m.fw, m.fh, 0, 0, dw, dh); }
+    if (sc !== 1) { ctx.translate(dx + dw, dy); ctx.scale(-1, 1); ctx.drawImage(cv, f * fw, 0, fw, fh, 0, 0, dw, dh); }
     else { ctx.translate(x + 16 - m.ox, y + m.oy); ctx.scale(-1, 1); ctx.drawImage(cv, f * m.fw, 0, m.fw, m.fh, 0, 0, m.fw, m.fh); }
-  } else ctx.drawImage(cv, f * m.fw, 0, m.fw, m.fh, dx, dy, dw, dh);
+  } else ctx.drawImage(cv, f * fw, 0, fw, fh, dx, dy, dw, dh);
   ctx.restore();
   return true;
 }

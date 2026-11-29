@@ -1406,7 +1406,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     };
   }
   function drawMenu() {
-    applyBgContrast(ctx, function () { drawBg(ctx, MENU_CAM(), ui, save.bg, true); });
+    drawBg(ctx, MENU_CAM(), ui, save.bg, true);
     dimView(ctx, "rgba(18,14,44,0.14)");
     var x = colX();
     var L = menuFrame();
@@ -1645,7 +1645,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     ctx.restore();
   }
   function drawShop() {
-    applyBgContrast(ctx, function () { drawBg(ctx, MENU_CAM(), ui, save.bg, true); });
+    drawBg(ctx, MENU_CAM(), ui, save.bg, true);
     dimView(ctx, "rgba(18,14,44,0.32)");
     var x = colX();
     /* If the card would be too short for a readable jumping hero, tighten the title and grid first. */
@@ -1796,7 +1796,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     rect(ctx, x, y, Math.max(0, Math.round(w * clamp(f, 0, 1))), h, col);
   }
   function drawCamp() {
-    applyBgContrast(ctx, function () { drawBg(ctx, MENU_CAM(), ui, save.bg, true); });
+    drawBg(ctx, MENU_CAM(), ui, save.bg, true);
     /* Keep the current map background; a stronger dim/desaturate overlay lowers contrast without a new solid fill. */
     dimView(ctx, "rgba(18,14,44,0.56)");
     var x = colX();
@@ -1959,6 +1959,24 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (it.type === "mob") return MOBS[it.kind].name;
     if (it.type === "bonus") return it.B.name || t('ency.bonus.bigcoin');
     return it.M.name;
+  }
+  function encyGridName(it: any, maxW: number) {
+    var name = encyItemName(it);
+    if (hudWidth(name, "S") <= maxW) return name;
+    if (it.open && it.type === "mob") {
+      switch (it.kind) {
+        case "armadillo": name = t('ency.short.armadillo'); break;
+        case "ashray": name = t('ency.short.ashray'); break;
+        case "cinderspirit": name = t('ency.short.cinderspirit'); break;
+        case "frost": name = t('ency.short.frost'); break;
+        case "hole": name = t('ency.short.hole'); break;
+      }
+      if (hudWidth(name, "S") <= maxW) return name;
+    }
+    name = hudChars(name).trim();
+    var end = 0;
+    while (end < name.length && hudWidth(name.slice(0, end + 1) + "...", "S") <= maxW) end++;
+    return name.slice(0, end).trim() + "...";
   }
   function encyBonusCanvas(kind: string) {
     var key = "bonus:" + kind;
@@ -2155,22 +2173,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var kind = it.type === "hero" ? (CHARS[it.i] || CHARS[0]).id : it.kind;
       encyDrawArt(encyItemArt(it), innerX, innerY, innerW, innerArt, 0, encyArtAlign(kind, it.type));
     }
-    var name = encyItemName(it);
-    var lines = hudLines(name, "S", w - ENCY_PAD * 2);
-    var ny = y + artH + 1;
-    var li, col = open ? HUDCOL.main : HUDCOL.secondary;
-    ctx.save();
-    ctx.beginPath(); ctx.rect(x + 2, ny, w - 4, nameBand - 1); ctx.clip();
-    for (li = 0; li < lines.length && li < 2; li++) {
-      hudText(ctx, lines[li], x + w / 2, ny + li * HUD_S.line, col, "S", "center");
-    }
-    ctx.restore();
+    var name = encyGridName(it, w - 4);
+    hudText(ctx, name, x + w / 2, y + artH + 1, open ? HUDCOL.main : HUDCOL.secondary, "S", "center");
   }
   function drawEncyGrid(x: number, top: number, bot: number, clipBot?: number) {
     var items = encyItems();
     var cols = ENCY_COLS, gap = 4;
     var cw = Math.floor((152 - gap) / 2);
-    var nameBand = (encyTab === "maps") ? (HUD_S.line + 3) : (HUD_S.line * 2 + 2);
+    var nameBand = HUD_S.line + 3;
     var viewH = bot - top;
     var totalRows = Math.max(1, Math.ceil(items.length / cols));
     var hint = encyHintMode();
@@ -2260,7 +2270,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     ctx.beginPath(); ctx.rect(x, top, 152, h); ctx.clip();
     var pad = ENCY_PAD, gap = 4;
     var name = encyItemName(it);
-    var nameLines = hudLines(name, "M", 152 - pad * 2);
+    var titleW = 152 - pad * 2;
+    var tightTitle = name.split(" ").some(function (word) { return hudWidth(word, "M") > titleW; }) ? 1 : 0;
+    var nameLines = hudLines(name, "M", titleW, tightTitle);
     var body: string[] = [], extra: string[] = [], bi;
     if (!open) {
       if (it.type === "map") {
@@ -2301,7 +2313,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     var ty = artY + artBoxH + gap, li;
     for (li = 0; li < nameLines.length; li++) {
-      hudText(ctx, nameLines[li], LW / 2, ty + li * HUD_M.line, open ? HUDCOL.main : HUDCOL.secondary, "M", "center");
+      hudText(ctx, nameLines[li], LW / 2, ty + li * HUD_M.line, open ? HUDCOL.main : HUDCOL.secondary, "M", "center", tightTitle);
     }
     ty += nameLines.length * HUD_M.line;
     for (li = 0; li < body.length; li++) {
@@ -2314,7 +2326,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     ctx.restore();
   }
   function drawEncy() {
-    applyBgContrast(ctx, function () { drawBg(ctx, MENU_CAM(), ui, save.bg, true); });
+    drawBg(ctx, MENU_CAM(), ui, save.bg, true);
     dimView(ctx, "rgba(18,14,44,0.34)");
     var x = colX();
     var ty = contentTop();
@@ -2382,7 +2394,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
 
   function drawLobby() { /* UI only: bot lobby now, online room UI can hook here later */
-    applyBgContrast(ctx, function () { drawBg(ctx, MENU_CAM(), ui, menuMap(), true); });
+    drawBg(ctx, MENU_CAM(), ui, menuMap(), true);
     dimView(ctx, "rgba(18,14,44,0.32)");
     var x = colX();
     var hdLobby = header(t('lobby.with_bots'), TYPE.M);
@@ -2621,7 +2633,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var shx = w.shake > 0 ? (w.tick % 2 ? 1 : -1) * Math.ceil(w.shake / 3) : 0;
     ctx.save();
     ctx.translate(shx, 0);
-    applyBgContrast(ctx, function () { drawBg(ctx, cam, w.tick, w.map); });
+    drawBg(ctx, cam, w.tick, w.map);
     ctx.save();
     /* Clip in device pixels (ceil left / floor right) so a fractional scale cannot leak a 1 px sliver into the pads. */
     var mclip = ctx.getTransform();
@@ -3109,7 +3121,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function drawResults() {
     hits = [];
     resultLay = [];
-    applyBgContrast(ctx, function () { drawBg(ctx, world.cameraY, ui, world.map); });
+    drawBg(ctx, world.cameraY, ui, world.map);
     dimView(ctx, "rgba(18,14,44,0.36)");
     var x = colX();
     var bot = Math.round(insetBottomUiCss() / Math.max(0.01, cssScale || 1));
@@ -3369,7 +3381,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     ctx: ctx, btn: btn, header: header, belowBand: contentTop, markBox: markBox, colX: colX, say: say, openMaps: openMaps, heroOwned: heroOwned, accountName: accountName, relayout: function () { resize(); },
     sessionReplaced: onSessionReplaced,
     sessionOk: onSessionOk,
-    bg: function () { applyBgContrast(ctx, function () { drawBg(ctx, MENU_CAM(), ui, menuMap(), true); }); dimView(ctx, "rgba(18,14,44,0.32)"); },
+    bg: function () { drawBg(ctx, MENU_CAM(), ui, menuMap(), true); dimView(ctx, "rgba(18,14,44,0.32)"); },
     ui: function () { return ui; }, save: function () { return save; }, saveNow: function () { writeSave(save); },
     world: function () { return world; }, phase: function () { return phase; },
     setPhase: function (p: string) { if (!sessionNote) phase = p; }, goMenu: goMenu,

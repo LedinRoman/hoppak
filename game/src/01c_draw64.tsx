@@ -77,9 +77,40 @@ function coinUiSize() {
   return m && m.cw ? m.cw * 0.5 : 6;
 }
 function bg64(map: string) { return (ART64 && ART64.bg && ART64.bg[map]) ? ART64.bg[map] : null; }
+var bgStripTailCache: any = {};
+function bgStripTail(cv: HTMLCanvasElement, key: string, color: string) {
+  if (bgStripTailCache[key]) return bgStripTailCache[key];
+  var out = document.createElement("canvas");
+  out.width = cv.width; out.height = cv.height;
+  var g = out.getContext("2d");
+  if (!g) return cv;
+  g.drawImage(cv, 0, 0);
+  var pixels = new Uint32Array(g.getImageData(0, 0, out.width, out.height).data.buffer);
+  var last = out.height - 1, edge = last;
+  /* Some of the packed horizon art already contains an extruded last row. */
+  while (edge > 0) {
+    var row = (edge - 1) * out.width, x = 0;
+    while (x < out.width && pixels[row + x] === pixels[last * out.width + x]) x++;
+    if (x !== out.width) break;
+    edge--;
+  }
+  var fadeDepth = 10;
+  var end = last - edge >= fadeDepth ? edge + 1 : out.height;
+  var start = Math.max(0, end - fadeDepth);
+  var fade = g.createLinearGradient(0, start, 0, end - 0.5);
+  fade.addColorStop(0, color + "00");
+  fade.addColorStop(1, color);
+  g.fillStyle = fade;
+  g.fillRect(0, start, out.width, end - start);
+  g.fillStyle = color;
+  if (end < out.height) g.fillRect(0, end, out.width, out.height - end);
+  bgStripTailCache[key] = out;
+  return out;
+}
 /** A full-width background strip (160 px tile), tiled over the side padding; below it, the bottom colour. */
 function drawBgStrip64(ctx: Ctx, b: any, k: string, top: number) {
-  var cv = art64Cv("bg:" + b.__id + k, b[k]);
+  var key = "bg:" + b.__id + k;
+  var cv = art64Cv(key, b[k]);
   if (!cv) return;
   top = Math.round(top);
   if (top >= viewY1()) return;
@@ -89,41 +120,18 @@ function drawBgStrip64(ctx: Ctx, b: any, k: string, top: number) {
      neighbours, so the joins are continuous instead of a hard vertical seam. Art is unchanged. */
   var xc = Math.round((LW - w) / 2);
   var n0 = Math.floor((viewX0() - xc) / w);
-  var y1v = viewY1();
-  /* Tile the strip's own bottom rows to the view edge (integer, no stretch). A solid fill
-     used to show as a hard band on tall menu views; a 1-px sample stretched to fill would
-     look like dark vertical streaks. */
-  if (top + h < y1v) tileBgStripBand64(ctx, b, k, top + h, y1v - top - h, Math.max(0, h - 8), Math.min(8, h));
+  var bottom = top + h, y1v = viewY1(), fill = b[k + "Fill"];
+  if (fill) {
+    cv = bgStripTail(cv, key, fill);
+    if (bottom < y1v) {
+      ctx.fillStyle = fill;
+      ctx.fillRect(Math.floor(viewX0()) - 1, bottom - 1, Math.ceil(viewW()) + 2, Math.ceil(y1v) - bottom + 1);
+    }
+  }
   for (var n = n0; xc + n * w < LW + VIEW_PAD; n++) {
     var tx = xc + n * w;
     if ((n & 1) === 0) ctx.drawImage(cv, tx, top);
     else { ctx.save(); ctx.translate(tx + w, top); ctx.scale(-1, 1); ctx.drawImage(cv, 0, 0); ctx.restore(); }
-  }
-}
-/** Repeat a source band of a 160-wide background strip at native size, mirrored like the strip itself. */
-function tileBgStripBand64(ctx: Ctx, b: any, k: string, destTop: number, destH: number, srcY: number, srcH: number) {
-  var cv = art64Cv("bg:" + b.__id + k, b[k]);
-  if (!cv || destH <= 0 || srcH <= 0) return;
-  destTop = Math.round(destTop);
-  destH = Math.round(destH);
-  srcY = Math.max(0, Math.round(srcY));
-  srcH = Math.max(1, Math.round(srcH));
-  var w = b[k + "W"], maxH = b[k + "H"] || cv.height;
-  if (srcY >= maxH) return;
-  if (srcY + srcH > maxH) srcH = maxH - srcY;
-  if (srcH <= 0) return;
-  var xc = Math.round((LW - w) / 2);
-  var n0 = Math.floor((viewX0() - xc) / w);
-  ctx.imageSmoothingEnabled = false;
-  if ((ctx as any).webkitImageSmoothingEnabled !== undefined) (ctx as any).webkitImageSmoothingEnabled = false;
-  var y, n, tx, dh;
-  for (y = destTop; y < destTop + destH; y += srcH) {
-    dh = Math.min(srcH, destTop + destH - y);
-    for (n = n0; xc + n * w < LW + VIEW_PAD; n++) {
-      tx = xc + n * w;
-      if ((n & 1) === 0) ctx.drawImage(cv, 0, srcY, w, dh, tx, y, w, dh);
-      else { ctx.save(); ctx.translate(tx + w, y); ctx.scale(-1, 1); ctx.drawImage(cv, 0, srcY, w, dh, 0, 0, w, dh); ctx.restore(); }
-    }
   }
 }
 /* First strip row (from the top) that is opaque across the whole width: anything stacked behind may end

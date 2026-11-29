@@ -18,13 +18,13 @@ function hudKey(ch: string) {
 function hudGlyph(ch: string) {
   return HUD_S_GLYPHS[hudKey(ch)] || null;
 }
-function hudAdv(ch: string, role: string) {
+function hudAdv(ch: string, role: string, tight: number) {
   var m = hudRole(role);
   if (ch === " ") return m.space;
-  return hudGlyph(ch) ? m.adv : 0;
+  return hudGlyph(ch) ? m.adv - tight : 0;
 }
 /* Width of the ink+outline bbox. y in hudText is the top of this box. */
-function hudWidth(s: string, role?: string) {
+function hudWidth(s: string, role?: string, tight = 0) {
   var m = hudRole(role || "S");
   s = String(s || "");
   var pen = m.outline, maxX = 0, i, mat, gx, gy, k = m.outline, has = false;
@@ -34,7 +34,7 @@ function hudWidth(s: string, role?: string) {
     if (!mat) continue;
     has = true;
     maxX = Math.max(maxX, pen + m.gw + k);
-    pen += m.adv;
+    pen += m.adv - tight;
   }
   if (!has) return 0;
   return maxX;
@@ -48,17 +48,17 @@ function hudChars(s: string) {
   }
   return out;
 }
-function hudLines(s: string, role: string, maxW: number) {
+function hudLines(s: string, role: string, maxW: number, tight = 0) {
   s = hudChars(s);
   if (!s) return [""];
-  if (hudWidth(s, role) <= maxW) return [s];
+  if (hudWidth(s, role, tight) <= maxW) return [s];
   var parts = s.split(" "), lines: string[] = [], cur = "", i, try_;
   function flush() { if (cur) { lines.push(cur); cur = ""; } }
   function pushWord(w: string) {
     if (!w) return;
-    if (hudWidth(w, role) <= maxW) {
+    if (hudWidth(w, role, tight) <= maxW) {
       try_ = cur ? (cur + " " + w) : w;
-      if (hudWidth(try_, role) <= maxW) cur = try_;
+      if (hudWidth(try_, role, tight) <= maxW) cur = try_;
       else { flush(); cur = w; }
       return;
     }
@@ -67,7 +67,7 @@ function hudLines(s: string, role: string, maxW: number) {
     var acc = "", j, ch;
     for (j = 0; j < w.length; j++) {
       ch = w[j];
-      if (hudWidth(acc + ch, role) <= maxW) acc += ch;
+      if (hudWidth(acc + ch, role, tight) <= maxW) acc += ch;
       else { if (acc) lines.push(acc); acc = ch; }
     }
     cur = acc;
@@ -104,11 +104,11 @@ function hudGlyphCanvas(ch: string, role: string, color: string, outline: string
   return cv;
 }
 /* x,y = top-left of the ink+outline bbox (or its centre / right edge if align is set). */
-function hudText(ctx: Ctx, s: string, x: number, y: number, color: string, role?: string, align?: string) {
+function hudText(ctx: Ctx, s: string, x: number, y: number, color: string, role?: string, align?: string, tight = 0) {
   role = role === "M" ? "M" : "S";
   var m = hudRole(role);
   s = hudChars(s);
-  var w = hudWidth(s, role);
+  var w = hudWidth(s, role, tight);
   var xx = Math.round(align === "center" ? x - w / 2 : align === "right" ? x - w : x);
   var yy = Math.round(y);
   var outline = HUDCOL.outline, pen = xx + m.outline, i, ch, cv;
@@ -119,7 +119,7 @@ function hudText(ctx: Ctx, s: string, x: number, y: number, color: string, role?
     if (ch === " ") { pen += m.space; continue; }
     cv = hudGlyphCanvas(ch, role, color, outline);
     if (cv) ctx.drawImage(cv, Math.round(pen - m.outline), yy);
-    pen += hudAdv(ch, role);
+    pen += hudAdv(ch, role, tight);
   }
   return w;
 }
