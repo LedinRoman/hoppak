@@ -3052,14 +3052,16 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (!open) {
       if (it.type === "map" && it.i > 0) {
         body = hudLines(t('ency.map.need_m', { n: MAPS[it.i - 1].goal }), "S", 152 - pad * 2);
-        extra = hudLines(t('ency.map.need_prev'), "S", 152 - pad * 2);
+        extra.push(t('ency.map.need_prev'));
       } else if (it.type === "mob") {
         body = hudLines(t('ency.meet'), "S", 152 - pad * 2);
+      } else if (it.type === "hero") {
+        body = hudLines(t('ency.hero.unlock'), "S", 152 - pad * 2);
       }
     } else if (it.type === "hero") {
       var H = CHARS[it.i];
       body = hudLines(H.type + " · " + H.abName, "S", 152 - pad * 2);
-      extra = hudLines(encyDesc("hero", H.id), "S", 152 - pad * 2);
+      extra.push(encyDesc("hero", H.id));
     } else if (it.type === "mob") {
       body = hudLines(encyDesc("mob", it.kind), "S", 152 - pad * 2);
       var apps = encyAppearances(it.kind);
@@ -3073,6 +3075,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (it.M.goal) extra.push(t('score.goal', { n: it.M.goal }));
       extra.push(t('score.record', { n: mapBest(it.i) }));
     }
+    extra = extra.flatMap(function (line) { return hudLines(line, "S", titleW); });
     var textH = nameLines.length * HUD_M.line + body.length * HUD_S.line + extra.length * HUD_S.line + (extra.length ? 2 : 0);
     var artBoxH = Math.max(40, h - pad - gap - textH - pad);
     var artBoxW = 152 - pad * 2;

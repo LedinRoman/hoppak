@@ -406,6 +406,7 @@
   "ency.appears": "{name} · С {n} М",
   "ency.opened": "ОТКРЫТО {n}/{total}",
   "ency.meet": "ВСТРЕТЬ В ИГРЕ, ЧТОБЫ ОТКРЫТЬ",
+  "ency.hero.unlock": "ОТКРОЙ ГЕРОЯ В МАГАЗИНЕ, ЧТОБЫ УЗНАТЬ О НЁМ БОЛЬШЕ.",
   "ency.map.need_m": "{n} М",
   "ency.map.need_prev": "НА ПРОШЛОЙ КАРТЕ"
 }

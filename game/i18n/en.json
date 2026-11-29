@@ -400,6 +400,7 @@
   "ency.appears": "{name} · FROM {n} M",
   "ency.opened": "OPEN {n}/{total}",
   "ency.meet": "MEET IT IN A RUN TO UNLOCK",
+  "ency.hero.unlock": "UNLOCK THIS HERO IN THE SHOP TO LEARN MORE.",
   "ency.map.need_m": "{n} M",
   "ency.map.need_prev": "ON THE PREVIOUS MAP"
 }

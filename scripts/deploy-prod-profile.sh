@@ -104,9 +104,41 @@ if room_image:
     if version == "0.94":
         with os.fdopen(3) as current_config:
             services = json.load(current_config)["services"]
+        prefix = " " * child
+        game_networks = services["game"].get("networks") or {"default": None}
+        database_networks = services["pg_prod"].get("networks") or {"default": None}
+        profile_networks = services["profile_prod"].get("networks") or {"default": None}
+        shared = set(database_networks).intersection(profile_networks)
+        if not shared:
+            sys.exit("Production profile and database have no shared Compose network")
+        if not set(game_networks).intersection(shared):
+            network = sorted(shared)[0]
+            if services["game"].get("network_mode"):
+                sys.exit("Unexpected network mode on the production game service")
+            header = re.search(rf"(?m)^{prefix}networks:[ \t]*(?:#[^\n]*)?\n", body)
+            if not header:
+                inline = re.search(rf"(?m)^{prefix}networks:[ \t]*[^\n]*\n", body)
+                if inline:
+                    joined = json.dumps({**game_networks, network: {}})
+                    body = body[:inline.start()] + f"{prefix}networks: {joined}\n" + body[inline.end():]
+                else:
+                    body += prefix + "networks:\n" + "".join(
+                        f"{prefix}  - {json.dumps(key)}\n" for key in (*game_networks, network))
+            else:
+                tail = body[header.end():]
+                boundary = re.search(rf"(?m)^[ ]{{0,{child}}}(?!-[ \t])[^ #\s]", tail)
+                end = header.end() + (boundary.start() if boundary else len(tail))
+                block = body[header.end():end]
+                first = re.search(r"(?m)^( +)([^#\s])", block)
+                if first and first[2] != "-":
+                    line = f"{first[1]}{json.dumps(network)}: {{}}\n"
+                else:
+                    indent = first[1] if first else prefix + "  "
+                    line = f"{indent}- {json.dumps(network)}\n"
+                body = body[:header.end()] + line + body[header.end():]
+            print("Added the profile database network to the production game service")
         if not services["game"].get("environment", {}).get("DATABASE_URL"):
             db = services["profile_prod"]["environment"]["DATABASE_URL"].replace("$", "$$")
-            prefix = " " * child
             env = re.search(rf"(?m)^{prefix}environment:[ \t]*(?:\{{\}}|\[\])?[ \t]*(?:#[^\n]*)?\n", body)
             if not env:
                 if re.search(rf"(?m)^{prefix}environment:", body):
@@ -146,6 +178,12 @@ for service, image in [("profile_prod", sys.argv[1]), ("game", sys.argv[2])]:
     url = urlparse(database or "")
     if url.hostname != "pg_prod" or url.path != "/hoppak":
         sys.exit("Unexpected database for production " + service)
+if sys.argv[3] == "0.94":
+    shared = set(services["game"].get("networks") or {"default": None})
+    for service in ("profile_prod", "pg_prod"):
+        shared.intersection_update(services[service].get("networks") or {"default": None})
+    if not shared:
+        sys.exit("The production game service cannot reach the profile database network")
 ' "$image" "$room_image" "$version"
 
 docker exec hopper-postgres sh -ec 'pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$backup/database.dump"

@@ -1,28 +1,24 @@
-/* Encyclopedia card descriptions.
-   This is the table to edit: placeholder copy for now.
-   Roman will replace each line with lore and a short joke.
-   Heroes are keyed by CHARS id, mobs by kind, maps by MAPS id.
-   HUD font S wraps these lines; it never shrinks the type. Keep them short. */
+/* Encyclopedia copy keyed by hero, mob, and map IDs. Keep paragraphs short for the pixel font. */
 var ENCY_BLURB: any = {
   ru: {
     hero: {
-      pilot: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
-      pirate: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
-      ninja: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
-      robot: "ВКЛЮЧАЕТ ЩИТ, КАК БОНУС.",
-      mage: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
-      knight: "ПИКЕ ЩИТОМ ВНИЗ. ДО ДВУХ ЗАРЯДОВ. С ПЛАТФОРМЫ — СУПЕРПРЫЖОК."
+      pilot: "КАПИТАН ЛЕТАЕТ БЕЗ САМОЛЁТА. РАНЕЦ ДАЁТ КОРОТКИЙ РЫВОК ВВЕРХ.",
+      pirate: "ПРОМЕНЯЛ МАЧТУ НА КРЮК. БЬЁТ МОБА ВЫШЕ И ОТСКАКИВАЕТ. БЕЗ ЦЕЛИ ЦЕПЛЯЕТСЯ ЗА ВЕРХНЮЮ ПЛАТФОРМУ.",
+      ninja: "СТЕНА ДЛЯ НЕГО КАК СТУПЕНЬКА. ВКЛЮЧИ СПОСОБНОСТЬ, ПРИЦЕПИСЬ К КРАЮ И ТАПНИ ДЛЯ ОТСКОКА.",
+      robot: "ПРОЧНЫЙ КОРПУС, ЕЩЁ ПРОЧНЕЕ ЩИТ. ЩИТ БЛОКИРУЕТ ОДИН УДАР.",
+      mage: "У НЕГО СВОЙ ЛИФТ. ШЕСТЬ МОНЕТ ЗАРЯЖАЮТ ТЕЛЕПОРТ НА БЕЗОПАСНУЮ ПЛАТФОРМУ НА 40-50 М ВЫШЕ.",
+      knight: "ЩИТ ВПЕРЁД! ТАРАН БЬЁТ ВНИЗ И ПОДБРАСЫВАЕТ ВВЕРХ ОТ МОБА ИЛИ ПЛАТФОРМЫ. НА СТАРТЕ ДВА ЗАРЯДА."
     },
     mob: {
-      blob: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
-      trash: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
-      bat: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
-      hole: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
-      ufo: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
-      frog: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
-      parrot: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
-      snake: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
-      monkey: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
+      blob: "МЕДЛЕННО ПОЛЗЁТ ПО КРЫШЕ. ПРЫГАЙ СВЕРХУ, ЧТОБЫ ОТ НЕГО ОТСКОЧИТЬ.",
+      trash: "ЗАНЯЛ МЕСТО НА КРЫШЕ. СБОКУ ОТТАЛКИВАЕТ, СВЕРХУ СРАБАТЫВАЕТ КАК СТУПЕНЬКА.",
+      bat: "ВЫЛЕТАЕТ ИЗ ТЕМНОТЫ И ПЕРЕСЕКАЕТ ЭКРАН. ЗАХОДИ НА НЕЁ СВЕРХУ.",
+      hole: "ТЯНЕТ ГЕРОЯ К ЦЕНТРУ. ДЕРЖИСЬ НА РАССТОЯНИИ И ОБХОДИ ВОРОНКУ ПО КРАЮ.",
+      ufo: "ЛЕТАЕТ МЕЖДУ ПЛАТФОРМАМИ И СТРЕЛЯЕТ. ПРОСКАКИВАЙ МИМО, ПОКА ПУТЬ СВОБОДЕН.",
+      frog: "СКАЧЕТ ПО СВОЕЙ ПЛАТФОРМЕ. ДОЖДИСЬ, КОГДА ЖАБА ПРИЗЕМЛИТСЯ, И ПРЫГАЙ СВЕРХУ.",
+      parrot: "ЛЕТИТ ПОПЕРЁК ЭКРАНА И НЫРЯЕТ ВНИЗ. СЛЕДИ ЗА ЕГО ТРАЕКТОРИЕЙ.",
+      snake: "СВИСАЕТ С ПЛАТФОРМЫ И ХВАТАЕТ СБОКУ. ПОПАДИ СВЕРХУ ПО ГОЛОВЕ, ЧТОБЫ ОТСКОЧИТЬ.",
+      monkey: "КИДАЕТ ОРЕХИ ПО ДУГЕ. СБОКУ ОТТАЛКИВАЕТ. СВЕРХУ ОТ НЕЁ МОЖНО ОТСКОЧИТЬ.",
       penguin: "ХОДИТ ПО ПЛАТФОРМЕ. УВЕРНИСЬ СБОКУ ИЛИ ПРЫГНИ СВЕРХУ.",
       owl: "ЛЕТАЕТ ПОПЕРЁК ЭКРАНА. ПРЫЖОК СВЕРХУ ПОЗВОЛЯЕТ ОТСКОЧИТЬ.",
       frost: "СТРЕЛЯЕТ ЛЬДОМ ВНИЗ. ПОПАДАНИЕ НЕНАДОЛГО ЗАМОРАЖИВАЕТ ГЕРОЯ.",
@@ -40,32 +36,33 @@ var ENCY_BLURB: any = {
       comet: "МИГАЕТ ПЕРЕД РЫВКОМ ПОПЕРЁК ЭКРАНА. ХВОСТ БЕЗОПАСЕН."
     },
     map: {
-      city: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
-      jungle: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
-      lava: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
+      city: "НОЧНЫЕ КРЫШИ И СВЕТЯЩИЕСЯ ОКНА. ИЩИ ПРУЖИНЫ, ЧТОБЫ ПЕРЕПРЫГНУТЬ СРАЗУ НЕСКОЛЬКО ПЛАТФОРМ.",
+      jungle: "ПРИГОТОВЬСЯ ПРЫГАТЬ С ВЕТКИ НА ВЕТКУ. УПРУГИЕ ПЛАТФОРМЫ ПОДБРАСЫВАЮТ ВЫШЕ ОБЫЧНОГО.",
+      ice: "ПОСЛЕ ПРЫЖКА СО ЛЬДА ГЕРОЙ СИЛЬНЕЕ ДВИГАЕТСЯ ВБОК. ЛЕДЯНОЙ СЛЕД У НОГ ПОКАЗЫВАЕТ, ЧТО ЭФФЕКТ ЕЩЁ ДЕЙСТВУЕТ.",
+      lava: "РАСКАЛЁННАЯ ПЛАТФОРМА ПОДБРАСЫВАЕТ ВВЕРХ И РУШИТСЯ. НА ОБРАТНОМ ПУТИ ИЩИ ДРУГУЮ ОПОРУ.",
       aqua: "ПУЗЫРЬ ПОДНИМАЕТ ГЕРОЯ. РУЛИ ВБОК. КОГДА ПУЗЫРЬ ЛОПНЕТ, ГЕРОЙ ПРЫГНЕТ.",
       space: "АНТИГРАВИТАЦИОННЫЕ ПЛАТФОРМЫ НА МИГ ОСЛАБЛЯЮТ ПРИТЯЖЕНИЕ ПОСЛЕ ПРЫЖКА."
     }
   },
   en: {
     hero: {
-      pilot: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
-      pirate: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
-      ninja: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
-      robot: "TURNS ON THE SHIELD, SAME AS THE BONUS.",
-      mage: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
-      knight: "DIVE WITH THE SHIELD. UP TO TWO CHARGES. SUPER JUMP FROM A PLATFORM."
+      pilot: "THE CAPTAIN FLIES WITHOUT A PLANE. THE JETPACK GIVES HIM A SHORT UPWARD BURST.",
+      pirate: "TRADED HIS MAST FOR A HOOK. HIT A MOB ABOVE AND BOUNCE. WITH NO TARGET, GRAB THE HIGHEST PLATFORM.",
+      ninja: "A WALL IS JUST ANOTHER STEP. ACTIVATE THE SKILL, CLING TO THE EDGE, THEN TAP TO JUMP OFF.",
+      robot: "TOUGH SHELL, TOUGHER SHIELD. THE SHIELD BLOCKS ONE HIT.",
+      mage: "HE BROUGHT HIS OWN LIFT. SIX COINS CHARGE A TELEPORT TO A SAFE PLATFORM 40-50 M ABOVE.",
+      knight: "SHIELD FIRST! DIVE DOWN AND BOUNCE OFF A MOB OR PLATFORM. START WITH TWO CHARGES."
     },
     mob: {
-      blob: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
-      trash: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
-      bat: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
-      hole: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
-      ufo: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
-      frog: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
-      parrot: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
-      snake: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
-      monkey: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
+      blob: "CRAWLS SLOWLY ALONG THE ROOF. LAND ON TOP TO BOUNCE.",
+      trash: "CLAIMED A SPOT ON THE ROOF. IT BUMPS YOU SIDEWAYS. USE IT AS A STEP FROM ABOVE.",
+      bat: "SWOOPS OUT OF THE DARK AND CROSSES THE SCREEN. APPROACH FROM ABOVE.",
+      hole: "PULLS THE HERO TOWARD ITS CORE. KEEP YOUR DISTANCE AND GO AROUND.",
+      ufo: "FLIES BETWEEN PLATFORMS AND FIRES. JUMP PAST WHEN THE WAY IS CLEAR.",
+      frog: "HOPS ALONG ITS PLATFORM. WAIT FOR IT TO LAND, THEN STOMP FROM ABOVE.",
+      parrot: "FLIES ACROSS THE SCREEN AND DIVES. WATCH WHICH WAY IT IS HEADING.",
+      snake: "HANGS FROM A PLATFORM AND GRABS FROM THE SIDE. LAND ON ITS HEAD TO BOUNCE.",
+      monkey: "LOBS NUTS IN AN ARC. BRUSH ITS SIDE AND YOU GET BUMPED. LAND ON TOP TO BOUNCE.",
       penguin: "PATROLS A PLATFORM. DODGE OR STOMP FROM ABOVE.",
       owl: "FLIES ACROSS THE SCREEN. STOMP IT TO BOUNCE.",
       frost: "SHOOTS ICE DOWNWARD. A HIT BRIEFLY FREEZES THE HERO.",
@@ -83,9 +80,10 @@ var ENCY_BLURB: any = {
       comet: "FLASHES BEFORE DASHING ACROSS THE SCREEN. THE TAIL IS SAFE."
     },
     map: {
-      city: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
-      jungle: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
-      lava: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
+      city: "ROOFTOPS AND LIT WINDOWS AFTER DARK. LOOK FOR SPRINGS TO SKIP SEVERAL PLATFORMS AT ONCE.",
+      jungle: "JUMP FROM BRANCH TO BRANCH. SPRINGY PLATFORMS SEND YOU HIGHER THAN A NORMAL JUMP.",
+      ice: "JUMP OFF ICE FOR STRONGER SIDEWAYS MOVEMENT. AN ICY TRAIL AT YOUR FEET SHOWS THE BOOST IS ACTIVE.",
+      lava: "A HOT PLATFORM BOUNCES YOU UP AND CRUMBLES. LOOK FOR A NEW PLACE TO LAND ON THE WAY BACK DOWN.",
       aqua: "RIDE A BUBBLE UP AND STEER SIDEWAYS. WHEN IT POPS, YOU JUMP.",
       space: "ANTI-GRAVITY PADS BRIEFLY REDUCE GRAVITY AFTER A JUMP."
     }
