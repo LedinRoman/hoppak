@@ -54,6 +54,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var pauseLay: any[] = [];
   var showProf = false;
   var runStats: any = null, runStatsOwner = "";
+  var boardMap = 0, boardPage = 0, boardRequest = 0, boardLoading = false, boardOwner = "", boardData: any = null;
+  var menuTabLayer: Ctx | null = null;
   var socialModel: any = null, socialOwner = "", socialLoading = false, socialReload = false, socialMissing = false, socialBusy = false;
   var inviteOwner = "", closedInvites = new Set<string>();
   var inviteNotice: { id: string; name: string; playUntil: number } | null = null;
@@ -415,6 +417,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function mapOpen(i: number) { return i === 0 || !!save.owned["map:" + MAPS[i].id]; }
   function mapBest(i: number) { return save.mapBest[MAPS[i].id] || 0; }
   function mapGoalMet(i: number) { return i > 0 && mapOpen(i - 1) && mapBest(i - 1) >= MAPS[i - 1].goal; }
+  function campaignComplete() {
+    return MAPS.every(function (_map: any, i: number) { return mapOpen(i) && (i === 0 || mapGoalMet(i)); });
+  }
   /* Campaign 2000 m line and results goal are solo-only. Co-op (online or bots) must not show it. */
   function showRunGoal() { return mode !== "squad" && !(world && world.net); }
   function openMaps() { var o: string[] = []; for (var i = 0; i < MAPS.length; i++) if (mapOpen(i)) o.push(MAPS[i].id); return o; }
@@ -989,6 +994,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (id === "invite:close" && inviteNotice && !socialBusy) { dismissGameInvite(inviteNotice.id); return; }
     if (id === "invite:join" && inviteNotice && !socialBusy && phase !== "play") { acceptGameInvite(inviteNotice.id); return; }
     if (id.indexOf("friend:") === 0 && phase === "friends") { friendTap(id); return; }
+    if (id.indexOf("board:") === 0 && phase === "leaderboard") { boardTap(id); return; }
     if (world && world.netRound && (id === "rematch" || id === "menu")) { if (id === "menu") { NET.leave(); goMenu(); } else NET.tap("net:rematch", netApi); return; }
     if (id === "start") {
       chooseRunBonuses(t('menu.play_label'), function (bonuses) { mode = "solo"; startRun(undefined, undefined, bonuses); });
@@ -1028,7 +1034,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (id.indexOf("ency:tab:") === 0) { encyTab = id.slice(9); encyCard = -1; encyPage = 0; encyScroll = 0; return; }
     if (id.indexOf("ency:card:") === 0) { var ei = parseInt(id.slice(10), 10); if (!isNaN(ei)) encyCard = ei; return; }
     if (id === "soon") { say(t('common.soon')); return; }
-    if (id === "tab:leagues") { say(t('menu.leagues_soon')); return; }
+    if (id === "tab:leagues") {
+      if (campaignComplete()) openLeaderboard();
+      else say(t('league.campaign_required'));
+      return;
+    }
+    if (id === "prof:leaderboard") { openLeaderboard(); return; }
     if (id === "tab:friends") { openFriends(); return; }
     if (id === "tab:home") { showSet = false; showProf = false; if (phase !== "menu") goMenu(); return; }
     if (id === "mp" || id === "create") {
@@ -1422,7 +1433,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var linked = telegramLinked();
     var webLogin = !linked && webLoginAvailable();
     var webLogout = linked && webLogoutAvailable();
-    var h = (linked ? 142 : 154) + (webLogin || webLogout ? 22 : 0);
+    var h = (linked ? 162 : 174) + (webLogin || webLogout ? 22 : 0);
     var y = Math.min(Math.max(belowBand(), menuTop() + 28, 70), Math.max(belowBand(), viewY1() - h - 5));
     addHit("prof:card", x, y, 152, h);
     box(ctx, x, y, 152, h, C.navy, C.cream);
@@ -1462,9 +1473,82 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       drawText(ctx, measures[i][0], x + 13, rowY, TYPECOL.primary, TYPE.M, "left");
       drawText(ctx, measures[i][1], x + 139, rowY, i === 1 ? TYPECOL.accent : C.mint, TYPE.M, "right");
     }
+    btn("prof:leaderboard", x + 8, y + h - (webLogin || webLogout ? 60 : 40), 136, 16, C.navy, t('leaderboard.title'));
     if (webLogin) btn("prof:login", x + 8, y + h - 40, 136, 16, C.gold, t('profile.login_telegram'));
     if (webLogout) btn("prof:logout", x + 8, y + h - 40, 136, 16, C.navy, t('profile.logout'));
     btn("prof:close", x + 26, y + h - 22, 100, 16, C.navy, t('common.close'));
+  }
+  function openLeaderboard() {
+    showProf = showSet = false;
+    phase = "leaderboard";
+    boardMap = boardPage = 0;
+    loadLeaderboard();
+  }
+  function loadLeaderboard() {
+    var owner = profileOwner(), request = ++boardRequest;
+    boardOwner = owner;
+    boardData = null;
+    boardLoading = true;
+    PROFILE.leaderboard(boardMap ? MAPS[boardMap - 1].id : "all").then(function (res: any) {
+      if (request !== boardRequest) return;
+      boardLoading = false;
+      if (owner === profileOwner() && res.ok && res.data) boardData = res.data.leaderboard;
+    });
+  }
+  function boardTap(id: string) {
+    if (id === "board:back") goMenu();
+    else if (id === "board:reload") loadLeaderboard();
+    else if (id === "board:map-prev" || id === "board:map-next") {
+      boardMap = mod(boardMap + (id === "board:map-next" ? 1 : -1), MAPS.length + 1);
+      boardPage = 0;
+      loadLeaderboard();
+    } else if (id === "board:prev" || id === "board:next") {
+      boardPage = Math.max(0, boardPage + (id === "board:next" ? 1 : -1));
+    }
+  }
+  function drawLeaderboardRow(row: any, x: number, y: number) {
+    box(ctx, x, y, 152, 16, row.me ? "#243b4b" : C.navy, row.me ? C.mint : "#5a4a72");
+    drawText(ctx, String(row.place), x + 38, y + 4, TYPECOL.accent, TYPE.M, "right");
+    drawText(ctx, glyphsOf(row.name, 10), x + 45, y + 4, TYPECOL.primary, TYPE.M, "left");
+    drawText(ctx, t('unit.meters', { n: row.height }), x + 147, y + 4, TYPECOL.primary, TYPE.M, "right");
+  }
+  function drawLeaderboard() {
+    drawBg(ctx, MENU_CAM(), ui, menuMap(), true);
+    dimView(ctx, "rgba(18,14,44,0.32)");
+    var x = colX(), y = header(t('leaderboard.title'), TYPE.L).bottom + 4;
+    var backY = Math.min(viewY1() - 24, LH - 34 - Math.round(insetBottomUiCss() / Math.max(0.01, cssScale || 1)));
+    btn("board:back", x + 26, backY, 100, 22, C.navy, t('common.back'));
+    btn("board:map-prev", x, y, 20, 20, C.navy, "<");
+    btn("board:map-next", x + 132, y, 20, 20, C.navy, ">");
+    box(ctx, x + 24, y, 104, 20, C.navy, C.cream);
+    drawText(ctx, boardMap ? MAPS[boardMap - 1].name : t('leaderboard.overall'), LW / 2, y + 7, TYPECOL.accent, TYPE.M, "center");
+    y += 24;
+    var board = boardOwner === profileOwner() ? boardData : null;
+    if (!board) {
+      drawText(ctx, t(boardLoading ? 'leaderboard.loading' : 'leaderboard.unavailable'), LW / 2, y + 8, TYPECOL.muted, TYPE.M, "center");
+      if (!boardLoading) btn("board:reload", x + 26, y + 24, 100, 19, C.navy, t('common.retry'));
+      return;
+    }
+    if (!board.entries.length) {
+      drawText(ctx, t('leaderboard.empty'), LW / 2, y + 8, TYPECOL.muted, TYPE.M, "center");
+      return;
+    }
+    var listEnd = backY - (board.self ? 42 : 22);
+    var pageSize = Math.max(1, Math.floor((listEnd - y) / 18));
+    var pages = Math.max(1, Math.ceil(board.entries.length / pageSize));
+    boardPage = Math.min(boardPage, pages - 1);
+    var selfVisible = false;
+    for (var i = boardPage * pageSize; i < Math.min(board.entries.length, (boardPage + 1) * pageSize); i++, y += 18) {
+      var row = board.entries[i];
+      drawLeaderboardRow(row, x, y);
+      if (row.me) selfVisible = true;
+    }
+    if (pages > 1) {
+      if (boardPage > 0) btn("board:prev", x + 24, listEnd, 22, 15, C.navy, "<");
+      if (boardPage + 1 < pages) btn("board:next", x + 106, listEnd, 22, 15, C.navy, ">");
+      drawText(ctx, (boardPage + 1) + "/" + pages, LW / 2, listEnd + 4, TYPECOL.primary, TYPE.M, "center");
+    }
+    if (board.self && !selfVisible) drawLeaderboardRow(board.self, x, backY - 20);
   }
   function socialView() { return socialOwner === profileOwner() ? socialModel : null; }
   function syncInvites(owner: string, invites: any[]) {
@@ -1673,19 +1757,19 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var im = UI_IMGS[key];
     return !!(im && im.complete && im.naturalWidth);
   }
-  function drawTabIcon(key: string, x: number, y: number, dim?: boolean) {
-    if (dim) ctx.globalAlpha = 0.45;
-    drawUiPx(ctx, uiImgReady("menu_icon_tab_" + key) ? "menu_icon_tab_" + key : "bar_" + key, x, y, 1);
-    if (dim) ctx.globalAlpha = 1;
+  function drawTabIcon(g: Ctx, key: string, x: number, y: number, dim?: boolean) {
+    if (dim) g.globalAlpha = 0.45;
+    drawUiPx(g, uiImgReady("menu_icon_tab_" + key) ? "menu_icon_tab_" + key : "bar_" + key, x, y, 1);
+    if (dim) g.globalAlpha = 1;
   }
   /* 5×7 padlock, meant for the top-right corner of a 16×16 tab icon — not a replacement for it. */
-  function drawTabLock(x: number, y: number) {
+  function drawTabLock(g: Ctx, x: number, y: number) {
     x = Math.round(x); y = Math.round(y);
-    rect(ctx, x + 1, y, 3, 1, INK);
-    rect(ctx, x, y + 1, 1, 2, INK); rect(ctx, x + 4, y + 1, 1, 2, INK);
-    rect(ctx, x, y + 3, 5, 4, INK);
-    rect(ctx, x + 1, y + 4, 3, 2, C.cream);
-    rect(ctx, x + 2, y + 4, 1, 2, INK);
+    rect(g, x + 1, y, 3, 1, INK);
+    rect(g, x, y + 1, 1, 2, INK); rect(g, x + 4, y + 1, 1, 2, INK);
+    rect(g, x, y + 3, 5, 4, INK);
+    rect(g, x + 1, y + 4, 3, 2, C.cream);
+    rect(g, x + 2, y + 4, 1, 2, INK);
   }
   function drawGridCell(id: string, x: number, y: number, w: number, h: number, icon: string, label: string, dim?: boolean) {
     addHit(id, x, y, w, h);
@@ -1879,12 +1963,21 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     drawGridCell("soon", gx2, gy2, gw, L.gridH, "grid_quests", t('menu.quests_soon'), true);
     var tabs = [
       { id: "tab:shop", key: "shop", label: t('shop.title'), lock: false },
-      { id: "tab:leagues", key: "leagues", label: t('menu.leagues'), lock: true },
+      { id: "tab:leagues", key: "leagues", label: t('menu.leagues'), lock: !campaignComplete() },
       { id: "tab:home", key: "home", label: t('menu.home'), lock: false },
       { id: "tab:friends", key: "friends", label: t('menu.friends'), lock: false },
       { id: "set", key: "settings", label: t('menu.options'), lock: false }
     ];
     var homeOn = phase === "menu" && !showSet && !showProf;
+    // Compose the strip on one pixel grid so fractional phone scaling cannot split neighboring tabs.
+    if (!menuTabLayer) menuTabLayer = document.createElement("canvas").getContext("2d");
+    var tabH = LH - L.tabY, tabTop = menuTabLayer ? 0 : L.tabY;
+    var g = menuTabLayer || ctx;
+    if (menuTabLayer) {
+      if (g.canvas.width !== LW) g.canvas.width = LW;
+      if (g.canvas.height !== tabH) g.canvas.height = tabH;
+      g.imageSmoothingEnabled = false;
+    }
     for (var ti = 0; ti < tabs.length; ti++) {
       var tb = tabs[ti];
       var tx = Math.floor(ti * LW / tabs.length);
@@ -1893,36 +1986,33 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       addHit(tb.id, tx, L.tabY, tw, L.tabH);
       markBox(tb.id === "set" ? "tab:settings" : tb.id, tx, L.tabY, tw, L.tabH);
       var tabKey = tb.lock ? "menu_tab_locked" : (on ? "menu_tab_active" : "menu_tab_normal");
-      if (!drawNineSlice(ctx, tabKey, tx, L.tabY, tw, L.tabH, UI_SLICE.tab)) {
-        rect(ctx, tx, L.tabY, tw, LH - L.tabY, on ? "#24356a" : (tb.lock ? "#0c0a14" : "#100c22"));
-        if (on) rect(ctx, tx, L.tabY, tw, 2, C.cream);
-        rect(ctx, tx, L.tabY, tw, 1, INK);
-        if (ti > 0) rect(ctx, tx, L.tabY, 1, LH - L.tabY, INK);
-      } else if (L.tabY + L.tabH < LH) {
-        /* Extend the tab body into the home-indicator inset so the map does not show under the bar. */
-        var fill = on ? "#264575" : (tb.lock ? "#140e1e" : "#18172a");
-        rect(ctx, tx, L.tabY + L.tabH, tw, LH - L.tabY - L.tabH, fill);
+      if (!drawNineSlice(g, tabKey, tx, tabTop, tw, tabH, UI_SLICE.tab)) {
+        rect(g, tx, tabTop, tw, tabH, on ? "#24356a" : (tb.lock ? "#0c0a14" : "#100c22"));
+        if (on) rect(g, tx, tabTop, tw, 2, C.cream);
+        rect(g, tx, tabTop, tw, 1, INK);
+        if (ti > 0) rect(g, tx, tabTop, 1, tabH, INK);
       }
       /* Own tab layout: 16×16 icon centred, label 6 px below it, lock in the top-right. */
-      var labY = L.tabY + 26;
+      var labY = tabTop + 26;
       var iy = labY - 6 - 16;
       /* Locked tabs slide the icon 4 px left so the 7×8 lock in the corner does not cover it. */
       var ix = tb.lock ? tx + 4 : tx + Math.floor((tw - 16) / 2);
-      drawTabIcon(tb.key, ix, iy, !!tb.lock);
+      drawTabIcon(g, tb.key, ix, iy, !!tb.lock);
       if (tb.key === "friends") {
         var social = socialView();
-        if (social && social.incoming.length) rect(ctx, tx + tw - 7, L.tabY + 3, 4, 4, C.gold);
+        if (social && social.incoming.length) rect(g, tx + tw - 7, tabTop + 3, 4, 4, C.gold);
       }
       var tc = tb.lock ? "#6a6080" : (on ? TYPECOL.primary : TYPECOL.muted);
       var labW = tinyWidth(tb.label);
       var lx = tx + Math.floor((tw - labW) / 2);
-      drawTiny(ctx, tb.label, lx, labY, tc, "left");
+      drawTiny(g, tb.label, lx, labY, tc, "left");
       if (tb.lock) {
-        var lockX = tx + tw - 8, lockY = L.tabY + 2;
-        if (uiImgReady("menu_icon_lock")) drawUiPx(ctx, "menu_icon_lock", lockX, lockY, 1);
-        else drawTabLock(lockX, lockY);
+        var lockX = tx + tw - 8, lockY = tabTop + 2;
+        if (uiImgReady("menu_icon_lock")) drawUiPx(g, "menu_icon_lock", lockX, lockY, 1);
+        else drawTabLock(g, lockX, lockY);
       }
     }
+    if (menuTabLayer) ctx.drawImage(g.canvas, 0, L.tabY);
     if (showSet) {
       hits = [];
       screenLay = [];
@@ -4008,6 +4098,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     else if (phase === "shop") drawShop();
     else if (phase === "items") drawItemShop();
     else if (phase === "friends") drawFriends();
+    else if (phase === "leaderboard") drawLeaderboard();
     else if (phase === "camp") drawCamp();
     else if (phase === "ency") drawEncy();
     else if (phase === "lobby") drawLobby();

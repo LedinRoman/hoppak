@@ -1119,6 +1119,7 @@ var PROFILE: any = (function () {
     });
   }
   P.runStats = function () { return enqueue(function () { return profileFeature("/api/profile/stats"); }); };
+  P.leaderboard = function (map: string) { return profileFeature("/api/profile/leaderboard?map=" + encodeURIComponent(map)); };
   P.social = function (action?: string, body?: any) {
     return profileFeature("/api/profile/social" + (action ? "/" + action : ""), body);
   };

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Headers, HttpException, HttpStatus, Optional, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, Header, Headers, HttpException, HttpStatus, Optional, Post, Query, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { ProfileService } from './profile.service';
 import { accessToken, bearerToken, clearSessionCookie, cookieToken, setSessionCookie } from './auth';
@@ -64,6 +64,14 @@ export class ProfileController {
     const { bearer, cookie } = this.tokens(req, auth);
     const { player } = await this.profiles.playerFromRequest(bearer, cookie);
     return { ok: true, stats: await this.profiles.runStats(player) };
+  }
+
+  @Get('profile/leaderboard')
+  @Header('Cache-Control', 'no-store')
+  async leaderboard(@Req() req: Request, @Headers('authorization') auth?: string, @Query('map') map?: string) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    return { ok: true, leaderboard: await this.profiles.leaderboard(player, map) };
   }
 
   /**

@@ -127,6 +127,34 @@ export class ProfileService {
     return { runs: totals.runs, best: player.best || 0, longestMs: totals.longestMs };
   }
 
+  async leaderboard(player: Player, map: unknown = 'all') {
+    if (map !== 'all' && !(MAP_IDS as readonly unknown[]).includes(map)) {
+      throw new HttpException({ ok: false, error: 'INVALID_LEADERBOARD_MAP' }, HttpStatus.BAD_REQUEST);
+    }
+    const limit = 50;
+    // Use accepted finishes, since campaign and profile records can include progress imported from local saves.
+    const rows: { id: string; height: number; place: number; position: number; first_name: string | null; username: string | null }[] =
+      await this.requireDb().manager.query(`WITH best AS (
+        SELECT COALESCE(source.merged_into, source.id) AS id, MAX(run.height_m) AS height
+        FROM player_run run JOIN player source ON source.id = run.player_id
+        WHERE run.finished_at IS NOT NULL AND run.height_m > 0 AND ($2::text IS NULL OR run.map = $2)
+        GROUP BY 1
+      ), ranked AS (
+        SELECT best.id, best.height, (RANK() OVER (ORDER BY best.height DESC))::int AS place,
+          (ROW_NUMBER() OVER (ORDER BY best.height DESC, best.id))::int AS position
+        FROM best JOIN player active ON active.id = best.id AND active.merged_into IS NULL
+      )
+      SELECT ranked.*, tg.first_name, tg.username FROM ranked
+      LEFT JOIN player_telegram tg ON tg.player_id = ranked.id
+      WHERE ranked.position <= $3 OR ranked.id = $1 ORDER BY ranked.position`,
+      [player.id, map === 'all' ? null : map, limit]);
+    const entry = (row: typeof rows[number]) => ({
+      place: row.place, height: row.height, name: displayName(row.first_name, row.username, row.id), me: row.id === player.id,
+    });
+    const self = rows.find(row => row.id === player.id);
+    return { map, entries: rows.filter(row => row.position <= limit).map(entry), self: self ? entry(self) : null };
+  }
+
   async findByToken(token: string): Promise<Player | null> {
     const repo = this.requireDb();
     return repo.findOne({ where: { auth: { tokenHash: hashToken(token) } } });
