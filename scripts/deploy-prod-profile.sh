@@ -8,6 +8,7 @@ room_image=${3:-}
 [[ $image =~ ^hopper-profile:[a-f0-9]{12}$ ]]
 [[ -z $room_image || $room_image == "hopper-game:${image#hopper-profile:}" ]]
 [[ $version != 0.93 || -n $room_image ]]
+[[ $version != 0.94 || -n $room_image ]]
 cd /srv/hopper
 compose=(docker compose -p hopper -f docker-compose.yml)
 [[ $(docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}}' hopper-postgres) == pg_prod ]]
@@ -34,9 +35,12 @@ latest_migration() { docker exec hopper-postgres sh -ec '
 latest=$(latest_migration)
 target=Coolant1795730000000
 if [[ $version == 0.93 ]]; then target=FriendsAndRunStats1795740000000; fi
+if [[ $version == 0.94 ]]; then target=RankedLeagueBots1795790000000; fi
 case "$latest" in
   "$target") ;;
   CampaignEpochAndMapAvailable1795700000000|SecondLife1795710000000|StartBoostAndConsumablePurchases1795720000000|Coolant1795730000000) ;;
+  FriendsAndRunStats1795740000000|RankedLeagues1795750000000|RankedPointLosses1795760000000|RankedGroupsOfHundred1795770000000|RankedRatingStep1795780000000)
+    [[ $version == 0.94 ]] ;;
   *) echo "Unexpected production migration: $latest" >&2; exit 1 ;;
 esac
 
@@ -62,12 +66,14 @@ next=$(mktemp "$PWD/.compose-profile.XXXXXXXX")
 trap 'rm -f "$next"' EXIT
 cp -p docker-compose.yml "$next"
 
-python3 - "$next" "$previous" "$image" "$room_image" <<'PYTHON'
+python3 - "$next" "$previous" "$image" "$room_image" "$version" 3< <("${compose[@]}" config --format json) <<'PYTHON'
+import json
+import os
 import re
 import sys
 from pathlib import Path
 
-target, previous, image, room_image = sys.argv[1:]
+target, previous, image, room_image, version = sys.argv[1:]
 path = Path(target)
 pattern = rf"""(?m)^( +image:[ \t]*)(['"]?){re.escape(previous)}\2([ \t]*(?:\#[^\n]*)?)$"""
 updated, count = re.subn(pattern, lambda m: m[1] + m[2] + image + m[2] + m[3], path.read_text())
@@ -90,6 +96,31 @@ if room_image:
         sys.exit("Expected at most one image for the production game service")
     if count == 0:
         body = f"{' ' * child}image: {room_image}\n" + body
+    if version == "0.94":
+        with os.fdopen(3) as current_config:
+            services = json.load(current_config)["services"]
+        if not services["game"].get("environment", {}).get("DATABASE_URL"):
+            db = services["profile_prod"]["environment"]["DATABASE_URL"].replace("$", "$$")
+            prefix = " " * child
+            env = re.search(rf"(?m)^{prefix}environment:[ \t]*(?:#[^\n]*)?\n", body)
+            if not env:
+                if re.search(rf"(?m)^{prefix}environment:", body):
+                    sys.exit("Expected a block environment for the production game service")
+                body += f"{prefix}environment:\n{prefix}  DATABASE_URL: {json.dumps(db)}\n"
+            else:
+                tail = body[env.end():]
+                boundary = re.search(rf"(?m)^[ ]{{0,{child}}}[^ #\s]", tail)
+                end = env.end() + (boundary.start() if boundary else len(tail))
+                block = body[env.end():end]
+                first = re.search(r"(?m)^( +)([^#\s])", block)
+                if first and first[2] == "-":
+                    line = f"{first[1]}- {json.dumps('DATABASE_URL=' + db)}\n"
+                    block = re.sub(r"(?m)^ +-[ \t]+['\"]?DATABASE_URL(?:[=\s'\"]|$)[^\n]*\n", "", block)
+                else:
+                    space = first[1] if first else prefix + "  "
+                    line = f"{space}DATABASE_URL: {json.dumps(db)}\n"
+                    block = re.sub(r"(?m)^ +['\"]?DATABASE_URL['\"]?[ \t]*:[^\n]*\n", "", block)
+                body = body[:env.end()] + line + block + body[end:]
     updated = updated[:game.end()] + body + updated[game_end:]
 path.write_text(updated)
 PYTHON
@@ -105,12 +136,12 @@ for service, image in [("profile_prod", sys.argv[1]), ("game", sys.argv[2])]:
     if config.get("image") != image:
         sys.exit("Unexpected image for production " + service)
     database = config.get("environment", {}).get("DATABASE_URL")
-    if service == "game" and not database:
+    if service == "game" and not database and sys.argv[3] != "0.94":
         continue
     url = urlparse(database or "")
     if url.hostname != "pg_prod" or url.path != "/hoppak":
         sys.exit("Unexpected database for production " + service)
-' "$image" "$room_image"
+' "$image" "$room_image" "$version"
 
 docker exec hopper-postgres sh -ec 'pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$backup/database.dump"
 test -s "$backup/database.dump"
@@ -130,6 +161,16 @@ if [[ -n $room_image ]]; then
   done
   if [[ $idle != true ]]; then echo 'Production still has rooms or is unavailable; the game container was left running.' >&2; exit 1; fi
 fi
+if [[ $version == 0.94 ]]; then
+  docker exec -i hopper-postgres sh -ec '
+    test "$POSTGRES_DB" = hoppak
+    psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+  ' <<'SQL'
+INSERT INTO game_settings (key, value, updated_by)
+VALUES ('ranked_bots', jsonb_build_object('seed', floor(random() * 2147483647)::int), 'production-deploy')
+ON CONFLICT (key) DO NOTHING;
+SQL
+fi
 mv "$next" docker-compose.yml
 
 if "${compose[@]}" up -d --no-deps --no-build "${services[@]}"; then
@@ -137,16 +178,18 @@ if "${compose[@]}" up -d --no-deps --no-build "${services[@]}"; then
     if "${compose[@]}" exec -T -e "HOP_RELEASE=$version" profile_prod node -e '
       const origin = "http://127.0.0.1:" + (process.env.PORT || 8787);
       const calls = ["second-life", "start-boost", "coolant"].map(item => fetch(origin + "/api/run/" + item, { method: "POST" }));
-      if (process.env.HOP_RELEASE === "0.93") {
+      if (["0.93", "0.94"].includes(process.env.HOP_RELEASE)) {
         for (const path of ["stats", "social", "social/invites"]) calls.push(fetch(origin + "/api/profile/" + path));
       }
       Promise.all(calls)
         .then(responses => process.exit(responses.every(response => response.status === 401) ? 0 : 1))
         .catch(() => process.exit(1));
     ' </dev/null >/dev/null 2>&1; then
-      if [[ -z $room_image ]] || "${compose[@]}" exec -T game node -e '
-        fetch("http://127.0.0.1:" + (process.env.PORT || 8787) + "/api/health", { signal: AbortSignal.timeout(2000) })
-          .then(r => r.json()).then(h => process.exit(h.ok ? 0 : 1)).catch(() => process.exit(1));
+      if [[ -z $room_image ]] || "${compose[@]}" exec -T -e "HOP_RELEASE=$version" game node -e '
+        const origin = "http://127.0.0.1:" + (process.env.PORT || 8787);
+        const health = fetch(origin + "/api/health", { signal: AbortSignal.timeout(2000) }).then(r => r.json());
+        const ranked = process.env.HOP_RELEASE === "0.94" ? fetch(origin + "/api/profile/ranked/minimums", { signal: AbortSignal.timeout(2000) }).then(r => r.json()) : {ok: true};
+        Promise.all([health, ranked]).then(items => process.exit(items.every(h => h.ok) ? 0 : 1)).catch(() => process.exit(1));
       ' </dev/null >/dev/null 2>&1; then
         echo "Production services are serving $image${room_image:+ and $room_image}"
         exit 0

@@ -24,7 +24,8 @@ const NAMES = [
   'Lenok', 'Dosik', 'Al V', 'Жужа', 'renzo', 'Zhen', 'Игорёк', 'Motte',
   'Кари', 'Oskar P', 'havva', 'Maki 9', 'Стася', 'Nico R', 'Arda', 'Yorik',
 ];
-export type RankedBot = { name: string; kind: number; rating: number };
+export type RankedBot = { name: string; kind: number; rating: number; id?: number };
+export type RankedBotResult = { id: number; place: number };
 
 export function rankedBotRoster(seed: number, tier: number, group: number): RankedBot[] {
   // Each league group has its own stable random roster.
@@ -45,13 +46,12 @@ export function rankedBotRoster(seed: number, tier: number, group: number): Rank
   });
 }
 
-export function rankedGroupBots(seed: number, tier: number, group: number, players: number): RankedBot[] {
-  // Keep the same starting size for a group across refreshes, and drop one bot for each player after the first.
+export function rankedBotCount(seed: number, tier: number, group: number, players: number) {
+  // Reserve 89–96 bots in a one-player Wood group, then trade one bot for each new player.
   const size = createHash('sha256').update(`${seed}:size:${group}`).digest();
-  let slots = 89 + size[0] % 8;
+  let slots = 90 + size[0] % 8;
   for (let i = 1; i <= tier; i++) slots -= 3 + size[i] % 3;
-  const count = Math.max(0, slots - Math.max(0, players - 1));
-  return rankedBotRoster(seed, tier, group).slice(0, count);
+  return Math.max(0, slots - players);
 }
 
 export function pickRankedBots(primary: RankedBot[], extra: RankedBot[], count: number) {

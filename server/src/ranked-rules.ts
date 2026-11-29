@@ -9,7 +9,6 @@ export const RANKED_DURATION_MS = 120_000;
 export const RANKED_CUT_MS = 30_000;
 export const RANKED_SEATS = 4;
 export const RANKED_BOARD_PLACES = 5;
-export const RANKED_CYCLE_MIN_MATCHES = 3;
 export const RANKED_THRESHOLDS = Object.fromEntries(RANKED_TIERS.map((tier, i) => [tier, RANKED_MINIMUMS[i]]));
 export const RANKED_PROMOTION = [0.2, 0.2, 0.2, 0.2, 0.2, 0] as const;
 export const RANKED_DEMOTION = [0, 0.2, 0.2, 0.2, 0.2, 0.2] as const;

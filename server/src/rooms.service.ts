@@ -6,7 +6,7 @@ import {
 } from './protocol';
 import { setAccountKick } from './session-kick';
 import { RANKED_CUT_MS, RANKED_DURATION_MS, RANKED_SEATS } from './ranked-rules';
-import type { RankedBot } from './ranked-bots';
+import type { RankedBot, RankedBotResult } from './ranked-bots';
 
 export type RankedEntrant = { ws: WebSocket & { sess: Sess }; id: string; session: string; name: string; kind: number };
 type RankingRow = { pid: number; name: string; kind: number; m: number; place: number; points?: number };
@@ -30,6 +30,7 @@ export interface Player {
   suspicious: number;
   /** Host client simulates this seat. No socket. */
   bot: boolean;
+  rankedBotId?: number;
   /** Profile id when the socket presented a bearer. Two seats of one account are not allowed. */
   accountId?: string;
   /** Hash of the bearer this socket logged in with. A newer login does not close itself. */
@@ -58,7 +59,7 @@ export interface Room {
     id: string; tier: number; cutAt: number; endsAt: number; dead: number[];
     timer?: NodeJS.Timeout; sim?: BotSimulator; simulated: number;
     results?: { round: number; ranking: RankingRow[]; ranked: true };
-    settle: (entries: { id: string; place: number }[], complete?: boolean) => Promise<Record<string, number>>;
+    settle: (entries: { id: string; place: number }[], complete?: boolean, bots?: RankedBotResult[]) => Promise<Record<string, number>>;
   };
 }
 
@@ -299,6 +300,7 @@ export class RoomsService implements OnModuleDestroy {
         } else {
           const p = this.addPlayer(r, null, entry.name, entry.kind);
           p.bot = true;
+          p.rankedBotId = entry.id;
         }
       }
       this.begin(r);
@@ -504,7 +506,8 @@ export class RoomsService implements OnModuleDestroy {
     r.touched = now;
     this.stopTimers(r);
     const humans = ordered.flatMap((p, i) => p.accountId ? [{ id: p.accountId, place: i + 1 }] : []);
-    void ranked.settle(humans).then(points => {
+    const bots = ordered.flatMap((p, i) => p.rankedBotId != null ? [{ id: p.rankedBotId, place: i + 1 }] : []);
+    void ranked.settle(humans, true, bots).then(points => {
       const rows = ranking.map((row, i) => ({ ...row, points: points[ordered[i].accountId || ''] }));
       ranked.results = { round: r.round, ranking: rows, ranked: true };
       this.broadcast(r, 'results', ranked.results);

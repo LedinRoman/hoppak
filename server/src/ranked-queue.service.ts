@@ -2,6 +2,7 @@ import { HttpException, Injectable, Logger, OnModuleDestroy } from '@nestjs/comm
 import { setTimeout as delay } from 'node:timers/promises';
 import { RankedService } from './profile/ranked.service';
 import { RANKED_SEARCH_MS, RANKED_SEATS } from './ranked-rules';
+import type { RankedBotResult } from './ranked-bots';
 import { RankedEntrant, RoomsService } from './rooms.service';
 
 type Waiting = RankedEntrant & { gen: string; since: number; tier?: number };
@@ -67,9 +68,9 @@ export class RankedQueue implements OnModuleDestroy {
     return this.waiting.get(entry.id) === entry && entry.ws.readyState === 1 && !entry.ws.sess.room;
   }
 
-  private async settle(id: string, entries: { id: string; place: number }[], complete = true) {
+  private async settle(id: string, entries: { id: string; place: number }[], complete = true, bots?: RankedBotResult[]) {
     for (let attempt = 0; ; attempt++) {
-      try { return await this.ranks.finish(id, entries, complete); }
+      try { return await this.ranks.finish(id, entries, complete, bots); }
       catch (error) {
         if (attempt >= 10 || error instanceof HttpException) throw error;
         await delay(500 * (attempt + 1), undefined, { ref: false });
@@ -105,7 +106,7 @@ export class RankedQueue implements OnModuleDestroy {
             }
             const matchId = id;
             this.rooms.startRanked(selected, first.gen, id, first.tier!, reservation.bots,
-              (entries, complete) => this.settle(matchId, entries, complete));
+              (entries, complete, bots) => this.settle(matchId, entries, complete, bots));
             for (const entry of selected) this.waiting.delete(entry.id);
           } catch (error) {
             if (id) await this.ranks.cancel(id).catch(failure => this.log.error(failure));
