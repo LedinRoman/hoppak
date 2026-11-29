@@ -488,7 +488,7 @@ var MAPS: any[] = [
   { id: "city", get name() { return t('map.city.name'); }, price: 0, goal: 2000, special: "", mobs: [["blob", 120], ["trash", 400], ["bat", 800], ["hole", 1500], ["ufo", 2200]] },
   { id: "jungle", get name() { return t('map.jungle.name'); }, price: 80, goal: 2000, special: "bounce", mobs: [["frog", 120], ["parrot", 300], ["snake", 550], ["bat", 900], ["monkey", 1400]] },
   { id: "ice", get name() { return t('map.ice.name'); }, price: 100, goal: 2000, special: "ice", mobs: [["penguin", 120], ["owl", 400], ["frost", 750], ["wind", 1200]] },
-  { id: "lava", get name() { return t('map.lava.name'); }, price: 120, goal: 2000, special: "lava", mobs: [["magma", 120], ["spitter", 380], ["firebat", 700], ["ember", 1100]] },
+  { id: "lava", get name() { return t('map.lava.name'); }, price: 120, goal: 2000, special: "lava", mobs: [["armadillo", 120], ["salamander", 380], ["ashray", 700], ["cinderspirit", 1100]] },
   { id: "aqua", get name() { return t('map.aqua.name'); }, price: 140, goal: 2000, special: "bubble", mobs: [["crab", 120], ["ray", 350], ["bob", 700], ["puffer", 1100], ["whirl", 1600]] },
   { id: "space", get name() { return t('map.space.name'); }, price: 160, goal: 0, special: "grav", mobs: [["alien", 120], ["ufo", 400], ["comet", 800], ["hole", 1300]] }
 ];
@@ -511,6 +511,10 @@ var MOBS: any = {
   ray: { b: "fly", w: 16, h: 8, gap: 34, dive: true, get name() { return t('mob.ray'); }, g: "m" },
   bob: { b: "sway", w: 12, h: 12, gap: 34, get name() { return t('mob.bob'); }, g: "f" },
   ember: { b: "sway", w: 12, h: 12, gap: 34, get name() { return t('mob.ember'); }, g: "m" },
+  armadillo: { b: "roll", w: 14, h: 11, gap: 0, plat: true, sp: 0.45, get name() { return t('mob.armadillo'); }, g: "m" },
+  salamander: { b: "lob", w: 15, h: 10, gap: 0, plat: true, get name() { return t('mob.salamander'); }, g: "f" },
+  ashray: { b: "swoop", w: 12, h: 7, gap: 38, get name() { return t('mob.ashray'); }, g: "m" },
+  cinderspirit: { b: "heat", w: 12, h: 12, gap: 40, get name() { return t('mob.cinderspirit'); }, g: "m" },
   /* Visual scale 0.5*0.92 (Roman: -8%), contrast 77. w/h are overwritten to the head-skull box below. hangTop stays pl.y+5. */
   snake: { b: "snake", w: 10 * 0.92, h: 8 * 0.92, gap: 38, get name() { return t('mob.snake'); }, g: "f" },
 
@@ -522,6 +526,13 @@ var MOBS: any = {
   frost: { b: "shoot", w: 12, h: 12, gap: 38, freeze: true, get name() { return t('mob.frost'); }, g: "m" },
   comet: { b: "comet", w: 12, h: 8, gap: 34, get name() { return t('mob.comet'); }, g: "f" }
 };
+var VOLCANO_BEATS: any = {
+  roll: { warn: 20, attack: 21, recover: 16, wait: 84 },
+  lob: { warn: 25, attack: 7, recover: 18, wait: 108 },
+  swoop: { warn: 18, attack: 25, recover: 16, wait: 94 },
+  heat: { warn: 36, attack: 17, recover: 30, wait: 112 }
+};
+var HEAT_RING_WIDTH = 2;
 
 var FONT: any = {
   "0": [14, 17, 19, 21, 25, 17, 14], "1": [4, 12, 4, 4, 4, 4, 14], "2": [14, 17, 1, 2, 4, 8, 31],

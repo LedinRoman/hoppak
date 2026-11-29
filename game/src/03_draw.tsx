@@ -744,7 +744,7 @@ function eyes(ctx: Ctx, x: number, y: number, gap: number, look: number) {
   rect(ctx, x, y, 2, 2, "#fff6e8"); rect(ctx, x + gap, y, 2, 2, "#fff6e8");
   rect(ctx, x + look, y + 1, 1, 1, INK); rect(ctx, x + gap + look, y + 1, 1, 1, INK);
 }
-function glacierMobFrame(m: any, tick: number) {
+function trackedMobFrame(m: any, tick: number) {
   switch (m.kind) {
     case "penguin": return Math.floor(tick / 7) % 4;
     case "owl": return Math.floor(tick / 5) % 4;
@@ -753,8 +753,40 @@ function glacierMobFrame(m: any, tick: number) {
       if (m.fx <= -7) return 2;
       if (m.fx < 0) return 3;
       return m.shootT <= 15 ? 1 : 0;
+    case "armadillo":
+      if (m.st === "attack") return 3 + (Math.floor((VOLCANO_BEATS.roll.attack - m.shootT) / 3) % 4);
+      if (m.st === "warn") return 2;
+      return Math.floor(tick / 7) % 2;
+    case "salamander":
+      return m.st === "warn" ? 1 : m.st === "attack" ? 2 : m.st === "recover" ? 3 : 0;
+    case "ashray":
+      if (m.st === "warn") return 2;
+      if (m.st === "attack") return 3;
+      return Math.floor(tick / 6) % 2;
+    case "cinderspirit":
+      if (m.st === "warn") return Math.floor((VOLCANO_BEATS.heat.warn - m.shootT) / 9) % 2;
+      return m.st === "attack" ? 2 : m.st === "recover" ? 3 : 0;
   }
   return -1;
+}
+function drawHeatRing(ctx: Ctx, m: any, x: number, y: number) {
+  var r = heatRingRadius(m), inner = r - HEAT_RING_WIDTH;
+  var cx = x + m.w / 2, cy = y + m.h / 2;
+  for (var shift = cx - r < 0 ? -1 : 0; shift <= (cx + r >= LW ? 1 : 0); shift++) {
+    /* Draw the additional part on the opposite side of the wrapping playfield. */
+    var sx = cx - shift * LW;
+    for (var dy = -r; dy <= r; dy++) {
+      var outerX = Math.floor(Math.sqrt(r * r - dy * dy));
+      var color = Math.abs(dy) % 2 ? "#ffc071" : "#ff8743";
+      if (Math.abs(dy) >= inner) rect(ctx, sx - outerX, cy + dy, outerX * 2 + 1, 1, color);
+      else {
+        var innerX = Math.ceil(Math.sqrt(inner * inner - dy * dy));
+        if (innerX > outerX) continue;
+        rect(ctx, sx - outerX, cy + dy, outerX - innerX + 1, 1, color);
+        rect(ctx, sx + innerX, cy + dy, outerX - innerX + 1, 1, color);
+      }
+    }
+  }
 }
 function visibleWind(monsters: any[], cam: number, player: any) {
   var top = cam + viewY0(), bottom = cam + viewY1();
@@ -780,14 +812,14 @@ function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean
     windY = m.baseY + m.h / 2 - cam;
     if (windY + WIND_HALF_H <= viewY0() || windY - WIND_HALF_H >= viewY1()) return;
   } else if (y < -60 || y > LH + 40) return;
-  var glacierFrame = glacierMobFrame(m, t);
-  var glacierFlip = m.kind === "wind" ? m.dir < 0 : m.vx < 0;
+  var frame = trackedMobFrame(m, t);
+  var flip = m.b === "wind" || m.b === "lob" ? m.dir < 0 : m.vx < 0;
   if (!m.alive) {
     if (m.squish <= 0) return;
-    if (glacierFrame >= 0) {
+    if (frame >= 0) {
       ctx.save();
       ctx.globalAlpha *= m.squish / 10;
-      var drawn = drawMobSprite(ctx, m.kind, x, y, glacierFrame, glacierFlip);
+      var drawn = drawMobSprite(ctx, m.kind, x, y, frame, flip);
       ctx.restore();
       if (drawn) return;
     }
@@ -806,7 +838,8 @@ function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean
     return;
   }
   var k: number, b = m.b, lk = m.vx > 0 ? 1 : 0, wb = Math.floor(t / 12) % 2;
-  if (glacierFrame >= 0 && b !== "wind" && drawMobSprite(ctx, m.kind, x, y, glacierFrame, glacierFlip)) {
+  if (b === "heat" && m.st === "attack" && !frozen) drawHeatRing(ctx, m, x, y);
+  if (frame >= 0 && b !== "wind" && drawMobSprite(ctx, m.kind, x, y, frame, flip)) {
     if (frozen) {
       ctx.globalAlpha = 0.45;
       rect(ctx, x - 1, y - 1, m.w + 2, m.h + 2, "#c8f8ff");
@@ -939,7 +972,7 @@ function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean
       rect(ctx, sx, sy, 8 + (k % 3) * 3, 1, k % 2 ? pal[0] : pal[1]);
     }
     ctx.globalAlpha = 1;
-    if (drawMobSprite(ctx, m.kind, x, y, glacierFrame, glacierFlip)) return;
+    if (drawMobSprite(ctx, m.kind, x, y, frame, flip)) return;
     rect(ctx, x + 2, y, 18, 9, INK); rect(ctx, x, y + 2, 22, 5, INK);
     rect(ctx, x + 3, y + 1, 16, 7, pal[0]); rect(ctx, x + 1, y + 3, 20, 3, pal[0]); rect(ctx, x + 4, y + 6, 14, 1, pal[2]);
     rect(ctx, x + 7, y + 3, 1, 1, INK); rect(ctx, x + 13, y + 3, 1, 1, INK);

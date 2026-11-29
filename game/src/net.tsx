@@ -27,7 +27,7 @@ function roomErrorText(code: string) {
 /* Must match server PROTOCOL_VERSION in net @ 2e6bfc0 (hello { v, s }). */
 var NET_PROTO = 1;
 /* Room generation. 0.59 clients omit this and only meet each other. */
-var NET_GEN = "1.0.2"; /* Blizzard spacing changes seeded rows. */
+var NET_GEN = "1.0.3"; /* Volcano roster and spawn spacing change seeded rows. */
 var NET_SEND_MS = 66; /* own state ~15 Hz */
 var NET_DELAY_MS = 150; /* interpolation buffer */
 var NET_GRACE_MS = 10000;

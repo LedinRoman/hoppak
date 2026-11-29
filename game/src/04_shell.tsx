@@ -1844,9 +1844,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     btn("back", x + 26, LH - 34, 100, 22, C.navy, t('common.back'));
     drawFlash();
   }
-  var ENCY_MOBS = ["blob", "trash", "bat", "hole", "ufo", "frog", "parrot", "snake", "monkey"];
+  var ENCY_MOBS = ["blob", "trash", "bat", "hole", "ufo", "frog", "parrot", "snake", "monkey",
+    "penguin", "owl", "frost", "wind", "armadillo", "salamander", "ashray", "cinderspirit"];
   /* Neutral preview frames (parrot = wings mid, bat = base, snake = idle sway, monkey = idle). */
-  var ENCY_MOB_FRAME: any = { blob: 0, trash: 0, bat: 1, hole: 0, ufo: 0, frog: 0, parrot: 1, snake: 1, monkey: 1 };
+  var ENCY_MOB_FRAME: any = { blob: 0, trash: 0, bat: 1, hole: 0, ufo: 0, frog: 0, parrot: 1, snake: 1, monkey: 1, owl: 1 };
   var ENCY_ART = 64;
   var encyArtCache: any = {};
   function encyEnsure() {
@@ -1864,17 +1865,18 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var out: any[] = [];
     for (var i = 0; i < MAPS.length; i++) {
       var M = MAPS[i];
-      if (M.id !== "city" && M.id !== "jungle") continue;
+      if (!encyMapAvailable(M.id)) continue;
       var list = M.mobs || [];
       for (var j = 0; j < list.length; j++) if (list[j][0] === kind) out.push({ id: M.id, name: M.name, h: list[j][1] });
     }
     return out;
   }
+  function encyMapAvailable(id: string) { return id === "city" || id === "jungle" || id === "ice" || id === "lava"; }
   function encyMapItems() {
     var out: any[] = [];
     for (var i = 0; i < MAPS.length; i++) {
       var M = MAPS[i];
-      var available = M.id === "city" || M.id === "jungle" || M.id === "ice";
+      var available = encyMapAvailable(M.id);
       out.push({ type: "map", i: i, M: M, open: available && mapOpen(i), soon: !available });
     }
     return out;

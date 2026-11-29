@@ -45,7 +45,19 @@ if hero_slot not in art:
 parts.append(art.replace(hero_slot, '"hero":' + json.dumps(heroes, separators=(",", ":")), 1))
 parts.append("FX64.iceTrail = { src: " + json.dumps(png_uri(art_dir / "ice-trail.png")) + " };")
 parts.extend(Path(f"src/{name}.tsx").read_text(encoding="utf-8")
-             for name in ("01c_draw64", "01d_hudfont", "01e_ency_text", "02_world", "03_draw", "net", "profile", "04_shell"))
+             for name in ("01c_draw64", "01d_hudfont", "01e_ency_text", "02_world", "03_draw"))
+volcano_frames = {
+    "armadillo": (48, 40, 7, -5, -9),
+    "salamander": (54, 36, 4, -6, -8),
+    "ashray": (68, 40, 4, -11, -6.5),
+    "cinderspirit": (40, 42, 4, -4, -4.5),
+}
+volcano = {
+    kind: dict(src=png_uri(art_dir / "volcano" / f"{kind}.png"), fw=fw, fh=fh, n=n, ox=ox, oy=oy, scale=0.5)
+    for kind, (fw, fh, n, ox, oy) in volcano_frames.items()
+}
+parts.append("Object.assign(MOB_SPRITES, " + json.dumps(volcano, separators=(",", ":")) + ");")
+parts.extend(Path(f"src/{name}.tsx").read_text(encoding="utf-8") for name in ("net", "profile", "04_shell"))
 Path("hoppak.page.tsx").write_text("\n".join(parts), encoding="utf-8")
 I18N
 python3 - << 'PY'

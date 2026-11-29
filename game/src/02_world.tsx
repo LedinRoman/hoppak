@@ -335,7 +335,7 @@ function spawnMob(w: any, row: any[], y: number, gap: number, m: number, d: numb
     if (!homes.length) return false;
     var pl = homes[Math.floor(r() * homes.length)];
     var px = pl.x + randInt(r, 1, Math.max(1, pl.w - M2.w - 1));
-    var wsp = M2.b === "walk" ? M2.sp * (0.85 + d * 0.6) : 0;
+    var wsp = (M2.sp || 0) * (0.85 + d * 0.6);
     w.monsters.push(mkMob(kind, px, pl.y - M2.h, d, {
       home: pl, minX: pl.x, maxX: pl.x + pl.w - M2.w, vx: r() < 0.5 ? -wsp : wsp,
       jT: randInt(r, 30, 100), shootT: randInt(r, 50, 150), dir: r() < 0.5 ? -1 : 1, t: randInt(r, 0, 100)
@@ -362,6 +362,7 @@ function spawnMob(w: any, row: any[], y: number, gap: number, m: number, d: numb
   }
   var sp = lerp(0.4, 0.95, d) * (0.8 + r() * 0.4);
   if (M2.b === "fly" || M2.b === "shoot") ex.vx = r() < 0.5 ? -sp : sp;
+  if (M2.b === "swoop") ex.vx = ex.dir * sp;
   if (M2.b === "fly" && M2.dive) ex.amp = clamp(Math.floor((gap - M2.h) / 2) - 6, 0, 7);
   if (M2.b === "wind") {
     mx = randInt(r, 0, LW - M2.w);
@@ -830,6 +831,7 @@ function mobEnv(mo: any) {
   if (M.plat) return [mo.minX, mo.baseY - (b === "hop" ? 15 : 0), mo.maxX + mo.w, mo.baseY + mo.h];
   if (b === "fly") return [0, mo.baseY - mo.amp - (mo.amp ? 0 : 0), LW, mo.baseY + mo.h + mo.amp + 1];
   if (b === "sway") return [0, mo.baseY - 4, LW, mo.baseY + mo.h + 4];
+  if (b === "swoop" || b === "heat") return [0, mo.baseY - 3, LW, mo.baseY + mo.h + 5];
   if (b === "snake") {
     var hb = snakeHeadBox(mo);
     var hy0 = (mo.topY != null ? mo.topY : mo.y) + SNAKE_HEAD_ART_Y * SNAKE_DRAW_SCALE;
@@ -945,6 +947,67 @@ function pickItem(w: any, p: any, it: any) {
   giveBonus(w, p, it.kind);
 }
 
+function tickVolcanoMob(w: any, mo: any) {
+  var b = mo.b, beat = VOLCANO_BEATS[b];
+  var cx = mo.x + mo.w / 2, cy = mo.y + mo.h / 2;
+  if (--mo.shootT <= 0) {
+    if (mo.st === "wait") {
+      var best = Infinity, dx = 0;
+      for (var i = 0; i < w.players.length; i++) {
+        var p = w.players[i];
+        if (!p.alive) continue;
+        var px = wrapDx(p.x + PW / 2 - cx), py = p.y + PH / 2 - cy;
+        if (Math.abs(px) > 90 || Math.abs(py) > 76) continue;
+        var dist = px * px + py * py;
+        if (dist < best) { best = dist; dx = px; }
+      }
+      if (best < Infinity) {
+        if (b === "lob") mo.dir = dx < 0 ? -1 : 1;
+        mo.st = "warn";
+        mo.shootT = beat.warn;
+      } else mo.shootT = 18;
+    } else if (mo.st === "warn") {
+      mo.st = "attack";
+      mo.shootT = beat.attack;
+      if (b === "lob") {
+        w.bullets.push({ kind: "fire", x: cx + mo.dir * 8, y: mo.y - 1,
+          vx: mo.dir * 1.15, vy: -2.5, g: 0.085, life: 100 });
+      }
+    } else if (mo.st === "attack") {
+      mo.st = "recover";
+      mo.shootT = beat.recover;
+    } else {
+      mo.st = "wait";
+      mo.shootT = beat.wait;
+    }
+  }
+  if (b === "roll" || b === "swoop") {
+    var active = mo.st === "attack";
+    var mul = active ? (b === "roll" ? 3.8 : 2.6) : mo.st === "warn" ? (b === "roll" ? 0 : 0.35) : 1;
+    var x = mo.x + mo.vx * mul;
+    mo.x = clamp(x, mo.minX, mo.maxX);
+    if (mo.x !== x) {
+      mo.vx = -mo.vx;
+      if (active && b === "roll") { mo.st = "recover"; mo.shootT = beat.recover; }
+    }
+    if (b === "swoop") {
+      mo.y = mo.baseY + (active ? Math.round(4 * Math.sin(Math.PI * (1 - mo.shootT / beat.attack))) : 0);
+    }
+  } else if (b === "heat") {
+    mo.y = mo.baseY + Math.round(Math.sin(mo.t * 0.045) * 2);
+  }
+}
+function heatRingRadius(mo: any) {
+  return Math.round(lerp(9, 24, 1 - mo.shootT / VOLCANO_BEATS.heat.attack));
+}
+function heatRingHits(mo: any, x: number, y: number, w: number, h: number) {
+  var r = heatRingRadius(mo);
+  var dx = Math.abs(wrapDx(x + w / 2 - mo.x - mo.w / 2));
+  var dy = Math.abs(y + h / 2 - mo.y - mo.h / 2);
+  var nx = Math.max(0, dx - w / 2), ny = Math.max(0, dy - h / 2);
+  var fx = dx + w / 2, fy = dy + h / 2;
+  return nx * nx + ny * ny <= r * r && fx * fx + fy * fy >= (r - HEAT_RING_WIDTH) ** 2;
+}
 function tickWorld(w: any, inputs: any) {
   w.tick++;
   if (w.shake > 0) w.shake--;
@@ -998,7 +1061,9 @@ function tickWorld(w: any, inputs: any) {
     if (b === "snake" || (MM && MM.plat) || mo.home || mo.falling) {
       if (!followHome(w, mo, sf, b === "snake")) continue;
     }
-    if (b === "walk") {
+    if (VOLCANO_BEATS[b]) {
+      tickVolcanoMob(w, mo);
+    } else if (b === "walk") {
       mo.x += mo.vx * sf;
       if (mo.x < mo.minX) { mo.x = mo.minX; mo.vx = Math.abs(mo.vx); }
       if (mo.x > mo.maxX) { mo.x = mo.maxX; mo.vx = -Math.abs(mo.vx); }
@@ -1269,7 +1334,7 @@ function tickWorld(w: any, inputs: any) {
         if (m2.kind === "trash" && !fromAbove) { bumpOffMob(w, p, m2); continue; }
         if (p.rocketT > 0 || p.dashT > 0 || p.poundT > 0 || p.domeT > 0) { killMob(w, m2, p, true); continue; }
         if (mobFrozen) { if (p.vy > 0 && p.prevY + PH <= bb[1] + 5) killMob(w, m2, p); continue; }
-        var stompable = !(m2.b === "puff" && m2.big);
+        var stompable = !(m2.b === "puff" && m2.big) && !(m2.b === "heat" && m2.st === "attack");
         var stomped = false;
         if (stompable && p.vy > 0) {
           if (m2.b === "snake") {
@@ -1286,6 +1351,10 @@ function tickWorld(w: any, inputs: any) {
         else if (m2.kind === "monkey") bumpOffMob(w, p, m2);
         else if (m2.b === "snake") { grabPlayer(w, p, m2); if (p.grabT > 0) break; }
         else { hurt(w, p, "mob", m2); if (!p.alive) break; }
+      } else if (!mobFrozen && m2.b === "heat" && m2.st === "attack" &&
+        heatRingHits(m2, hurtX, hurtY, hurtW, HURT_H)) {
+        hurt(w, p, "mob:" + m2.kind, null);
+        if (!p.alive) break;
       }
     }
     if (!p.alive) continue;

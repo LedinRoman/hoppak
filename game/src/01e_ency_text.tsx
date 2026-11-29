@@ -22,7 +22,15 @@ var ENCY_BLURB: any = {
       frog: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
       parrot: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
       snake: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
-      monkey: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА."
+      monkey: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
+      penguin: "ХОДИТ ПО ПЛАТФОРМЕ. УВЕРНИСЬ СБОКУ ИЛИ ПРЫГНИ СВЕРХУ.",
+      owl: "ЛЕТАЕТ ПОПЕРЁК ЭКРАНА. ПРЫЖОК СВЕРХУ ПОЗВОЛЯЕТ ОТСКОЧИТЬ.",
+      frost: "СТРЕЛЯЕТ ЛЬДОМ ВНИЗ. ПОПАДАНИЕ НЕНАДОЛГО ЗАМОРАЖИВАЕТ ГЕРОЯ.",
+      wind: "ПОЛОСА ВЕТРА СНОСИТ ГЕРОЯ ВБОК. УРОНА НЕТ.",
+      armadillo: "СВОРАЧИВАЕТСЯ И КАТИТСЯ ПО ПЛАТФОРМЕ. ПРЫГАЙ НА НЕГО СВЕРХУ.",
+      salamander: "РАЗОГРЕВАЕТ ГОРЛО И ПЛЮЁТСЯ ЛАВОЙ ПО ДУГЕ.",
+      ashray: "СКЛАДЫВАЕТ КРЫЛЬЯ ПЕРЕД РЫВКОМ. ОПАСНО ТОЛЬКО ТЕЛО.",
+      cinderspirit: "ДВЕ ВСПЫШКИ ПРЕДУПРЕЖДАЮТ О ВОЛНЕ ЖАРА. ОТСКАКИВАЙ ПОСЛЕ ВОЛНЫ."
     },
     map: {
       city: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
@@ -50,7 +58,15 @@ var ENCY_BLURB: any = {
       frog: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
       parrot: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
       snake: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
-      monkey: "PLACEHOLDER. LORE AND A JOKE GO HERE."
+      monkey: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
+      penguin: "PATROLS A PLATFORM. DODGE OR STOMP FROM ABOVE.",
+      owl: "FLIES ACROSS THE SCREEN. STOMP IT TO BOUNCE.",
+      frost: "SHOOTS ICE DOWNWARD. A HIT BRIEFLY FREEZES THE HERO.",
+      wind: "A BAND OF WIND PUSHES THE HERO SIDEWAYS WITHOUT DAMAGE.",
+      armadillo: "CURLS UP AND ROLLS ALONG THE PLATFORM. STOMP IT FROM ABOVE.",
+      salamander: "HEATS UP ITS THROAT AND LOBS A GLOB OF LAVA.",
+      ashray: "TUCKS ITS WINGS BEFORE DASHING. ONLY THE BODY CAN HIT YOU.",
+      cinderspirit: "TWO FLASHES WARN OF A HEAT WAVE. STOMP THE SPIRIT AFTER THE WAVE."
     },
     map: {
       city: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
