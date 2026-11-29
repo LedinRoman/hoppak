@@ -61,7 +61,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var leagueDrag: { y: number; start: number; moved: boolean } | null = null;
   var leagueThresholds: Record<string, number> | null = null, leagueThresholdsLoading = false;
   var leagueThemes: Record<string, { base: string; accent: string }> = {
-    wood: { base: "#213c2f", accent: "#efbb77" },
+    wood: { base: "#4e2d1b", accent: "#efbb77" },
     stone: { base: "#3b3c49", accent: "#cbc2cb" },
     copper: { base: "#663a29", accent: "#ffab80" },
     silver: { base: "#535e71", accent: "#d7edff" },
