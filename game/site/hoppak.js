@@ -128,8 +128,8 @@
   var HURT_H = 24;
   var GRAVITY = 0.19;
   var JUMP_V = -5.55;
-  var BUBBLE_LIFT_TICKS = 14;
-  var BUBBLE_LIFT_SPEED = 2;
+  var BUBBLE_LIFT_TICKS = 35;
+  var BUBBLE_LIFT_SPEED = 2.8;
   var PLAYER_FREEZE_TICKS = 75;
   var PLAYER_FROST_GROW = 7;
   var PLAYER_FROST_THAW = 10;
@@ -205,7 +205,7 @@
   }
   function buildSha() {
     try {
-      if ("c58609f") return String("c58609f");
+      if ("7726fcd") return String("7726fcd");
     } catch (_e) {
     }
     return "";
