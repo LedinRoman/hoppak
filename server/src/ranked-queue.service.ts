@@ -97,13 +97,14 @@ export class RankedQueue implements OnModuleDestroy {
           if (selected.length < RANKED_SEATS && Date.now() - first.since < RANKED_SEARCH_MS - 100) continue;
           let id: string | undefined;
           try {
-            id = await this.ranks.reserve(selected.map(entry => entry.id), first.tier!);
+            const reservation = await this.ranks.reserve(selected.map(entry => entry.id), first.tier!);
+            id = reservation.id;
             if (!selected.every(entry => this.valid(entry))) {
               await this.ranks.cancel(id);
               continue;
             }
             const matchId = id;
-            this.rooms.startRanked(selected, first.gen, id, first.tier!, entries => this.settle(matchId, entries));
+            this.rooms.startRanked(selected, first.gen, id, first.tier!, reservation.bots, entries => this.settle(matchId, entries));
             for (const entry of selected) this.waiting.delete(entry.id);
           } catch (error) {
             if (id) await this.ranks.cancel(id).catch(failure => this.log.error(failure));

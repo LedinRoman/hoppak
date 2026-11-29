@@ -27,7 +27,7 @@ latest=$(docker exec hs-postgres sh -ec '
     -c "SELECT name FROM migrations ORDER BY id DESC LIMIT 1"
 ')
 case "$latest" in
-  StartBoostAndConsumablePurchases1795720000000|Coolant1795730000000|FriendsAndRunStats1795740000000|RankedLeagues1795750000000|RankedPointLosses1795760000000) ;;
+  StartBoostAndConsumablePurchases1795720000000|Coolant1795730000000|FriendsAndRunStats1795740000000|RankedLeagues1795750000000|RankedPointLosses1795760000000|RankedGroupsOfHundred1795770000000) ;;
   *) echo "Unexpected staging migration: $latest" >&2; exit 1 ;;
 esac
 
@@ -56,6 +56,14 @@ docker exec hs-postgres sh -ec 'pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB
 test -s "$backup/database.dump"
 docker exec -i hs-postgres pg_restore --list < "$backup/database.dump" >/dev/null
 docker compose -p hopper-staging -f "$next" run --rm -T --no-deps --entrypoint npm profile run migration:run </dev/null
+docker exec -i hs-postgres sh -ec '
+  test "$POSTGRES_DB" = hoppak_staging
+  psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+' <<'SQL'
+INSERT INTO game_settings (key, value, updated_by)
+VALUES ('ranked_stage_bots', jsonb_build_object('seed', floor(random() * 2147483647)::int), 'staging-deploy')
+ON CONFLICT (key) DO NOTHING;
+SQL
 mv "$next" docker-compose.yml
 
 if "${compose[@]}" up -d --no-deps --no-build profile; then

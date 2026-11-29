@@ -8,7 +8,8 @@ const WebSocket = require('ws');
 const { AppModule } = require('../dist/app.module');
 const { RoomsService } = require('../dist/rooms.service');
 const { RankedService } = require('../dist/profile/ranked.service');
-const { RANKED_MINIMUMS, rankedPoints } = require('../dist/ranked-rules');
+const { rankedBotRoster } = require('../dist/ranked-bots');
+const { RANKED_MINIMUMS, RANKED_THRESHOLDS, rankedPoints } = require('../dist/ranked-rules');
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const sockets = [];
@@ -69,12 +70,24 @@ function socket(account) {
   const locked = await player(false);
   const denied = await post('profile/ranked', locked, {}, 403);
   assert.equal(denied.error, 'RANKED_CAMPAIGN');
+  const reference = await fetch(origin + '/api/profile/ranked/minimums');
+  assert.equal(reference.status, 200);
+  assert.deepEqual((await reference.json()).minimums, RANKED_THRESHOLDS);
   const players = await Promise.all(Array.from({ length: 4 }, () => player()));
   const initial = await Promise.all(players.map(status));
   for (const record of initial) {
     assert.deepEqual([record.tier, record.group, record.rating, record.tickets], ['wood', 1, 1000, 10]);
     assert.deepEqual(Object.values(record.minimums), RANKED_MINIMUMS);
   }
+  assert.ok((await status(players[0])).entries.every(entry => !entry.bot));
+  const seed = 1042;
+  await pool.query(`INSERT INTO game_settings (key, value, updated_by) VALUES ('ranked_stage_bots', $1, 'test')`, [{ seed }]);
+  const populated = await status(players[0]);
+  assert.deepEqual(populated.entries.slice(0, 10).map(entry => entry.place), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.equal(populated.entries.length, 11);
+  assert.ok(populated.entries.slice(0, 10).every(entry => entry.bot));
+  assert.ok(populated.entries[10].me && populated.entries[10].place > 10);
+  assert.deepEqual((await status(players[0])).entries, populated.entries);
 
   const clients = players.map(socket);
   await Promise.all(clients.map(client => client.wait('hello')));
@@ -105,7 +118,7 @@ function socket(account) {
   assert.deepEqual((await Promise.all(players.map(status))).map(row => row.rating), [1025, 1010, 995, 990]);
   await pool.query('UPDATE ranked_player SET rating = 0 WHERE player_id = $1', [players[3].id]);
   const loss = await ranks.reserve([players[3].id], 0);
-  await ranks.finish(loss, [{ id: players[3].id, place: 4 }]);
+  await ranks.finish(loss.id, [{ id: players[3].id, place: 4 }]);
   assert.equal((await status(players[3])).rating, -10);
   clients.forEach(client => client.close());
   stranger.close();
@@ -126,6 +139,8 @@ function socket(account) {
   const waited = Date.now() - began;
   assert.ok(waited >= 14700 && waited < 15500, 'match search ' + waited + ' ms');
   assert.ok(mixed.every(view => view.players.length === 4 && view.players.filter(p => p.bot).length === 2));
+  const roster = rankedBotRoster(seed, 0, 1).slice(0, 94);
+  assert.ok(mixed[0].players.filter(p => p.bot).every(p => roster.some(bot => bot.name === p.name && bot.kind === p.kind)));
   const snap = await pair[0].wait('snap', packet => packet.s.some(row => mixed[0].players.some(p => p.pid === row[0] && p.bot) && row[7] > 30));
   assert.ok(snap.s.length);
   const active = rooms.rooms.get(mixed[0].code);
@@ -138,8 +153,29 @@ function socket(account) {
   assert.equal((await status(a)).tickets, 10);
   console.log('PASS timed bot fill in ' + waited + ' ms, server-controlled bots, cancellations, daily limit and reset');
 
-  await pool.query(`WITH generated AS (INSERT INTO player(id) SELECT gen_random_uuid() FROM generate_series(1,994) RETURNING id)
-    INSERT INTO ranked_player(player_id, group_no, ticket_day) SELECT id, 1, current_date FROM generated`);
+  const imported = await player();
+  await ranks.maintain();
+  assert.equal((await pool.query('SELECT group_no FROM ranked_player WHERE player_id = $1', [imported.id])).rows[0].group_no, 1);
+  await pool.query(`WITH generated AS (
+    INSERT INTO player(id) SELECT gen_random_uuid()
+    FROM generate_series(1, 99 - (SELECT count(*)::int FROM ranked_player WHERE tier = 0 AND group_no = 1))
+    RETURNING id
+  ) INSERT INTO ranked_player(player_id, group_no, ticket_day, rating) SELECT id, 1, current_date, 900 FROM generated`);
+  assert.equal((await status(a)).entries.filter(entry => entry.bot).length, 1);
+  const campaignFinisher = await player(false);
+  const previousMaps = { ...unlocked };
+  delete previousMaps['map:space'];
+  await pool.query('UPDATE player SET coins = 300, purchases = $2 WHERE id = $1', [campaignFinisher.id, previousMaps]);
+  await pool.query('UPDATE player_stats SET campaign = $2 WHERE player_id = $1', [campaignFinisher.id, { best: { aqua: 2000 } }]);
+  await post('profile/buy', campaignFinisher, { key: 'map:space' });
+  const assigned = await pool.query('SELECT group_no, rating FROM ranked_player WHERE player_id = $1', [campaignFinisher.id]);
+  assert.deepEqual(assigned.rows, [{ group_no: 1, rating: 1000 }]);
+  assert.ok((await status(a)).entries.every(entry => !entry.bot));
+  const fullGroupReservation = await ranks.reserve([a.id], 0);
+  const reserveRoster = rankedBotRoster(seed, 0, 2);
+  assert.equal(fullGroupReservation.bots.length, 3);
+  assert.ok(fullGroupReservation.bots.every(bot => reserveRoster.some(candidate => candidate.name === bot.name)));
+  await ranks.cancel(fullGroupReservation.id);
   const next = await status(await player());
   assert.equal(next.group, 2);
   const promotable = await Promise.all(Array.from({ length: 5 }, () => player()));
@@ -154,7 +190,7 @@ function socket(account) {
   await pool.query('UPDATE ranked_player SET rating = 1150 WHERE player_id = $1', [promotable[0].id]);
   await pool.query('UPDATE ranked_cycle SET number = number - 1');
   assert.equal((await status(promotable[0])).tier, 'stone');
-  console.log('PASS 1,000-player group capacity, minimum points and cycle promotion');
+  console.log('PASS top 10 and own place, live bot replacement, 100-player capacity, and cycle promotion');
 
   const [oldAccount, activeAccount] = await Promise.all([player(), player()]);
   await Promise.all([status(oldAccount), status(activeAccount)]);

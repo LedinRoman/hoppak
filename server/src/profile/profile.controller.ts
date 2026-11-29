@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Headers, HttpException, HttpStatus, Optional, Post, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, Header, Headers, HttpException, HttpStatus, Logger, Optional, Post, Query, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { ProfileService } from './profile.service';
 import { accessToken, bearerToken, clearSessionCookie, cookieToken, setSessionCookie } from './auth';
@@ -6,10 +6,13 @@ import { publicBotId } from './telegram';
 import { clientAddress } from './client-ip';
 import { OnlineService } from '../online.service';
 import { RankedService } from './ranked.service';
+import { RANKED_THRESHOLDS } from '../ranked-rules';
 import type { Player } from './player.entity';
 
 @Controller('api')
 export class ProfileController {
+  private readonly log = new Logger(ProfileController.name);
+
   constructor(
     private readonly profiles: ProfileService,
     @Optional() private readonly online?: OnlineService,
@@ -76,6 +79,10 @@ export class ProfileController {
     return { ok: true, leaderboard: await this.profiles.leaderboard(player, map) };
   }
 
+  @Get('profile/ranked/minimums')
+  @Header('Cache-Control', 'public, max-age=300')
+  rankedMinimums() { return { ok: true, minimums: RANKED_THRESHOLDS }; }
+
   @Post('profile/ranked')
   @Header('Cache-Control', 'no-store')
   async ranked(@Req() req: Request, @Headers('authorization') auth?: string) {
@@ -119,6 +126,10 @@ export class ProfileController {
     const { bearer, cookie } = this.tokens(req, auth);
     const { player } = await this.profiles.playerFromRequest(bearer, cookie);
     const result = await this.profiles.buy(player, body?.key, body?.quantity, body?.requestId);
+    if (typeof body?.key === 'string' && body.key.startsWith('map:')) {
+      await this.rankedService?.registerUnlocked(player.id, result.profile.purchases)
+        .catch(error => this.log.error('Could not register newly eligible player in ranked leagues', error));
+    }
     return { ok: true, ...result };
   }
 

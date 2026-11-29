@@ -1,12 +1,14 @@
 export const RANKED_TIERS = ['wood', 'stone', 'copper', 'silver', 'gold', 'diamond'] as const;
 export const RANKED_MINIMUMS = [1000, 1150, 1350, 1600, 1900, 2250] as const;
 export const RANKED_TICKETS = 10;
-export const RANKED_GROUP_CAP = 1000;
+export const RANKED_GROUP_CAP = 100;
 export const RANKED_CYCLE_MS = 3 * 24 * 60 * 60_000;
 export const RANKED_SEARCH_MS = 15_000;
 export const RANKED_DURATION_MS = 120_000;
 export const RANKED_CUT_MS = 30_000;
 export const RANKED_SEATS = 4;
+export const RANKED_TOP_SIZE = 10;
+export const RANKED_THRESHOLDS = Object.fromEntries(RANKED_TIERS.map((tier, i) => [tier, RANKED_MINIMUMS[i]]));
 export const RANKED_PROMOTION = [0.2, 0.2, 0.2, 0.2, 0.2, 0] as const;
 export const RANKED_DEMOTION = [0, 0.2, 0.2, 0.2, 0.2, 0.2] as const;
 

@@ -6,6 +6,7 @@ import {
 } from './protocol';
 import { setAccountKick } from './session-kick';
 import { RANKED_CUT_MS, RANKED_DURATION_MS, RANKED_SEATS } from './ranked-rules';
+import type { RankedBot } from './ranked-bots';
 
 export type RankedEntrant = { ws: WebSocket & { sess: Sess }; id: string; session: string; name: string; kind: number };
 type RankingRow = { pid: number; name: string; kind: number; m: number; place: number; points?: number };
@@ -164,7 +165,7 @@ export class RoomsService implements OnModuleDestroy {
     if (sock && sock.sess) { sock.sess.room = undefined; sock.sess.player = undefined; }
     this.remove(r, p);
   }
-  private addPlayer(r: Room, ws: WebSocket, name: unknown, kind: unknown, accountId?: string): Player {
+  private addPlayer(r: Room, ws: WebSocket | null, name: unknown, kind: unknown, accountId?: string): Player {
     const k = RoomsService.cleanKind(kind);
     if (accountId) {
       for (const q of [...r.players]) if (q.accountId === accountId) this.dropReplaced(r, q);
@@ -227,7 +228,7 @@ export class RoomsService implements OnModuleDestroy {
     const usedNo = new Set(r.players.filter((q) => q.bot).map((q) => Number(String(q.name).replace(/\D+/g, '')) || 0));
     let no = 1;
     while (usedNo.has(no)) no++;
-    const bot = this.addPlayer(r, null as unknown as WebSocket, 'БОТ ' + no, kind);
+    const bot = this.addPlayer(r, null, 'БОТ ' + no, kind);
     bot.bot = true;
     bot.ready = true;
     bot.ws = null;
@@ -274,7 +275,8 @@ export class RoomsService implements OnModuleDestroy {
     this.begin(r);
   }
 
-  startRanked(entrants: RankedEntrant[], gen: string, id: string, tier: number, settle: NonNullable<Room['ranked']>['settle']) {
+  startRanked(entrants: RankedEntrant[], gen: string, id: string, tier: number, bots: RankedBot[], settle: NonNullable<Room['ranked']>['settle']) {
+    if (entrants.length + bots.length !== RANKED_SEATS) throw new Error('Expected four ranked seats');
     const code = this.newCode();
     const r: Room = {
       code, instance: randomBytes(8).toString('hex'), host: 0, phase: 'lobby', map: MAPS[randomInt(MAPS.length)],
@@ -283,21 +285,19 @@ export class RoomsService implements OnModuleDestroy {
     };
     this.rooms.set(code, r);
     try {
-      const seats: (RankedEntrant | null)[] = [...entrants];
-      while (seats.length < RANKED_SEATS) seats.push(null);
+      const seats = [...entrants, ...bots];
       for (let i = seats.length - 1; i > 0; i--) {
         const j = randomInt(i + 1);
         [seats[i], seats[j]] = [seats[j], seats[i]];
       }
-      let bot = 0;
       for (const entry of seats) {
-        if (entry) {
+        if ('ws' in entry) {
           const p = this.addPlayer(r, entry.ws, entry.name, entry.kind, entry.id);
           p.sessionId = entry.session;
           entry.ws.sess.room = r;
           entry.ws.sess.player = p;
         } else {
-          const p = this.addPlayer(r, null as unknown as WebSocket, 'БОТ ' + ++bot, randomInt(HERO_COUNT));
+          const p = this.addPlayer(r, null, entry.name, entry.kind);
           p.bot = true;
         }
       }

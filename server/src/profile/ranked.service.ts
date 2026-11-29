@@ -4,9 +4,10 @@ import { randomUUID } from 'crypto';
 import { DataSource, EntityManager } from 'typeorm';
 import { MAP_IDS } from './limits';
 import { displayName } from './display-name';
+import { pickRankedBots, RankedBot, rankedBotRoster } from '../ranked-bots';
 import {
-  RANKED_CYCLE_MS, RANKED_GROUP_CAP, RANKED_MINIMUMS, RANKED_SEATS, RANKED_TICKETS,
-  RANKED_TIERS, rankedMovement, rankedPoints,
+  RANKED_CYCLE_MS, RANKED_GROUP_CAP, RANKED_SEATS, RANKED_TICKETS,
+  RANKED_THRESHOLDS, RANKED_TIERS, RANKED_TOP_SIZE, rankedMovement, rankedPoints,
 } from '../ranked-rules';
 
 type Member = {
@@ -20,6 +21,7 @@ type Member = {
 };
 
 type LeagueClock = { cycle: number; current: number; day: string; next_day: string };
+const REQUIRED_MAPS = Object.fromEntries(MAP_IDS.slice(1).map(map => [`map:${map}`, 1]));
 
 function rankedError(error: string, status = HttpStatus.CONFLICT): never {
   throw new HttpException({ ok: false, error }, status);
@@ -105,7 +107,7 @@ export class RankedService {
 
   private async member(em: EntityManager, id: string, day: string) {
     const [account] = await em.query('SELECT purchases FROM player WHERE id = $1 AND merged_into IS NULL', [id]);
-    if (!account || MAP_IDS.slice(1).some(map => !account.purchases[`map:${map}`])) {
+    if (!account || Object.keys(REQUIRED_MAPS).some(key => !account.purchases[key])) {
       rankedError('RANKED_CAMPAIGN', HttpStatus.FORBIDDEN);
     }
     const memberships: Member[] = await em.query(`SELECT member.*, to_char(member.ticket_day, 'YYYY-MM-DD') AS ticket_day
@@ -139,6 +141,18 @@ export class RankedService {
     return RANKED_TICKETS - (member.ticket_day === day ? member.tickets_used : 0);
   }
 
+  registerUnlocked(id: string, purchases: Record<string, number>) {
+    if (!this.enabled || Object.keys(REQUIRED_MAPS).some(key => !purchases[key])) return Promise.resolve();
+    return this.transact(async em => {
+      await this.member(em, id, (await this.clock(em)).day);
+    });
+  }
+
+  private async botSeed(em: EntityManager) {
+    const [setting] = await em.query("SELECT value FROM game_settings WHERE key = 'ranked_stage_bots'");
+    return Number.isSafeInteger(setting?.value?.seed) ? Number(setting.value.seed) : null;
+  }
+
   status(id: string) {
     return this.transact(async em => {
       const time = await this.prepare(em);
@@ -151,13 +165,21 @@ export class RankedService {
         LEFT JOIN player_telegram tg ON tg.player_id = member.player_id
         WHERE tier = $1 AND group_no = $2 AND p.merged_into IS NULL
         ORDER BY place`, [member.tier, member.group_no]);
+      const entries = rows.map(row => ({ place: row.place, rating: row.rating, matches: row.cycle_matches,
+        name: displayName(row.first_name, row.username, row.player_id), me: row.player_id === id, bot: false }));
+      const seed = await this.botSeed(em);
+      if (seed !== null) {
+        const bots = rankedBotRoster(seed, member.tier, member.group_no).slice(0, Math.max(0, RANKED_GROUP_CAP - entries.length));
+        for (const bot of bots) entries.push({ place: 0, rating: bot.rating, matches: 0, name: bot.name, me: false, bot: true });
+        entries.sort((a, b) => b.rating - a.rating || Number(a.bot) - Number(b.bot) || a.place - b.place);
+        entries.forEach((entry, index) => { entry.place = index + 1; });
+      }
       return {
         tier: RANKED_TIERS[member.tier], group: member.group_no, rating: member.rating,
         tickets: this.tickets(member, time.day), ticketLimit: RANKED_TICKETS,
         ticketsResetAt: Date.parse(time.next_day + 'T00:00:00Z'), cycleEndsAt: (time.cycle + 1) * RANKED_CYCLE_MS,
-        minimums: Object.fromEntries(RANKED_TIERS.map((tier, i) => [tier, RANKED_MINIMUMS[i]])),
-        entries: rows.map(row => ({ place: row.place, rating: row.rating, matches: row.cycle_matches,
-          name: displayName(row.first_name, row.username, row.player_id), me: row.player_id === id })),
+        minimums: RANKED_THRESHOLDS,
+        entries: entries.filter(entry => entry.place <= RANKED_TOP_SIZE || entry.me),
       };
     });
   }
@@ -177,11 +199,26 @@ export class RankedService {
     return this.transact(async em => {
       const time = await this.prepare(em);
       if (!ids.length || ids.length > RANKED_SEATS || new Set(ids).size !== ids.length) rankedError('RANKED_UNAVAILABLE');
+      let group: number | undefined;
       for (const id of ids) {
         const { member } = await this.member(em, id, time.day);
         if (member.active_match) rankedError('RANKED_ACTIVE');
         if (!this.tickets(member, time.day)) rankedError('RANKED_NO_TICKETS');
         if (member.tier !== tier) rankedError('RANKED_ROLLOVER');
+        group ??= member.group_no;
+      }
+      let bots: RankedBot[] = [];
+      if (ids.length < RANKED_SEATS) {
+        const seed = await this.botSeed(em);
+        const roster = rankedBotRoster(seed ?? 0, tier, group!);
+        let primary = roster;
+        if (seed !== null) {
+          const [row] = await em.query(`SELECT count(*)::int AS count FROM ranked_player member
+            JOIN player p ON p.id = member.player_id
+            WHERE tier = $1 AND group_no = $2 AND p.merged_into IS NULL`, [tier, group]);
+          primary = roster.slice(0, Math.max(0, RANKED_GROUP_CAP - row.count));
+        }
+        bots = pickRankedBots(primary, rankedBotRoster(seed ?? 0, tier, group! + 1), RANKED_SEATS - ids.length);
       }
       const matchId = randomUUID();
       await em.query(`INSERT INTO ranked_match (id, tier, ticket_day, expires_at) VALUES ($1, $2, $3, now() + interval '5 minutes')`, [matchId, tier, time.day]);
@@ -189,13 +226,29 @@ export class RankedService {
       await em.query(`UPDATE ranked_player SET active_match = $1,
         tickets_used = (CASE WHEN ticket_day = $2 THEN tickets_used ELSE 0 END) + 1, ticket_day = $2
         WHERE player_id = ANY($3::uuid[])`, [matchId, time.day, ids]);
-      return matchId;
+      return { id: matchId, bots };
     });
   }
 
   cancel(matchId: string) { return this.transact(em => this.voidOpen(em, matchId)); }
 
-  maintain() { return this.transact(em => this.prepare(em)); }
+  maintain() {
+    return this.transact(async em => {
+      const time = await this.prepare(em);
+      // Backfill players who had already unlocked the last map or received maps outside the shop.
+      const accounts: { id: string }[] = await em.query(`SELECT p.id FROM player p
+        WHERE p.merged_into IS NULL AND p.purchases @> $1::jsonb
+          AND NOT EXISTS (SELECT 1 FROM ranked_player r WHERE r.player_id = p.id)
+          AND NOT EXISTS (SELECT 1 FROM player old JOIN ranked_player r ON r.player_id = old.id WHERE old.merged_into = p.id)
+        ORDER BY p.created_at, p.id LIMIT 1000`, [REQUIRED_MAPS]);
+      if (!accounts.length) return time;
+      const counts = await this.counts(em);
+      await em.query(`INSERT INTO ranked_player (player_id, group_no, ticket_day)
+        SELECT id, group_no, $3 FROM unnest($1::uuid[], $2::int[]) AS new_players(id, group_no)
+        ON CONFLICT DO NOTHING`, [accounts.map(row => row.id), accounts.map(() => this.takeGroup(counts, 0)), time.day]);
+      return time;
+    });
+  }
 
   finish(matchId: string, entries: { id: string; place: number }[]) {
     return this.transact(async em => {
