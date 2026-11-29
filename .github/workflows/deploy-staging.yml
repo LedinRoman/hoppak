@@ -12,13 +12,43 @@ on:
       - '.github/workflows/deploy-staging.yml'
       - '.github/workflows/deploy-prod.yml'
   workflow_dispatch:
+    inputs:
+      inspect_profile:
+        description: 'Read the staging profile deployment layout'
+        type: boolean
+        default: false
 
 concurrency:
   group: deploy-hoppak-staging
   cancel-in-progress: false
 
 jobs:
+  inspect-profile:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.inspect_profile }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect the staging profile service
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          KEY_DIR=$(mktemp -d "$RUNNER_TEMP/profile-inspect.XXXXXX")
+          trap 'rm -rf "$KEY_DIR"' EXIT
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$KEY_DIR/known_hosts"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$KEY_DIR/key"
+          ssh -i "$KEY_DIR/key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$KEY_DIR/known_hosts" "$DEPLOY_USER@$DEPLOY_HOST" 'bash -se' <<'REMOTE'
+          container=hs-profile
+          docker inspect --format '{{.Config.Image}}{{println}}{{index .Config.Labels "com.docker.compose.project"}}{{println}}{{index .Config.Labels "com.docker.compose.project.working_dir"}}{{println}}{{index .Config.Labels "com.docker.compose.project.config_files"}}{{println}}{{index .Config.Labels "com.docker.compose.service"}}' "$container"
+          docker inspect --format '{{range $name, $settings := .NetworkSettings.Networks}}{{$name}}{{println}}{{end}}' "$container"
+          docker inspect "$container" | python3 -c 'import json,sys,urllib.parse as u; e=dict(s.split("=",1) for s in json.load(sys.stdin)[0]["Config"]["Env"]); d=u.urlparse(e.get("DATABASE_URL","")); print("DB host and database:",d.hostname,d.path); print("App mode:", e.get("APP_MODE"))'
+          docker ps --filter label=com.docker.compose.project=hopper-staging --format '{{.Names}} {{.Image}}'
+          REMOTE
   deploy:
+    if: ${{ github.event_name == 'push' || !inputs.inspect_profile }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
