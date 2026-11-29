@@ -199,7 +199,7 @@
   }
   function buildSha() {
     try {
-      if ("cebbc3a") return String("cebbc3a");
+      if ("7d78192") return String("7d78192");
     } catch (_e) {
     }
     return "";
@@ -1726,14 +1726,15 @@
   function applyBgContrast(ctx, fn) {
     applyContrast(ctx, VISUAL_CONTRAST.bg, fn);
   }
-  function applyPlatContrast(ctx, fn) {
-    applyContrast(ctx, VISUAL_CONTRAST.platforms, fn);
+  var LAVA_CONTRAST_BONUS = 7;
+  function applyPlatContrast(ctx, fn, mapId) {
+    applyContrast(ctx, VISUAL_CONTRAST.platforms + (mapId === "lava" ? LAVA_CONTRAST_BONUS : 0), fn);
   }
   function applyHeroContrast(ctx, fn) {
     applyContrast(ctx, VISUAL_CONTRAST.hero, fn);
   }
-  function applyMobContrast(ctx, fn) {
-    applyContrast(ctx, VISUAL_CONTRAST.mobs, fn);
+  function applyMobContrast(ctx, fn, mapId) {
+    applyContrast(ctx, VISUAL_CONTRAST.mobs + (mapId === "lava" ? LAVA_CONTRAST_BONUS : 0), fn);
   }
   function applyCoinContrast(ctx, fn) {
     applyContrast(ctx, VISUAL_CONTRAST.coins, fn);
@@ -10578,7 +10579,7 @@
           rect(ctx, x, y, w, 1, C.edge);
           ok = false;
         }
-      });
+      }, id);
       return ok;
     }
     function menuFrame() {
@@ -11960,7 +11961,7 @@
       ctx.setTransform(mclip.a, mclip.b, mclip.c, mclip.d, mclip.e, mclip.f);
       applyPlatContrast(ctx, function() {
         for (i = 0; i < w.platforms.length; i++) drawPlatform(ctx, w.platforms[i], cam, w.map, w.tick);
-      });
+      }, w.map);
       if (showRunGoal() && w.goalM) goalLine(-w.goalM * PX_PER_M - cam, t("score.goal", { n: w.goalM }));
       if (w.recM) recLine(-w.recM * PX_PER_M - cam, t("score.record_line", { n: w.recM }));
       if (showRunGoal() && w.goalM) {
@@ -12013,7 +12014,7 @@
             mo.x = ox;
           });
         }
-      });
+      }, w.map);
       for (i = 0; i < w.bullets.length; i++) {
         var bu = w.bullets[i];
         withWrapX(bu.x - 2, 5, function(xx) {
@@ -12510,7 +12511,12 @@
         return a2.place - b2.place;
       });
       var squad = world.mode === "squad";
-      var me = world.players[0], mtr = metersOf(me), why = whyText(me);
+      var me = world.players[0], mtr = metersOf(me);
+      var why = drawableChars(whyText(me)).trim();
+      var whyW = 140, whyStep = 9;
+      var whyLines = why ? typeLines(why, "M", whyW) : [];
+      var whyCount = Math.min(2, whyLines.length);
+      var whyExtra = Math.max(0, whyCount - 1) * whyStep;
       var note = limitLabel(world.limited);
       var mi2 = mapIdx(world.map), M2 = MAPS[mi2];
       var hasGoal = !!(showRunGoal() && M2.goal && mi2 + 1 < MAPS.length && !mapOpen(mi2 + 1));
@@ -12527,7 +12533,7 @@
       }
       var resPad = 3;
       var resRow = Math.max(33, Math.ceil(resVis + resPad * 2)), resStep = resRow + 3;
-      var full = list.length * (squad ? Math.max(28, resStep) : resStep) + (why ? 18 : 0) + (hasGoal ? met ? 26 : 32 : 0) + (note ? 72 : 60) + (evN ? 13 + evN * 11 + 6 : 0) + 16 + (nh ? 26 : 0);
+      var full = list.length * (squad ? Math.max(28, resStep) : resStep) + (whyCount ? 18 + whyExtra : 0) + (hasGoal ? met ? 26 : 32 : 0) + (note ? 72 : 60) + (evN ? 13 + evN * 11 + 6 : 0) + 16 + (nh ? 26 : 0);
       var compact = full > btnY - 4 - y0;
       var y = y0;
       var limitY = btnY - 4;
@@ -12551,12 +12557,19 @@
         }
         y += step;
       }
-      if (why && y + (compact ? 13 : 18) <= limitY) {
-        var wh = compact ? 12 : 14;
+      var whyBlock = (compact ? 13 : 18) + whyExtra;
+      if (whyCount && y + whyBlock <= limitY) {
+        var wh = (compact ? 12 : 14) + whyExtra;
         box(ctx, x, y, 152, wh, "#201838", "#8a7ab8");
         pushRes("why", x, y, 152, wh);
-        drawText(ctx, why, LW / 2, y + (compact ? 3 : 4), TYPECOL.muted, TYPE.M, "center");
-        y += compact ? 13 : 18;
+        for (var wi = 0; wi < whyCount; wi++) {
+          var line = whyLines[wi];
+          if (textWidth(line, TYPE.M) > whyW || wi === whyCount - 1 && whyLines.length > whyCount) {
+            line = line.slice(0, Math.floor((whyW - textWidth("...", TYPE.M)) / textWidth("A", TYPE.M))).trim() + "...";
+          }
+          drawText(ctx, line, LW / 2, y + (compact ? 3 : 4) + wi * whyStep, TYPECOL.muted, TYPE.M, "center");
+        }
+        y += whyBlock;
       }
       if (hasGoal && y + (compact ? 16 : met ? 26 : 32) <= limitY) {
         var b = mapBest(mi2);

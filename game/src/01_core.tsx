@@ -1233,9 +1233,14 @@ function applyContrast(ctx: Ctx, pct: number, fn: any) {
   try { fn(); } finally { st.pct = prev; ctx.restore(); }
 }
 function applyBgContrast(ctx: Ctx, fn: any) { applyContrast(ctx, VISUAL_CONTRAST.bg, fn); }
-function applyPlatContrast(ctx: Ctx, fn: any) { applyContrast(ctx, VISUAL_CONTRAST.platforms, fn); }
+var LAVA_CONTRAST_BONUS = 7;
+function applyPlatContrast(ctx: Ctx, fn: any, mapId?: string) {
+  applyContrast(ctx, VISUAL_CONTRAST.platforms + (mapId === "lava" ? LAVA_CONTRAST_BONUS : 0), fn);
+}
 function applyHeroContrast(ctx: Ctx, fn: any) { applyContrast(ctx, VISUAL_CONTRAST.hero, fn); }
-function applyMobContrast(ctx: Ctx, fn: any) { applyContrast(ctx, VISUAL_CONTRAST.mobs, fn); }
+function applyMobContrast(ctx: Ctx, fn: any, mapId?: string) {
+  applyContrast(ctx, VISUAL_CONTRAST.mobs + (mapId === "lava" ? LAVA_CONTRAST_BONUS : 0), fn);
+}
 function applyCoinContrast(ctx: Ctx, fn: any) { applyContrast(ctx, VISUAL_CONTRAST.coins, fn); }
 function applyShieldContrast(ctx: Ctx, fn: any) { applyContrast(ctx, VISUAL_CONTRAST.shield, fn); }
 function tinyLines(s: string, maxW: number) {
