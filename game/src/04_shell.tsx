@@ -6,13 +6,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   if (!raw) return { destroy: noop };
   var ctx: Ctx = raw;
   var wrap = canvas.parentElement;
-  var phase = "menu"; /* menu | shop | camp | ency | lobby | play | results | font */
+  var phase = "menu"; /* menu | shop | items | camp | ency | lobby | play | results | font */
   var world: any = null;
   var save = loadSave();
   if (typeof PROFILE !== "undefined" && PROFILE.apiOrigin()) save.coins = PROFILE.cachedCoins();
   var mode = "solo";
   var room: any = { round: 0 };
   var shopHero = save.char;
+  var buyingSecondLife = false;
   var abHintRun = false;
   var abTap = false;
   var lastAbilityTap: any = null;
@@ -712,6 +713,32 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (confirmId === id && Date.now() < confirmAt) { confirmId = null; apply(); writeSave(save); }
     else { confirmId = id; confirmAt = Date.now() + 2000; }
   }
+  function usesProfileWallet() { return typeof PROFILE !== "undefined" && !!PROFILE.apiOrigin(); }
+  function secondLifePrice() {
+    return usesProfileWallet() ? Number(PROFILE.profile && PROFILE.profile.secondLifePrice) || 0 : SECOND_LIFE_PRICE;
+  }
+  function secondLifeStock() {
+    if (!usesProfileWallet()) return save.secondLife === 1 ? 1 : 0;
+    var purchases = PROFILE.profile && PROFILE.profile.purchases;
+    return purchases ? Math.max(0, Math.floor(Number(purchases[SECOND_LIFE_KEY]) || 0)) : 0;
+  }
+  function buySecondLife() {
+    var price = secondLifePrice();
+    if (!price || secondLifeStock() || buyingSecondLife) return;
+    tryBuy("items:second-life", price, function () {
+      if (!usesProfileWallet()) {
+        save.coins -= price;
+        save.secondLife = 1;
+        return;
+      }
+      buyingSecondLife = true;
+      var onBought = function (ok: boolean) {
+        buyingSecondLife = false;
+        if (!ok && phase === "items") say(t('second_life.buy_failed'));
+      };
+      PROFILE.buySecondLife().then(onBought, function () { onBought(false); });
+    });
+  }
   function abBar() {
     var coinW = 28;
     try { if (world) coinW = textWidth(String(world.runCoins || 0), TYPE.M) + 19; } catch (_e) {}
@@ -727,6 +754,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     mode = "solo"; resize();
     startRun(info.seed, info.map);
     NET.attachWorld(world, info);
+    world.useSecondLife = null;
     stampRunMode(world);
   }
   function startRun(seed?: number, mapId?: string) {
@@ -750,6 +778,16 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     try { canvas.focus(); } catch (_e) {}
     VIEW_SHIFT = 0;
     if (typeof PROFILE !== "undefined" && PROFILE && PROFILE.beginRun) world.runId = PROFILE.beginRun(world.map, save.char);
+    if (mode === "solo") {
+      var run = world, hero = save.char;
+      world.useSecondLife = function () {
+        if (!secondLifeStock()) return false;
+        if (usesProfileWallet()) return PROFILE.useSecondLife(run, hero);
+        save.secondLife = 0;
+        writeSave(save);
+        return true;
+      };
+    }
     stampRunMode(world);
     abHintRun = !!(world.players[0] && heroHasAb(world.players[0]) && !(save.seen && save.seen.abHint));
     if (abHintRun) {
@@ -851,11 +889,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var om = openMaps(), li = Math.max(0, om.indexOf(lobbyMap));
       lobbyMap = om[mod(li + (id === "lmap:next" ? 1 : -1), om.length)]; return;
     }
-    if (id === "shop" || id === "hero:menu") { showSet = false; showProf = false; phase = "shop"; return; }
+    if (id === "shop" || id === "tab:shop") { showSet = false; showProf = false; phase = "items"; return; }
+    if (id === "items:second-life") { buySecondLife(); return; }
     if (id === "ency") { showSet = false; showProf = false; phase = "ency"; encyCard = -1; encyPage = 0; encyScroll = 0; return; }
     if (id.indexOf("ency:tab:") === 0) { encyTab = id.slice(9); encyCard = -1; encyPage = 0; encyScroll = 0; return; }
     if (id.indexOf("ency:card:") === 0) { var ei = parseInt(id.slice(10), 10); if (!isNaN(ei)) encyCard = ei; return; }
-    if (id === "soon" || id === "tab:shop") { say(t('common.soon')); return; }
+    if (id === "soon") { say(t('common.soon')); return; }
     if (id === "tab:leagues") { say(t('menu.leagues_soon')); return; }
     if (id === "tab:friends") { say(t('menu.friends_soon')); return; }
     if (id === "tab:home") { showSet = false; showProf = false; if (phase !== "menu") goMenu(); return; }
@@ -899,7 +938,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       showSet = false; campCard = -1; encyCard = -1; phase = "menu"; return;
     }
     if (id === "go") { startSquad(); return; }
-    if (id === "pause") { if (phase === "play" && !paused) { paused = true; manualPause = true; acc = 0; uiAcc = 0; lastT = -1; } return; }
+    if (id === "pause") { if (phase === "play" && !paused && !world.secondLifePending) { paused = true; manualPause = true; lastAbilityTap = null; acc = 0; uiAcc = 0; lastT = -1; } return; }
     if (id === "resume") { startResumeCountdown(); return; }
     if (id === "font") { phase = "font"; return; }
     if (id === "rematch") {
@@ -1114,7 +1153,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       e.preventDefault(); return;
     }
     if (phase === "play" && (k === " " || k === "ArrowUp" || k === "w" || k === "W" || k === "ц" || k === "Ц" || k === "Shift")) { requestAbility(); e.preventDefault(); return; }
-    if (k === "Escape" && phase === "play") { paused = true; manualPause = true; lastAbilityTap = null; acc = 0; uiAcc = 0; lastT = -1; return; }
+    if (k === "Escape" && phase === "play") { activate("pause"); return; }
     if (k === "Escape" && phase !== "menu" && phase !== "play") activate(phase === "results" ? "menu" : "back");
     if (phase === "shop" && (k === "ArrowLeft" || k === "ArrowRight")) activate(k === "ArrowLeft" ? "hero:prev" : "hero:next");
     if ((k === "Enter" || k === " ") && phase === "menu") activate("start");
@@ -1146,7 +1185,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function belowBand() { return bandBottom() + 4; }
   /* Coins + account only on the main menu; coins also on the shop. Other screens hide the bar so titles can move up. */
   function showWalletChip() { return phase === "menu"; }
-  function showWalletCoins() { return phase === "menu" || phase === "shop"; }
+  function showWalletCoins() { return phase === "menu" || phase === "shop" || phase === "items"; }
   function contentTop() {
     if (showWalletChip() || showWalletCoins()) return belowBand();
     return menuTop() + 4;
@@ -1468,7 +1507,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     drawGridCell("ency", x, gy2, gw, L.gridH, "grid_encyclopedia", t('menu.encyclopedia'));
     drawGridCell("soon", gx2, gy2, gw, L.gridH, "grid_quests", t('menu.quests_soon'), true);
     var tabs = [
-      { id: "tab:shop", key: "shop", label: t('shop.title'), lock: true },
+      { id: "tab:shop", key: "shop", label: t('shop.title'), lock: false },
       { id: "tab:leagues", key: "leagues", label: t('menu.leagues'), lock: true },
       { id: "tab:home", key: "home", label: t('menu.home'), lock: false },
       { id: "tab:friends", key: "friends", label: t('menu.friends'), lock: true },
@@ -1643,6 +1682,27 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if ((ctx as any).webkitImageSmoothingEnabled !== undefined) (ctx as any).webkitImageSmoothingEnabled = false;
     ctx.drawImage(im, 0, 0, sw, sh, dx, dy, dw, dh);
     ctx.restore();
+  }
+  function drawItemShop() {
+    drawBg(ctx, MENU_CAM(), ui, save.bg, true);
+    dimView(ctx, "rgba(18,14,44,0.32)");
+    var headerBox = header(t('shop.title'), TYPE.L);
+    var x = colX(), y = headerBox.bottom + 12;
+    var price = secondLifePrice(), count = secondLifeStock();
+    var description = typeLines(t('second_life.description'), "M", 136);
+    var buttonY = y + Math.max(73, 36 + description.length * 9);
+    box(ctx, x, y, 152, buttonY - y + 32, C.navy, C.cream);
+    drawText(ctx, t('second_life.title'), LW / 2, y + 8, TYPECOL.accent, TYPE.L, "center");
+    for (var i = 0; i < description.length; i++) drawText(ctx, description[i], LW / 2, y + 32 + i * 9, TYPECOL.primary, TYPE.M, "center");
+    if (price && !count && !buyingSecondLife) drawBuy("items:second-life", x + 10, buttonY, 132, 22, price);
+    else {
+      var label = count ? t('second_life.stock', { n: count }) : t(buyingSecondLife ? 'second_life.buying' : 'second_life.unavailable');
+      box(ctx, x + 10, buttonY, 132, 22, count ? "#183d46" : "#342b4b", count ? C.mint : "#685b79");
+      drawText(ctx, label, LW / 2, buttonY + 8, count ? TYPECOL.mint : TYPECOL.muted, TYPE.M, "center");
+    }
+    var bottomInset = Math.round(insetBottomUiCss() / Math.max(0.01, cssScale || 1));
+    btn("back", x + 26, LH - 34 - bottomInset, 100, 22, C.navy, t('common.back'));
+    drawFlash();
   }
   function drawShop() {
     drawBg(ctx, MENU_CAM(), ui, save.bg, true);
@@ -2752,6 +2812,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     drawBonusHud(me);
     drawAbRing(me);
+    if (w.secondLifePending || w.secondLifeFlash > w.tick) {
+      var label = t(w.secondLifePending ? 'second_life.checking' : 'second_life.title');
+      var labelWidth = textWidth(label, TYPE.M) + 12, labelY = hudY(28);
+      box(ctx, Math.round((LW - labelWidth) / 2), labelY, labelWidth, 15, C.navy, C.mint);
+      drawText(ctx, label, LW / 2, labelY + 4, TYPECOL.mint, TYPE.M, "center");
+    }
     /* Floating/intro hint plaques (break, ability names, tap tutorial) are disabled for v1.0. */
     if ((w.fallWarn || w.liftWarn) && !paused) {
       if ((ui >> 2) % 2) {
@@ -3352,6 +3418,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     screenLay = [];
     if (phase === "menu") drawMenu();
     else if (phase === "shop") drawShop();
+    else if (phase === "items") drawItemShop();
     else if (phase === "camp") drawCamp();
     else if (phase === "ency") drawEncy();
     else if (phase === "lobby") drawLobby();
@@ -3431,7 +3498,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         for (var ek in prof.encyclopedia.mobs) if (prof.encyclopedia.mobs[ek]) save.ency.mobs[ek] = 1;
       }
       if (prof.purchases && typeof prof.purchases === "object") {
-        for (var k in prof.purchases) if (prof.purchases[k]) save.owned[k] = 1;
+        for (var k in prof.purchases) if (k !== SECOND_LIFE_KEY && prof.purchases[k]) save.owned[k] = 1;
         var pend: any = {};
         try { if (typeof PROFILE !== "undefined" && PROFILE && PROFILE.pendingBuyKeys) pend = PROFILE.pendingBuyKeys() || {}; } catch (_e) {}
         for (var ok in save.owned) {

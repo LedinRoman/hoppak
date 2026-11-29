@@ -28,6 +28,8 @@ export const COINS_PER_HEIGHT = 25;
 
 /** Metres required before the height part of the award is paid. */
 export const HEIGHT_AWARD_MIN = 100;
+export const SECOND_LIFE_KEY = 'item:second-life';
+export const SECOND_LIFE_PRICE = 250;
 
 /** Server-authoritative item prices, matching client CHARS (01_core.tsx:44-51) and MAPS (01_core.tsx:263-270). */
 export const ITEM_PRICES: Record<string, number> = {
@@ -43,7 +45,12 @@ export const ITEM_PRICES: Record<string, number> = {
   'map:lava': 120,
   'map:aqua': 140,
   'map:space': 160,
+  [SECOND_LIFE_KEY]: SECOND_LIFE_PRICE,
 };
+
+export function secondLifeStock(purchases?: Record<string, number> | null): number {
+  return Math.max(0, Math.floor(Number(purchases?.[SECOND_LIFE_KEY]) || 0));
+}
 
 export function sanitizePurchases(raw: unknown): Record<string, number> {
   const out: Record<string, number> = {};

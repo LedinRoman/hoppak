@@ -120,6 +120,13 @@ export class ProfileController {
     return { ok: true };
   }
 
+  @Post('run/second-life')
+  async secondLife(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { runId?: string }) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    return { ok: true, ...(await this.profiles.useSecondLife(player, body?.runId)) };
+  }
+
   @Post('run/finish')
   async finish(
     @Req() req: Request,

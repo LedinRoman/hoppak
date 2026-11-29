@@ -981,6 +981,38 @@ var PROFILE: any = (function () {
     return id;
   };
 
+  P.buySecondLife = function () {
+    return enqueue(function () {
+      var tok = getToken();
+      if (isLocked() || (!tok && !hasCookieSession())) return false;
+      return req("POST", "/api/profile/buy", { key: SECOND_LIFE_KEY }, tok).then(function (res: any) {
+        if (handleStatus(res) && res.data.profile) {
+          applyProfile(res.data.profile);
+          return !!(res.data.profile.purchases || {})[SECOND_LIFE_KEY];
+        }
+        return false;
+      });
+    });
+  };
+
+  P.useSecondLife = function (w: any, hero: number) {
+    return enqueue(function () {
+      var tok = getToken();
+      if (isLocked() || !w.runId || (!tok && !hasCookieSession())) return false;
+      return ensureStart({ runId: w.runId, map: w.map, hero: hero }, tok).then(function (status: string) {
+        if (status !== "ok" || isLocked() || w.paid) return false;
+        var body = { runId: w.runId };
+        return req("POST", "/api/run/second-life", body, tok).then(function (res: any) {
+          return res.status === 0 && !isLocked() && !w.paid ? req("POST", "/api/run/second-life", body, tok) : res;
+        }).then(function (res: any) {
+          if (!handleStatus(res) || !res.data.profile) return false;
+          applyProfile(res.data.profile);
+          return res.data.used === true;
+        });
+      });
+    });
+  };
+
   P.finishRun = function (height: number, runCoins: number, bonusCoins: number, worldRef?: any, meta?: any) {
     var h = Math.max(0, Math.floor(Number(height) || 0));
     var c = Math.max(0, Math.floor(Number(runCoins) || 0));

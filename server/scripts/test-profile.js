@@ -116,6 +116,10 @@ function makeMemoryRepos() {
     },
     create(obj) { return Object.assign(new RunStart(), obj); },
     async findOne({ where }) { return starts.get(`${where.playerId}:${where.runId}`) || null; },
+    async update(where, values) {
+      const row = await startRepo.findOne({ where });
+      if (row) Object.assign(row, values);
+    },
     async save(row) {
       const rec = Object.assign(new RunStart(), row);
       starts.set(`${rec.playerId}:${rec.runId}`, rec);
@@ -132,6 +136,7 @@ function makeMemoryRepos() {
   };
 
   const runRepo = {
+    async exists({ where }) { return runs.has(`${where.playerId}:${where.runId}`); },
     create(obj) {
       return Object.assign(new PlayerRun(), obj, { createdAt: new Date() });
     },
@@ -157,7 +162,12 @@ function makeMemoryRepos() {
       const txPlayer = {
         create: playerRepo.create.bind(playerRepo),
         save: playerRepo.save.bind(playerRepo),
-        manager: playerRepo.manager,
+        manager: {
+          ...playerRepo.manager,
+          async query(statement, names) {
+            if (statement.includes('FOR UPDATE')) held.push(await withLock(names[0]));
+          },
+        },
         async findOne(q) {
           let release = null;
           if (q && q.lock && q.where && q.where.id) {
@@ -1674,6 +1684,41 @@ async function testCampaignEpoch() {
   console.log('PASS campaign epoch (stale local save rejected, finishRun still raises)');
 }
 
+async function testSecondLife() {
+  const { app, base, players } = await startTestApp();
+  try {
+    const { data: guest } = await req(base, 'POST', '/api/profile/guest');
+    const token = guest.token;
+    const key = 'item:second-life';
+    const buy = () => req(base, 'POST', '/api/profile/buy', { key }, token);
+    const use = (runId) => req(base, 'POST', '/api/run/second-life', { runId }, token);
+    assert.strictEqual(guest.profile.secondLifePrice, 250);
+    await req(base, 'POST', '/api/profile/migrate', { purchases: { [key]: 1 } }, token);
+    assert.strictEqual((await buy()).status, 400);
+    players.get(guest.profile.id).coins = 500;
+    const buys = await Promise.all([buy(), buy()]);
+    assert.deepStrictEqual(buys.map(r => r.data.profile.coins), [250, 250]);
+    assert.deepStrictEqual(buys.map(r => r.data.profile.purchases[key]), [1, 1]);
+    assert.strictEqual((await use('unstarted')).data.used, false);
+    await primeRun(base, token, 'finished');
+    await req(base, 'POST', '/api/run/finish', { runId: 'finished', map: 'city', height: 0 }, token);
+    assert.strictEqual((await use('finished')).data.used, false);
+    await primeRun(base, token, 'active');
+    const uses = await Promise.all([use('active'), use('active')]);
+    assert.deepStrictEqual(uses.map(r => r.data.used), [true, true]);
+    assert.deepStrictEqual(uses.map(r => r.data.profile.purchases[key]), [undefined, undefined]);
+    assert.strictEqual((await buy()).data.profile.coins, 0);
+    const retry = await use('active');
+    assert.strictEqual(retry.data.used, true);
+    assert.strictEqual(retry.data.profile.purchases[key], 1);
+    await primeRun(base, token, 'next');
+    assert.strictEqual((await use('next')).data.profile.purchases[key], undefined);
+  } finally {
+    await app.close();
+  }
+  console.log('PASS second life price, purchase, run-scoped consumption and replay');
+}
+
 (async () => {
   await testWithoutDb();
   await testRunTelemetry();
@@ -1688,6 +1733,7 @@ async function testCampaignEpoch() {
   await testTwoDevices();
   await testMapPurchase();
   await testCampaignEpoch();
+  await testSecondLife();
   console.log('ALL SERVER PROFILE TESTS PASS');
 })().catch((e) => {
   console.error(e);

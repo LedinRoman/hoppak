@@ -667,14 +667,72 @@ function botDir(p: any, w: any) {
   return p.botDir;
 }
 
+function deathEffect(w: any, p: any) {
+  spawnParts(w, p.x + 6, p.y + 8, 14, p.look.hood, 2.8, 0.1);
+  if (p.id === 0) { w.shake = 8; hopSfx("death"); }
+}
+function revivePlayer(w: any, p: any) {
+  var feet = p.y + PH, center = p.x + PW / 2;
+  var platform = null, best = Infinity;
+  for (var i = 0; i < w.platforms.length; i++) {
+    var pl = w.platforms[i];
+    if (pl.broken || pl.lifeT > 0 || !isStableType(pl.type) || pl.y < feet || pl.y > feet + 80) continue;
+    var mid = pl.x + pl.w / 2;
+    var blocked = w.monsters.some(function (m: any) {
+      var reach = m.b === "pull" ? (m.kind === "hole" ? m.w * HOLE_PULL_RANGE_MUL / 2 : WHIRL_RANGE) : 24;
+      return m.alive && m.b !== "wind" && Math.abs(wrapDx(m.x + m.w / 2 - mid)) < reach && Math.abs(m.y + m.h / 2 - pl.y + PH / 2) < reach;
+    });
+    var score = pl.y - feet + Math.abs(wrapDx(mid - center)) * 0.4;
+    if (!blocked && score < best) { platform = pl; best = score; }
+  }
+  if (!platform) {
+    var width = 44;
+    platform = mkPlat(clamp(center - width / 2, 2, LW - width - 2), Math.min(0, Math.round(feet + 18)), width, "normal", -1);
+    platform.lifeT = 180;
+    w.platforms.push(platform);
+  }
+  p.alive = true;
+  p.why = "";
+  p.x = platform.x + platform.w / 2 - PW / 2;
+  p.y = p.prevY = platform.y - PH;
+  p.baseY = platform.y;
+  p.vx = 0;
+  p.vy = JUMP_V;
+  p.iceT = p.gravT = p.freezeT = p.teleN = p.hookN = p.dashT = p.poundT = p.ramFx = p.hookFx = p.teleFx = 0;
+  p.hookPl = p.hookMob = p.grabMob = null;
+  p.invT = 75;
+  p.squash = 6;
+  p.stallT = 0;
+  p.stallH = p.maxH;
+  p.camY = Math.max(p.camY, Math.round(p.y - LH * 0.58));
+  w.cameraY = p.camY;
+  w.finishWait = w.fallWarn = w.liftWarn = 0;
+  w.secondLifeFlash = w.tick + 55;
+  spawnParts(w, p.x + PW / 2, p.y + PH, 12, C.mint, 2.5, 0.05, 2);
+  hopSfx("shield");
+}
 function killPlayer(w: any, p: any, why: string) {
   if (!p.alive) return;
   p.alive = false;
   p.vy = -2.5;
   p.why = why;
   p.grabT = 0; p.wallT = 0; p.wall = 0; p.bubbleLiftT = 0;
-  spawnParts(w, p.x + 6, p.y + 8, 14, p.look.hood, 2.8, 0.1);
-  if (p.id === 0) { w.shake = 8; hopSfx("death"); }
+  if (p.id === 0 && w.mode === "solo" && !w.net && w.useSecondLife) {
+    var claim = w.useSecondLife();
+    w.useSecondLife = null;
+    if (claim) {
+      w.secondLifePending = true;
+      var finishClaim = function (used: boolean) {
+        w.secondLifePending = false;
+        if (w.phase !== "play" || w.paid) return;
+        if (used) revivePlayer(w, p);
+        else deathEffect(w, p);
+      };
+      Promise.resolve(claim).then(finishClaim, function () { finishClaim(false); });
+      return;
+    }
+  }
+  deathEffect(w, p);
 }
 function invuln(p: any) { return p.invT > 0 || p.rocketT > 0 || p.dashT > 0 || p.poundT > 0 || p.domeT > 0; }
 function useShield(w: any, p: any) {
@@ -1032,6 +1090,7 @@ function heatRingHits(mo: any, x: number, y: number, w: number, h: number) {
   return nx * nx + ny * ny <= r * r && fx * fx + fy * fy >= (r - HEAT_RING_WIDTH) ** 2;
 }
 function tickWorld(w: any, inputs: any) {
+  if (w.secondLifePending) return;
   w.tick++;
   if (w.shake > 0) w.shake--;
   if (w.toastT > 0) w.toastT--;

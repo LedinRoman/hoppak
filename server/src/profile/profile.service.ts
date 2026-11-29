@@ -17,7 +17,7 @@ import { publishAccountKick } from '../account-kick-bus';
 import { randomUUID } from 'crypto';
 import { parseRunMode } from './run-mode';
 import {
-  ITEM_PRICES, MAP_IDS, RUN_HEIGHT_MAX, WALLET_COINS_MAX,
+  ITEM_PRICES, MAP_IDS, RUN_HEIGHT_MAX, WALLET_COINS_MAX, SECOND_LIFE_KEY, SECOND_LIFE_PRICE, secondLifeStock,
   awardForRun, clamp, emptyCampaign, mapPurchaseBlock, mergeCampaign, mergePurchases,
   purchasesWithoutMaps, sanitizeMapBest, sanitizePurchases, sanitizeRunId, Campaign,
 } from './limits';
@@ -27,6 +27,7 @@ export type PublicProfile = {
   coins: number;
   best: number;
   purchases: Record<string, number>;
+  secondLifePrice: number;
   campaign: Campaign;
   /** Server campaign-reset epoch. Client overwrites local mapBest when this is newer. */
   campaignEpoch: number;
@@ -81,6 +82,7 @@ export class ProfileService {
       coins: p.coins,
       best: p.best || 0,
       purchases: p.purchases || {},
+      secondLifePrice: SECOND_LIFE_PRICE,
       campaign: mergeCampaign(p.campaign, emptyCampaign()),
       campaignEpoch: Math.max(0, Math.floor(Number(p.campaignEpoch) || 0)),
       migratedAt: p.migratedAt ? p.migratedAt.toISOString() : null,
@@ -217,6 +219,32 @@ export class ProfileService {
       return repo.manager.transaction(async (em) => runBuy(em.getRepository(Player)));
     }
     return runBuy(repo);
+  }
+
+  async useSecondLife(p: Player, rawId: unknown): Promise<{ used: boolean; profile: PublicProfile }> {
+    const runId = sanitizeRunId(rawId);
+    if (!runId) throw new HttpException({ ok: false, error: 'INVALID_RUN_ID' }, HttpStatus.BAD_REQUEST);
+    return this.requireDb().manager.transaction(async (em) => {
+      await this.armFinishTx(em);
+      const players = em.getRepository(Player);
+      const fresh = await this.loadLocked(players, p.id);
+      if (!fresh || fresh.mergedInto) throw new HttpException({ ok: false, error: 'UNAUTHORIZED' }, HttpStatus.UNAUTHORIZED);
+      const starts = em.getRepository(RunStart);
+      const where = { playerId: fresh.id, runId };
+      const start = await starts.findOne({ where });
+      const stock = secondLifeStock(fresh.purchases);
+      if (start?.secondLifeUsed) return { used: true, profile: this.publicOf(fresh, p) };
+      if (!start || !stock || await em.getRepository(PlayerRun).exists({ where })) {
+        return { used: false, profile: this.publicOf(fresh, p) };
+      }
+      const purchases = { ...fresh.purchases };
+      if (stock > 1) purchases[SECOND_LIFE_KEY] = stock - 1;
+      else delete purchases[SECOND_LIFE_KEY];
+      fresh.purchases = purchases;
+      await players.save(fresh);
+      await starts.update(where, { secondLifeUsed: true });
+      return { used: true, profile: this.publicOf(fresh, p) };
+    });
   }
 
   /**
@@ -389,7 +417,9 @@ export class ProfileService {
     const incoming = Math.min(Math.max(0, guest.coins || 0), Math.max(0, WALLET_COINS_MAX - balance));
     target.coins = balance + incoming;
     target.best = Math.max(target.best || 0, clamp(Math.floor(Number(guest.best) || 0), 0, RUN_HEIGHT_MAX));
+    const secondLives = secondLifeStock(target.purchases) + secondLifeStock(guest.purchases);
     target.purchases = mergePurchases(sanitizePurchases(target.purchases), sanitizePurchases(guest.purchases));
+    if (secondLives) target.purchases[SECOND_LIFE_KEY] = secondLives;
     target.campaign = mergeCampaign(target.campaign, guest.campaign);
     let top = target.best || 0;
     const best = (target.campaign && target.campaign.best) || {};

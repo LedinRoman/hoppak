@@ -14,6 +14,9 @@ export class RunStart {
   @Column({ type: 'smallint', default: 0, comment: 'Индекс героя на старте, 0…5.' })
   hero: number;
 
+  @Column({ name: 'second_life_used', type: 'boolean', default: false })
+  secondLifeUsed: boolean;
+
   @Column({ name: 'started_at', type: 'timestamptz', default: () => 'now()', comment: 'timestamptz, когда сервер принял старт. Часы клиента не используются.' })
   startedAt: Date;
 }
