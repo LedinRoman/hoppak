@@ -1,5 +1,6 @@
 import type { EntityManager } from 'typeorm';
 import { rankedBotCount, rankedBotRoster, type RankedBot } from '../ranked-bots';
+import { RANKED_GROUP_CAP } from '../ranked-rules';
 
 export type LeagueBot = RankedBot & { id: number };
 
@@ -9,8 +10,15 @@ export function storedLeagueBots(em: EntityManager, tier: number, group: number)
   );
 }
 
-export async function leagueBots(em: EntityManager, seed: number, tier: number, group: number, players: number) {
-  const count = rankedBotCount(seed, tier, group, players);
+export async function leagueBots(em: EntityManager, seed: number, tier: number, group: number, players: number, previouslyOccupied = players) {
+  const [fill] = await em.query('SELECT seats FROM ranked_group_occupancy WHERE tier = $1 AND group_no = $2', [tier, group]);
+  const base = rankedBotCount(seed, tier, group, 0);
+  const occupied = Math.min(previouslyOccupied, RANKED_GROUP_CAP);
+  if (occupied > Math.max(base, fill?.seats ?? 0)) {
+    await em.query(`INSERT INTO ranked_group_occupancy (tier, group_no, seats) VALUES ($1, $2, $3)
+      ON CONFLICT (tier, group_no) DO UPDATE SET seats = GREATEST(ranked_group_occupancy.seats, excluded.seats)`, [tier, group, occupied]);
+  }
+  const count = Math.max(0, Math.max(base, fill?.seats ?? 0, occupied) - players);
   const bots = await storedLeagueBots(em, tier, group);
   if (bots.length > count) {
     const outgoing = bots.splice(count);
@@ -31,6 +39,8 @@ export async function leagueBots(em: EntityManager, seed: number, tier: number, 
 export async function moveLeagueBots(em: EntityManager, seed: number, moves: { bot: LeagueBot; tier: number }[], people: Map<string, number>) {
   if (!moves.length) return;
   const ids = moves.map(move => move.bot.id);
+  const fills: { tier: number; group_no: number; seats: number }[] = await em.query('SELECT tier, group_no, seats FROM ranked_group_occupancy');
+  const capacity = new Map(fills.map(row => [`${row.tier}:${row.group_no}`, row.seats]));
   const residents: (LeagueBot & { tier: number; group_no: number })[] = await em.query(
     'SELECT id, name, kind, rating, tier, group_no FROM ranked_bot WHERE NOT (id = ANY($1::int[])) ORDER BY id', [ids],
   );
@@ -45,7 +55,7 @@ export async function moveLeagueBots(em: EntityManager, seed: number, moves: { b
   const groups = moves.map(({ bot, tier }) => {
     for (let group = 1; ; group++) {
       const key = `${tier}:${group}`;
-      const count = rankedBotCount(seed, tier, group, people.get(key) ?? 0);
+      const count = Math.max(rankedBotCount(seed, tier, group, 0), capacity.get(key) ?? 0) - (people.get(key) ?? 0);
       const batch = arriving.get(key) ?? { count, names: new Set<string>() };
       if (batch.names.size >= count || batch.names.has(bot.name)) continue;
       batch.names.add(bot.name);

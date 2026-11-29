@@ -234,6 +234,14 @@ function socket(account) {
   await ranks.cancel(fullGroupReservation.id);
   const next = await status(await player());
   assert.equal(next.group, 2);
+  await pool.query(`WITH inactive AS (
+    SELECT player_id FROM ranked_player WHERE tier = 0 AND group_no = 1 AND rating = 900 ORDER BY player_id LIMIT 1
+  ), aged AS (
+    UPDATE ranked_player SET joined_at = now() - interval '20 days'
+    WHERE player_id IN (SELECT player_id FROM inactive) RETURNING player_id
+  ) INSERT INTO player_presence (player_id, last_seen_at) SELECT player_id, now() - interval '16 days' FROM aged`);
+  await ranks.maintain();
+  assert.deepEqual((await pool.query('SELECT count(*)::int AS count FROM ranked_bot WHERE tier = 0 AND group_no = 1')).rows, [{ count: 1 }]);
   const promotable = await Promise.all(Array.from({ length: 5 }, () => player()));
   await Promise.all(promotable.map(status));
   for (let i = 0; i < promotable.length; i++) {

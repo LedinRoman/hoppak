@@ -35,11 +35,11 @@ latest_migration() { docker exec hopper-postgres sh -ec '
 latest=$(latest_migration)
 target=Coolant1795730000000
 if [[ $version == 0.93 ]]; then target=FriendsAndRunStats1795740000000; fi
-if [[ $version == 0.94 ]]; then target=RankedLeagueBots1795790000000; fi
+if [[ $version == 0.94 ]]; then target=RankedGroupOccupancy1795800000000; fi
 case "$latest" in
   "$target") ;;
   CampaignEpochAndMapAvailable1795700000000|SecondLife1795710000000|StartBoostAndConsumablePurchases1795720000000|Coolant1795730000000) ;;
-  FriendsAndRunStats1795740000000|RankedLeagues1795750000000|RankedPointLosses1795760000000|RankedGroupsOfHundred1795770000000|RankedRatingStep1795780000000)
+  FriendsAndRunStats1795740000000|RankedLeagues1795750000000|RankedPointLosses1795760000000|RankedGroupsOfHundred1795770000000|RankedRatingStep1795780000000|RankedLeagueBots1795790000000)
     [[ $version == 0.94 ]] ;;
   *) echo "Unexpected production migration: $latest" >&2; exit 1 ;;
 esac
@@ -102,14 +102,14 @@ if room_image:
         if not services["game"].get("environment", {}).get("DATABASE_URL"):
             db = services["profile_prod"]["environment"]["DATABASE_URL"].replace("$", "$$")
             prefix = " " * child
-            env = re.search(rf"(?m)^{prefix}environment:[ \t]*(?:#[^\n]*)?\n", body)
+            env = re.search(rf"(?m)^{prefix}environment:[ \t]*(?:\{{\}}|\[\])?[ \t]*(?:#[^\n]*)?\n", body)
             if not env:
                 if re.search(rf"(?m)^{prefix}environment:", body):
                     sys.exit("Expected a block environment for the production game service")
                 body += f"{prefix}environment:\n{prefix}  DATABASE_URL: {json.dumps(db)}\n"
             else:
                 tail = body[env.end():]
-                boundary = re.search(rf"(?m)^[ ]{{0,{child}}}[^ #\s]", tail)
+                boundary = re.search(rf"(?m)^[ ]{{0,{child}}}(?!-[ \t])[^ #\s]", tail)
                 end = env.end() + (boundary.start() if boundary else len(tail))
                 block = body[env.end():end]
                 first = re.search(r"(?m)^( +)([^#\s])", block)
@@ -120,7 +120,7 @@ if room_image:
                     space = first[1] if first else prefix + "  "
                     line = f"{space}DATABASE_URL: {json.dumps(db)}\n"
                     block = re.sub(r"(?m)^ +['\"]?DATABASE_URL['\"]?[ \t]*:[^\n]*\n", "", block)
-                body = body[:env.end()] + line + block + body[end:]
+                body = body[:env.start()] + f"{prefix}environment:\n" + line + block + body[end:]
     updated = updated[:game.end()] + body + updated[game_end:]
 path.write_text(updated)
 PYTHON

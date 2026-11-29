@@ -21,7 +21,7 @@ type Member = {
   tickets_used: number;
 };
 
-type LeagueGroup = Pick<Member, 'tier' | 'group_no'>;
+type LeagueGroup = Pick<Member, 'tier' | 'group_no'> & { departed?: number };
 type LeagueClock = { cycle: number; current: number; day: string; next_day: string; seed: number | null };
 const REQUIRED_MAPS = Object.fromEntries(MAP_IDS.slice(1).map(map => [`map:${map}`, 1]));
 const STANDINGS_ORDER = 'rating DESC, cycle_wins DESC, cycle_places::float / NULLIF(cycle_matches, 0) NULLS LAST, member.player_id';
@@ -89,11 +89,12 @@ export class RankedService {
     if (seed === null || !groups.length) return;
     const counts = await this.counts(em);
     const seen = new Set<string>();
-    for (const { tier, group_no } of groups) {
+    for (const { tier, group_no, departed = 0 } of groups) {
       const key = `${tier}:${group_no}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      await leagueBots(em, seed, tier, group_no, counts.get(key) ?? 0);
+      const players = counts.get(key) ?? 0;
+      await leagueBots(em, seed, tier, group_no, players, players + departed);
     }
   }
 
@@ -106,7 +107,7 @@ export class RankedService {
           OR member.joined_at < presence.league_restart_after)
     ), departed AS (
       DELETE FROM ranked_player WHERE player_id IN (SELECT player_id FROM inactive) RETURNING tier, group_no
-    ) SELECT DISTINCT tier, group_no FROM departed`, [id]);
+    ) SELECT tier, group_no, count(*)::int AS departed FROM departed GROUP BY tier, group_no`, [id]);
   }
 
   /** A match whose room process disappeared expires and releases its ticket reservations. */
@@ -201,6 +202,8 @@ export class RankedService {
       const group = this.takeGroup(await this.counts(em), 0);
       [existing] = await em.query(`INSERT INTO ranked_player (player_id, group_no, ticket_day)
         VALUES ($1, $2, $3) RETURNING *, to_char(ticket_day, 'YYYY-MM-DD') AS ticket_day`, [id, group, day]);
+      const vacancy = vacancies.find(row => row.tier === 0 && row.group_no === group && row.departed);
+      if (vacancy?.departed) vacancy.departed--;
       vacancies.push(existing!);
     }
     await this.syncBotGroups(em, seed, vacancies);
@@ -302,7 +305,7 @@ export class RankedService {
   maintain() {
     return this.transact(async em => {
       const time = await this.prepare(em);
-      const vacancies = await this.pruneInactive(em);
+      await this.syncBotGroups(em, time.seed, await this.pruneInactive(em));
       // Backfill players who had already unlocked the last map or received maps outside the shop.
       const accounts: { id: string }[] = await em.query(`SELECT p.id FROM player p
         LEFT JOIN player_presence presence ON presence.player_id = p.id
@@ -317,9 +320,8 @@ export class RankedService {
         await em.query(`INSERT INTO ranked_player (player_id, group_no, ticket_day)
           SELECT id, group_no, $3 FROM unnest($1::uuid[], $2::int[]) AS new_players(id, group_no)
           ON CONFLICT DO NOTHING`, [accounts.map(row => row.id), groups, time.day]);
-        vacancies.push(...[...new Set(groups)].map(group_no => ({ tier: 0, group_no })));
+        await this.syncBotGroups(em, time.seed, [...new Set(groups)].map(group_no => ({ tier: 0, group_no })));
       }
-      await this.syncBotGroups(em, time.seed, vacancies);
       return time;
     });
   }
