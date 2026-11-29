@@ -88,10 +88,10 @@ export class ProfileController {
   }
 
   @Post('profile/buy')
-  async buy(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { key?: string }) {
+  async buy(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { key?: string; quantity?: number; requestId?: string }) {
     const { bearer, cookie } = this.tokens(req, auth);
     const { player } = await this.profiles.playerFromRequest(bearer, cookie);
-    const result = await this.profiles.buy(player, body?.key);
+    const result = await this.profiles.buy(player, body?.key, body?.quantity, body?.requestId);
     return { ok: true, ...result };
   }
 
@@ -125,6 +125,13 @@ export class ProfileController {
     const { bearer, cookie } = this.tokens(req, auth);
     const { player } = await this.profiles.playerFromRequest(bearer, cookie);
     return { ok: true, ...(await this.profiles.useSecondLife(player, body?.runId)) };
+  }
+
+  @Post('run/start-boost')
+  async startBoost(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { runId?: string }) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    return { ok: true, ...(await this.profiles.useStartBoost(player, body?.runId)) };
   }
 
   @Post('run/finish')

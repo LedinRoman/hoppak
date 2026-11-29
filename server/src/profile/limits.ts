@@ -30,6 +30,10 @@ export const COINS_PER_HEIGHT = 25;
 export const HEIGHT_AWARD_MIN = 100;
 export const SECOND_LIFE_KEY = 'item:second-life';
 export const SECOND_LIFE_PRICE = 250;
+export const START_BOOST_KEY = 'item:start-boost';
+export const START_BOOST_PRICE = 200;
+export const START_BOOST_HEIGHT = 500;
+export const CONSUMABLE_KEYS = [SECOND_LIFE_KEY, START_BOOST_KEY] as const;
 
 /** Server-authoritative item prices, matching client CHARS (01_core.tsx:44-51) and MAPS (01_core.tsx:263-270). */
 export const ITEM_PRICES: Record<string, number> = {
@@ -46,10 +50,11 @@ export const ITEM_PRICES: Record<string, number> = {
   'map:aqua': 140,
   'map:space': 160,
   [SECOND_LIFE_KEY]: SECOND_LIFE_PRICE,
+  [START_BOOST_KEY]: START_BOOST_PRICE,
 };
 
-export function secondLifeStock(purchases?: Record<string, number> | null): number {
-  return Math.max(0, Math.floor(Number(purchases?.[SECOND_LIFE_KEY]) || 0));
+export function consumableStock(purchases: Record<string, number> | null | undefined, key: typeof CONSUMABLE_KEYS[number]): number {
+  return Math.max(0, Math.floor(Number(purchases?.[key]) || 0));
 }
 
 export function sanitizePurchases(raw: unknown): Record<string, number> {

@@ -37,7 +37,7 @@ var NET_TAGS: any = { get host() { return t('net.host'); }, get ready() { return
 var NET: any = (function () {
   var N: any = {
     ws: null, st: "off", /* off | connecting | online | reconnecting | error | unsupported */
-    room: null, you: -1, token: "", err: "", sub: "home", code: "", startInfo: null, results: null,
+    room: null, you: -1, token: "", err: "", sub: "home", code: "", startInfo: null, results: null, roundBonuses: null,
     off: 0, rtt: 0, pingT: 0, lastSend: 0, reconUntil: 0, reconTimer: 0, onOpen: null as any, probing: false,
     stats: { sent: 0, recv: 0, snaps: 0, startedAt: 0 },
     buf: {} as any, /* pid -> samples [{t,x,y,vx,vy,f,a,m,ps}] */
@@ -267,7 +267,8 @@ var NET: any = (function () {
       if (d.resumed) { /* page reloaded mid-run: sit this round out, the room continues */
         send("ev", { e: "dead", m: 0, why: "left" }); N.sub = "room"; return;
       }
-      if (N.api) N.api.startNet(d);
+      var bonuses = N.roundBonuses; N.roundBonuses = null;
+      if (N.api) N.api.startNet(d, bonuses);
     } else if (ev === "snap") {
       N.stats.snaps++;
       for (var i = 0; i < d.s.length; i++) {
@@ -355,7 +356,7 @@ var NET: any = (function () {
   };
   N.leave = function () {
     if (N.room) send("leave", {});
-    N.room = null; N.token = ""; N.startInfo = null; N.results = null; N.session = emptySession(""); store("hoppak.net.token", null);
+    N.room = null; N.token = ""; N.startInfo = null; N.results = null; N.roundBonuses = null; N.session = emptySession(""); store("hoppak.net.token", null);
     if (N.reconTimer) { clearTimeout(N.reconTimer); N.reconTimer = 0; }
     if (N.st === "reconnecting") N.st = N.ws ? "online" : "off";
   };
@@ -514,11 +515,11 @@ var NET: any = (function () {
     if (!w || !w.net) return;
     var tNow = now(), me0 = w.players[0];
     if (tNow - N.pingT > 2000) ping();
-    if (!w.netDead && tNow - N.lastSend >= NET_SEND_MS && w.tick > 0) {
+    if (!w.netDead && !w.secondLifePending && tNow - N.lastSend >= NET_SEND_MS && w.tick > 0) {
       N.lastSend = tNow;
       send("st", { x: Math.round(me0.x * 10) / 10, y: Math.round(me0.y * 10) / 10, vx: Math.round(me0.vx * 100) / 100, vy: Math.round(me0.vy * 100) / 100, f: me0.face, a: me0.alive ? 1 : 0, m: Math.round(me0.maxH), ps: flags(me0), tk: w.tick });
     }
-    if (!me0.alive && !w.netDead) {
+    if (!me0.alive && !w.netDead && !w.secondLifePending) {
       w.netDead = true;
       send("st", { x: me0.x, y: me0.y, vx: 0, vy: me0.vy, f: me0.face, a: 0, m: Math.round(me0.maxH), ps: 0, tk: w.tick });
       send("ev", { e: "dead", m: metersOf(me0), why: me0.why });
@@ -551,7 +552,15 @@ var NET: any = (function () {
       if (!mo.alive && !mo.netSent) { mo.netSent = true; if (!mo.netRemote) send("ev", { e: "mob", id: mobId(mo) }); }
     }
     var rt = serverNow() - NET_DELAY_MS;
-    for (var i = 1; i < w.players.length; i++) { var p = w.players[i]; if (p.remote) interp(w, p, N.buf[p.pid], rt); }
+    var highestCam = w.cameraY;
+    for (var i = 1; i < w.players.length; i++) {
+      var p = w.players[i];
+      if (!p.remote) continue;
+      interp(w, p, N.buf[p.pid], rt);
+      if (p.alive) highestCam = Math.min(highestCam, p.camY);
+    }
+    /* A remote boosted player can send events from rows that are still off-screen here. */
+    generateUntil(w, highestCam - 80);
     while (N.events.length) {
       var e = N.events.shift(), rp = byPid(w, e.pid);
       if (e.e === "mob") {
@@ -574,7 +583,7 @@ var NET: any = (function () {
       }
     }
     /* After death, follow the watched player: their camera, and the events above (coins, mobs, platforms). */
-    if (!me0.alive) {
+    if (!me0.alive && !w.secondLifePending) {
       var tgt = watchOf(w);
       if (tgt) { w.cameraY = tgt.camY; w.watchName = tgt.name || ""; w.watchM = metersOf(tgt); generateUntil(w, w.cameraY - 80); }
     }
@@ -617,7 +626,7 @@ var NET: any = (function () {
   /** Countdown / connection overlay on top of the play screen. */
   N.overlay = function (api: any, w: any) {
     var ctx = api.ctx;
-    if (w.tick === 0 && w.netAt) {
+    if (w.tick === 0 && w.netAt && !w.boostPending && !w.boostRetry) {
       var left = Math.max(0, w.netAt - serverNow());
       var n = Math.ceil(left / 500);
       box(ctx, LW / 2 - 30, LH / 2 - 24, 60, 40, C.navy, C.gold);
@@ -626,7 +635,7 @@ var NET: any = (function () {
     if (N.st === "reconnecting") {
       box(ctx, LW / 2 - 60, 24, 120, 13, "#4a1020", C.red);
       drawText(ctx, t('net.reconnecting'), LW / 2, 27, C.cream, 1, "center");
-    } else if (!w.players[0].alive && w.phase === "play") {
+    } else if (!w.players[0].alive && !w.secondLifePending && w.phase === "play") {
       var wn = w.watchName ? drawableChars(String(w.watchName)).slice(0, 10) : "";
       if (wn) {
         /* Who we watch and how high they are right now. */
@@ -831,12 +840,22 @@ var NET: any = (function () {
     if (id.indexOf("net:k") === 0) { if (N.code.length < 4) N.code += id.slice(5); N.err = ""; return; }
     if (id === "net:del") { N.code = N.code.slice(0, -1); return; }
     if (id === "net:ok") { if (N.code.length === 4) N.join(N.code); return; }
-    if (id === "net:ready") { var m = N.mePlayer(); send("ready", { ready: !(m && m.ready) }); return; }
+    if (id === "net:ready") {
+      var m = N.mePlayer();
+      if (m && m.ready) { N.roundBonuses = null; send("ready", { ready: false }); }
+      else api.chooseBonuses(t('lobby.set_ready'), function (bonuses: any) {
+        if (send("ready", { ready: true })) N.roundBonuses = bonuses;
+      });
+      return;
+    }
     if (id === "net:start") {
       /* The button already says ЖДЁМ ГОТОВНОСТИ; don't fire a start the server will refuse (its toast covered the lobby). */
       var R0 = N.room, notReady = R0 && R0.players.some(function (q: any) { return q.pid !== R0.host && q.on && !q.bot && !q.ready; });
       if (notReady) return;
-      send("start", {}); return;
+      api.chooseBonuses(t('lobby.start'), function (bonuses: any) {
+        if (send("start", {})) N.roundBonuses = bonuses;
+      });
+      return;
     }
     if (id === "net:mprev" || id === "net:mnext") {
       var om = api.openMaps(), li = Math.max(0, om.indexOf(N.room.map));

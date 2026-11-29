@@ -587,6 +587,31 @@ function createWorld(seed: number, mode: string, humanKind: number, humanLook: a
   return w;
 }
 
+function applyStartBoost(w: any) {
+  var p = w.players[0], feet = -START_BOOST_HEIGHT * PX_PER_M;
+  w.startHeightM = START_BOOST_HEIGHT;
+  p.y = p.prevY = feet - PH;
+  p.baseY = feet;
+  p.camY = w.cameraY = p.y - LH * 0.42;
+  p.maxH = p.stallH = -feet;
+  generateUntil(w, w.cameraY - 80);
+  /* Anchor the launch to the next reachable row in the real layout of this map. */
+  var near = w.platforms.reduce(function (best: any, pl: any) {
+    return pl.y < feet - 7 && pl.y >= feet - JUMP_H + 8 && (!best || pl.y > best.y) ? pl : best;
+  }, null);
+  var width = 40;
+  var center = near ? near.x + near.w / 2 : LW / 2;
+  var x = clamp(Math.round(center - width / 2), 2, LW - width - 2);
+  var launchPad = mkPlat(x, feet, width, "normal", -1);
+  launchPad.lifeT = 180;
+  w.platforms.push(launchPad);
+  p.x = x + (width - PW) / 2;
+  p.vy = JUMP_V;
+  p.invT = 50;
+  p.squash = 6;
+  spawnParts(w, p.x + PW / 2, feet, 10, "#77e9cd", 2.8, 0.1, 2);
+}
+
 function spawnParts(w: any, x: number, y: number, n: number, col: string, spr: number, g: number, sz?: number) {
   for (var i = 0; i < n; i++) {
     var life = 14 + Math.floor(Math.random() * 14);
@@ -741,7 +766,7 @@ function killPlayer(w: any, p: any, why: string) {
   p.vy = -2.5;
   p.why = why;
   p.grabT = 0; p.wallT = 0; p.wall = 0; p.bubbleLiftT = 0;
-  if (p.id === 0 && w.mode === "solo" && !w.net && w.useSecondLife) {
+  if (p.id === 0 && w.useSecondLife) {
     var claim = w.useSecondLife();
     w.useSecondLife = null;
     if (claim) {
@@ -1117,7 +1142,7 @@ function heatRingHits(mo: any, x: number, y: number, w: number, h: number) {
   return nx * nx + ny * ny <= r * r && fx * fx + fy * fy >= (r - HEAT_RING_WIDTH) ** 2;
 }
 function tickWorld(w: any, inputs: any) {
-  if (w.secondLifePending) return;
+  if (w.secondLifePending || w.boostPending || w.boostRetry) return;
   w.tick++;
   if (w.shake > 0) w.shake--;
   if (w.toastT > 0) w.toastT--;
@@ -1499,9 +1524,10 @@ function tickWorld(w: any, inputs: any) {
     if (!p.alive) continue;
     if (!p.isBot) {
       var pcx = p.x + PW / 2, pcy = p.y + PH / 2;
+      var rewardLimit = w.startHeightM ? -w.startHeightM * PX_PER_M : Infinity;
       for (k = 0; k < w.coins.length; k++) {
         var cn = w.coins[k];
-        if (cn.taken) continue;
+        if (cn.taken || cn.y >= rewardLimit) continue;
         if (p.magnetT > 0) {
           var mdx = wrapDx(pcx - (cn.x + 3)), mdy = pcy - (cn.y + 3), md = Math.sqrt(mdx * mdx + mdy * mdy);
           /* MAGNET_RADIUS was 70. Attract range only; the aura sprite is not derived from this. */
@@ -1519,7 +1545,7 @@ function tickWorld(w: any, inputs: any) {
       }
       for (k = 0; k < w.items.length; k++) {
         var it = w.items[k];
-        if (!it.taken && overlapsX(p.x, PW, it.x - 2, 14) && it.y + 12 > p.y && it.y - 2 < p.y + PH) {
+        if (!it.taken && it.y < rewardLimit && overlapsX(p.x, PW, it.x - 2, 14) && it.y + 12 > p.y && it.y - 2 < p.y + PH) {
           it.idx = k;
           pickItem(w, p, it);
           if (w.net) it.netTell = 1;

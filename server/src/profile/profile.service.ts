@@ -5,6 +5,7 @@ import { Player } from './player.entity';
 import { PlayerRun } from './player-run.entity';
 import { PlayerGeo } from './player-geo.entity';
 import { RunStart } from './run-start.entity';
+import { ConsumablePurchase } from './consumable-purchase.entity';
 import { RulesPlausibility } from './rules-plausibility.entity';
 import { SuspiciousRun } from './suspicious-run.entity';
 import { hashToken, newGuestToken } from './auth';
@@ -17,7 +18,8 @@ import { publishAccountKick } from '../account-kick-bus';
 import { randomUUID } from 'crypto';
 import { parseRunMode } from './run-mode';
 import {
-  ITEM_PRICES, MAP_IDS, RUN_HEIGHT_MAX, WALLET_COINS_MAX, SECOND_LIFE_KEY, SECOND_LIFE_PRICE, secondLifeStock,
+  ITEM_PRICES, MAP_IDS, RUN_HEIGHT_MAX, WALLET_COINS_MAX, SECOND_LIFE_KEY, SECOND_LIFE_PRICE,
+  START_BOOST_KEY, START_BOOST_PRICE, START_BOOST_HEIGHT, CONSUMABLE_KEYS, consumableStock,
   awardForRun, clamp, emptyCampaign, mapPurchaseBlock, mergeCampaign, mergePurchases,
   purchasesWithoutMaps, sanitizeMapBest, sanitizePurchases, sanitizeRunId, Campaign,
 } from './limits';
@@ -28,6 +30,7 @@ export type PublicProfile = {
   best: number;
   purchases: Record<string, number>;
   secondLifePrice: number;
+  startBoostPrice: number;
   campaign: Campaign;
   /** Server campaign-reset epoch. Client overwrites local mapBest when this is newer. */
   campaignEpoch: number;
@@ -83,6 +86,7 @@ export class ProfileService {
       best: p.best || 0,
       purchases: p.purchases || {},
       secondLifePrice: SECOND_LIFE_PRICE,
+      startBoostPrice: START_BOOST_PRICE,
       campaign: mergeCampaign(p.campaign, emptyCampaign()),
       campaignEpoch: Math.max(0, Math.floor(Number(p.campaignEpoch) || 0)),
       migratedAt: p.migratedAt ? p.migratedAt.toISOString() : null,
@@ -186,42 +190,72 @@ export class ProfileService {
     return execute(repo);
   }
 
-  async buy(p: Player, rawKey: unknown): Promise<{ profile: PublicProfile; alreadyOwned?: boolean }> {
+  async buy(p: Player, rawKey: unknown, rawQuantity?: unknown, rawRequestId?: unknown): Promise<{ profile: PublicProfile; alreadyOwned?: boolean }> {
     const repo = this.requireDb();
     const key = typeof rawKey === 'string' ? rawKey.trim() : '';
     if (!Object.prototype.hasOwnProperty.call(ITEM_PRICES, key)) {
       throw new HttpException({ ok: false, error: 'INVALID_ITEM' }, HttpStatus.BAD_REQUEST);
     }
     const price = ITEM_PRICES[key];
-    const runBuy = async (playerRepo: Repository<Player>): Promise<{ profile: PublicProfile; alreadyOwned?: boolean }> => {
+    const bulk = rawQuantity !== undefined || rawRequestId !== undefined;
+    const quantity = bulk && typeof rawQuantity === 'number' ? rawQuantity : 1;
+    const requestId = bulk ? sanitizeRunId(rawRequestId) : null;
+    if (bulk && (!(key === SECOND_LIFE_KEY || key === START_BOOST_KEY) || !requestId ||
+        typeof rawQuantity !== 'number' || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > Math.floor(WALLET_COINS_MAX / price))) {
+      throw new HttpException({ ok: false, error: 'INVALID_PURCHASE' }, HttpStatus.BAD_REQUEST);
+    }
+
+    const runBuy = async (playerRepo: Repository<Player>, orders?: Repository<ConsumablePurchase>) => {
       const fresh = (await this.loadLocked(playerRepo, p.id)) || p;
+      if (fresh.mergedInto) throw new HttpException({ ok: false, error: 'UNAUTHORIZED' }, HttpStatus.UNAUTHORIZED);
       const owned = fresh.purchases || {};
-      if (owned[key]) {
+      if (requestId && orders) {
+        const order = await orders.findOne({ where: { playerId: fresh.id, requestId } });
+        if (order) {
+          if (order.key !== key || order.quantity !== quantity) {
+            throw new HttpException({ ok: false, error: 'INVALID_PURCHASE' }, HttpStatus.BAD_REQUEST);
+          }
+          return { profile: this.toPublic(fresh) };
+        }
+      } else if (owned[key]) {
         return { alreadyOwned: true, profile: this.toPublic(fresh) };
       }
+
       const blocked = mapPurchaseBlock(key, fresh.campaign);
-      if (blocked) {
-        throw new HttpException({ ok: false, ...blocked }, HttpStatus.BAD_REQUEST);
-      }
-      /* coins>=price is checked under the row lock, so two buys cannot both pass. */
-      if ((fresh.coins || 0) < price) {
+      if (blocked) throw new HttpException({ ok: false, ...blocked }, HttpStatus.BAD_REQUEST);
+      const cost = price * quantity;
+      if ((fresh.coins || 0) < cost) {
         throw new HttpException(
-          { ok: false, error: 'INSUFFICIENT_COINS', needed: price, coins: fresh.coins || 0 },
+          { ok: false, error: 'INSUFFICIENT_COINS', needed: cost, coins: fresh.coins || 0 },
           HttpStatus.BAD_REQUEST,
         );
       }
-      fresh.coins = (fresh.coins || 0) - price;
-      fresh.purchases = { ...owned, [key]: 1 };
+      fresh.coins = (fresh.coins || 0) - cost;
+      fresh.purchases = { ...owned, [key]: bulk ? (Number(owned[key]) || 0) + quantity : 1 };
       await playerRepo.save(fresh);
+      if (requestId && orders) await orders.insert({ playerId: fresh.id, requestId, quantity, key });
       return { profile: this.toPublic(fresh) };
     };
     if (repo.manager && typeof repo.manager.transaction === 'function') {
-      return repo.manager.transaction(async (em) => runBuy(em.getRepository(Player)));
+      return repo.manager.transaction(async (em) => {
+        if (requestId) await this.armFinishTx(em);
+        return runBuy(em.getRepository(Player), requestId ? em.getRepository(ConsumablePurchase) : undefined);
+      });
     }
+    if (bulk) throw new HttpException({ ok: false, error: 'PROFILE_UNAVAILABLE' }, HttpStatus.SERVICE_UNAVAILABLE);
     return runBuy(repo);
   }
 
-  async useSecondLife(p: Player, rawId: unknown): Promise<{ used: boolean; profile: PublicProfile }> {
+  async useSecondLife(p: Player, rawId: unknown) {
+    return this.useRunConsumable(p, rawId, SECOND_LIFE_KEY);
+  }
+
+  async useStartBoost(p: Player, rawId: unknown) {
+    const result = await this.useRunConsumable(p, rawId, START_BOOST_KEY);
+    return { ...result, startHeightM: result.used ? START_BOOST_HEIGHT : 0 };
+  }
+
+  private async useRunConsumable(p: Player, rawId: unknown, key: typeof CONSUMABLE_KEYS[number]) {
     const runId = sanitizeRunId(rawId);
     if (!runId) throw new HttpException({ ok: false, error: 'INVALID_RUN_ID' }, HttpStatus.BAD_REQUEST);
     return this.requireDb().manager.transaction(async (em) => {
@@ -232,17 +266,19 @@ export class ProfileService {
       const starts = em.getRepository(RunStart);
       const where = { playerId: fresh.id, runId };
       const start = await starts.findOne({ where });
-      const stock = secondLifeStock(fresh.purchases);
-      if (start?.secondLifeUsed) return { used: true, profile: this.publicOf(fresh, p) };
+      const stock = consumableStock(fresh.purchases, key);
+      const isBoost = key === START_BOOST_KEY;
+      const used = isBoost ? !!start?.startHeightM : !!start?.secondLifeUsed;
+      if (used) return { used: true, profile: this.publicOf(fresh, p) };
       if (!start || !stock || await em.getRepository(PlayerRun).exists({ where })) {
         return { used: false, profile: this.publicOf(fresh, p) };
       }
       const purchases = { ...fresh.purchases };
-      if (stock > 1) purchases[SECOND_LIFE_KEY] = stock - 1;
-      else delete purchases[SECOND_LIFE_KEY];
+      if (stock > 1) purchases[key] = stock - 1;
+      else delete purchases[key];
       fresh.purchases = purchases;
       await players.save(fresh);
-      await starts.update(where, { secondLifeUsed: true });
+      await starts.update(where, isBoost ? { startHeightM: START_BOOST_HEIGHT } : { secondLifeUsed: true });
       return { used: true, profile: this.publicOf(fresh, p) };
     });
   }
@@ -320,10 +356,10 @@ export class ProfileService {
       const claimedB = Math.max(0, Math.floor(Number(bonusCoins) || 0));
       const mapIdEarly = typeof rawMap === 'string' && (MAP_IDS as readonly string[]).indexOf(rawMap) >= 0 ? rawMap : 'city';
       const finishedAt = new Date();
-      const elapsed = await this.checkRunPlausibility(
+      const validated = await this.checkRunPlausibility(
         susRepo, startRepo, fresh.id, runId || '', mapIdEarly, claimedH, claimedC, claimedB, rawHero, rawVer, finishedAt,
       );
-      if (elapsed === null) {
+      if (validated === null) {
         if (runId && runRepo) {
           try { await runRepo.insert(runRepo.create({ playerId: fresh.id, runId, awarded: 0, mode: runMode })); }
           catch (err: any) {
@@ -336,7 +372,8 @@ export class ProfileService {
         return { awarded: 0, profile: this.toPublic(fresh), limited: 'REJECTED' };
       }
 
-      const grant = awardForRun(claimedH, claimedC, claimedB);
+      const climbed = Math.max(0, claimedH - validated.startHeightM);
+      const grant = awardForRun(climbed, claimedC, claimedB);
       const awarded = Math.min(grant.awarded, Math.max(0, WALLET_COINS_MAX - (fresh.coins || 0)));
       const h = clamp(claimedH, 0, RUN_HEIGHT_MAX);
 
@@ -351,7 +388,7 @@ export class ProfileService {
           map: mapIdEarly,
           hero: clamp(Math.floor(Number(rawHero) || 0), 0, 5),
           mode: runMode,
-          durationS: Math.floor(elapsed),
+          durationS: Math.floor(validated.duration),
           clientVersion: typeof rawVer === 'string' ? Array.from(rawVer.replace(/\0/g, '')).slice(0, 16).join('') : null,
           finishedAt,
         });
@@ -367,9 +404,9 @@ export class ProfileService {
       }
 
       fresh.coins = (fresh.coins || 0) + awarded;
-      fresh.best = Math.max(fresh.best || 0, h);
+      if (climbed > 0) fresh.best = Math.max(fresh.best || 0, h);
       const mapId = typeof rawMap === 'string' && (MAP_IDS as readonly string[]).indexOf(rawMap) >= 0 ? rawMap : '';
-      if (mapId && h > 0) {
+      if (mapId && climbed > 0) {
         fresh.campaign = mergeCampaign(fresh.campaign, { best: { [mapId]: h } });
       }
       await playerRepo.save(fresh);
@@ -417,9 +454,12 @@ export class ProfileService {
     const incoming = Math.min(Math.max(0, guest.coins || 0), Math.max(0, WALLET_COINS_MAX - balance));
     target.coins = balance + incoming;
     target.best = Math.max(target.best || 0, clamp(Math.floor(Number(guest.best) || 0), 0, RUN_HEIGHT_MAX));
-    const secondLives = secondLifeStock(target.purchases) + secondLifeStock(guest.purchases);
-    target.purchases = mergePurchases(sanitizePurchases(target.purchases), sanitizePurchases(guest.purchases));
-    if (secondLives) target.purchases[SECOND_LIFE_KEY] = secondLives;
+    const purchases = mergePurchases(sanitizePurchases(target.purchases), sanitizePurchases(guest.purchases));
+    for (const key of CONSUMABLE_KEYS) {
+      const stock = consumableStock(target.purchases, key) + consumableStock(guest.purchases, key);
+      if (stock) purchases[key] = stock;
+    }
+    target.purchases = purchases;
     target.campaign = mergeCampaign(target.campaign, guest.campaign);
     let top = target.best || 0;
     const best = (target.campaign && target.campaign.best) || {};
@@ -699,7 +739,7 @@ export class ProfileService {
     startRepo: Repository<RunStart> | undefined,
     playerId: string, runId: string, map: string,
     height: number, coins: number, bonusCoins: number, rawHero: unknown, rawVer: unknown, finishedAt: Date,
-  ): Promise<number | null> {
+  ): Promise<{ duration: number; startHeightM: number } | null> {
     const treasures = Math.ceil(Math.max(0, bonusCoins) / 25);
     const hero = Math.max(0, Math.min(5, Math.floor(Number(rawHero) || 0)));
     const ver = String(rawVer || '').slice(0, 16);
@@ -734,25 +774,28 @@ export class ProfileService {
     };
 
     if (!runId) return reject('NO_RUN_ID', 0);
-    let started: Date | null = null;
+    let start: RunStart | null;
     try {
       if (!startRepo) return reject('NO_RUN_START', 0);
-      const row = await startRepo.findOne({ where: { playerId, runId } });
-      started = row ? row.startedAt : null;
+      start = await startRepo.findOne({ where: { playerId, runId } });
     } catch (err) {
       console.error('run start read failed');
       return reject('NO_RUN_START', 0);
     }
-    if (!started) return reject('NO_RUN_START', 0);
-    const duration = Math.max(0, (finishedAt.getTime() - new Date(started).getTime()) / 1000);
+    if (!start?.startedAt) return reject('NO_RUN_START', 0);
+    const duration = Math.max(0, (finishedAt.getTime() - new Date(start.startedAt).getTime()) / 1000);
+    const startHeightM = start.startHeightM || 0;
+    if (startHeightM && (map !== start.map || height < startHeightM)) {
+      return reject('INVALID_BOOSTED_RUN', duration);
+    }
     const rows = await this.loadRules();
     const rule = bucketFor(rows, map, duration) || bucketFor(plausBuckets(), map, duration);
     if (!rule) return reject('NO_RUN_START', duration);
     const reasons: string[] = [];
-    if (height > rule.maxHeightM) reasons.push('height');
+    if (height - startHeightM > rule.maxHeightM) reasons.push('height');
     if (coins > rule.maxCoins) reasons.push('coins');
     if (treasures > rule.maxTreasures || bonusCoins > rule.maxTreasures * 25) reasons.push('treasures');
-    if (!reasons.length) return duration;
-    return reject(reasons.join(','), duration, rule);
+    if (!reasons.length) return { duration, startHeightM };
+    return reject(reasons.join(','), duration, { ...rule, maxHeightM: rule.maxHeightM + startHeightM });
   }
 }

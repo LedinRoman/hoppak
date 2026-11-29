@@ -11,6 +11,7 @@ var PROFILE: any = (function () {
   var COOKIE_FLAG = "hoppak_cookie_session";
   var QUEUE_KEY = "hoppak_profile_queue";
   var BUYS_KEY = "hoppak_profile_buys";
+  var ORDERS_KEY = "hoppak_consumable_orders";
   var CACHE_KEY = "hoppak_profile_cache";
   var LOCK_KEY = "hoppak_profile_locked";
   var REQ_MS = 5000;
@@ -981,16 +982,55 @@ var PROFILE: any = (function () {
     return id;
   };
 
-  P.buySecondLife = function () {
+  function consumableOrders() {
+    var orders = readJson(ORDERS_KEY, {});
+    return orders && typeof orders === "object" && !Array.isArray(orders) ? orders : {};
+  }
+  function orderIndex(key: string) { return (P.profile && P.profile.id || "") + ":" + key; }
+  P.pendingConsumable = function (key: string) {
+    return P.profile && consumableOrders()[orderIndex(key)];
+  };
+  function postConsumable(path: string, body: any, tok: string) {
+    return req("POST", path, body, tok).then(function (res: any) {
+      return (res.status === 0 || res.status >= 500) && !isLocked() ? req("POST", path, body, tok) : res;
+    });
+  }
+  P.buyConsumable = function (key: string, quantity: number) {
     return enqueue(function () {
       var tok = getToken();
-      if (isLocked() || (!tok && !hasCookieSession())) return false;
-      return req("POST", "/api/profile/buy", { key: SECOND_LIFE_KEY }, tok).then(function (res: any) {
-        if (handleStatus(res) && res.data.profile) {
-          applyProfile(res.data.profile);
-          return !!(res.data.profile.purchases || {})[SECOND_LIFE_KEY];
+      if (isLocked() || !P.profile || (!tok && !hasCookieSession())) return false;
+      var index = orderIndex(key);
+      var orders = consumableOrders();
+      var order = orders[index] || { requestId: makeRunId(), key: key, quantity: quantity };
+      orders[index] = order;
+      writeJson(ORDERS_KEY, orders);
+      return postConsumable("/api/profile/buy", order, tok).then(function (res: any) {
+        var ok = handleStatus(res) && res.data.profile;
+        if (ok || res.status === 400 || res.status === 404) {
+          var current = consumableOrders();
+          if (current[index] && current[index].requestId === order.requestId) delete current[index];
+          writeJson(ORDERS_KEY, current);
         }
-        return false;
+        if (ok) applyProfile(res.data.profile);
+        return !!ok;
+      });
+    });
+  };
+
+  P.useStartBoost = function (w: any, hero: number) {
+    return enqueue(function () {
+      var tok = getToken();
+      if (isLocked() || !w.runId) return false;
+      if (!tok && !hasCookieSession()) return null;
+      return ensureStart({ runId: w.runId, map: w.map, hero: hero }, tok).then(function (status: string) {
+        if (status === "later") return null;
+        if (status !== "ok" || isLocked() || w.paid) return false;
+        return postConsumable("/api/run/start-boost", { runId: w.runId }, tok).then(function (res: any) {
+          if (res.status === 0 || res.status >= 500 || (res.ok && !res.data)) return null;
+          if (!handleStatus(res) || !res.data.profile) return false;
+          applyProfile(res.data.profile);
+          return res.data.used === true && res.data.startHeightM === START_BOOST_HEIGHT;
+        });
       });
     });
   };

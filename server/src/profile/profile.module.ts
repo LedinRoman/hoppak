@@ -5,6 +5,7 @@ import { PlayerRun } from './player-run.entity';
 import { PlayerTelegram } from './player-telegram.entity';
 import { PlayerGeo } from './player-geo.entity';
 import { RunStart } from './run-start.entity';
+import { ConsumablePurchase } from './consumable-purchase.entity';
 import { RulesPlausibility } from './rules-plausibility.entity';
 import { SuspiciousRun } from './suspicious-run.entity';
 import { PlayerAuth } from './player-auth.entity';
@@ -18,7 +19,7 @@ import { GameSetting } from '../db/game-setting.entity';
 import { VisualConfigController } from '../admin/visual-config.controller';
 import { OnlineService } from '../online.service';
 
-const ENTITIES = [Player, PlayerRun, PlayerTelegram, PlayerGeo, RunStart, RulesPlausibility, SuspiciousRun, PlayerAuth, PlayerStats, PlayerPresence, OnlineSnapshot, GameSetting];
+const ENTITIES = [Player, PlayerRun, PlayerTelegram, PlayerGeo, RunStart, ConsumablePurchase, RulesPlausibility, SuspiciousRun, PlayerAuth, PlayerStats, PlayerPresence, OnlineSnapshot, GameSetting];
 
 @Module({})
 export class ProfileModule {

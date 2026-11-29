@@ -12,6 +12,7 @@ const { PlayerRun } = require('../dist/profile/player-run.entity');
 const { PlayerTelegram } = require('../dist/profile/player-telegram.entity');
 const { PlayerGeo } = require('../dist/profile/player-geo.entity');
 const { RunStart } = require('../dist/profile/run-start.entity');
+const { ConsumablePurchase } = require('../dist/profile/consumable-purchase.entity');
 const { SuspiciousRun } = require('../dist/profile/suspicious-run.entity');
 const { plausBuckets, bucketFor } = require('../dist/profile/plausibility');
 const { clientAddress } = require('../dist/profile/client-ip');
@@ -126,6 +127,15 @@ function makeMemoryRepos() {
       return rec;
     },
   };
+  const orders = new Map();
+  const orderRepo = {
+    async findOne({ where }) { return orders.get(`${where.playerId}:${where.requestId}`) || null; },
+    async insert(order) {
+      const id = `${order.playerId}:${order.requestId}`;
+      assert.ok(!orders.has(id), 'duplicate order insert');
+      orders.set(id, {...order});
+    },
+  };
   const suspicious = [];
   const suspiciousRepo = {
     create(obj) { return Object.assign(new SuspiciousRun(), obj); },
@@ -183,6 +193,7 @@ function makeMemoryRepos() {
             if (ent === Player) return txPlayer;
             if (ent === PlayerRun) return runRepo;
             if (ent === RunStart) return startRepo;
+            if (ent === ConsumablePurchase) return orderRepo;
             if (ent === SuspiciousRun) return suspiciousRepo;
             throw new Error('unexpected entity');
           },
@@ -1719,6 +1730,73 @@ async function testSecondLife() {
   console.log('PASS second life price, purchase, run-scoped consumption and replay');
 }
 
+async function testStartBoostAndBulkPurchases() {
+  const { app, base, players, starts } = await startTestApp();
+  try {
+    const { data: guest } = await req(base, 'POST', '/api/profile/guest');
+    const token = guest.token, playerId = guest.profile.id;
+    const boost = 'item:start-boost', life = 'item:second-life';
+    const buy = (key, quantity, requestId) => req(base, 'POST', '/api/profile/buy', { key, quantity, requestId }, token);
+    const use = (runId) => req(base, 'POST', '/api/run/start-boost', { runId }, token);
+    const start = (runId, map) => req(base, 'POST', '/api/run/start', { runId, map }, token);
+    const finish = (runId, map, height, runCoins = 0, mode = 'solo') =>
+      req(base, 'POST', '/api/run/finish', { runId, map, height, runCoins, mode }, token);
+
+    assert.strictEqual(guest.profile.startBoostPrice, 200);
+    assert.strictEqual((await buy(boost, 2, 'empty-wallet')).data.error, 'INSUFFICIENT_COINS');
+    assert.strictEqual((await buy(boost, -1, 'negative')).data.error, 'INVALID_PURCHASE');
+    assert.strictEqual((await buy('char:1', 2, 'permanent-item')).data.error, 'INVALID_PURCHASE');
+    players.get(playerId).coins = 1750;
+    const replay = await Promise.all([buy(boost, 3, 'order-a'), buy(boost, 3, 'order-a')]);
+    assert.deepStrictEqual(replay.map(r => r.data.profile.coins), [1150, 1150]);
+    assert.deepStrictEqual(replay.map(r => r.data.profile.purchases[boost]), [3, 3]);
+    assert.strictEqual((await buy(boost, 1, 'order-a')).data.error, 'INVALID_PURCHASE');
+    assert.strictEqual((await buy(boost, 2, 'order-b')).data.profile.purchases[boost], 5);
+    const lives = await buy(life, 3, 'order-c');
+    assert.strictEqual(lives.data.profile.purchases[life], 3);
+    assert.strictEqual(lives.data.profile.coins, 0);
+    assert.strictEqual((await use('never-started')).data.startHeightM, 0);
+
+    await start('boost-to-empty', 'city');
+    const uses = await Promise.all([use('boost-to-empty'), use('boost-to-empty')]);
+    assert.deepStrictEqual(uses.map(r => r.data.startHeightM), [500, 500]);
+    assert.deepStrictEqual(uses.map(r => r.data.profile.purchases[boost]), [4, 4]);
+    const empty = await finish('boost-to-empty', 'city', 500);
+    assert.strictEqual(empty.data.awarded, 0);
+    assert.strictEqual(empty.data.profile.best, 0);
+    assert.strictEqual(empty.data.profile.campaign.best.city, undefined);
+
+    await start('boost-and-climb', 'space');
+    await use('boost-and-climb');
+    starts.get(playerId + ':boost-and-climb').startedAt = new Date(Date.now() - 120000);
+    const climbed = await finish('boost-and-climb', 'space', 625, 3);
+    assert.strictEqual(climbed.data.awarded, 8);
+    assert.strictEqual(climbed.data.profile.campaign.best.space, 625);
+    assert.strictEqual((await use('boost-and-climb')).data.profile.purchases[boost], 3);
+
+    await start('finished-before-use', 'aqua');
+    await finish('finished-before-use', 'aqua', 0);
+    assert.strictEqual((await use('finished-before-use')).data.startHeightM, 0);
+
+    await start('wrong-map', 'ice');
+    await use('wrong-map');
+    assert.strictEqual((await finish('wrong-map', 'lava', 500)).data.limited, 'REJECTED');
+    await start('boosted-coop', 'jungle');
+    await use('boosted-coop');
+    const coop = await finish('boosted-coop', 'jungle', 500, 0, 'coop');
+    assert.strictEqual(coop.data.limited, 'HEIGHT_MIN');
+    assert.strictEqual(coop.data.awarded, 0);
+
+    await start('stacked-life', 'city');
+    const lifeRequest = () => req(base, 'POST', '/api/run/second-life', { runId: 'stacked-life' }, token);
+    const revive = await Promise.all([lifeRequest(), lifeRequest()]);
+    assert.deepStrictEqual(revive.map(r => r.data.profile.purchases[life]), [2, 2]);
+  } finally {
+    await app.close();
+  }
+  console.log('PASS bulk purchase, order replay, stacked inventory, boosted run and height rewards');
+}
+
 (async () => {
   await testWithoutDb();
   await testRunTelemetry();
@@ -1734,6 +1812,7 @@ async function testSecondLife() {
   await testMapPurchase();
   await testCampaignEpoch();
   await testSecondLife();
+  await testStartBoostAndBulkPurchases();
   console.log('ALL SERVER PROFILE TESTS PASS');
 })().catch((e) => {
   console.error(e);
