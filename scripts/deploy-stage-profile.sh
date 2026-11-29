@@ -23,7 +23,8 @@ print(profile["image"])
 
 latest=$(docker exec hs-postgres sh -ec '
   test "$POSTGRES_DB" = hoppak_staging
-  psql -AtX -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"     -c "SELECT name FROM migrations ORDER BY id DESC LIMIT 1"
+  psql -AtX -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+    -c "SELECT name FROM migrations ORDER BY id DESC LIMIT 1"
 ')
 case "$latest" in
   CampaignEpochAndMapAvailable1795700000000|SecondLife1795710000000) ;;
@@ -52,7 +53,7 @@ path.write_text(updated)
 PYTHON
 
 docker exec hs-postgres sh -ec 'pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$backup/database.dump"
-docker compose -p hopper-staging -f "$next" run --rm --no-deps --entrypoint npm profile run migration:run
+docker compose -p hopper-staging -f "$next" run --rm -T --no-deps --entrypoint npm profile run migration:run </dev/null
 mv "$next" docker-compose.yml
 
 if "${compose[@]}" up -d --no-deps --no-build profile; then
@@ -61,7 +62,7 @@ if "${compose[@]}" up -d --no-deps --no-build profile; then
       fetch("http://127.0.0.1:" + (process.env.PORT || 8787) + "/api/run/second-life", { method: "POST" })
         .then(response => process.exit(response.status === 401 ? 0 : 1))
         .catch(() => process.exit(1))
-    ' >/dev/null 2>&1; then
+    ' </dev/null >/dev/null 2>&1; then
       echo "Staging profile is serving $image"
       exit 0
     fi

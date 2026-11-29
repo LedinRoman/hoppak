@@ -18,57 +18,12 @@ on:
         type: boolean
         default: false
 
-      inspect_route:
-        description: 'Inspect live staging profile routing'
-        type: boolean
-        default: false
-
 concurrency:
   group: deploy-hoppak-staging
   cancel-in-progress: false
 
 jobs:
-  inspect-route:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.inspect_route }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Inspect staging profile routing
-        env:
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-        run: |
-          umask 077
-          mkdir -p ~/.ssh
-          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
-          ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" 'bash -se' <<'REMOTE'
-          docker ps --filter network=hopper-staging --format '{{.Names}} {{.Image}}'
-          docker inspect --format '{{range .Mounts}}{{println .Source .Destination}}{{end}}' staging-caddy
-          docker inspect --format '{{range .NetworkSettings.Networks}}{{println .IPAddress .Aliases}}{{end}}' hs-profile
-          docker exec staging-caddy getent hosts profile hs-profile || true
-          for host in http://localhost http://profile:8787 http://hs-profile:8787; do
-             echo "$host"
-             docker exec staging-caddy wget -S -O /dev/null --post-data '{}' "$host/api/run/second-life" 2>&1 | sed -n '/HTTP\//p' || true
-          done
-          docker exec staging-caddy wget -qO- http://localhost:2019/config/apps/http/servers/ | python3 -c '
-          import json, sys
-          def walk(node):
-              if isinstance(node, dict):
-                  paths = [m.get("path", []) for m in node.get("match", [])]
-                  if any(p.startswith("/api/") for group in paths for p in group):
-                      print("API match:", paths, "upstreams:", [x.get("dial") for h in node["handle"] for x in h.get("upstreams", [])])
-                  for value in node.values():
-                      walk(value)
-              elif isinstance(node, list):
-                  for value in node:
-                      walk(value)
-          walk(json.load(sys.stdin))
-          '
-          REMOTE
   deploy:
-    if: ${{ github.event_name == 'push' || !inputs.inspect_route }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -114,6 +69,13 @@ jobs:
           docker save "$IMAGE" | gzip | "${ssh_stage[@]}" docker load
           "${ssh_stage[@]}" "bash -se -- $IMAGE" < scripts/deploy-stage-profile.sh
 
+      - name: Verify staging profile API
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_profile }}
+        run: |
+          code=$(curl -sS -m 20 -o /dev/null -w '%{http_code}' -X POST \
+            https://staging.76-13-250-251.sslip.io/api/run/second-life)
+          test "$code" = 401
+
       - name: Publish /stage/ on the VPS
         run: |
           STAMP=$(date -u +%Y%m%dT%H%M%SZ)
@@ -153,13 +115,6 @@ jobs:
           test "$code" = 200
           grep -q '<title>Хоппак' /tmp/stage.html
           curl -sfS -m 20 https://staging.76-13-250-251.sslip.io/api/health >/dev/null
-
-      - name: Verify staging profile API
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_profile }}
-        run: |
-          code=$(curl -sS -m 20 -o /dev/null -w '%{http_code}' -X POST \
-            https://staging.76-13-250-251.sslip.io/api/run/second-life)
-          test "$code" = 401
 
       - name: Clean up SSH key
         if: always()
