@@ -1,5 +1,6 @@
 /* Compiled with the shared game world by build-ranked-sim.js. */
-const MINIMUM_CLIMB = 1000 * PX_PER_M;
+const RECOVERY_LIMIT = 1000 * PX_PER_M;
+const RECOVERY_CHANCE = [0.45, 0.60, 0.70, 0.80, 0.95, 1];
 const BASELINE_SECONDS = [84, 82, 80, 78, 76, 74];
 const REACTION_TICKS = [5, 4, 3, 2, 1, 1];
 
@@ -53,6 +54,8 @@ export function rankedBots(seed: number, map: string, width: number, tier: numbe
   const world = createWorld(seed, 'solo', 0, makeLook(0, 'base', 'none'), map);
   world.net = true;
   const spawn = [74, 22, 124, 48];
+  const recoveryRng = mulberry32(seed ^ 0x4b7a70e9);
+  const recovery = new Set(seats.filter(seat => seat.bot && recoveryRng() < RECOVERY_CHANCE[tier]).map(seat => seat.pid));
   world.players = seats.map(seat => {
     const bot = newPlayer(seat.pid, seat.kind, makeLook(seat.kind, 'base', 'none'), spawn[seat.slot], !!seat.bot);
     bot.remote = !seat.bot;
@@ -64,7 +67,7 @@ export function rankedBots(seed: number, map: string, width: number, tier: numbe
   return {
     step(remote: (number[] | null)[], dead: boolean[]) {
       const inputs: Record<number, unknown> = {};
-      const pace = Math.min(MINIMUM_CLIMB, MINIMUM_CLIMB * world.tick * STEP / BASELINE_SECONDS[tier]);
+      const pace = Math.min(RECOVERY_LIMIT, RECOVERY_LIMIT * world.tick * STEP / BASELINE_SECONDS[tier]);
       for (const p of world.players) {
         if (dead[p.id]) { p.alive = false; continue; }
         if (p.remote) {
@@ -74,14 +77,14 @@ export function rankedBots(seed: number, map: string, width: number, tier: numbe
         }
         if (!p.alive) continue;
         // A short lift catches up a bot that stalls or falls behind the baseline.
-        if (p.maxH < MINIMUM_CLIMB && !p.rocketT && !p.hookN && !p.teleN &&
+        if (recovery.has(p.id) && p.maxH < RECOVERY_LIMIT && !p.rocketT && !p.hookN && !p.teleN &&
           (p.stallT > 110 || p.maxH < pace - (24 - tier * 2) * PX_PER_M)) rankedRecovery(p);
         if (world.tick % p.react === 0) reactions[p.id] = rankedSteering(world, p);
         inputs[p.id] = { dir: 0, ax: reactions[p.id], ab: botWantsAb(world, p) };
       }
       tickWorld(world, inputs);
       for (const p of world.players) {
-        if (p.remote || p.alive || dead[p.id] || p.maxH >= MINIMUM_CLIMB) continue;
+        if (p.alive || dead[p.id] || !recovery.has(p.id) || p.maxH >= RECOVERY_LIMIT) continue;
         // Scheduled eliminations come from the room. Only terrain mistakes can be recovered here.
         p.alive = true;
         if (p.why === "fall") rankedRecovery(p);
