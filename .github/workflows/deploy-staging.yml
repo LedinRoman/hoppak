@@ -17,6 +17,10 @@ on:
         description: 'Also update the staging profile API and apply migrations'
         type: boolean
         default: false
+      deploy_rooms:
+        description: 'Also update the staging multiplayer servers'
+        type: boolean
+        default: false
 
 concurrency:
   group: deploy-hoppak-staging
@@ -40,7 +44,7 @@ jobs:
       - name: Build site
         env:
           HOP_SERVER: https://staging.76-13-250-251.sslip.io
-          HOP_BUILD_LABEL: v0.92
+          HOP_BUILD_LABEL: v0.93
         run: |
           export ESB=/tmp/esb/node_modules/.bin/esbuild
           bash game/build.sh staging
@@ -55,26 +59,41 @@ jobs:
           printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
 
-      - name: Deploy staging profile API
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_profile }}
+      - name: Deploy staging services
+        if: ${{ github.event_name == 'workflow_dispatch' && (inputs.deploy_profile || inputs.deploy_rooms) }}
         env:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PROFILE: ${{ inputs.deploy_profile }}
+          DEPLOY_ROOMS: ${{ inputs.deploy_rooms }}
         run: |
           set -euo pipefail
-          IMAGE=hoppak-staging-profile:${GITHUB_SHA:0:12}
-          docker build --target profile -f server/Dockerfile -t "$IMAGE" .
+          PROFILE_IMAGE=hoppak-staging-profile:${GITHUB_SHA:0:12}
+          ROOM_IMAGE=hoppak-staging:0.93-${GITHUB_SHA:0:12}
+          docker build --target profile -f server/Dockerfile -t "$PROFILE_IMAGE" -t "$ROOM_IMAGE" .
           ssh_stage=(ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes
             -o UserKnownHostsFile=~/.ssh/known_hosts "$DEPLOY_USER@$DEPLOY_HOST")
-          docker save "$IMAGE" | gzip | "${ssh_stage[@]}" docker load
-          "${ssh_stage[@]}" "bash -se -- $IMAGE" < scripts/deploy-stage-profile.sh
+          docker save "$PROFILE_IMAGE" "$ROOM_IMAGE" | gzip | "${ssh_stage[@]}" docker load
+          if [[ "$DEPLOY_PROFILE" == true ]]; then
+            "${ssh_stage[@]}" "bash -se -- $PROFILE_IMAGE" < scripts/deploy-stage-profile.sh
+          fi
+          if [[ "$DEPLOY_ROOMS" == true ]]; then
+            "${ssh_stage[@]}" "bash -se -- $ROOM_IMAGE" < scripts/deploy-stage-rooms.sh
+          fi
 
       - name: Verify staging profile API
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_profile }}
         run: |
-          code=$(curl -sS -m 20 -o /dev/null -w '%{http_code}' -X POST \
-            https://staging.76-13-250-251.sslip.io/api/run/coolant)
-          test "$code" = 401
+          set -e
+          for path in stats social; do
+            code=$(curl -sS -m 20 -o /dev/null -w '%{http_code}' \
+              "https://staging.76-13-250-251.sslip.io/api/profile/$path")
+            test "$code" = 401
+          done
+
+      - name: Verify staging friends and multiplayer
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_profile && inputs.deploy_rooms }}
+        run: node scripts/verify-stage-093.cjs
 
       - name: Publish /stage/ on the VPS
         run: |

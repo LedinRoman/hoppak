@@ -27,7 +27,7 @@ latest=$(docker exec hs-postgres sh -ec '
     -c "SELECT name FROM migrations ORDER BY id DESC LIMIT 1"
 ')
 case "$latest" in
-  StartBoostAndConsumablePurchases1795720000000|Coolant1795730000000) ;;
+  StartBoostAndConsumablePurchases1795720000000|Coolant1795730000000|FriendsAndRunStats1795740000000) ;;
   *) echo "Unexpected staging migration: $latest" >&2; exit 1 ;;
 esac
 
@@ -53,14 +53,17 @@ path.write_text(updated)
 PYTHON
 
 docker exec hs-postgres sh -ec 'pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$backup/database.dump"
+test -s "$backup/database.dump"
+docker exec -i hs-postgres pg_restore --list < "$backup/database.dump" >/dev/null
 docker compose -p hopper-staging -f "$next" run --rm -T --no-deps --entrypoint npm profile run migration:run </dev/null
 mv "$next" docker-compose.yml
 
 if "${compose[@]}" up -d --no-deps --no-build profile; then
   for _ in {1..30}; do
     if "${compose[@]}" exec -T profile node -e '
-      fetch("http://127.0.0.1:" + (process.env.PORT || 8787) + "/api/run/coolant", { method: "POST" })
-        .then(response => process.exit(response.status === 401 ? 0 : 1))
+      const origin = "http://127.0.0.1:" + (process.env.PORT || 8787);
+      Promise.all(["stats", "social"].map(path => fetch(origin + "/api/profile/" + path)))
+        .then(responses => process.exit(responses.every(response => response.status === 401) ? 0 : 1))
         .catch(() => process.exit(1))
     ' </dev/null >/dev/null 2>&1; then
       echo "Staging profile is serving $image"
