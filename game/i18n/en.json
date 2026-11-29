@@ -319,8 +319,6 @@
   "league.time_days": "{n} D",
   "league.time_hours": "{n} H",
   "league.time_minutes": "{n} MIN",
-  "league.top": "TOP 5",
-  "league.demotion_zone": "RELEGATION",
   "league.loading": "LOADING LEAGUES",
   "league.searching": "SEARCHING · {n} S",
   "league.cancel": "CANCEL",

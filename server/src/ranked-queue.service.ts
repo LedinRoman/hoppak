@@ -67,9 +67,9 @@ export class RankedQueue implements OnModuleDestroy {
     return this.waiting.get(entry.id) === entry && entry.ws.readyState === 1 && !entry.ws.sess.room;
   }
 
-  private async settle(id: string, entries: { id: string; place: number }[]) {
+  private async settle(id: string, entries: { id: string; place: number }[], complete = true) {
     for (let attempt = 0; ; attempt++) {
-      try { return await this.ranks.finish(id, entries); }
+      try { return await this.ranks.finish(id, entries, complete); }
       catch (error) {
         if (attempt >= 10 || error instanceof HttpException) throw error;
         await delay(500 * (attempt + 1), undefined, { ref: false });
@@ -104,7 +104,8 @@ export class RankedQueue implements OnModuleDestroy {
               continue;
             }
             const matchId = id;
-            this.rooms.startRanked(selected, first.gen, id, first.tier!, reservation.bots, entries => this.settle(matchId, entries));
+            this.rooms.startRanked(selected, first.gen, id, first.tier!, reservation.bots,
+              (entries, complete) => this.settle(matchId, entries, complete));
             for (const entry of selected) this.waiting.delete(entry.id);
           } catch (error) {
             if (id) await this.ranks.cancel(id).catch(failure => this.log.error(failure));

@@ -58,7 +58,7 @@ export interface Room {
     id: string; tier: number; cutAt: number; endsAt: number; dead: number[];
     timer?: NodeJS.Timeout; sim?: BotSimulator; simulated: number;
     results?: { round: number; ranking: RankingRow[]; ranked: true };
-    settle: (entries: { id: string; place: number }[]) => Promise<Record<string, number>>;
+    settle: (entries: { id: string; place: number }[], complete?: boolean) => Promise<Record<string, number>>;
   };
 }
 
@@ -319,7 +319,7 @@ export class RoomsService implements OnModuleDestroy {
     for (const q of r.players) { q.dead = !!q.offSince; q.m = 0; q.st = null; q.stDirty = false; q.suspicious = 0; }
     r.touched = Date.now();
     if (r.ranked) {
-      r.ranked.cutAt = r.startAt + RANKED_CUT_MS;
+      r.ranked.cutAt = r.startAt + 2 * RANKED_CUT_MS;
       r.ranked.endsAt = r.startAt + RANKED_DURATION_MS;
       if (r.players.some(p => p.bot)) {
         // The compiled module shares the client world. Load it only when a ranked match needs bots.
@@ -461,7 +461,15 @@ export class RoomsService implements OnModuleDestroy {
   private rankedDeath(r: Room, p: Player, why: string) {
     if (p.dead || r.phase !== 'play') return;
     p.dead = true;
-    r.ranked!.dead.push(p.pid);
+    const ranked = r.ranked!;
+    ranked.dead.push(p.pid);
+    const place = RANKED_SEATS - ranked.dead.length + 1;
+    if (p.accountId) {
+      const socket = p.ws;
+      void ranked.settle([{ id: p.accountId, place }], false).then(() => {
+        this.send(socket, 'ranked_rating', {});
+      }).catch(error => this.log.error(error));
+    }
     this.broadcast(r, 'ev', { pid: p.pid, e: 'dead', m: p.m, why });
   }
 
@@ -485,7 +493,7 @@ export class RoomsService implements OnModuleDestroy {
     }
     const alive = r.players.filter(p => !p.dead).sort((a, b) => b.m - a.m || (b.st?.[6] || 0) - (a.st?.[6] || 0) || a.pid - b.pid);
     while (alive.length > 1 && now >= ranked.cutAt && now < ranked.endsAt) {
-      const cut = (ranked.cutAt - r.startAt) / RANKED_CUT_MS;
+      const cut = (ranked.cutAt - r.startAt) / RANKED_CUT_MS - 1;
       if (alive.length > RANKED_SEATS - cut) this.rankedDeath(r, alive.pop()!, 'ranked_cut');
       ranked.cutAt += RANKED_CUT_MS;
     }

@@ -178,13 +178,17 @@ export class RankedService {
         entries.sort((a, b) => b.rating - a.rating || Number(a.bot) - Number(b.bot) || a.place - b.place);
         entries.forEach((entry, index) => { entry.place = index + 1; });
       }
+      const demotions = entries.filter(entry => entry.movement < 0).slice(-RANKED_BOARD_PLACES);
+      const bottom = member.tier === 0 ? entries.slice(-RANKED_BOARD_PLACES) : undefined;
+      const leaderCount = bottom || demotions.length ? RANKED_BOARD_PLACES : 10;
       return {
         tier: RANKED_TIERS[member.tier], group: member.group_no, rating: member.rating,
         tickets: this.tickets(member, time.day), ticketLimit: RANKED_TICKETS,
         ticketsResetAt: Date.parse(time.next_day + 'T00:00:00Z'), cycleEndsAt: (time.cycle + 1) * RANKED_CYCLE_MS,
         minimums: RANKED_THRESHOLDS,
-        entries: entries.filter(entry => entry.place <= RANKED_BOARD_PLACES || entry.me),
-        demotions: entries.filter(entry => entry.place > RANKED_BOARD_PLACES && entry.movement < 0).slice(-RANKED_BOARD_PLACES),
+        entries: entries.filter(entry => entry.place <= leaderCount || entry.me),
+        demotions,
+        bottom,
       };
     });
   }
@@ -255,19 +259,25 @@ export class RankedService {
     });
   }
 
-  finish(matchId: string, entries: { id: string; place: number }[]) {
+  finish(matchId: string, entries: { id: string; place: number }[], complete = true) {
     return this.transact(async em => {
       await this.prepare(em);
       const [match] = await em.query('SELECT tier, closed_at FROM ranked_match WHERE id = $1', [matchId]);
-      const seats: { player_id: string; points: number | null }[] = await em.query(
-        'SELECT player_id, points FROM ranked_match_player WHERE match_id = $1', [matchId]);
-      if (!match || seats.length !== entries.length || !seats.every(row => entries.some(entry => row.player_id === entry.id)) ||
-        new Set(entries.map(entry => entry.place)).size !== entries.length || entries.some(entry => entry.place < 1 || entry.place > RANKED_SEATS)) {
+      const seats: { player_id: string; place: number | null; points: number | null }[] = await em.query(
+        'SELECT player_id, place, points FROM ranked_match_player WHERE match_id = $1', [matchId]);
+      const byId = new Map(seats.map(seat => [seat.player_id, seat]));
+      if (!match || (complete && seats.length !== entries.length) ||
+        new Set(entries.map(entry => entry.id)).size !== entries.length ||
+        new Set(entries.map(entry => entry.place)).size !== entries.length ||
+        entries.some(entry => !byId.has(entry.id) || !Number.isInteger(entry.place) || entry.place < 1 || entry.place > RANKED_SEATS ||
+          seats.some(seat => seat.place !== null && (seat.player_id === entry.id ? seat.place !== entry.place : seat.place === entry.place)))) {
         rankedError('RANKED_UNAVAILABLE');
       }
       if (match.closed_at) return Object.fromEntries(seats.map(row => [row.player_id, row.points || 0]));
       const result: Record<string, number> = {};
       for (const entry of entries) {
+        const settled = byId.get(entry.id)!.points;
+        if (settled !== null) { result[entry.id] = settled; continue; }
         const points = rankedPoints(match.tier, entry.place);
         await em.query('UPDATE ranked_match_player SET place = $3, points = $4 WHERE match_id = $1 AND player_id = $2',
           [matchId, entry.id, entry.place, points]);
@@ -277,7 +287,7 @@ export class RankedService {
         if (count !== 1 || updated.length !== 1) rankedError('RANKED_UNAVAILABLE');
         result[entry.id] = points;
       }
-      await em.query('UPDATE ranked_match SET closed_at = now() WHERE id = $1', [matchId]);
+      if (complete) await em.query('UPDATE ranked_match SET closed_at = now() WHERE id = $1', [matchId]);
       return result;
     });
   }

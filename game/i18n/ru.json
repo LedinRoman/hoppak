@@ -321,8 +321,6 @@
   "league.time_days": "{n} Д",
   "league.time_hours": "{n} Ч",
   "league.time_minutes": "{n} МИН",
-  "league.top": "ТОП-5",
-  "league.demotion_zone": "НА ПОНИЖЕНИЕ",
   "league.loading": "ЗАГРУЖАЕМ ЛИГИ",
   "league.searching": "ПОИСК · {n} С",
   "league.cancel": "ОТМЕНА",

@@ -1325,12 +1325,13 @@ function warmUiImages() {
     "slot_idle", "slot_active", "name_row",
     "logo", "logo_x2", "icon_lock", "icon_profile", "icon_wallet", "icon_ticket",
     "icon_tab_home", "icon_tab_shop", "icon_tab_leagues", "icon_tab_friends", "icon_tab_settings",
-    "icon_grid_map", "icon_grid_multiplayer", "icon_grid_encyclopedia", "icon_grid_quests", "league_wood"
+    "icon_grid_map", "icon_grid_multiplayer", "icon_grid_encyclopedia", "icon_grid_quests",
+    "league_wood", "league_stone", "league_copper", "league_silver", "league_gold", "league_diamond"
   ];
   var sha = buildSha();
   for (i = 0; i < menuFiles.length; i++) {
     var file = menuFiles[i];
-    var version = sha && (file.indexOf("icon_") === 0 || file === "league_wood") ? "?v=" + encodeURIComponent(sha) : "";
+    var version = sha && (file.indexOf("icon_") === 0 || file.indexOf("league_") === 0) ? "?v=" + encodeURIComponent(sha) : "";
     loadUiImage("menu_" + file, "ui/menu/" + file + ".png" + version);
   }
   var mapIds = ["city", "jungle", "ice", "lava", "aqua", "space"];
