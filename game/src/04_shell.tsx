@@ -2308,45 +2308,21 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     box(ctx, x, y, w, h, "transparent", locked ? "#3a3058" : C.cream);
   }
-  /* Encyclopedia detail only. 80×116 Advisor previews, ×4 the 20×29 grid thumbs.
-     Largest integer scale (or exact 1/2, 1/4) that fits; nearest; no smoothing.
-     The grid keeps drawing the 20×29 thumbs via drawMapThumb. */
+  /* Keep the 80×116 detail art at native size where it fits. Shrink smoothly with the available space. */
   function drawMapDetailThumb(x: number, y: number, maxW: number, maxH: number, id: string, locked: boolean) {
-    x = Math.round(x); y = Math.round(y);
-    maxW = Math.round(maxW); maxH = Math.round(maxH);
-    var im = UI_IMGS["mapdetail_" + id + (locked ? "_locked" : "_open")] || null;
+    var w = 80, h = 116;
+    var scale = Math.min(1, maxW / w, maxH / h);
+    var dw = Math.floor(w * scale), dh = Math.floor(h * scale);
+    var dx = x + Math.floor((maxW - dw) / 2), dy = y + Math.floor((maxH - dh) / 2);
+    var im = UI_IMGS["mapdetail_" + id + (locked ? "_locked" : "_open")];
     if (!(im && im.complete && im.naturalWidth)) {
-      /* Image not warm yet: fall back to the grid thumb, still integer-scaled. */
-      var tw = 20, th = 29;
-      var kfb = Math.max(1, Math.floor(Math.min(maxW / tw, maxH / th) + 1e-6));
-      drawMapThumb(x + Math.floor((maxW - tw * kfb) / 2), y + Math.floor((maxH - th * kfb) / 2), tw * kfb, th * kfb, id, locked);
+      drawMapThumb(dx, dy, dw, dh, id, locked);
       return;
     }
-    var sw = im.naturalWidth, sh = im.naturalHeight;
-    var dw, dh, k = Math.floor(Math.min(maxW / sw, maxH / sh) + 1e-6);
-    if (k >= 1) { dw = sw * k; dh = sh * k; }
-    else {
-      var div = 2;
-      while (div <= 8) {
-        if (sw % div === 0 && sh % div === 0) {
-          dw = sw / div; dh = sh / div;
-          if (dw >= 1 && dh >= 1 && dw <= maxW && dh <= maxH) break;
-        }
-        div++;
-        dw = 0; dh = 0;
-      }
-      if (!dw) {
-        var tw2 = 20, th2 = 29;
-        var k2 = Math.max(1, Math.floor(Math.min(maxW / tw2, maxH / th2) + 1e-6));
-        drawMapThumb(x + Math.floor((maxW - tw2 * k2) / 2), y + Math.floor((maxH - th2 * k2) / 2), tw2 * k2, th2 * k2, id, locked);
-        return;
-      }
-    }
-    var dx = x + Math.floor((maxW - dw) / 2), dy = y + Math.floor((maxH - dh) / 2);
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     if ((ctx as any).webkitImageSmoothingEnabled !== undefined) (ctx as any).webkitImageSmoothingEnabled = false;
-    ctx.drawImage(im, 0, 0, sw, sh, dx, dy, dw, dh);
+    ctx.drawImage(im, dx, dy, dw, dh);
     ctx.restore();
   }
   function drawItemIcon64(key: string, x: number, y: number, size: number) {
@@ -3085,6 +3061,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     extra = extra.flatMap(function (line) { return hudLines(line, "S", titleW); });
     var textH = nameLines.length * HUD_M.line + body.length * HUD_S.line + extra.length * HUD_S.line + (extra.length ? 2 : 0);
+    // Map cards share space for the title, four description lines, goal and record.
+    if (it.type === "map") textH = Math.max(textH, HUD_M.line + 6 * HUD_S.line + 2);
     var artBoxH = Math.max(40, h - pad - gap - textH - pad);
     var artBoxW = 152 - pad * 2;
     var artY = top + pad;

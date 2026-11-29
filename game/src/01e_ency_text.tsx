@@ -36,9 +36,9 @@ var ENCY_BLURB: any = {
       comet: "МИГАЕТ ПЕРЕД РЫВКОМ ПОПЕРЁК ЭКРАНА. ХВОСТ БЕЗОПАСЕН."
     },
     map: {
-      city: "НОЧНЫЕ КРЫШИ И СВЕТЯЩИЕСЯ ОКНА. ИЩИ ПРУЖИНЫ, ЧТОБЫ ПЕРЕПРЫГНУТЬ СРАЗУ НЕСКОЛЬКО ПЛАТФОРМ.",
-      jungle: "ПРИГОТОВЬСЯ ПРЫГАТЬ С ВЕТКИ НА ВЕТКУ. УПРУГИЕ ПЛАТФОРМЫ ПОДБРАСЫВАЮТ ВЫШЕ ОБЫЧНОГО.",
-      ice: "ПОСЛЕ ПРЫЖКА СО ЛЬДА ГЕРОЙ СИЛЬНЕЕ ДВИГАЕТСЯ ВБОК. ЛЕДЯНОЙ СЛЕД У НОГ ПОКАЗЫВАЕТ, ЧТО ЭФФЕКТ ЕЩЁ ДЕЙСТВУЕТ.",
+      city: "НОЧНЫЕ КРЫШИ И ВЫВЕСКИ. ПРУЖИНЫ ПОМОГАЮТ ПЕРЕПРЫГНУТЬ НЕСКОЛЬКО ПЛАТФОРМ.",
+      jungle: "ПРЫГАЙ С ВЕТКИ НА ВЕТКУ. УПРУГИЕ ПЛАТФОРМЫ ПОДБРАСЫВАЮТ ВЫШЕ.",
+      ice: "ЛЁД УСИЛИВАЕТ БОКОВОЙ РАЗГОН ПОСЛЕ ПРЫЖКА. ЛЕДЯНОЙ СЛЕД ВИДЕН ПРИ УСКОРЕНИИ.",
       lava: "РАСКАЛЁННАЯ ПЛАТФОРМА ПОДБРАСЫВАЕТ ВВЕРХ И РУШИТСЯ. НА ОБРАТНОМ ПУТИ ИЩИ ДРУГУЮ ОПОРУ.",
       aqua: "ПУЗЫРЬ ПОДНИМАЕТ ГЕРОЯ. РУЛИ ВБОК. КОГДА ПУЗЫРЬ ЛОПНЕТ, ГЕРОЙ ПРЫГНЕТ.",
       space: "АНТИГРАВИТАЦИОННЫЕ ПЛАТФОРМЫ НА МИГ ОСЛАБЛЯЮТ ПРИТЯЖЕНИЕ ПОСЛЕ ПРЫЖКА."
@@ -80,10 +80,10 @@ var ENCY_BLURB: any = {
       comet: "FLASHES BEFORE DASHING ACROSS THE SCREEN. THE TAIL IS SAFE."
     },
     map: {
-      city: "ROOFTOPS AND LIT WINDOWS AFTER DARK. LOOK FOR SPRINGS TO SKIP SEVERAL PLATFORMS AT ONCE.",
-      jungle: "JUMP FROM BRANCH TO BRANCH. SPRINGY PLATFORMS SEND YOU HIGHER THAN A NORMAL JUMP.",
-      ice: "JUMP OFF ICE FOR STRONGER SIDEWAYS MOVEMENT. AN ICY TRAIL AT YOUR FEET SHOWS THE BOOST IS ACTIVE.",
-      lava: "A HOT PLATFORM BOUNCES YOU UP AND CRUMBLES. LOOK FOR A NEW PLACE TO LAND ON THE WAY BACK DOWN.",
+      city: "ROOFTOPS AND LIT WINDOWS. SPRINGS LET YOU SKIP SEVERAL PLATFORMS.",
+      jungle: "JUMP FROM BRANCH TO BRANCH. SPRINGY PADS BOOST YOUR JUMP.",
+      ice: "ICE BOOSTS SIDEWAYS SPEED AFTER A JUMP. AN ICE TRAIL SHOWS THE BOOST.",
+      lava: "HOT PLATFORMS BOUNCE YOU UP, THEN CRUMBLE. FIND A NEW PLACE TO LAND.",
       aqua: "RIDE A BUBBLE UP AND STEER SIDEWAYS. WHEN IT POPS, YOU JUMP.",
       space: "ANTI-GRAVITY PADS BRIEFLY REDUCE GRAVITY AFTER A JUMP."
     }
