@@ -1,11 +1,14 @@
-name: Deploy prod (manual only)
+name: Deploy prod client (manual only)
 
-# Never runs on push. Start it from Actions only after Roman's explicit yes.
 on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Type DEPLOY_PROD to confirm. This updates the live /play site.'
+        description: 'Type DEPLOY_PROD to publish the verified client and release notes.'
+        required: true
+        type: string
+      version:
+        description: 'Release version with a prepared catalog entry (for example 0.91).'
         required: true
         type: string
 
@@ -13,15 +16,58 @@ concurrency:
   group: deploy-hoppak-prod
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
-  guard:
+  publish:
+    if: ${{ inputs.confirm == 'DEPLOY_PROD' && (github.ref == 'refs/heads/prod' || github.ref == 'refs/heads/staging') }}
     runs-on: ubuntu-latest
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+      PROD_ORIGIN: https://76-13-250-251.sslip.io
+      STAGE_ORIGIN: https://staging.76-13-250-251.sslip.io
     steps:
-      - name: Require explicit confirmation
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Confirm the staging build and prepare the release
         run: |
-          if [ "${{ inputs.confirm }}" != "DEPLOY_PROD" ]; then
-            echo "Refusing to deploy prod: confirm must be DEPLOY_PROD"
-            exit 1
-          fi
-          echo "Confirmation received. Wire the actual prod publish steps here after Roman's yes; this workflow does not change prod yet."
-          exit 1
+          set -euo pipefail
+          [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+$ ]]
+          RELEASE_SHA=$(git rev-parse --short=7 HEAD)
+          STAGE_SHA=$(curl -fsS -m 20 "$STAGE_ORIGIN/stage/DEPLOYED?release=$GITHUB_SHA" | sed -n '1p')
+          test "$STAGE_SHA" = "$(git rev-parse --short=12 HEAD)"
+          test -f "deploy/releases/$RELEASE_VERSION/release.json"
+          test -f "deploy/releases/$RELEASE_VERSION/worlds.webp"
+          curl -fsS -m 20 "$PROD_ORIGIN/versions?release=$GITHUB_SHA" -o live-versions.html
+          grep -Fq '<title>Хоппак — версии</title>' live-versions.html
+          npm --prefix /tmp/esb install esbuild@0.25.0
+          HOP_SERVER="$PROD_ORIGIN" HOP_BUILD_LABEL="v$RELEASE_VERSION" HOP_BUILD_SHA="$RELEASE_SHA" bash game/build.sh site
+          grep -Fq "<title>Хоппак v${RELEASE_VERSION}</title>" game/site/index.html
+          tar -czf "$RUNNER_TEMP/hoppak-prod-client.tgz" game/site game/versions/versions.html \
+            "deploy/releases/$RELEASE_VERSION" scripts/publish-prod-client.py live-versions.html
+          printf 'RELEASE_SHA=%s\n' "$RELEASE_SHA" >> "$GITHUB_ENV"
+
+      - name: Publish the client and changelog over SSH
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          KEY_DIR=$(mktemp -d "$RUNNER_TEMP/hoppak-ssh.XXXXXX")
+          trap 'rm -rf "$KEY_DIR"' EXIT
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$KEY_DIR/known_hosts"
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$KEY_DIR/deploy_key"
+          SSH_OPTS=(-i "$KEY_DIR/deploy_key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$KEY_DIR/known_hosts")
+          ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "set -eu
+            incoming=\$(mktemp -d /tmp/hoppak-prod-client.XXXXXX)
+            trap 'rm -rf \"\$incoming\"' EXIT
+            tar -xzf - -C \"\$incoming\"
+            python3 \"\$incoming/scripts/publish-prod-client.py\" --root /srv/hopper --payload \"\$incoming\" \\
+              --version '$RELEASE_VERSION' --sha '$RELEASE_SHA' --origin '$PROD_ORIGIN'" < "$RUNNER_TEMP/hoppak-prod-client.tgz"

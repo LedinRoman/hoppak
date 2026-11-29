@@ -192,10 +192,10 @@ var TYPECOL: any = {
   mint: C.mint,
   danger: C.red
 };
-/* Injected at build time by build.sh (--define HOP_BUILD_LABEL / HOP_BUILD_SHA). Fallback is v0.9 with no sha. */
+/* Injected at build time by build.sh (--define HOP_BUILD_LABEL / HOP_BUILD_SHA). Fallback is v0.91 with no sha. */
 function buildLabel() {
   try { if (typeof HOP_BUILD_LABEL !== "undefined" && HOP_BUILD_LABEL) return String(HOP_BUILD_LABEL); } catch (_e) {}
-  return "v0.9";
+  return "v0.91";
 }
 function buildSha() {
   try { if (typeof HOP_BUILD_SHA !== "undefined" && HOP_BUILD_SHA) return String(HOP_BUILD_SHA); } catch (_e) {}
@@ -3822,6 +3822,10 @@ function drawBg(ctx: Ctx, camY: number, tick: number, skin: string, menu?: boole
   var map = mapInfo(skin).id;
   applyBgContrast(ctx, function () { drawBgLayers(ctx, camY, tick, map, menu); }, map);
 }
+function spaceObjectFade(centerY: number, top: number, bottom: number) {
+  var opacity = band(centerY, top - 30, top + 40, bottom - 50, bottom + 30);
+  return opacity * opacity * (3 - 2 * opacity);
+}
 function drawBgLayers(ctx: Ctx, camY: number, tick: number, map: string, menu?: boolean) {
   var alt = Math.max(0, -camY - (LH - 70));
   var m = alt / PX_PER_M;
@@ -3913,6 +3917,7 @@ function drawBgLayers(ctx: Ctx, camY: number, tick: number, map: string, menu?: 
   /* vibrant nebulae & planet (space always, city high) */
   var sp = map === "space" ? 1 : map === "city" ? clamp((m - 2000) / 800, 0, 1) : 0;
   if (sp > 0 && map === "space" && bgL(map, "nebulae")) {
+    ctx.globalAlpha = 0.77;
     drawBgTile64(ctx, map, "nebulae", LS("nebulae", 0.03), LH + 120, 0);
     var plY = function (a: number) { return mod(70 + a * 0.02, LH + 80) - 40; };
     var plL = bgL(map, "planet");
@@ -3920,9 +3925,12 @@ function drawBgLayers(ctx: Ctx, camY: number, tick: number, map: string, menu?: 
       var pdy = plY(alt) - plY(plL.m * PX_PER_M);
       /* the cycle wraps at LH+80: keep the drawn box inside the old -40..LH+40 window */
       if (plL.y + pdy > LH + 40) pdy -= LH + 80;
+      ctx.globalAlpha = spaceObjectFade(plL.y + pdy + plL.h / 2, skyTop, skyBot);
       drawBgObj64(ctx, map, "planet", pdy);
     }
+    ctx.globalAlpha = 0.7;
     drawBgTile64(ctx, map, "asteroids", LS("asteroids", 0.35), LH, tick * 0.06);
+    ctx.globalAlpha = 1;
   } else if (sp > 0) {
     var nebs = [[32, 0.2, "#b44ee0"], [120, 0.7, "#3e8ce8"], [72, 1.3, "#e84ea0"]];
     for (k = 0; k < nebs.length; k++) {
@@ -3932,8 +3940,8 @@ function drawBgLayers(ctx: Ctx, camY: number, tick: number, map: string, menu?: 
         if ((xx * xx) / 900 + (yy * yy) / 576 < 1 - hash(xx * 3 + yy * 7 + k) * 0.45 && ((xx + yy) / 2) % 2 === 0) rect(ctx, nx + xx, ny + yy, 2, 2, nebs[k][2] as string);
       }
     }
-    ctx.globalAlpha = sp;
     var py = map === "space" ? mod(70 + alt * 0.02, LH + 80) - 40 : Math.round(70 + (alt - 2300 * PX_PER_M) * 0.015);
+    ctx.globalAlpha = map === "space" ? spaceObjectFade(py, skyTop, skyBot) : sp;
     if (py > -40 && py < LH + 40) {
       var px0 = 34;
       for (var ry = -11; ry <= 11; ry++) {
@@ -3943,6 +3951,7 @@ function drawBgLayers(ctx: Ctx, camY: number, tick: number, map: string, menu?: 
       rect(ctx, px0 - 20, py + 1, 41, 1, "#fff0b4"); rect(ctx, px0 - 17, py + 2, 35, 1, "#e0c88c"); rect(ctx, px0 - 14, py - 3, 6, 2, "#ffd09c");
     }
     for (k = 0; k < 6; k++) {
+      ctx.globalAlpha = map === "space" ? 0.7 : sp;
       var asx = mod(Math.floor(hash(k + 300) * LW) + tick * (0.05 + k * 0.01), LW + 10) - 5;
       var asy = mod(Math.floor(hash(k + 400) * LH) + alt * 0.35, LH + 20) - 10;
       rect(ctx, asx, asy, 4, 3, "#968cb4"); rect(ctx, asx + 1, asy - 1, 2, 1, "#bab0d8"); rect(ctx, asx + 1, asy + 1, 1, 1, "#6a6088");
@@ -4100,6 +4109,16 @@ function drawBgLayers(ctx: Ctx, camY: number, tick: number, map: string, menu?: 
       rect(ctx, 6, roofY + 12, 18, 10, "#342a52"); rect(ctx, 8, roofY + 14, 14, 1, "#706498"); rect(ctx, 8, roofY + 17, 14, 1, "#706498");
       rect(ctx, 132, roofY + 10, 2, 16, "#706498"); rect(ctx, 127, roofY + 10, 12, 1, "#706498");
     }
+  }
+  if (map === "space") {
+    /* Only the scenery is shaded. The playfield and HUD are drawn afterwards. */
+    var spaceDepth = ctx.createLinearGradient(0, skyTop, 0, skyBot);
+    spaceDepth.addColorStop(0, "rgba(17,12,44,0.27)");
+    spaceDepth.addColorStop(0.4, "rgba(25,19,58,0.04)");
+    spaceDepth.addColorStop(0.67, "rgba(25,19,58,0.07)");
+    spaceDepth.addColorStop(1, "rgba(31,20,61,0.3)");
+    ctx.fillStyle = spaceDepth;
+    ctx.fillRect(Math.floor(viewX0()) - 1, skyTop, Math.ceil(viewW()) + 2, skyH);
   }
 }
 

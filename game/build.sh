@@ -12,9 +12,9 @@
 #       Default HOP_SERVER for the site target is https://76-13-250-251.sslip.io
 set -e
 cd "$(dirname "$0")"
-# Build-time version for Settings (and versions.json). Label is v0.9; sha is short HEAD.
+# Build-time version for Settings and versions.json. The default SHA is the current commit.
 # Override with HOP_BUILD_LABEL / HOP_BUILD_SHA if needed. Not hardcoded in game source.
-BUILD_LABEL="${HOP_BUILD_LABEL:-v0.9}"
+BUILD_LABEL="${HOP_BUILD_LABEL:-v0.91}"
 BUILD_SHA="${HOP_BUILD_SHA:-$(git -C .. rev-parse --short HEAD 2>/dev/null || true)}"
 export BUILD_LABEL BUILD_SHA
 BUILD_DEFS=""
@@ -124,29 +124,27 @@ if [ "${1:-}" = "site" ] || [ "${1:-}" = "staging" ]; then
   HTML_SRC="index.html"
   if [ -n "${HOP_API:-}" ]; then DEFS="${DEFS} --define:HOP_API=\"${HOP_API}\""; fi
   # tg-boot.js loads telegram.org only inside Telegram. HOP_STAGING is the alpha toggle, not login.
-  # The visible label is v0.9. Room admission stays NET_GEN and NET_PROTO;
-  # this label is not that check. Path stays /stage/.
-  VER_LABEL="${HOP_VER_LABEL:-v0.9}"
+  VER_LABEL="${HOP_VER_LABEL:-$BUILD_LABEL}"
   if [ "${1:-}" = "staging" ]; then
     DEFS="${DEFS} --define:HOP_STAGING=true"
     HTML_SRC="index.staging.html"
-    VER_LABEL="${HOP_VER_LABEL:-v0.9}"
   fi
   $ESB /tmp/hoppak.game.ts --loader:.ts=ts --format=iife --target=es2017 \
     ${DEFS} ${BUILD_DEFS} \
     --outfile=site/hoppak.js --log-level=warning
   sed -i "1i /* Хоппак ${VER_LABEL} site — HOP_SERVER baked in, do not edit */" site/hoppak.js
-  python3 - << PY
+  HTML_SRC="$HTML_SRC" VER_LABEL="$VER_LABEL" python3 - << 'PYHTML'
+import os, re
 from pathlib import Path
-html = Path("${HTML_SRC}").read_text()
-label = "Хоппак ${VER_LABEL}"
-html = html.replace("Хоппак v1.0-w19", "Хоппак __VER__").replace("Хоппак v1.0", "Хоппак __VER__").replace("Хоппак v0.6rc", "Хоппак __VER__").replace("Хоппак v0.59", "Хоппак __VER__").replace("Хоппак v0.58", "Хоппак __VER__").replace("Хоппак v0.6", "Хоппак __VER__")
-html = html.replace("Хоппак __VER__", label)
-Path("site/index.html").write_text(html)
-print("site html", "${HTML_SRC}", label)
-print("site js", Path("site/hoppak.js").stat().st_size, "bytes")
-PY
-  # fix the printed origin (the heredoc was unquoted wrongly for the env var)
+source = Path(os.environ['HTML_SRC'])
+label = 'Хоппак ' + os.environ['VER_LABEL']
+html, count = re.subn(r'<title>[^<]*</title>', lambda _: '<title>' + label + '</title>', source.read_text(), count=1)
+if count != 1:
+    raise SystemExit('Missing title in ' + str(source))
+Path('site/index.html').write_text(html)
+print('site html', source, label)
+print('site js', Path('site/hoppak.js').stat().st_size, 'bytes')
+PYHTML
   echo "site origin ${SITE_ORIGIN}"
   cp tg-boot.js site/tg-boot.js
   # Cache-bust like the live page: first 8 hex chars of SHA-1 of the file bytes.
