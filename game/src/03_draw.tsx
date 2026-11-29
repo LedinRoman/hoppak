@@ -635,27 +635,27 @@ function holeDarkenCanvas(cv: any, mul: number) {
   }
   c.putImageData(img, 0, 0);
 }
-var mobRimCache: any = {};
-function mobRimCanvas(cv: HTMLCanvasElement, m: any, pad: number) {
+var mobLightCache: any = {};
+function lightVolcanoMob(cv: HTMLCanvasElement) {
   var out = document.createElement("canvas");
-  var fw = m.fw + 2 * pad, fh = m.fh + 2 * pad;
-  out.width = fw * m.n; out.height = fh;
+  out.width = cv.width; out.height = cv.height;
   var g = out.getContext("2d");
-  if (!g) return null;
-  var offsets = [[-2, 0], [2, 0], [0, -2], [0, 2], [-1, -1], [1, -1], [-1, 1], [1, 1]];
-  for (var i = 0; i < m.n; i++) {
-    for (var j = 0; j < offsets.length; j++) {
-      var p = offsets[j];
-      g.drawImage(cv, i * m.fw, 0, m.fw, m.fh, i * fw + pad + p[0], pad + p[1], m.fw, m.fh);
-    }
+  if (!g) return cv;
+  g.drawImage(cv, 0, 0);
+  var pixels = g.getImageData(0, 0, out.width, out.height), d = pixels.data;
+  var stride = out.width * 4;
+  /* Lift the shaded faces towards ash grey. Keep the ink outline and bright attack cues. */
+  for (var i = 0; i < d.length; i += 4) {
+    if (!d[i + 3]) continue;
+    var luma = d[i] * 0.2126 + d[i + 1] * 0.7152 + d[i + 2] * 0.0722;
+    var material = clamp((luma - 32) / 30, 0, 1) * clamp((176 - luma) / 64, 0, 1);
+    var upper = 1 - Math.floor(i / stride) / out.height;
+    var light = (7 + 21 * upper) * material;
+    d[i] += light * 0.8;
+    d[i + 1] += light;
+    d[i + 2] += light * 1.2;
   }
-  g.globalCompositeOperation = "source-in";
-  g.fillStyle = "#f5c79d";
-  g.fillRect(0, 0, out.width, out.height);
-  g.globalCompositeOperation = "source-over";
-  for (var f = 0; f < m.n; f++) {
-    g.drawImage(cv, f * m.fw, 0, m.fw, m.fh, f * fw + pad, pad, m.fw, m.fh);
-  }
+  g.putImageData(pixels, 0, 0);
   return out;
 }
 function drawMobSprite(ctx: Ctx, kind: string, x: number, y: number, frame: number, flip: boolean) {
@@ -670,13 +670,12 @@ function drawMobSprite(ctx: Ctx, kind: string, x: number, y: number, frame: numb
   if (!cv) return false;
   var f = Math.max(0, Math.min(m.n - 1, frame | 0));
   var sc = m.scale != null ? m.scale : 1;
-  var pad = 0;
-  if (m.rim) {
-    if (mobRimCache[kind] === undefined) mobRimCache[kind] = mobRimCanvas(cv, m, 2);
-    if (mobRimCache[kind]) { cv = mobRimCache[kind]; pad = 2; }
+  if (m.lavaLight) {
+    if (!mobLightCache[kind]) mobLightCache[kind] = lightVolcanoMob(cv);
+    cv = mobLightCache[kind];
   }
-  var fw = m.fw + 2 * pad, fh = m.fh + 2 * pad;
-  var dw = fw * sc, dh = fh * sc, dx = x + (m.ox || 0) - pad * sc, dy = y + (m.oy || 0) - pad * sc;
+  var fw = m.fw, fh = m.fh;
+  var dw = fw * sc, dh = fh * sc, dx = x + (m.ox || 0), dy = y + (m.oy || 0);
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   if (flip) {
@@ -801,24 +800,39 @@ function trackedMobFrame(m: any, tick: number) {
   }
   return -1;
 }
+var heatRingCache: any = {};
+function heatRingArt(r: number) {
+  if (heatRingCache[r]) return heatRingCache[r];
+  var cv = document.createElement("canvas");
+  cv.width = cv.height = r * 2 + 1;
+  var g = cv.getContext("2d");
+  if (!g) return null;
+  var outer = r * r, inner = r - HEAT_RING_WIDTH, hot = inner + 0.9;
+  for (var y = -r; y <= r; y++) for (var x = -r; x <= r; x++) {
+    var d = x * x + y * y;
+    if (d > outer || d < inner * inner) continue;
+    g.fillStyle = d <= hot * hot ? "#ffc17a" : (x + y < -r / 3 ? "#f6a051" : "#d85c37");
+    g.fillRect(x + r, y + r, 1, 1);
+  }
+  heatRingCache[r] = cv;
+  return cv;
+}
 function drawHeatRing(ctx: Ctx, m: any, x: number, y: number) {
-  var r = heatRingRadius(m), inner = r - HEAT_RING_WIDTH;
+  var r = heatRingRadius(m), art = heatRingArt(r);
+  if (!art) return;
   var cx = x + m.w / 2, cy = y + m.h / 2;
+  var progress = 1 - m.shootT / VOLCANO_BEATS.heat.attack;
+  ctx.save();
+  ctx.globalAlpha *= 1 - progress * 0.35;
   for (var shift = cx - r < 0 ? -1 : 0; shift <= (cx + r >= LW ? 1 : 0); shift++) {
-    /* Draw the additional part on the opposite side of the wrapping playfield. */
     var sx = cx - shift * LW;
-    for (var dy = -r; dy <= r; dy++) {
-      var outerX = Math.floor(Math.sqrt(r * r - dy * dy));
-      var color = Math.abs(dy) % 2 ? "#ffc071" : "#ff8743";
-      if (Math.abs(dy) >= inner) rect(ctx, sx - outerX, cy + dy, outerX * 2 + 1, 1, color);
-      else {
-        var innerX = Math.ceil(Math.sqrt(inner * inner - dy * dy));
-        if (innerX > outerX) continue;
-        rect(ctx, sx - outerX, cy + dy, outerX - innerX + 1, 1, color);
-        rect(ctx, sx + innerX, cy + dy, outerX - innerX + 1, 1, color);
-      }
+    ctx.drawImage(art, sx - r, cy - r);
+    for (var i = 0; i < 6; i++) {
+      var a = i * Math.PI / 3 + progress * 0.55;
+      rect(ctx, sx + Math.cos(a) * (r - 1), cy + Math.sin(a) * (r - 1), 1, 1, "#ffe0a1");
     }
   }
+  ctx.restore();
 }
 function visibleWind(monsters: any[], cam: number, player: any) {
   var top = cam + viewY0(), bottom = cam + viewY1();

@@ -53,7 +53,7 @@ volcano_frames = {
     "cinderspirit": (40, 42, 4, -4, -4.5),
 }
 volcano = {
-    kind: dict(src=png_uri(art_dir / "volcano" / f"{kind}.png"), fw=fw, fh=fh, n=n, ox=ox, oy=oy, scale=0.5, rim=True)
+    kind: dict(src=png_uri(art_dir / "volcano" / f"{kind}.png"), fw=fw, fh=fh, n=n, ox=ox, oy=oy, scale=0.5, lavaLight=True)
     for kind, (fw, fh, n, ox, oy) in volcano_frames.items()
 }
 parts.append("Object.assign(MOB_SPRITES, " + json.dumps(volcano, separators=(",", ":")) + ");")
