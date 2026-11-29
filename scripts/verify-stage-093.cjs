@@ -2,7 +2,8 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 
-const origin = 'https://staging.76-13-250-251.sslip.io';
+const prod = process.argv.includes('--prod');
+const origin = prod ? 'https://76-13-250-251.sslip.io' : 'https://staging.76-13-250-251.sslip.io';
 
 async function api(path, token, body, expected = body === undefined ? 200 : 201) {
   const headers = token ? { authorization: 'Bearer ' + token } : {};
@@ -38,29 +39,19 @@ async function checkRooms(suffix, host, guest) {
   const a = client(suffix), b = client(suffix);
   try {
     await Promise.all([a.wait('hello'), b.wait('hello')]);
-    const gen = 'stage-smoke-093';
-    a.send('create', { name: 'Stage test', kind: 5, g: gen, pt: host.token });
+    const gen = 'smoke-093';
+    a.send('create', { name: 'Smoke test', kind: 5, g: gen, pt: host?.token });
     const room = await a.wait('room');
     assert.match(room.instance, /^[a-f0-9]{16}$/);
     a.send('start');
     assert.equal((await a.wait('err')).code, 'NEED_PLAYERS');
-    const request = { peer: guest.profile.id, roomCode: room.code, roomInstance: room.instance };
-    await api('profile/seen', guest.token, { exit: true });
-    assert.equal((await api('profile/social/invite', host.token, request, 409)).error, 'SOCIAL_OFFLINE');
-    await api('profile/seen', guest.token, { p: 'web' });
-    await waitOnline(host, guest);
-    await api('profile/social/invite', host.token, request);
-    const inbox = await api('profile/social/invites', guest.token);
-    assert.equal(inbox.invites.length, 1);
-    const invite = inbox.invites[0].id;
-    const joined = await api('profile/social/invite/open', guest.token, { invite });
-    assert.equal(joined.roomInstance, room.instance);
-    const join = { code: joined.roomCode, name: 'Stage friend', kind: 2, g: gen, pt: guest.token };
+    const invite = guest && await checkInvite(room, host, guest);
+    const join = { code: room.code, name: 'Smoke peer', kind: 2, g: gen, pt: guest?.token };
     b.send('join', { ...join, instance: 'stale' });
     assert.equal((await b.wait('err')).code, 'NOT_FOUND');
-    b.send('join', { ...join, instance: joined.roomInstance });
+    b.send('join', { ...join, instance: room.instance });
     assert.equal((await b.wait('room')).instance, room.instance);
-    await api('profile/social/invite/dismiss', guest.token, { invite });
+    if (invite) await api('profile/social/invite/dismiss', guest.token, { invite });
     b.send('ready', { ready: true });
     await a.wait('room', (r) => r.players.some((p) => p.pid !== r.host && p.ready));
     a.send('start');
@@ -68,11 +59,27 @@ async function checkRooms(suffix, host, guest) {
     assert.equal(first.seed, second.seed);
     a.send('leave');
     b.send('leave');
-    console.log(`PASS /ws${suffix}: solo start blocked, offline invite rejected, online friend invited and two-player start`);
+    console.log(`PASS /ws${suffix}: solo start blocked, room instance validated, two-player start${invite ? ', friend invite verified' : ''}`);
   } finally {
     a.close();
     b.close();
   }
+}
+
+async function checkInvite(room, host, guest) {
+  const request = { peer: guest.profile.id, roomCode: room.code, roomInstance: room.instance };
+  await api('profile/seen', guest.token, { exit: true });
+  assert.equal((await api('profile/social/invite', host.token, request, 409)).error, 'SOCIAL_OFFLINE');
+  await api('profile/seen', guest.token, { p: 'web' });
+  await waitOnline(host, guest);
+  await api('profile/social/invite', host.token, request);
+  const inbox = await api('profile/social/invites', guest.token);
+  assert.equal(inbox.invites.length, 1);
+  const invite = inbox.invites[0].id;
+  const joined = await api('profile/social/invite/open', guest.token, { invite });
+  assert.equal(joined.roomCode, room.code);
+  assert.equal(joined.roomInstance, room.instance);
+  return invite;
 }
 
 async function waitOnline(host, guest) {
@@ -105,4 +112,9 @@ async function main() {
   for (const suffix of ['', '/blue', '/green']) await checkRooms(suffix, host, guest);
 }
 
-main().catch((error) => { console.error(error); process.exitCode = 1; });
+async function checkProd() {
+  await Promise.all(['stats', 'social', 'social/invites'].map(path => api('profile/' + path, null, undefined, 401)));
+  await checkRooms('');
+}
+
+(prod ? checkProd() : main()).catch((error) => { console.error(error); process.exitCode = 1; });

@@ -3,7 +3,11 @@ set -euo pipefail
 umask 077
 
 image=$1
+version=${2:-0.92}
+room_image=${3:-}
 [[ $image =~ ^hopper-profile:[a-f0-9]{12}$ ]]
+[[ -z $room_image || $room_image == "hopper-game:${image#hopper-profile:}" ]]
+[[ $version != 0.93 || -n $room_image ]]
 cd /srv/hopper
 compose=(docker compose -p hopper -f docker-compose.yml)
 [[ $(docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}}' hopper-postgres) == pg_prod ]]
@@ -22,18 +26,32 @@ print(profile["image"])
 [[ $previous == hopper-profile:* ]]
 [[ $(docker inspect --format '{{.Config.Image}}' hopper-profile) == "$previous" ]]
 
-latest=$(docker exec hopper-postgres sh -ec '
+latest_migration() { docker exec hopper-postgres sh -ec '
   test "$POSTGRES_DB" = hoppak
   psql -AtX -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
     -c "SELECT name FROM migrations ORDER BY id DESC LIMIT 1"
-')
+'; }
+latest=$(latest_migration)
+target=Coolant1795730000000
+if [[ $version == 0.93 ]]; then target=FriendsAndRunStats1795740000000; fi
 case "$latest" in
+  "$target") ;;
   CampaignEpochAndMapAvailable1795700000000|SecondLife1795710000000|StartBoostAndConsumablePurchases1795720000000|Coolant1795730000000) ;;
   *) echo "Unexpected production migration: $latest" >&2; exit 1 ;;
 esac
 
-if [[ $previous == "$image" && $latest == Coolant1795730000000 ]]; then
-  echo "Production profile already uses $image"
+services=(profile_prod)
+previous_room=''
+if [[ -n $room_image ]]; then
+  services+=(game)
+  [[ $(docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}}' hopper-game-1) == game ]]
+  [[ $(docker inspect --format '{{index .Config.Labels "com.docker.compose.project.config_files"}}' hopper-game-1) == "$PWD/docker-compose.yml" ]]
+  previous_room=$(docker inspect --format '{{.Config.Image}}' hopper-game-1)
+  [[ $previous_room == hopper-game || $previous_room == hopper-game:* ]]
+fi
+
+if [[ $previous == "$image" && $latest == "$target" && $previous_room == "$room_image" ]]; then
+  echo "Production services already use $image${room_image:+ and $room_image}"
   exit 0
 fi
 
@@ -44,43 +62,96 @@ next=$(mktemp "$PWD/.compose-profile.XXXXXXXX")
 trap 'rm -f "$next"' EXIT
 cp -p docker-compose.yml "$next"
 
-python3 - "$next" "$previous" "$image" <<'PYTHON'
+python3 - "$next" "$previous" "$image" "$room_image" <<'PYTHON'
 import re
 import sys
 from pathlib import Path
 
-target, previous, image = sys.argv[1:]
+target, previous, image, room_image = sys.argv[1:]
 path = Path(target)
 pattern = rf"""(?m)^( +image:[ \t]*)(['"]?){re.escape(previous)}\2([ \t]*(?:\#[^\n]*)?)$"""
 updated, count = re.subn(pattern, lambda m: m[1] + m[2] + image + m[2] + m[3], path.read_text())
 if count != 1:
     sys.exit("Expected one production profile image in the Compose file")
+if room_image:
+    game = list(re.finditer(r"(?m)^([ ]+)game:[ \t]*(?:#[^\n]*)?\n", updated))
+    if len(game) != 1:
+        sys.exit("Expected one production game service in the Compose file")
+    game = game[0]
+    indent = len(game[1])
+    tail = updated[game.end():]
+    boundary = re.search(rf"(?m)^[ ]{{0,{indent}}}[^ #\s]", tail)
+    game_end = game.end() + (boundary.start() if boundary else len(tail))
+    body = updated[game.end():game_end]
+    child = min(len(match) for match in re.findall(r"(?m)^([ ]+)[^ #\s]", body))
+    image_line = re.compile(r"(?m)^" + " " * child + r"image:[^\n]*$")
+    body, count = image_line.subn(f"{' ' * child}image: {room_image}", body)
+    if count > 1:
+        sys.exit("Expected at most one image for the production game service")
+    if count == 0:
+        body = f"{' ' * child}image: {room_image}\n" + body
+    updated = updated[:game.end()] + body + updated[game_end:]
 path.write_text(updated)
 PYTHON
+
+docker compose -p hopper -f "$next" config --format json | python3 -c '
+import json, sys
+from urllib.parse import urlparse
+services = json.load(sys.stdin)["services"]
+for service, image in [("profile_prod", sys.argv[1]), ("game", sys.argv[2])]:
+    if not image:
+        continue
+    config = services[service]
+    url = urlparse(config["environment"]["DATABASE_URL"])
+    if config.get("image") != image or url.hostname != "pg_prod" or url.path != "/hoppak":
+        sys.exit("Unexpected image or database for production " + service)
+' "$image" "$room_image"
 
 docker exec hopper-postgres sh -ec 'pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$backup/database.dump"
 test -s "$backup/database.dump"
 docker exec -i hopper-postgres pg_restore --list < "$backup/database.dump" >/dev/null
 docker compose -p hopper -f "$next" run --rm -T --no-deps -e 'PGOPTIONS=-c lock_timeout=5s' \
   --entrypoint npm profile_prod run migration:run </dev/null
+[[ $(latest_migration) == "$target" ]]
+
+if [[ -n $room_image ]]; then
+  idle=false
+  for _ in {1..60}; do
+    if "${compose[@]}" exec -T game node -e '
+      fetch("http://127.0.0.1:" + (process.env.PORT || 8787) + "/api/health", { signal: AbortSignal.timeout(2000) })
+        .then(r => r.json()).then(h => process.exit(h.ok && h.rooms === 0 ? 0 : 1)).catch(() => process.exit(1));
+    ' </dev/null >/dev/null 2>&1; then idle=true; break; fi
+    sleep 5
+  done
+  if [[ $idle != true ]]; then echo 'Production still has rooms or is unavailable; the game container was left running.' >&2; exit 1; fi
+fi
 mv "$next" docker-compose.yml
 
-if "${compose[@]}" up -d --no-deps --no-build profile_prod; then
+if "${compose[@]}" up -d --no-deps --no-build "${services[@]}"; then
   for _ in {1..25}; do
-    if "${compose[@]}" exec -T profile_prod node -e '
+    if "${compose[@]}" exec -T -e "HOP_RELEASE=$version" profile_prod node -e '
       const origin = "http://127.0.0.1:" + (process.env.PORT || 8787);
-      Promise.all(["second-life", "start-boost", "coolant"].map(item => fetch(origin + "/api/run/" + item, { method: "POST" })))
+      const calls = ["second-life", "start-boost", "coolant"].map(item => fetch(origin + "/api/run/" + item, { method: "POST" }));
+      if (process.env.HOP_RELEASE === "0.93") {
+        for (const path of ["stats", "social", "social/invites"]) calls.push(fetch(origin + "/api/profile/" + path));
+      }
+      Promise.all(calls)
         .then(responses => process.exit(responses.every(response => response.status === 401) ? 0 : 1))
         .catch(() => process.exit(1));
     ' </dev/null >/dev/null 2>&1; then
-      echo "Production profile is serving $image"
-      exit 0
+      if [[ -z $room_image ]] || "${compose[@]}" exec -T game node -e '
+        fetch("http://127.0.0.1:" + (process.env.PORT || 8787) + "/api/health", { signal: AbortSignal.timeout(2000) })
+          .then(r => r.json()).then(h => process.exit(h.ok ? 0 : 1)).catch(() => process.exit(1));
+      ' </dev/null >/dev/null 2>&1; then
+        echo "Production services are serving $image${room_image:+ and $room_image}"
+        exit 0
+      fi
     fi
     sleep 2
   done
 fi
 
 cp -p "$backup/docker-compose.yml" docker-compose.yml
-"${compose[@]}" up -d --no-deps --no-build profile_prod
-echo 'Restored the previous production profile image. The additive schema remains compatible.' >&2
+"${compose[@]}" up -d --no-deps --no-build "${services[@]}"
+echo 'Restored the previous production service images. The additive schema remains compatible.' >&2
 exit 1

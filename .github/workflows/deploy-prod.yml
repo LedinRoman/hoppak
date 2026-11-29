@@ -15,6 +15,10 @@ on:
         description: 'Update the production profile API and apply its migrations before publishing the client.'
         type: boolean
         default: false
+      deploy_rooms:
+        description: 'Update the production multiplayer server when there are no rooms.'
+        type: boolean
+        default: false
       replace_current_sha:
         description: 'Expected live commit when repairing the current client without changing its version.'
         type: string
@@ -34,6 +38,8 @@ jobs:
     env:
       RELEASE_VERSION: ${{ inputs.version }}
       REPLACE_CURRENT_SHA: ${{ inputs.replace_current_sha }}
+      DEPLOY_PROFILE: ${{ inputs.deploy_profile }}
+      DEPLOY_ROOMS: ${{ inputs.deploy_rooms }}
       PROD_ORIGIN: https://76-13-250-251.sslip.io
       STAGE_ORIGIN: https://staging.76-13-250-251.sslip.io
     steps:
@@ -47,6 +53,9 @@ jobs:
           set -euo pipefail
           [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+$ ]]
           [[ -z "$REPLACE_CURRENT_SHA" || "$REPLACE_CURRENT_SHA" =~ ^[a-f0-9]{7,12}$ ]]
+          if [[ "$RELEASE_VERSION" == 0.93 || "$DEPLOY_ROOMS" == true ]]; then
+            [[ "$DEPLOY_PROFILE" == true && "$DEPLOY_ROOMS" == true ]]
+          fi
           RELEASE_SHA=$(git rev-parse --short=7 HEAD)
           STAGE_SHA=$(curl -fsS -m 20 "$STAGE_ORIGIN/stage/DEPLOYED?release=$GITHUB_SHA" | sed -n '1p')
           test "$STAGE_SHA" = "$(git rev-parse --short=12 HEAD)"
@@ -61,9 +70,13 @@ jobs:
             "deploy/releases/$RELEASE_VERSION" scripts/publish-prod-client.py live-versions.html
           printf 'RELEASE_SHA=%s\n' "$RELEASE_SHA" >> "$GITHUB_ENV"
 
-      - name: Build the production profile image
+      - name: Build production service images
         if: ${{ inputs.deploy_profile }}
-        run: docker build --target profile -f server/Dockerfile -t "hopper-profile:${GITHUB_SHA:0:12}" .
+        run: |
+          set -euo pipefail
+          tags=(-t "hopper-profile:${GITHUB_SHA:0:12}")
+          if [[ "$DEPLOY_ROOMS" == true ]]; then tags+=(-t "hopper-game:${GITHUB_SHA:0:12}"); fi
+          docker build --target profile -f server/Dockerfile "${tags[@]}" .
 
       - name: Publish the release over SSH
         env:
@@ -71,7 +84,6 @@ jobs:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-          DEPLOY_PROFILE: ${{ inputs.deploy_profile }}
         run: |
           set -euo pipefail
           umask 077
@@ -82,12 +94,19 @@ jobs:
           SSH_OPTS=(-i "$KEY_DIR/deploy_key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$KEY_DIR/known_hosts")
           if [[ "$DEPLOY_PROFILE" == true ]]; then
             IMAGE=hopper-profile:${GITHUB_SHA:0:12}
-            docker save "$IMAGE" | gzip | ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" docker load
-            ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "bash -se -- $IMAGE" < scripts/deploy-prod-profile.sh
+            images=("$IMAGE")
+            ROOM_IMAGE=
+            if [[ "$DEPLOY_ROOMS" == true ]]; then
+              ROOM_IMAGE=hopper-game:${GITHUB_SHA:0:12}
+              images+=("$ROOM_IMAGE")
+            fi
+            docker save "${images[@]}" | gzip | ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" docker load
+            ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "bash -se -- $IMAGE $RELEASE_VERSION '$ROOM_IMAGE'" < scripts/deploy-prod-profile.sh
             for item in second-life start-boost coolant; do
               code=$(curl -sS -m 15 -o /dev/null -w '%{http_code}' -X POST "$PROD_ORIGIN/api/run/$item")
               test "$code" = 401
             done
+            if [[ "$RELEASE_VERSION" == 0.93 ]]; then node scripts/verify-stage-093.cjs --prod; fi
           fi
           ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "set -eu
             incoming=\$(mktemp -d /tmp/hoppak-prod-client.XXXXXX)
