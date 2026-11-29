@@ -23,6 +23,7 @@ function pair(a: string, b: string): [string, string] {
 }
 
 type Edge = { player_a: string; player_b: string; requested_by: string; created_at: Date; accepted_at: Date | null };
+type Peer = { id: string; name: string };
 
 @Injectable()
 export class SocialService {
@@ -72,25 +73,30 @@ export class SocialService {
     const em = this.db(), id = player.id;
     const [code, edges, invites] = await Promise.all([
       this.code(em, id),
-      em.query(`SELECT peer.id, f.requested_by, f.accepted_at, t.first_name, t.username
+      em.query(`SELECT peer.id, f.requested_by, f.accepted_at, t.first_name, t.username, COALESCE(o.is_online, false) AS online
         FROM player_friend f
         JOIN player peer ON peer.id = CASE WHEN f.player_a = $1 THEN f.player_b ELSE f.player_a END
         LEFT JOIN player_telegram t ON t.player_id = peer.id
+        LEFT JOIN player_online_v o ON o.player_id = peer.id AND f.accepted_at IS NOT NULL
         WHERE (f.player_a = $1 OR f.player_b = $1) AND peer.merged_into IS NULL
-        ORDER BY f.created_at DESC, peer.id`, [id]),
-      em.query(`SELECT i.id, i.sender_id, t.first_name, t.username
-        FROM player_game_invite i LEFT JOIN player_telegram t ON t.player_id = i.sender_id
-        WHERE i.receiver_id = $1 AND i.expires_at > now() ORDER BY i.expires_at DESC`, [id]),
+        ORDER BY online DESC, f.created_at DESC, peer.id`, [id]),
+      this.invites(player),
     ]);
-    const friends: { id: string; name: string }[] = [], incoming: typeof friends = [], outgoing: typeof friends = [];
+    const friends: (Peer & { online: boolean })[] = [], incoming: Peer[] = [], outgoing: Peer[] = [];
     for (const row of edges) {
       const item = { id: row.id, name: displayName(row.first_name, row.username, row.id) };
-      if (row.accepted_at) friends.push(item);
+      if (row.accepted_at) friends.push({ ...item, online: row.online });
       else if (row.requested_by === id) outgoing.push(item);
       else incoming.push(item);
     }
-    return { code, limit: FRIEND_LIMIT, friends, incoming, outgoing,
-      invites: invites.map((invite: any) => ({ id: invite.id, name: displayName(invite.first_name, invite.username, invite.sender_id) })) };
+    return { code, limit: FRIEND_LIMIT, friends, incoming, outgoing, invites };
+  }
+
+  async invites(player: Player): Promise<Peer[]> {
+    const rows = await this.db().query(`SELECT i.id, i.sender_id, t.first_name, t.username
+      FROM player_game_invite i LEFT JOIN player_telegram t ON t.player_id = i.sender_id
+      WHERE i.receiver_id = $1 AND i.expires_at > now() ORDER BY i.expires_at DESC, i.id`, [player.id]);
+    return rows.map((row: any) => ({ id: row.id, name: displayName(row.first_name, row.username, row.sender_id) }));
   }
 
   request(player: Player, rawCode: unknown) {
@@ -144,6 +150,8 @@ export class SocialService {
         typeof roomInstance !== 'string' || !/^[a-f0-9]{16}$/.test(roomInstance)) fail('SOCIAL_INVALID_ROOM');
     return this.change(player, async (em, id) => {
       if (!(await this.edge(em, id, peer))?.accepted_at) fail('SOCIAL_NOT_FRIEND', HttpStatus.FORBIDDEN);
+      const [presence] = await em.query('SELECT is_online FROM player_online_v WHERE player_id = $1', [peer]);
+      if (!presence?.is_online) fail('SOCIAL_OFFLINE', HttpStatus.CONFLICT);
       await em.query(`INSERT INTO player_game_invite (sender_id, receiver_id, id, room_code, room_instance, expires_at)
         VALUES ($1, $2, $3, $4, $5, now() + $6::int * interval '1 minute')
         ON CONFLICT (sender_id, receiver_id) DO UPDATE SET id = EXCLUDED.id, room_code = EXCLUDED.room_code,

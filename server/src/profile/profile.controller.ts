@@ -78,7 +78,7 @@ export class ProfileController {
   ) {
     const { bearer, cookie } = this.tokens(req, auth);
     const { player } = await this.profiles.playerFromRequest(bearer, cookie);
-    if (body && body.exit === true) this.online?.exit(player.id);
+    if (body && body.exit === true) await this.online?.exit(player.id);
     else this.seen(player.id, body && body.v, body && body.p);
     return { ok: true };
   }

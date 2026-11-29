@@ -468,6 +468,7 @@ var NET: any = (function () {
   /** Called by the shell right after createWorld(seed, "solo", ...) for an online start. */
   N.attachWorld = function (w: any, info: any) {
     w.net = true; w.mode = "squad"; w.netRound = info.round; w.netAt = info.at; w.netDead = false;
+    w.netEventTick = -1;
     var mine: any = null, others: any[] = [];
     for (var i = 0; i < info.players.length; i++) { if (info.players[i].pid === N.you) mine = info.players[i]; else others.push(info.players[i]); }
     var me0 = w.players[0];
@@ -561,21 +562,25 @@ var NET: any = (function () {
       }
       if (rows.length) send("sb", { s: rows });
     }
-    for (var bi = 0; bi < w.platforms.length; bi++) {
-      var bp = w.platforms[bi];
-      if (bp.netTell) { bp.netTell = 0; send("ev", { e: "brk", id: bp.seq, k: bp.netKind || "break" }); }
-    }
-    for (var ci = 0; ci < w.coins.length; ci++) {
-      var cn0 = w.coins[ci];
-      if (cn0.netTell) { cn0.netTell = 0; send("ev", { e: "coin", i: cn0.idx != null ? cn0.idx : ci }); }
-    }
-    for (var ii = 0; ii < w.items.length; ii++) {
-      var it0 = w.items[ii];
-      if (it0.netTell) { it0.netTell = 0; send("ev", { e: "item", i: it0.idx != null ? it0.idx : ii }); }
-    }
-    for (var k = 0; k < w.monsters.length; k++) {
-      var mo = w.monsters[k];
-      if (!mo.alive && !mo.netSent) { mo.netSent = true; if (!mo.netRemote) send("ev", { e: "mob", id: mobId(mo) }); }
+    // Only local simulation ticks set these markers. Remote interpolation still runs every frame.
+    if (w.netEventTick !== w.tick) {
+      w.netEventTick = w.tick;
+      for (var bi = 0; bi < w.platforms.length; bi++) {
+        var bp = w.platforms[bi];
+        if (bp.netTell) { bp.netTell = 0; send("ev", { e: "brk", id: bp.seq, k: bp.netKind || "break" }); }
+      }
+      for (var ci = 0; ci < w.coins.length; ci++) {
+        var cn0 = w.coins[ci];
+        if (cn0.netTell) { cn0.netTell = 0; send("ev", { e: "coin", i: cn0.idx != null ? cn0.idx : ci }); }
+      }
+      for (var ii = 0; ii < w.items.length; ii++) {
+        var it0 = w.items[ii];
+        if (it0.netTell) { it0.netTell = 0; send("ev", { e: "item", i: it0.idx != null ? it0.idx : ii }); }
+      }
+      for (var k = 0; k < w.monsters.length; k++) {
+        var mo = w.monsters[k];
+        if (!mo.alive && !mo.netSent) { mo.netSent = true; if (!mo.netRemote) send("ev", { e: "mob", id: mobId(mo) }); }
+      }
     }
     var rt = serverNow() - NET_DELAY_MS;
     var highestCam = w.cameraY;

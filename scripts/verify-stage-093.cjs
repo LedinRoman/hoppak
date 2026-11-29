@@ -44,8 +44,13 @@ async function checkRooms(suffix, host, guest) {
     assert.match(room.instance, /^[a-f0-9]{16}$/);
     a.send('start');
     assert.equal((await a.wait('err')).code, 'NEED_PLAYERS');
-    await api('profile/social/invite', host.token, { peer: guest.profile.id, roomCode: room.code, roomInstance: room.instance });
-    const inbox = (await api('profile/social', guest.token)).social;
+    const request = { peer: guest.profile.id, roomCode: room.code, roomInstance: room.instance };
+    await api('profile/seen', guest.token, { exit: true });
+    assert.equal((await api('profile/social/invite', host.token, request, 409)).error, 'SOCIAL_OFFLINE');
+    await api('profile/seen', guest.token, { p: 'web' });
+    await waitOnline(host, guest);
+    await api('profile/social/invite', host.token, request);
+    const inbox = await api('profile/social/invites', guest.token);
     assert.equal(inbox.invites.length, 1);
     const invite = inbox.invites[0].id;
     const joined = await api('profile/social/invite/open', guest.token, { invite });
@@ -63,15 +68,24 @@ async function checkRooms(suffix, host, guest) {
     assert.equal(first.seed, second.seed);
     a.send('leave');
     b.send('leave');
-    console.log(`PASS /ws${suffix}: solo start blocked, friend invite and two-player start`);
+    console.log(`PASS /ws${suffix}: solo start blocked, offline invite rejected, online friend invited and two-player start`);
   } finally {
     a.close();
     b.close();
   }
 }
 
+async function waitOnline(host, guest) {
+  for (let i = 0; i < 15; i++) {
+    const { social } = await api('profile/social', host.token);
+    if (social.friends.find((friend) => friend.id === guest.profile.id)?.online) return social;
+    await delay(100);
+  }
+  throw new Error('Guest did not come online');
+}
+
 async function main() {
-  const [host, guest] = await Promise.all([api('profile/guest', null, {}), api('profile/guest', null, {})]);
+  const [host, guest, offline] = await Promise.all(Array.from({ length: 3 }, () => api('profile/guest', null, {})));
   const run = { runId: randomUUID(), map: 'city', height: 0, mode: 'solo', activeMs: 20 };
   await api('run/start', host.token, run);
   await api('run/finish', host.token, run);
@@ -79,10 +93,15 @@ async function main() {
   const code = (await api('profile/social', guest.token)).social.code;
   await api('profile/social/request', host.token, { code });
   await api('profile/social/accept', guest.token, { peer: host.profile.id });
-  const social = (await api('profile/social', host.token)).social;
+  const offlineCode = (await api('profile/social', offline.token)).social.code;
+  await api('profile/social/request', host.token, { code: offlineCode });
+  await api('profile/social/accept', offline.token, { peer: host.profile.id });
+  await api('profile/seen', offline.token, { exit: true });
+  await api('profile/social/invites', null, undefined, 401);
+  const social = await waitOnline(host, guest);
   assert.equal(social.limit, 100);
-  assert.equal(social.friends[0].id, guest.profile.id);
-  console.log('PASS staging API: active run stats, friend request and acceptance');
+  assert.deepEqual(social.friends.map(({ id, online }) => [id, online]), [[guest.profile.id, true], [offline.profile.id, false]]);
+  console.log('PASS staging API: active run stats, friend request and acceptance, online friends first');
   for (const suffix of ['', '/blue', '/green']) await checkRooms(suffix, host, guest);
 }
 

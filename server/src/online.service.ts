@@ -88,7 +88,7 @@ export class OnlineService {
     if (!playerId || !this.presence) return;
     this.gate.delete(playerId);
     this.gate.delete(`http:${playerId}`);
-    void this.presence.query(
+    return this.presence.query(
       `INSERT INTO "player_presence" ("player_id", "screen", "room", "last_seen_at", "left_at")
        VALUES ($1, 'menu', '', now(), now())
        ON CONFLICT ("player_id") DO UPDATE SET
@@ -101,7 +101,7 @@ export class OnlineService {
     const ver = String(p.clientVersion || '').slice(0, 16);
     const plat = String(p.platform || '').slice(0, 16);
     const job = (async () => {
-      /* Empty version or platform must not wipe a value the client already sent. left_at stays: the view compares it with last_seen_at. */
+      /* A socket can stay connected while the app is backgrounded. Only HTTP activity brings the player back online after exit. */
       await this.presence!.query(
         `INSERT INTO "player_presence" ("player_id", "room", "screen", "client_version", "platform", "last_seen_at")
          VALUES ($1, $2, $3, $4, $5, now())
@@ -110,7 +110,8 @@ export class OnlineService {
            "screen" = EXCLUDED."screen",
            "client_version" = COALESCE(NULLIF(EXCLUDED."client_version", ''), "player_presence"."client_version"),
            "platform" = COALESCE(NULLIF(EXCLUDED."platform", ''), "player_presence"."platform"),
-           "last_seen_at" = now()`,
+           "last_seen_at" = CASE WHEN "player_presence"."left_at" >= "player_presence"."last_seen_at"
+             THEN "player_presence"."last_seen_at" ELSE now() END`,
         [p.playerId, room, screen, ver, plat],
       );
       const minute = Math.floor(Date.now() / 60000);

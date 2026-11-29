@@ -30,7 +30,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var pointers: any = {};
   var simHold = false; /* test hook: sim frozen (no overlay), stepped with simTicks */
   var acc = 0, uiAcc = 0, UI_STEP = 1 / 60, lastT = -1, raf = 0, running = true, driving = false, ui = 0;
-  var androidCanvas = false, androidDprLimit = 2, androidLateFrames = 0;
+  var androidCanvas = false, androidDprLimit = 2, androidNetDprLimit = 1.5, androidLateFrames = 0;
   var hits: any[] = [];
   var SCALE = 1, pScale = 1, pScaleY = 1, cssScale = 1, isWide = false, isPhone = false, phoneLand = false, lastBackdropMap = "";
   var cinemaOn = false, cinemaBtn: any = null;
@@ -55,6 +55,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var showProf = false;
   var runStats: any = null, runStatsOwner = "";
   var socialModel: any = null, socialOwner = "", socialLoading = false, socialReload = false, socialMissing = false, socialBusy = false;
+  var inviteOwner = "", receivedInvites: any[] = [];
+  var shownInvites = new Map<string, "play" | "menu">();
+  var inviteNotice: { id: string; name: string; until: number; duringRun: boolean } | null = null;
   var socialPane = "friends", socialPage = 0, socialReturn = "menu";
   /* Tab/grid/portrait files live in game/ui/{tab,grid,portrait}. Replacing an icon is replacing that file. */
   var photoSlot: any = { url: "", cv: null, fail: false };
@@ -219,6 +222,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     resize();
   }
   function toggleCinema() { if (cinemaOn) exitCinema(); else enterCinema(); }
+  function androidNetPlay() { return phase === "play" && world && world.net; }
   function resize() {
     var vs = viewSize();
     var cssW = Math.max(1, vs.w), cssH = Math.max(1, vs.h);
@@ -229,7 +233,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     isWide = cssW >= 540 && !isPhone;
     var tgPlatform = (window as any).Telegram?.WebApp?.platform;
     androidCanvas = !isWide && (tgPlatform === "android" || /\bAndroid\b/i.test(navigator.userAgent));
-    if (androidCanvas) dpr = Math.min(dpr, androidDprLimit);
+    if (androidCanvas) dpr = Math.min(dpr, androidNetPlay() ? androidNetDprLimit : androidDprLimit);
     phoneLand = isPhone && cssW > cssH;
     var frameX = isWide ? 24 : 0;
     var frameY = isWide ? (cssH >= 740 ? 16 : 4) : 0;
@@ -853,19 +857,17 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   function startNet(info: any, bonuses?: RunBonuses) { /* net: synchronized online run, seed + map come from the server */
     if (sessionNote) return;
-    mode = "solo"; resize();
+    mode = "solo";
     bonusPicker = null;
-    startRun(info.seed, info.map);
-    NET.attachWorld(world, info);
-    stampRunMode(world);
-    prepareRunBonuses(world, bonuses);
+    startRun(info.seed, info.map, bonuses, info);
   }
-  function startRun(seed?: number, mapId?: string, bonuses?: RunBonuses) {
+  function startRun(seed?: number, mapId?: string, bonuses?: RunBonuses, netInfo?: any) {
     if (sessionNote) return;
     /* Menus may be taller than 346 on tall phones; the field is always FIELD_W×346 before the world exists. */
     phase = "play"; fieldLocked = false; resize();
     var s = seed != null ? seed : ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
     world = createWorld(s, mode, save.char, lookNow(), mapId || (mode === "squad" ? lobbyMap : save.bg));
+    if (netInfo) NET.attachWorld(world, netInfo);
     var mi = mapIdx(world.map);
     world.recM = mapBest(mi);
     world.goalM = MAPS[mi].goal || 0;
@@ -982,6 +984,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       return;
     }
     if (id.indexOf("net:") === 0) { NET.tap(id, netApi); return; }
+    if (id === "invite:close") { inviteNotice = null; return; }
+    if (id === "invite:join" && inviteNotice && !socialBusy && phase !== "play") { acceptGameInvite(inviteNotice.id); return; }
     if (id.indexOf("friend:") === 0 && phase === "friends") { friendTap(id); return; }
     if (world && world.netRound && (id === "rematch" || id === "menu")) { if (id === "menu") { NET.leave(); goMenu(); } else NET.tap("net:rematch", netApi); return; }
     if (id === "start") {
@@ -1461,16 +1465,39 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     btn("prof:close", x + 26, y + h - 22, 100, 16, C.navy, t('common.close'));
   }
   function socialView() { return socialOwner === profileOwner() ? socialModel : null; }
-  function refreshFriends(force?: boolean) {
+  function syncInvites(owner: string, invites: any[]) {
+    if (inviteOwner !== owner) {
+      inviteOwner = owner;
+      inviteNotice = null;
+      shownInvites.clear();
+    }
+    receivedInvites = invites;
+    var pending = new Set<string>(invites.map(function (invite: any) { return invite.id; }));
+    shownInvites.forEach(function (_screen, id) { if (!pending.has(id)) shownInvites.delete(id); });
+    if (inviteNotice && pending.has(inviteNotice.id) && inviteNotice.until > Date.now()) return;
+    var playing = phase === "play";
+    var next = invites.find(function (invite: any) {
+      var shown = shownInvites.get(invite.id);
+      return !shown || (!playing && shown === "play");
+    });
+    inviteNotice = next ? { id: next.id, name: next.name, until: Date.now() + 15000, duringRun: playing } : null;
+    if (next) shownInvites.set(next.id, playing ? "play" : "menu");
+  }
+  function refreshFriends(force?: boolean, inboxOnly?: boolean) {
     if (socialLoading) { if (force) socialReload = true; return; }
     if (!PROFILE.live) return;
     var owner = profileOwner();
     socialLoading = true;
-    PROFILE.social().then(function (res: any) {
+    PROFILE.social(inboxOnly ? "invites" : undefined).then(function (res: any) {
       if (owner !== profileOwner()) return;
+      if (inboxOnly) {
+        if (res.ok && res.data && Array.isArray(res.data.invites)) syncInvites(owner, res.data.invites);
+        return;
+      }
       socialMissing = res.status === 404;
       if (!res.ok || !res.data || !res.data.social) return;
       var data = res.data.social;
+      syncInvites(owner, data.invites);
       data.requests = data.invites.map(function (p: any) { return { ...p, kind: "invite" }; })
         .concat(data.incoming.map(function (p: any) { return { ...p, kind: "incoming" }; }),
           data.outgoing.map(function (p: any) { return { ...p, kind: "outgoing" }; }));
@@ -1485,12 +1512,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     socialReturn = phase === "net" && NET.room ? "net" : "menu";
     showProf = showSet = false;
     phase = "friends";
-    var data = socialView();
-    socialPane = data && (data.invites.length || data.incoming.length) ? "requests" : "friends";
+    socialPane = "friends";
     socialPage = 0;
     refreshFriends();
   }
-  function showInvitedRoom() { phase = "net"; NET.sub = "room"; resize(); }
+  function showInvitedRoom() { showProf = showSet = false; phase = "net"; NET.sub = "room"; resize(); }
   function socialFailure(code: string) {
     switch (code) {
       case "SOCIAL_LIMIT": return t('social.limit');
@@ -1500,6 +1526,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       case "SOCIAL_SELF": return t('social.self');
       case "SOCIAL_INVITE_EXPIRED": return t('social.expired');
       case "SOCIAL_NOT_FRIEND": return t('social.not_friend');
+      case "SOCIAL_OFFLINE": return t('social.friend_offline');
       default: return t('social.unavailable');
     }
   }
@@ -1518,6 +1545,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }).finally(function () { socialBusy = false; });
   }
   function inviteFriend(peer: string) {
+    var data = socialView();
+    if (!data || !data.friends.some(function (p: any) { return p.id === peer && p.online; })) return;
     socialBusy = true;
     function sendToRoom(room: any) {
       if (!room || !room.instance || room.phase !== "lobby" || room.players.length >= 4) {
@@ -1528,19 +1557,22 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       socialReturn = "net";
       sendSocial("invite", { peer: peer, roomCode: room.code, roomInstance: room.instance }).then(function (data: any) {
         if (data && phase === "friends") { showInvitedRoom(); say(t('social.invited')); }
+        else if (!data) refreshFriends(true);
       }).finally(function () { socialBusy = false; });
     }
     if (NET.room) sendToRoom(NET.room);
     else NET.create(sendToRoom);
   }
   function acceptGameInvite(invite: string) {
+    var from = phase, owner = profileOwner();
     socialBusy = true;
     sendSocial("invite/open", { invite: invite }).then(function (data: any) {
-      if (!data || phase !== "friends") { socialBusy = false; refreshFriends(); return; }
+      if (!data || phase !== from || owner !== profileOwner()) { socialBusy = false; refreshFriends(); return; }
       function joined(room: any) {
         socialBusy = false;
-        if (phase !== "friends") return;
+        if (phase !== from || owner !== profileOwner()) return;
         if (!room) { say(t('social.room_unavailable')); return; }
+        if (inviteNotice && inviteNotice.id === invite) inviteNotice = null;
         showInvitedRoom();
         PROFILE.social("invite/dismiss", { invite: invite }).then(function () { refreshFriends(true); });
       }
@@ -1608,9 +1640,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var row = rows[i], kind = row.kind || "friend";
       box(ctx, x, y, 152, 24, C.navy, "#5a4a72");
       drawText(ctx, glyphsOf(row.name, 13), x + 5, y + 5, TYPECOL.primary, TYPE.M, "left");
-      if (kind !== "friend") drawTiny(ctx, t('social.row_' + kind), x + 5, y + 15, TYPECOL.muted, "left");
+      var status = kind === "friend" ? (row.online ? "online" : "offline") : "row_" + kind;
+      drawTiny(ctx, t('social.' + status), x + 5, y + 15, row.online ? TYPECOL.mint : TYPECOL.muted, "left");
       var action = kind === "invite" ? "join" : kind === "incoming" ? "accept" : "invite";
-      if (kind !== "outgoing") btn("friend:" + action + ":" + row.id, x + 88, y + 4, 43, 16, C.mint, t('social.' + action), INK);
+      if (kind === "invite" || kind === "incoming" || row.online) btn("friend:" + action + ":" + row.id, x + 88, y + 4, 43, 16, C.mint, t('social.' + action), INK);
       btn("friend:" + (kind === "invite" ? "dismiss" : "remove") + ":" + row.id, x + 134, y + 4, 14, 16, C.navy, "X");
     }
     if (pages > 1) {
@@ -1620,6 +1653,28 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       drawText(ctx, (socialPage + 1) + "/" + pages, LW / 2, navY + 4, TYPECOL.primary, TYPE.M, "center");
     }
     drawFlash();
+  }
+  function drawInviteNotice() {
+    if (!inviteNotice || inviteOwner !== profileOwner()) return;
+    var playing = phase === "play";
+    if (inviteNotice.duringRun && !playing) {
+      inviteNotice.duringRun = false;
+      inviteNotice.until = Date.now() + 15000;
+      shownInvites.set(inviteNotice.id, "menu");
+    }
+    if (inviteNotice.until <= Date.now()) return;
+    var x = colX(), y = playing ? hudY(25) : contentTop() - 2;
+    if (playing && world && world.net && (NET.st === "reconnecting" || !world.players[0].alive)) y = Math.max(y, 49);
+    var width = playing ? 118 : 152;
+    x += Math.round((152 - width) / 2);
+    box(ctx, x, y, width, 25, C.navy, C.gold);
+    drawText(ctx, glyphsOf(inviteNotice.name, 13), x + 5, y + 4, TYPECOL.primary, TYPE.M, "left");
+    drawTiny(ctx, t('social.row_invite'), x + 5, y + 15, TYPECOL.accent, "left");
+    markBox("invite:notice", x, y, width, 25);
+    if (playing) return;
+    addHit("invite:notice", x, y, width, 25);
+    btn("invite:join", x + 88, y + 4, 43, 17, socialBusy ? C.navy : C.mint, t('social.join'), socialBusy ? TYPECOL.muted : INK);
+    btn("invite:close", x + 134, y + 4, 14, 17, C.navy, "X");
   }
   function uiImgReady(key: string) {
     var im = UI_IMGS[key];
@@ -1863,7 +1918,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       drawTabIcon(tb.key, ix, iy, !!tb.lock);
       if (tb.key === "friends") {
         var social = socialView();
-        if (social && (social.incoming.length || social.invites.length)) rect(ctx, tx + tw - 7, L.tabY + 3, 4, 4, C.gold);
+        if ((social && social.incoming.length) || (inviteOwner === profileOwner() && receivedInvites.length)) rect(ctx, tx + tw - 7, L.tabY + 3, 4, 4, C.gold);
       }
       var tc = tb.lock ? "#6a6080" : (on ? TYPECOL.primary : TYPECOL.muted);
       var labW = tinyWidth(tb.label);
@@ -3903,11 +3958,16 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (!running) return;
     if (lastT < 0) lastT = now;
     var frameMs = now - lastT;
-    if (androidCanvas && androidDprLimit > 1.5 && window.devicePixelRatio > 1.5 && !document.hidden && !driving) {
+    var androidOnline = androidCanvas && androidNetPlay();
+    var dprFloor = androidOnline ? 1.25 : 1.5;
+    var dprLimit = androidOnline ? androidNetDprLimit : androidDprLimit;
+    if (androidCanvas && Math.min(window.devicePixelRatio, dprLimit) > dprFloor && !document.hidden && !driving) {
       androidLateFrames = frameMs > 25 && frameMs < 250 ? androidLateFrames + 1 : Math.max(0, androidLateFrames - 2);
       /* Keep the lower resolution for the session to avoid resizing back and forth mid-run. */
       if (androidLateFrames >= 12) {
-        androidDprLimit = 1.5;
+        if (androidOnline) androidNetDprLimit = dprFloor;
+        else androidDprLimit = dprFloor;
+        androidLateFrames = 0;
         resize();
       }
     }
@@ -3969,6 +4029,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (phase !== "play") drawWallet();
     else { drawPlay(); if (world && world.net) NET.overlay(netApi, world); }
     if (showProf && phase !== "play") drawProfileCard();
+    if (!sessionNote && !bonusPicker && !phoneLand) drawInviteNotice();
     if (sessionNote) drawSessionNote();
     else if (bonusPicker) drawBonusPicker(bonusPicker);
     else if (phoneLand && phase !== "play") {
@@ -4079,7 +4140,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       } else applyMaster();
     }
     if (document.hidden && phase === "play") paused = true;
-    if (!document.hidden) syncTgChrome();
+    if (!document.hidden) {
+      syncTgChrome();
+      if (!socialMissing) refreshFriends(false, phase !== "menu" && phase !== "friends");
+    }
   }
   var envSide: any = {};
   var testInsetTop = 0;
@@ -4233,9 +4297,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   } else raf = requestAnimationFrame(frame);
 
   try { if (typeof PROFILE !== "undefined" && PROFILE && PROFILE.apiOrigin) loadGameTranslations(PROFILE.apiOrigin(), function () { if (running) { updateDesktopLanguage(); resize(); } }); } catch (_e) {}
+  var socialPollTick = 0;
   var socialPoll = setInterval(function () {
-    if (!document.hidden && !socialMissing && (phase === "menu" || phase === "friends")) refreshFriends();
-  }, 15000);
+    socialPollTick++;
+    if (document.hidden || socialMissing || sessionNote) return;
+    refreshFriends(false, phase !== "friends" && (phase !== "menu" || socialPollTick % 3 !== 0));
+  }, 5000);
   return {
     destroy: function () {
       running = false;

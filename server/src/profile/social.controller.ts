@@ -19,6 +19,12 @@ export class SocialController {
     return { ok: true, social: await this.social.list(await this.player(req, auth)) };
   }
 
+  @Get('invites')
+  @Header('Cache-Control', 'no-store')
+  async invites(@Req() req: Request, @Headers('authorization') auth?: string) {
+    return { ok: true, invites: await this.social.invites(await this.player(req, auth)) };
+  }
+
   @Post('request')
   async request(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { code?: string }) {
     return { ok: true, ...await this.social.request(await this.player(req, auth), body?.code) };
