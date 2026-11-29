@@ -6,8 +6,8 @@ import { MAP_IDS } from './limits';
 import { displayName } from './display-name';
 import { pickRankedBots, RankedBot, rankedBotRoster } from '../ranked-bots';
 import {
-  RANKED_CYCLE_MS, RANKED_GROUP_CAP, RANKED_SEATS, RANKED_TICKETS,
-  RANKED_THRESHOLDS, RANKED_TIERS, RANKED_TOP_SIZE, rankedMovement, rankedPoints,
+  RANKED_BOARD_PLACES, RANKED_CYCLE_MIN_MATCHES, RANKED_CYCLE_MS, RANKED_GROUP_CAP,
+  RANKED_SEATS, RANKED_TICKETS, RANKED_THRESHOLDS, RANKED_TIERS, rankedMovement, rankedPoints,
 } from '../ranked-rules';
 
 type Member = {
@@ -22,6 +22,7 @@ type Member = {
 
 type LeagueClock = { cycle: number; current: number; day: string; next_day: string };
 const REQUIRED_MAPS = Object.fromEntries(MAP_IDS.slice(1).map(map => [`map:${map}`, 1]));
+const STANDINGS_ORDER = 'rating DESC, cycle_wins DESC, cycle_places::float / NULLIF(cycle_matches, 0) NULLS LAST, member.player_id';
 
 function rankedError(error: string, status = HttpStatus.CONFLICT): never {
   throw new HttpException({ ok: false, error }, status);
@@ -85,11 +86,10 @@ export class RankedService {
     if (time.cycle === time.current) return time;
     const contenders: { player_id: string; tier: number; rating: number; position: number; total: number }[] = await em.query(`
       SELECT member.player_id, tier, rating,
-        (row_number() OVER (PARTITION BY tier, group_no
-          ORDER BY rating DESC, cycle_wins DESC, cycle_places::float / cycle_matches, member.player_id) - 1)::int AS position,
+        (row_number() OVER (PARTITION BY tier, group_no ORDER BY ${STANDINGS_ORDER}) - 1)::int AS position,
         count(*) OVER (PARTITION BY tier, group_no)::int AS total
       FROM ranked_player member JOIN player p ON p.id = member.player_id
-      WHERE cycle_matches >= 3 AND p.merged_into IS NULL`);
+      WHERE cycle_matches >= $1 AND p.merged_into IS NULL`, [RANKED_CYCLE_MIN_MATCHES]);
     const movers = contenders.map(row => ({ ...row, next: rankedMovement(row.tier, row.position, row.total, row.rating) }))
       .filter(row => row.next !== row.tier);
     if (movers.length) {
@@ -159,18 +159,22 @@ export class RankedService {
       const { member } = await this.member(em, id, time.day);
       const rows: { player_id: string; rating: number; cycle_matches: number; place: number; first_name: string | null; username: string | null }[] = await em.query(`
         SELECT member.player_id, rating, cycle_matches, first_name, username,
-          row_number() OVER (ORDER BY rating DESC, cycle_wins DESC,
-            cycle_places::float / NULLIF(cycle_matches, 0) NULLS LAST, member.player_id)::int AS place
+          row_number() OVER (ORDER BY ${STANDINGS_ORDER})::int AS place
         FROM ranked_player member JOIN player p ON p.id = member.player_id
         LEFT JOIN player_telegram tg ON tg.player_id = member.player_id
         WHERE tier = $1 AND group_no = $2 AND p.merged_into IS NULL
         ORDER BY place`, [member.tier, member.group_no]);
+      const eligible = rows.filter(row => row.cycle_matches >= RANKED_CYCLE_MIN_MATCHES);
+      const movements = new Map(eligible.map((row, i) => [
+        row.player_id, rankedMovement(member.tier, i, eligible.length, row.rating) - member.tier,
+      ]));
       const entries = rows.map(row => ({ place: row.place, rating: row.rating, matches: row.cycle_matches,
-        name: displayName(row.first_name, row.username, row.player_id), me: row.player_id === id, bot: false }));
+        name: displayName(row.first_name, row.username, row.player_id), me: row.player_id === id, bot: false,
+        movement: movements.get(row.player_id) ?? 0 }));
       const seed = await this.botSeed(em);
       if (seed !== null) {
         const bots = rankedBotRoster(seed, member.tier, member.group_no).slice(0, Math.max(0, RANKED_GROUP_CAP - entries.length));
-        for (const bot of bots) entries.push({ place: 0, rating: bot.rating, matches: 0, name: bot.name, me: false, bot: true });
+        for (const bot of bots) entries.push({ place: 0, rating: bot.rating, matches: 0, name: bot.name, me: false, bot: true, movement: 0 });
         entries.sort((a, b) => b.rating - a.rating || Number(a.bot) - Number(b.bot) || a.place - b.place);
         entries.forEach((entry, index) => { entry.place = index + 1; });
       }
@@ -179,7 +183,8 @@ export class RankedService {
         tickets: this.tickets(member, time.day), ticketLimit: RANKED_TICKETS,
         ticketsResetAt: Date.parse(time.next_day + 'T00:00:00Z'), cycleEndsAt: (time.cycle + 1) * RANKED_CYCLE_MS,
         minimums: RANKED_THRESHOLDS,
-        entries: entries.filter(entry => entry.place <= RANKED_TOP_SIZE || entry.me),
+        entries: entries.filter(entry => entry.place <= RANKED_BOARD_PLACES || entry.me),
+        demotions: entries.filter(entry => entry.place > RANKED_BOARD_PLACES && entry.movement < 0).slice(-RANKED_BOARD_PLACES),
       };
     });
   }

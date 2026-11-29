@@ -1,4 +1,52 @@
 /* Compiled with the shared game world by build-ranked-sim.js. */
+const MINIMUM_CLIMB = 1000 * PX_PER_M;
+const BASELINE_SECONDS = [84, 82, 80, 78, 76, 74];
+const REACTION_TICKS = [5, 4, 3, 2, 1, 1];
+
+function rankedSteering(world: any, bot: any) {
+  const feet = bot.y + PH;
+  const gravity = bot.gravT > 0 ? GRAVITY * 0.72 : GRAVITY;
+  const velocity = bot.vy + gravity / 2;
+  const speed = bot.iceT > 0 ? MAX_VX * ICE_SPEED_MUL : MAX_VX;
+  const centre = bot.x + PW / 2;
+  let bestScore = -Infinity;
+  let steering = 0;
+  for (const platform of world.platforms) {
+    const gap = platform.y - feet;
+    if (platform.broken || platform.y > bot.camY + LH || gap < -190 || (bot.vy >= 0 && gap < -2)) continue;
+    const discriminant = velocity * velocity + 2 * gravity * gap;
+    if (discriminant < 0) continue;
+    const ticks = Math.max(1, Math.ceil((Math.sqrt(discriminant) - velocity) / gravity));
+    if (ticks > 70) continue;
+    const edge = LW - platform.w - 4;
+    const sweep = platform.type === "move" ? mod(platform.x - 2 + ticks * platform.vx, edge * 2) : 0;
+    const x = platform.type === "move" ? 2 + Math.min(sweep, edge * 2 - sweep) : platform.x;
+    const dx = wrapDx(x + platform.w / 2 - centre);
+    const toward = bot.vx * Math.sign(dx);
+    const acceleration = toward < 0 ? TURN_ACCEL : ACCEL;
+    const accelerateFor = clamp((speed - toward) / acceleration, 0, ticks);
+    const reach = toward * accelerateFor + acceleration * accelerateFor * (accelerateFor + 1) / 2 +
+      speed * (ticks - accelerateFor);
+    if (Math.abs(dx) > Math.max(0, reach) + platform.w / 2 + 2) continue;
+    const risk = world.monsters.some((mob: any) => mob.alive && mob.b !== "wind" &&
+      Math.abs(mob.y - platform.y) < 32 &&
+      Math.abs(wrapDx(mob.x + mob.w / 2 - x - platform.w / 2)) < (mob.b === "pull" ? 40 : 24));
+    const jump = platform.spring || platform.type === "bounce" || platform.type === "grav";
+    const score = -gap - Math.abs(dx) * 0.2 + (jump ? 28 : 0) - (risk ? 44 : 0);
+    if (score <= bestScore) continue;
+    bestScore = score;
+    steering = clamp((dx - bot.vx * Math.min(ticks, 6)) / Math.max(6, ticks * 0.6), -1, 1);
+  }
+  return bestScore > -Infinity ? steering : botDir(bot, world);
+}
+
+function rankedRecovery(bot: any) {
+  bot.rocketT = 36;
+  bot.invT = Math.max(bot.invT, 50);
+  bot.freezeT = bot.grabT = bot.poundT = 0;
+  bot.grabMob = null;
+}
+
 export function rankedBots(seed: number, map: string, width: number, tier: number, seats: { pid: number; slot: number; kind: number; bot: boolean }[]) {
   LW = width;
   LH = 346;
@@ -8,29 +56,38 @@ export function rankedBots(seed: number, map: string, width: number, tier: numbe
   world.players = seats.map(seat => {
     const bot = newPlayer(seat.pid, seat.kind, makeLook(seat.kind, 'base', 'none'), spawn[seat.slot], !!seat.bot);
     bot.remote = !seat.bot;
-    bot.react = [13, 10, 7, 5, 3, 2][tier];
-    bot.bias = (seat.slot % 2 ? -1 : 1) * (7 - tier) * 4;
+    bot.react = REACTION_TICKS[tier];
+    bot.bias = (seat.slot % 2 ? -1 : 1) * (5 - tier) * 2;
     return bot;
   });
-  const steers = [17, 13, 9, 6, 5, 0];
   const reactions = world.players.map(() => 0);
   return {
     step(remote: (number[] | null)[], dead: boolean[]) {
       const inputs: Record<number, unknown> = {};
+      const pace = Math.min(MINIMUM_CLIMB, MINIMUM_CLIMB * world.tick * STEP / BASELINE_SECONDS[tier]);
       for (const p of world.players) {
-        if (dead[p.id]) p.alive = false;
+        if (dead[p.id]) { p.alive = false; continue; }
         if (p.remote) {
           const state = remote[p.id];
           if (state) { p.x = state[0]; p.y = state[1]; p.camY = Math.min(p.camY, p.y - LH * 0.42); }
           continue;
         }
-        // Beginners hesitate on some jumps. Upper leagues keep aiming and use the normal hero abilities.
-        if (world.tick % p.react === 0) reactions[p.id] = botDir(p, world);
-        const hesitating = (world.tick + 29 * p.id) % 91 < steers[tier];
-        inputs[p.id] = { dir: hesitating ? 0 : reactions[p.id], ax: 0,
-          ab: tier >= 2 && botWantsAb(world, p) };
+        if (!p.alive) continue;
+        // A short lift catches up a bot that stalls or falls behind the baseline.
+        if (p.maxH < MINIMUM_CLIMB && !p.rocketT && !p.hookN && !p.teleN &&
+          (p.stallT > 110 || p.maxH < pace - (24 - tier * 2) * PX_PER_M)) rankedRecovery(p);
+        if (world.tick % p.react === 0) reactions[p.id] = rankedSteering(world, p);
+        inputs[p.id] = { dir: 0, ax: reactions[p.id], ab: botWantsAb(world, p) };
       }
       tickWorld(world, inputs);
+      for (const p of world.players) {
+        if (p.remote || p.alive || dead[p.id] || p.maxH >= MINIMUM_CLIMB) continue;
+        // Scheduled eliminations come from the room. Only terrain mistakes can be recovered here.
+        p.alive = true;
+        if (p.why === "fall") rankedRecovery(p);
+        else { p.shieldT = 20; p.invT = Math.max(p.invT, 50); }
+        p.why = "";
+      }
       return world.players.filter(p => !p.remote).map(p => ({
         pid: p.id, alive: p.alive,
         state: [p.x, p.y, p.vx, p.vy, p.face, p.alive ? 1 : 0, p.maxH,

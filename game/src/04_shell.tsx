@@ -60,7 +60,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var leagueDrag: { y: number; start: number; moved: boolean } | null = null;
   var leagueThresholds: Record<string, number> | null = null, leagueThresholdsLoading = false;
   var leagueThemes: Record<string, { map: string; wash: string; accent: string }> = {
-    wood: { map: "jungle", wash: "rgba(51,29,17,0.55)", accent: "#efbb77" },
+    wood: { map: "jungle", wash: "rgba(38,21,14,0.16)", accent: "#efbb77" },
     stone: { map: "ice", wash: "rgba(50,49,63,0.68)", accent: "#cbc2cb" },
     copper: { map: "lava", wash: "rgba(83,36,22,0.49)", accent: "#ffab80" },
     silver: { map: "ice", wash: "rgba(30,39,67,0.41)", accent: "#d7edff" },
@@ -93,6 +93,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var backdropKey = theme ? theme.map + theme.wash : mapId;
     if (backdropKey === lastBackdropMap) return;
     lastBackdropMap = backdropKey || "";
+    if (theme === leagueThemes.wood) { wrap.style.background = "#694326"; return; }
     if (theme) mapId = theme.map;
     var cols = skyAt(mapId, 0);
     var gradient = "linear-gradient(" + cols[0] + " 0%, " + cols[1] + " 50%, " + cols[2] + " 100%)";
@@ -1601,6 +1602,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function currentLeagueTheme() {
     return leagueOwner === profileOwner() && leagueData ? leagueThemes[leagueData.tier] : null;
   }
+  function woodLeagueArt(): HTMLImageElement | undefined {
+    return currentLeagueTheme() === leagueThemes.wood ? UI_IMGS.menu_league_wood : undefined;
+  }
   function loadLeague() {
     if (leagueLoading) return;
     var owner = profileOwner();
@@ -1634,17 +1638,27 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (!days) parts.push(t('league.time_minutes', { n: minutes % 60 }));
     return parts.join(" ");
   }
-  function drawLeagueRow(entry: any, x: number, y: number, h: number, accent: string, own?: boolean) {
-    box(ctx, x, y, 152, h, entry.me ? "#243b4b" : C.navy, entry.me ? C.mint : "#5a4a72");
+  function drawLeagueRow(entry: any, x: number, y: number, h: number, accent: string) {
+    var rim = entry.movement > 0 ? C.mint : entry.movement < 0 ? TYPECOL.danger : entry.me ? C.mint : "#5a4a72";
+    var fill = entry.movement > 0 ? "#214b3d" : entry.movement < 0 ? "#4d2535" : entry.me ? "#243b4b" : C.navy;
+    box(ctx, x, y, 152, h, fill, rim);
     var ty = y + Math.floor((h - typeH("M")) / 2);
-    var name = own ? t('league.your_place') : glyphsOf(entry.name, 12);
-    drawText(ctx, entry.place, x + 24, ty, accent, TYPE.M, "right");
-    drawText(ctx, name, x + 31, ty, TYPECOL.primary, TYPE.M, "left");
+    if (entry.me) drawText(ctx, "▶", x + 4, ty, TYPECOL.primary, TYPE.M, "left");
+    drawText(ctx, entry.place, x + 27, ty, accent, TYPE.M, "right");
+    drawText(ctx, glyphsOf(entry.name, 12), x + 34, ty, TYPECOL.primary, TYPE.M, "left");
     drawText(ctx, entry.rating, x + 146, ty, TYPECOL.primary, TYPE.M, "right");
   }
   function drawLeague() {
     var theme = currentLeagueTheme();
-    drawBg(ctx, MENU_CAM(), ui, theme ? theme.map : menuMap(), true);
+    var wood = woodLeagueArt();
+    if (wood) {
+      var scale = Math.max(canvas.width / wood.naturalWidth, canvas.height / wood.naturalHeight);
+      var w = Math.ceil(wood.naturalWidth * scale), h = Math.ceil(wood.naturalHeight * scale);
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(wood, Math.floor((canvas.width - w) / 2), Math.floor((canvas.height - h) / 2), w, h);
+      ctx.restore();
+    } else drawBg(ctx, MENU_CAM(), ui, theme ? theme.map : menuMap(), true);
     dimView(ctx, theme ? theme.wash : "rgba(18,14,44,0.32)");
     leagueScrollMax = 0;
     var x = colX();
@@ -1694,26 +1708,35 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     drawTextO(ctx, t('league.top'), x + 5, y, accent);
     y += 11;
-    var rows = data.entries.filter(function (entry: any) { return entry.place <= 10; });
-    var own = data.entries.find(function (entry: any) { return entry.me && entry.place > 10; });
-    var rowStep = clamp(Math.floor((backY - 5 - y) / data.entries.length), 12, 16);
+    var leaders = data.entries.filter(function (entry: any) { return entry.place <= 5; });
+    var demotions = (data.demotions || []).filter(function (entry: any) { return !entry.me; });
+    var own = data.entries.find(function (entry: any) { return entry.me && entry.place > 5; });
+    var rows = leaders.concat(demotions);
+    var sectionH = demotions.length ? 12 : 0;
+    var rowStep = clamp(Math.floor((backY - 5 - y - sectionH) / Math.max(1, rows.length + (own ? 1 : 0))), 12, 16);
+    var rowsH = rows.length * rowStep + sectionH;
     leagueListTop = y;
-    leagueListBottom = Math.max(y, Math.min(y + rows.length * rowStep, backY - 5 - (own ? rowStep + 2 : 0)));
-    leagueScrollMax = Math.max(0, rows.length * rowStep - (leagueListBottom - y));
+    leagueListBottom = Math.max(y, Math.min(y + rowsH, backY - 5 - (own ? rowStep + 2 : 0)));
+    leagueScrollMax = Math.max(0, rowsH - (leagueListBottom - y));
     leagueScroll = clamp(leagueScroll, 0, leagueScrollMax);
     ctx.save();
     ctx.beginPath(); ctx.rect(x, y, 153, leagueListBottom - y); ctx.clip();
+    var rowY = y - Math.round(leagueScroll);
     for (var i = 0; i < rows.length; i++) {
-      var rowY = y + i * rowStep - Math.round(leagueScroll);
+      if (i === leaders.length) {
+        drawTextO(ctx, t('league.demotion_zone'), x + 5, rowY + 1, TYPECOL.danger);
+        rowY += sectionH;
+      }
       if (rowY + rowStep > y && rowY < leagueListBottom) drawLeagueRow(rows[i], x, rowY, rowStep - 2, accent);
+      rowY += rowStep;
     }
     ctx.restore();
     if (leagueScrollMax && leagueListBottom > y) {
       var visible = leagueListBottom - y;
-      var thumb = Math.max(5, Math.floor(visible * visible / (rows.length * rowStep)));
+      var thumb = Math.max(5, Math.floor(visible * visible / rowsH));
       rect(ctx, x + 151, y + Math.round((visible - thumb) * leagueScroll / leagueScrollMax), 1, thumb, accent);
     }
-    if (own) drawLeagueRow(own, x, leagueListBottom + 2, rowStep - 2, accent, true);
+    if (own) drawLeagueRow(own, x, leagueListBottom + 2, rowStep - 2, accent);
   }
   function socialView() { return socialOwner === profileOwner() ? socialModel : null; }
   function syncInvites(owner: string, invites: any[]) {
@@ -4322,7 +4345,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       drawText(ctx, t('play.rotate'), LW / 2, LH / 2 - 14, TYPECOL.primary, TYPE.M, "center");
       hits = [];
     }
-    if (PHONE_INT && FIELD_OY > 0) {
+    if (PHONE_INT && FIELD_OY > 0 && !(phase === "league" && woodLeagueArt())) {
       var lb = mixHex(skyAt(menuMap(), 0)[0], INK, LETTERBOX_MIX);
       ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = lb;
       ctx.fillRect(0, 0, DEV_W, FIELD_OY); ctx.fillRect(0, FIELD_OY + LH * pScale, DEV_W, DEV_H - FIELD_OY - LH * pScale);
