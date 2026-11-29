@@ -28,12 +28,29 @@ def atomic_copy(source, destination):
         Path(name).unlink(missing_ok=True)
 
 
-def versions_page_path(releases, live_page):
-    candidates = [*releases.glob('*.html'), *(releases / 'versions').glob('*.html')]
-    matches = [path for path in candidates if path.is_file() and path.read_bytes() == live_page]
-    if len(matches) != 1:
-        raise RuntimeError('Could not uniquely match /versions to a file in the releases directory')
-    return matches[0]
+def versions_page_path(root, live_page):
+    roots = {name: root / name for name in ('site', 'releases')}
+    config = root / 'Caddyfile'
+    if config.is_file():
+        route = re.search(r'^\s*handle\s+/versions\s*\{(.*?)^\s*\}', config.read_text(), re.M | re.S)
+        if route:
+            base = re.search(r'^\s*root\s+(?:\*\s+)?/srv/(site|releases)(/[^\s{}]+)?\s*$', route[1], re.M)
+            rewrite = re.search(r'^\s*rewrite\s+\*\s+(/[^\s{}]+)\s*$', route[1], re.M)
+            if base:
+                relative = Path((base[2] or '').lstrip('/'))
+                path = roots[base[1]] / relative / (rewrite[1] if rewrite else '/versions').lstrip('/')
+                for candidate in (path, path / 'index.html'):
+                    if candidate.is_file() and candidate.read_bytes() == live_page:
+                        return candidate
+
+    candidates = [path for base in roots.values() for path in base.rglob('*')
+                  if (path.suffix == '.html' or path.name == 'versions') and path.is_file()]
+    matches = [path for path in candidates
+               if path.stat().st_size == len(live_page) and path.read_bytes() == live_page]
+    if len(matches) == 1:
+        return matches[0]
+    names = ', '.join(str(path.relative_to(root)) for path in matches) or 'none'
+    raise RuntimeError(f'Could not uniquely match /versions to a production file. Exact matches: {names}')
 
 
 def verify(origin, version, sha, cover):
@@ -92,7 +109,7 @@ def publish(root, payload, version, sha, origin):
         return
     if archive.exists():
         raise RuntimeError(f'Archive {archive} already exists')
-    page = versions_page_path(releases, (payload / 'live-versions.html').read_bytes())
+    page = versions_page_path(root, (payload / 'live-versions.html').read_bytes())
     for entry in catalog:
         entry['current'] = False
     metadata.update(path=f'/v/{version}/', play='/play/', current=True,
