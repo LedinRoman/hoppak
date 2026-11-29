@@ -2693,9 +2693,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function drawPlay() {
     hits = [];
     var w = world, i;
+    var reviveAge = w.tick - w.secondLifeAt;
     /* Render-only: snap the camera to a device pixel, as 0.56 did with world-pixel sprite rounds, to avoid shimmer under fractional scale. Physics/camY stay untouched. */
     var me0 = w.players[0];
-    if (VIEW_BOT > 0 && me0) {
+    if (w.tick < w.secondLifeLaunch) VIEW_SHIFT = Math.min(VIEW_BOT, w.secondLifeViewShift);
+    else if (VIEW_BOT > 0 && me0) {
       /* Look-down: keep the hero's feet >= 20 px above the visible bottom; snap down at once, ease back up 2 px/frame. */
       var lookT = Math.max(0, Math.min(VIEW_BOT, me0.y + PH - w.cameraY + 20 - viewBottom()));
       VIEW_SHIFT = lookT >= VIEW_SHIFT ? lookT : Math.max(lookT, VIEW_SHIFT - 2);
@@ -2769,6 +2771,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       withWrapX(pt.x, pt.s, function (xx: number) { rect(ctx, xx, pt.y - cam, pt.s, pt.s, pt.col); });
     }
     ctx.globalAlpha = 1;
+    if (reviveAge >= 0 && reviveAge < 20) drawSecondLifeWave(w.secondLifeX, w.secondLifeY - cam, reviveAge);
     for (var wi = 0; wi < w.players.length; wi++) {
       var wp = w.players[wi];
       drawNinjaWalls(ctx, wp, wp.y - cam, cam, w.tick, wp.id === 0 && !wp.remote, LH);
@@ -2778,6 +2781,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var p = w.players[pi];
       var sy = p.y - cam;
       if (sy < viewY0() - 22 || sy > viewY1() + 10) continue;
+      if (p.id === 0 && p.alive && reviveAge >= 0 && reviveAge < SECOND_LIFE_ANIM) {
+        drawSecondLifeHero(p, wrapDrawX(p.x, PW), sy, reviveAge);
+        continue;
+      }
       var blink = (w.tick + p.id * 41) % 170 < 6;
       var pose = p.alive ? animPose(p, w.tick * STEP * 1000) : "fall";
       if (p.alive && p.bubbleLiftT > 0 && p.squash <= 3) pose = "idle";
@@ -2892,6 +2899,88 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     rect(ctx, hx - 1, hy, 3, 1, "#b8c4d0");
     rect(ctx, hx - 1, hy - 2, 1, 2, "#e5e9ed");
     rect(ctx, hx + 1, hy - 2, 1, 2, "#b8c4d0");
+  }
+  function drawSecondLifeWave(x: number, y: number, age: number) {
+    var r = 8 + age * 18;
+    ctx.save();
+    ctx.globalAlpha = 0.85 * (1 - age / 20);
+    for (var i = 0; i < 60; i++) {
+      var a = i * Math.PI / 30, sx = Math.cos(a), sy = Math.sin(a);
+      var px = x + sx * r, py = y + sy * r;
+      if (px < viewX0() - 8 || px > LW + VIEW_PAD + 8 || py < viewY0() - 8 || py > viewY1() + 8) continue;
+      rect(ctx, px, py, sx * sx > 0.5 ? 2 : 5, sx * sx > 0.5 ? 5 : 2, i % 3 ? "#ffc774" : "#fff0bf");
+      rect(ctx, px - sx * 6, py - sy * 6, 2, 2, "#cd8259");
+    }
+    ctx.restore();
+  }
+  /* Pose changes use the existing PNG frames. Effects are anchored to the feet so the last pose
+     hands back to the normal jump without moving the player sprite or hitbox. */
+  var REVIVE_POSES: Record<string, [number, string][]> = {
+    pilot: [[4, "ko"], [10, "crouch"], [19, "ability"]],
+    pirate: [[4, "ko"], [9, "ability"], [14, "ab2"], [19, "ab3"], [24, "ab4"]],
+    ninja: [[4, "ko"], [11, "crouch"], [18, "ability"]],
+    robot: [[6, "ko"], [11, "crouch"], [18, "ability"]],
+    mage: [[5, "ko"], [12, "ab3"], [14, "ab4"], [19, "ability"]],
+    knight: [[4, "ko"], [10, "crouch"], [14, "ab3"], [20, "ab4"]],
+  };
+  function drawSecondLifeHero(p: any, x: number, y: number, age: number) {
+    var hero = p.look.id, face = p.face < 0 ? -1 : 1;
+    var cx = x + PW / 2, feet = y + PH;
+    var poses = REVIVE_POSES[hero] || REVIVE_POSES.pilot;
+    var pose = poses.find(function (frame) { return age < frame[0]; })?.[1] || "up";
+    var lift = Math.max(0, age - SECOND_LIFE_WINDUP);
+    if (hero === "pirate" && age >= 4 && age < 24) {
+      var hand = (PIRATE_HOOK_ART[pose] || PIRATE_HOOK_ART.ability).hand;
+      var reach = Math.min(1, (age - 4) / 7, (24 - age) / 8);
+      var rx = cx + face * (hand[0] * 0.5 - SPR_AX), ry = feet - ART64.cell.h * 0.5 + hand[1] * 0.5;
+      drawHookLine(rx, ry, rx + face * 25 * reach, ry - (7 + age) * reach);
+    } else if (hero === "pilot" && age >= 9 && lift < 13) {
+      var flame = fx64Sheet("rocketFlame");
+      if (flame) {
+        var length = Math.round(2 + 9 * Math.sin(Math.PI * (age - 9) / 18));
+        ctx.drawImage(flame, ((age >> 1) % 4) * 24, 0, 24, 36, Math.round(cx - 6), Math.round(feet - 2), 12, length);
+      }
+    } else if (hero === "ninja" && age >= 6 && lift < 13) {
+      var drift = age - 6;
+      var shadowX = x - face * Math.round(drift * 0.8);
+      ctx.save();
+      ctx.globalAlpha = Math.min(0.7, (13 - lift) / 14);
+      drawJumper(ctx, shadowX, y + Math.min(14, lift * 2), p.look, face, pose, false, true, 1, "play", true);
+      ctx.restore();
+      for (var n = 0; n < 7; n++) {
+        var nx = cx + (n - 3) * (2 + drift * 0.24), ny = feet - ((n * 3 + drift) % 13);
+        rect(ctx, nx, ny, 2, 2, n % 2 ? "#a55d70" : "#e2adac");
+      }
+    } else if (hero === "mage" && age < 27) {
+      var portal = Math.min(1, (age + 1) / 6, (27 - age) / 8);
+      for (var m = 0; m < 22; m++) {
+        var ma = m * Math.PI / 11 + age * 0.13;
+        var mx = cx + Math.cos(ma) * 18 * portal, my = feet - 14 + Math.sin(ma) * 21 * portal;
+        rect(ctx, mx, my, m % 3 ? 1 : 2, 2, m % 3 ? "#bd89eb" : "#f3cef2");
+      }
+    }
+    if (hero === "robot" && age >= 3 && age < 27) {
+      var scan = feet - 30 + Math.min(29, (age - 3) * 2);
+      var spread = 13 + Math.floor(lift * 0.7);
+      rect(ctx, cx - spread, feet - 32, 1, 30, "#775cc1");
+      rect(ctx, cx + spread, feet - 32, 1, 30, "#775cc1");
+      for (var side = -1; side <= 1; side += 2) {
+        var edge = cx + side * spread;
+        rect(ctx, edge - (side < 0 ? 0 : 5), feet - 32, 6, 2, "#a8a0eb");
+        rect(ctx, edge - (side < 0 ? 0 : 5), feet - 3, 6, 2, "#a8a0eb");
+      }
+      drawJumper(ctx, x, y, p.look, face, pose, false, true, 1, "play");
+      if (age < 19) rect(ctx, cx - spread, scan, spread * 2 + 1, 1, "#b3f0ed");
+    } else drawJumper(ctx, x, y, p.look, face, pose, false, true, 1, "play");
+    if (hero === "knight" && age >= 8 && age < 24) {
+      var step = age - 8;
+      for (var k = 0; k < 8; k++) {
+        var dir = k % 2 ? 1 : -1, size = k % 3 ? 2 : 3;
+        var kx = cx + dir * (7 + step * (0.6 + (k % 4) * 0.25));
+        var ky = feet + lift * 3 - (k % 4) * 2 - step * 0.22;
+        rect(ctx, kx, ky, size, 1, k % 3 ? "#d28555" : "#ffe8a0");
+      }
+    }
   }
   function drawPirateHook(p: any, sy: number, cam: number, pose?: string, faceDraw?: number) {
     var art = PIRATE_HOOK_ART[pose || ""] || PIRATE_HOOK_ART.ability;

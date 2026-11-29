@@ -258,7 +258,7 @@
   "second_life.buy_failed": "ПОКУПКА НЕ ПОДТВЕРЖДЕНА",
   "second_life.buying": "ПОКУПАЕМ…",
   "second_life.checking": "ВТОРАЯ ЖИЗНЬ…",
-  "second_life.description": "АВТОМАТИЧЕСКИ СПАСАЕТ ПРИ ПЕРВОМ ПОРАЖЕНИИ В ОДИНОЧНОМ ЗАБЕГЕ. МОНЕТЫ ЗАБЕГА СОХРАНЯЮТСЯ.",
+  "second_life.description": "СПАСАЕТ ПРИ ПЕРВОМ ПОРАЖЕНИИ В СОЛО. УБИРАЕТ МОБОВ В КАДРЕ И СОХРАНЯЕТ МОНЕТЫ ЗАБЕГА.",
   "second_life.stock": "В ЗАПАСЕ · {n}",
   "second_life.title": "ВТОРАЯ ЖИЗНЬ",
   "second_life.unavailable": "ПОКУПКА НЕДОСТУПНА",

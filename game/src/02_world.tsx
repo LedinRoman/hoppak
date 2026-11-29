@@ -671,12 +671,30 @@ function deathEffect(w: any, p: any) {
   spawnParts(w, p.x + 6, p.y + 8, 14, p.look.hood, 2.8, 0.1);
   if (p.id === 0) { w.shake = 8; hopSfx("death"); }
 }
+function clearSecondLifeThreats(w: any, p: any, cam: number) {
+  var top = cam + viewY0(), bottom = cam + viewY1();
+  var wind = w.map === "ice" ? visibleWind(w.monsters, cam, p) : null;
+  for (var i = 0; i < w.monsters.length; i++) {
+    var mo = w.monsters[i];
+    if (!mo.alive || !(mo.b === "wind" ? mo === wind : mobInView(mo, top, bottom))) continue;
+    defeatMob(w, mo);
+    spawnParts(w, mo.x + mo.w / 2, clamp(mo.y + mo.h / 2, top + 2, bottom - 2), 5, "#ffe0a0", 3, -0.03, 1);
+  }
+  w.bullets = w.bullets.filter(function (bullet: any) {
+    if (bullet.y + 5 <= top || bullet.y - 5 >= bottom) return true;
+    spawnParts(w, bullet.x, bullet.y, 4, "#ffe0a0", 1.6, -0.03, 1);
+    return false;
+  });
+}
 function revivePlayer(w: any, p: any) {
-  var feet = p.y + PH, center = p.x + PW / 2;
+  var cam = w.cameraY + VIEW_SHIFT;
+  clearSecondLifeThreats(w, p, cam);
+  var bottom = cam + viewY1() - 20;
+  var feet = clamp(p.y + PH, cam + viewY0() + 40, bottom), center = p.x + PW / 2;
   var platform = null, best = Infinity;
   for (var i = 0; i < w.platforms.length; i++) {
     var pl = w.platforms[i];
-    if (pl.broken || pl.lifeT > 0 || !isStableType(pl.type) || pl.y < feet || pl.y > feet + 80) continue;
+    if (pl.broken || pl.lifeT > 0 || !isStableType(pl.type) || pl.y < feet || pl.y > Math.min(feet + 80, bottom)) continue;
     var mid = pl.x + pl.w / 2;
     var blocked = w.monsters.some(function (m: any) {
       var reach = m.b === "pull" ? (m.kind === "hole" ? m.w * HOLE_PULL_RANGE_MUL / 2 : WHIRL_RANGE) : 24;
@@ -687,7 +705,7 @@ function revivePlayer(w: any, p: any) {
   }
   if (!platform) {
     var width = 44;
-    platform = mkPlat(clamp(center - width / 2, 2, LW - width - 2), Math.min(0, Math.round(feet + 18)), width, "normal", -1);
+    platform = mkPlat(clamp(center - width / 2, 2, LW - width - 2), Math.floor(Math.min(0, feet + 18, bottom)), width, "normal", -1);
     platform.lifeT = 180;
     w.platforms.push(platform);
   }
@@ -698,17 +716,20 @@ function revivePlayer(w: any, p: any) {
   p.baseY = platform.y;
   p.vx = 0;
   p.vy = JUMP_V;
-  p.iceT = p.gravT = p.freezeT = p.teleN = p.hookN = p.dashT = p.poundT = p.ramFx = p.hookFx = p.teleFx = 0;
+  p.iceT = p.gravT = p.freezeT = p.teleN = p.hookN = p.dashT = p.poundT = p.ramFx = p.hookFx = p.teleFx = p.abFx = 0;
   p.hookPl = p.hookMob = p.grabMob = null;
   p.invT = 75;
   p.squash = 6;
   p.stallT = 0;
   p.stallH = p.maxH;
-  p.camY = Math.max(p.camY, Math.round(p.y - LH * 0.58));
-  w.cameraY = p.camY;
   w.finishWait = w.fallWarn = w.liftWarn = 0;
+  w.secondLifeAt = w.tick;
+  w.secondLifeLaunch = w.tick + SECOND_LIFE_WINDUP;
+  w.secondLifeX = p.x + PW / 2;
+  w.secondLifeY = platform.y;
+  w.secondLifeViewShift = VIEW_SHIFT;
   w.secondLifeFlash = w.tick + 55;
-  spawnParts(w, p.x + PW / 2, p.y + PH, 12, C.mint, 2.5, 0.05, 2);
+  w.shake = 5;
   hopSfx("shield");
 }
 function killPlayer(w: any, p: any, why: string) {
@@ -859,15 +880,10 @@ function landOn(w: any, p: any, pl: any) {
 function isTargetableMob(mo: any) {
   return mo.alive && mo.b !== "wind" && mo.b !== "pull";
 }
-function killMob(w: any, mo: any, p: any, noBounce?: boolean) {
-  if (!isTargetableMob(mo)) return;
+function defeatMob(w: any, mo: any) {
   mo.alive = false;
   /* Trash gets a longer death so the lid-pop / fall can play (16 ticks). Others stay at 10. */
   mo.squish = mo.kind === "trash" ? 16 : 10;
-  if (!noBounce) { p.vy = STOMP_V; p.y = mo.y - PH; }
-  p.kills++;
-  /* Knight charge is "1 kill". A mid-slam/dash kill must not refund the ability. */
-  if (!(p.poundT > 0 || p.dashT > 0)) addCharge(p, "kills", 1);
   var pal = MOBPAL[mo.kind] || ["#ffd070"];
   var cx = mo.x + mo.w / 2, cy = mo.y + 4;
   if (mo.kind === "trash") {
@@ -875,6 +891,14 @@ function killMob(w: any, mo: any, p: any, noBounce?: boolean) {
     spawnParts(w, cx, cy, 5, pal[1], 2.0, 0.18, 1);
     spawnParts(w, cx, cy, 4, pal[2], 2.8, 0.12, 1);
   } else spawnParts(w, cx, cy, 12, pal[0], 2.6, 0.15);
+}
+function killMob(w: any, mo: any, p: any, noBounce?: boolean) {
+  if (!isTargetableMob(mo)) return;
+  defeatMob(w, mo);
+  if (!noBounce) { p.vy = STOMP_V; p.y = mo.y - PH; }
+  p.kills++;
+  /* Knight charge is "1 kill". A mid-slam/dash kill must not refund the ability. */
+  if (!(p.poundT > 0 || p.dashT > 0)) addCharge(p, "kills", 1);
   if (p.id === 0) { w.shake = 5; hopSfx("hit"); }
 }
 function bumpOffMob(w: any, p: any, mo: any) {
@@ -1237,6 +1261,7 @@ function tickWorld(w: any, inputs: any) {
     var p = w.players[pi];
     if (p.remote) continue; /* net: remote heroes are placed by NET.frame */
     if (!p.alive) { if (p.y < p.camY + LH + 60) { p.vy = Math.min(p.vy + GRAVITY, 5); p.y += p.vy; } continue; }
+    if (p.id === 0 && w.tick < w.secondLifeLaunch) continue;
     p.prevY = p.y;
     if (p.iceT > 0) p.iceT--;
     if (p.gravT > 0) p.gravT--;
@@ -1258,7 +1283,9 @@ function tickWorld(w: any, inputs: any) {
       var wsd = p.wall;
       p.vy = JUMP_V * 0.97; p.vx = -wsd * 2.6; p.face = -wsd; p.wall = 0; p.squash = 4; p.x += -wsd * 2;
       spawnParts(w, wsd < 0 ? 1 : LW - 1, p.y + 10, 6, "#d8f0ff", 1.6, 0.05, 1);
-    } else if (inp.ab) useAbility(w, p);
+    } else if (inp.ab && useAbility(w, p) && p.id === 0 && w.tick - w.secondLifeAt < SECOND_LIFE_ANIM) {
+      w.secondLifeAt = -Infinity;
+    }
     if (p.bubbleLiftT > 0 && (p.teleN > 0 || p.hookN > 0 || p.rocketT > 0 || p.dashT > 0 || p.poundT > 0 || p.grabT > 0 || p.wall)) popBubbleLift(w, p);
     if (p.teleN > 0) {
       p.teleT++;
@@ -1504,6 +1531,7 @@ function tickWorld(w: any, inputs: any) {
   for (i = 0; i < w.players.length; i++) {
     var cp = w.players[i];
     if (!cp.alive) continue;
+    if (cp.id === 0 && w.tick < w.secondLifeLaunch) continue;
     var target = cp.y - LH * 0.42;
     if (target < cp.camY) cp.camY = target;
     /* Pressure to climb: after ~7s without a new max height, the bottom edge creeps up.

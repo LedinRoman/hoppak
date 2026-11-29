@@ -890,6 +890,15 @@ function visibleWind(monsters: any[], cam: number, player: any) {
   }
   return best;
 }
+function mobInView(mob: any, top: number, bottom: number) {
+  var art = MOB_SPRITES[mob.kind], scale = art && art.scale != null ? art.scale : 1;
+  var y = mob.y + (art && art.oy || 0), h = art ? art.fh * scale : mob.h;
+  if (mob.b === "snake") {
+    var neck = snakeNeckY(mob);
+    return (mob.topY ?? neck) < bottom && neck + 64 * SNAKE_DRAW_SCALE > top;
+  }
+  return y < bottom && y + h > top;
+}
 function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean) {
   var map = mapInfo(mapId || "city").id;
   var pal = MOBPAL[m.kind] || MOBPAL.blob;
