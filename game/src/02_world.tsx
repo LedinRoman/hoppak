@@ -591,8 +591,16 @@ function applyStartBoost(w: any) {
   var p = w.players[0], feet = -START_BOOST_HEIGHT * PX_PER_M;
   var targetY = feet - PH, targetCam = targetY - LH * 0.42;
   w.startHeightM = START_BOOST_HEIGHT;
-  generateUntil(w, targetCam - 80);
+  p.startBoostFlight = {
+    tick: 0, x: p.x, y: p.y, cam: p.camY, prevX: p.x, prevCam: p.camY,
+    targetX: p.x, targetY: targetY, targetCam: targetCam, approachAt: 0,
+  };
+  spawnParts(w, p.x + PW / 2, p.y + PH, 10, "#ffb45d", 2.8, 0.1, 2);
+}
+
+function prepareBoostLanding(w: any, flight: any) {
   /* Line up with a reachable platform in the real layout above the landing pad. */
+  var feet = flight.targetY + PH;
   var near = w.platforms.reduce(function (best: any, pl: any) {
     return isStableType(pl.type) && pl.y < feet - 7 && pl.y >= feet - JUMP_H + 8 && (!best || pl.y > best.y) ? pl : best;
   }, null);
@@ -601,13 +609,10 @@ function applyStartBoost(w: any) {
   var x = clamp(Math.round(center - width / 2), 2, LW - width - 2);
   var launchPad = mkPlat(x, feet, width, "normal", -1);
   launchPad.seq = -1;
-  launchPad.lifeT = START_BOOST_FLIGHT_TICKS + 180;
+  launchPad.lifeT = START_BOOST_FLIGHT_TICKS - flight.tick + 180;
   w.platforms.push(launchPad);
-  p.startBoostFlight = {
-    tick: 0, x: p.x, y: p.y, cam: p.camY, prevX: p.x, prevCam: p.camY,
-    targetX: x + (width - PW) / 2, targetY: targetY, targetCam: targetCam,
-  };
-  spawnParts(w, p.x + PW / 2, p.y + PH, 10, "#ffb45d", 2.8, 0.1, 2);
+  flight.targetX = x + (width - PW) / 2;
+  flight.approachAt = flight.tick;
 }
 
 function stepStartBoost(w: any, p: any) {
@@ -617,7 +622,14 @@ function stepStartBoost(w: any, p: any) {
   flight.prevX = p.x;
   flight.prevCam = p.camY;
   p.prevY = p.y;
-  p.x = lerp(flight.x, flight.targetX, pos);
+  /* Let the camera generate the map as usual. Pick the landing lane once the upper rows exist. */
+  if (!flight.approachAt && (w.nextY <= flight.targetY - JUMP_H || flight.tick === START_BOOST_FLIGHT_TICKS - 12)) {
+    prepareBoostLanding(w, flight);
+  }
+  if (flight.approachAt) {
+    var lane = Math.min(1, (flight.tick - flight.approachAt) / (START_BOOST_FLIGHT_TICKS - flight.approachAt));
+    p.x = lerp(flight.x, flight.targetX, lane * lane * (3 - 2 * lane));
+  }
   p.y = lerp(flight.y, flight.targetY, pos);
   p.camY = lerp(flight.cam, flight.targetCam, pos);
   p.vx = p.x - flight.prevX;
@@ -1589,7 +1601,7 @@ function tickWorld(w: any, inputs: any) {
     if (cp.camY < minCam) minCam = cp.camY;
   }
   w.cameraY = w.players[0].camY;
-  if (minCam < 1e9) generateUntil(w, minCam - 80);
+  if (minCam < 1e9) generateUntil(w, minCam - (w.players[0].startBoostFlight ? 148 : 80));
   w.fallWarn = 0; w.liftWarn = 0;
   for (i = 0; i < w.players.length; i++) {
     var ep = w.players[i];

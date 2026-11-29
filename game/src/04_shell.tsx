@@ -30,6 +30,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var pointers: any = {};
   var simHold = false; /* test hook: sim frozen (no overlay), stepped with simTicks */
   var acc = 0, uiAcc = 0, UI_STEP = 1 / 60, lastT = -1, raf = 0, running = true, driving = false, ui = 0;
+  var androidCanvas = false, androidDprLimit = 2, androidLateFrames = 0;
   var hits: any[] = [];
   var SCALE = 1, pScale = 1, pScaleY = 1, cssScale = 1, isWide = false, isPhone = false, phoneLand = false, lastBackdropMap = "";
   var cinemaOn = false, cinemaBtn: any = null;
@@ -223,6 +224,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
        would treat a landscape phone (844×390) as a desktop. */
     isPhone = isCoarsePointer() && Math.min(cssW, cssH) < 540;
     isWide = cssW >= 540 && !isPhone;
+    var tgPlatform = (window as any).Telegram?.WebApp?.platform;
+    androidCanvas = !isWide && (tgPlatform === "android" || /\bAndroid\b/i.test(navigator.userAgent));
+    if (androidCanvas) dpr = Math.min(dpr, androidDprLimit);
     phoneLand = isPhone && cssW > cssH;
     var frameX = isWide ? 24 : 0;
     var frameY = isWide ? (cssH >= 740 ? 16 : 4) : 0;
@@ -2849,6 +2853,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var eye = reviving ? w.secondLifeY - PH - reviveScreenCenterY() :
       (flight ? lerp(flight.prevCam, w.cameraY, blend) : w.cameraY) + VIEW_SHIFT;
     var cam = Math.round(eye * pScaleY) / pScaleY;
+    var viewTop = cam + viewY0(), viewEnd = cam + viewY1();
     THREAT = w.players[0] && w.players[0].alive ? { x: w.players[0].x, y: w.players[0].y, w: PW, h: PH } : null;
     var shx = w.shake > 0 ? (w.tick % 2 ? 1 : -1) * Math.ceil(w.shake / 3) : 0;
     ctx.save();
@@ -2867,7 +2872,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     ctx.clip();
     ctx.setTransform(mclip.a, mclip.b, mclip.c, mclip.d, mclip.e, mclip.f);
     applyPlatContrast(ctx, function () {
-      for (i = 0; i < w.platforms.length; i++) drawPlatform(ctx, w.platforms[i], cam, w.map, w.tick);
+      for (i = 0; i < w.platforms.length; i++) {
+        var pl = w.platforms[i];
+        if (pl.y >= viewTop - 32 && pl.y <= viewEnd + 16) drawPlatform(ctx, pl, cam, w.map, w.tick);
+      }
     }, w.map);
     if (showRunGoal() && w.goalM) goalLine(-w.goalM * PX_PER_M - cam, t('score.goal', { n: w.goalM }));
     if (w.recM) recLine(-w.recM * PX_PER_M - cam, t('score.record_line', { n: w.recM }));
@@ -2890,6 +2898,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     });
     for (i = 0; i < w.items.length; i++) {
       var it = w.items[i];
+      if (it.y < viewTop - 30 || it.y > viewEnd + 29) continue;
       withWrapX(it.x, 14, function (xx: number) {
         var ox = it.x; it.x = xx; drawItem(ctx, it, cam, w.tick); it.x = ox;
       });
@@ -2907,6 +2916,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }, w.map);
     for (i = 0; i < w.bullets.length; i++) {
       var bu = w.bullets[i];
+      if (bu.y < viewTop - 9 || bu.y > viewEnd + 9) continue;
       withWrapX(bu.x - 2, 5, function (xx: number) {
         var ox = bu.x; bu.x = xx + 2; drawBullet(ctx, bu, cam); bu.x = ox;
       });
@@ -2914,6 +2924,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (flight && flight.tick < START_BOOST_FLIGHT_TICKS) drawStartBoostStreaks(cam, -me0.vy);
     for (i = 0; i < w.particles.length; i++) {
       var pt = w.particles[i];
+      if (pt.y + pt.s < viewTop || pt.y > viewEnd + 1) continue;
       ctx.globalAlpha = clamp(pt.life / pt.max, 0, 1);
       withWrapX(pt.x, pt.s, function (xx: number) { rect(ctx, xx, pt.y - cam, pt.s, pt.s, pt.col); });
     }
@@ -3663,7 +3674,16 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function frame(now: number) {
     if (!running) return;
     if (lastT < 0) lastT = now;
-    var dt = Math.min(0.05, Math.max(0, (now - lastT) / 1000));
+    var frameMs = now - lastT;
+    if (androidCanvas && androidDprLimit > 1.5 && window.devicePixelRatio > 1.5 && !document.hidden && !driving) {
+      androidLateFrames = frameMs > 25 && frameMs < 250 ? androidLateFrames + 1 : Math.max(0, androidLateFrames - 2);
+      /* Keep the lower resolution for the session to avoid resizing back and forth mid-run. */
+      if (androidLateFrames >= 12) {
+        androidDprLimit = 1.5;
+        resize();
+      }
+    }
+    var dt = Math.min(0.05, Math.max(0, frameMs / 1000));
     lastT = now;
     uiAcc += dt;
     var uSteps = 0;
