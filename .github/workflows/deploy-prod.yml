@@ -15,6 +15,10 @@ on:
         description: 'Update the production profile API and apply its migrations before publishing the client.'
         type: boolean
         default: false
+      replace_current_sha:
+        description: 'Expected live commit when repairing the current client without changing its version.'
+        type: string
+        default: ''
 
 concurrency:
   group: deploy-hoppak-prod
@@ -29,6 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       RELEASE_VERSION: ${{ inputs.version }}
+      REPLACE_CURRENT_SHA: ${{ inputs.replace_current_sha }}
       PROD_ORIGIN: https://76-13-250-251.sslip.io
       STAGE_ORIGIN: https://staging.76-13-250-251.sslip.io
     steps:
@@ -41,6 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+$ ]]
+          [[ -z "$REPLACE_CURRENT_SHA" || "$REPLACE_CURRENT_SHA" =~ ^[a-f0-9]{7,12}$ ]]
           RELEASE_SHA=$(git rev-parse --short=7 HEAD)
           STAGE_SHA=$(curl -fsS -m 20 "$STAGE_ORIGIN/stage/DEPLOYED?release=$GITHUB_SHA" | sed -n '1p')
           test "$STAGE_SHA" = "$(git rev-parse --short=12 HEAD)"
@@ -88,4 +94,5 @@ jobs:
             trap 'rm -rf \"\$incoming\"' EXIT
             tar -xzf - -C \"\$incoming\"
             python3 \"\$incoming/scripts/publish-prod-client.py\" --root /srv/hopper --payload \"\$incoming\" \\
-              --version '$RELEASE_VERSION' --sha '$RELEASE_SHA' --origin '$PROD_ORIGIN'" < "$RUNNER_TEMP/hoppak-prod-client.tgz"
+              --version '$RELEASE_VERSION' --sha '$RELEASE_SHA' --origin '$PROD_ORIGIN' \
+              --replace-current-sha '$REPLACE_CURRENT_SHA'" < "$RUNNER_TEMP/hoppak-prod-client.tgz"

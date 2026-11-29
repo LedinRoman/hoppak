@@ -1647,11 +1647,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       { id: "tab:friends", key: "friends", label: t('menu.friends'), lock: true },
       { id: "set", key: "settings", label: t('menu.options'), lock: false }
     ];
-    var tw = 32;
     var homeOn = phase === "menu" && !showSet && !showProf;
     for (var ti = 0; ti < tabs.length; ti++) {
       var tb = tabs[ti];
-      var tx = ti * tw;
+      var tx = Math.floor(ti * LW / tabs.length);
+      var tw = Math.floor((ti + 1) * LW / tabs.length) - tx;
       var on = (tb.id === "tab:home" && homeOn) || (tb.id === "set" && showSet);
       addHit(tb.id, tx, L.tabY, tw, L.tabH);
       markBox(tb.id === "set" ? "tab:settings" : tb.id, tx, L.tabY, tw, L.tabH);
