@@ -63,7 +63,12 @@ mkdir -p backups
 backup=$(mktemp -d "$PWD/backups/profile.XXXXXXXX")
 cp -p docker-compose.yml "$backup/docker-compose.yml"
 next=$(mktemp "$PWD/.compose-profile.XXXXXXXX")
-trap 'rm -f "$next"' EXIT
+candidates=()
+cleanup() {
+  rm -f "$next"
+  for name in "${candidates[@]}"; do docker rm -f "$name" >/dev/null 2>&1 || true; done
+}
+trap cleanup EXIT
 cp -p docker-compose.yml "$next"
 
 python3 - "$next" "$previous" "$image" "$room_image" "$version" 3< <("${compose[@]}" config --format json) <<'PYTHON'
@@ -150,6 +155,64 @@ docker compose -p hopper -f "$next" run --rm -T --no-deps -e 'PGOPTIONS=-c lock_
   --entrypoint npm profile_prod run migration:run </dev/null
 [[ $(latest_migration) == "$target" ]]
 
+probe() {
+  docker exec -e "HOP_RELEASE=$version" -e "HOP_ROLE=$2" -e "HOP_PROBE_LOG=${3:-}" "$1" node -e '
+    const origin = "http://127.0.0.1:" + (process.env.PORT || 8787);
+    const call = (route, status, method) => fetch(origin + route, {method, signal: AbortSignal.timeout(2000)})
+      .then(response => {
+        if (process.env.HOP_PROBE_LOG) console.log(route, response.status, "expected", status);
+        return response.status === status;
+      }).catch(error => {
+        if (process.env.HOP_PROBE_LOG) console.log(route, error.cause?.code || error.name);
+        return false;
+      });
+    const tests = [call("/api/health", 200)];
+    if (process.env.HOP_ROLE === "profile") {
+      for (const item of ["second-life", "start-boost", "coolant"]) tests.push(call("/api/run/" + item, 401, "POST"));
+      if (["0.93", "0.94"].includes(process.env.HOP_RELEASE)) {
+        for (const path of ["stats", "social", "social/invites"]) tests.push(call("/api/profile/" + path, 401));
+      }
+    }
+    if (process.env.HOP_RELEASE === "0.94") tests.push(call("/api/profile/ranked/minimums", 200));
+    Promise.all(tests).then(results => process.exit(results.every(Boolean) ? 0 : 1)).catch(() => process.exit(1));
+  ' </dev/null
+}
+
+startup_details() {
+  docker inspect --format 'State={{.State.Status}} Exit={{.State.ExitCode}}' "$1" 2>/dev/null || true
+  docker logs --tail 40 "$1" 2>&1 | python3 -c '
+import re, sys
+for line in sys.stdin:
+    message = re.sub(r"\x1b\[[0-9;]*m", "", line)
+    if re.search(r"Error|error|ERR|Exception|denied|refused|not found|retry|address already|FATAL|Nest application", message):
+        message = re.sub(r"\b[a-zA-Z][\w+.-]*://\S+", "[URL redacted]", message)
+        print(message.rstrip()[:500])
+' || true
+}
+
+if [[ $version == 0.94 ]]; then
+  for service in "${services[@]}"; do
+    role=game
+    [[ $service != profile_prod ]] || role=profile
+    name="hopper-candidate-${role}-${image#hopper-profile:}"
+    candidates+=("$name")
+    docker compose -p hopper -f "$next" run -d --no-deps --name "$name" "$service" >/dev/null
+    ready=false
+    for _ in {1..12}; do
+      if probe "$name" "$role" >/dev/null 2>&1; then ready=true; break; fi
+      sleep 2
+    done
+    if [[ $ready != true ]]; then
+      echo "Production candidate $role did not pass readiness. Current services are still running." >&2
+      probe "$name" "$role" verbose || true
+      startup_details "$name"
+      exit 1
+    fi
+    echo "Production candidate $role passed readiness"
+    docker rm -f "$name" >/dev/null
+  done
+fi
+
 if [[ -n $room_image ]]; then
   idle=false
   for _ in {1..60}; do
@@ -175,30 +238,16 @@ mv "$next" docker-compose.yml
 
 if "${compose[@]}" up -d --no-deps --no-build "${services[@]}"; then
   for _ in {1..25}; do
-    if "${compose[@]}" exec -T -e "HOP_RELEASE=$version" profile_prod node -e '
-      const origin = "http://127.0.0.1:" + (process.env.PORT || 8787);
-      const calls = ["second-life", "start-boost", "coolant"].map(item => fetch(origin + "/api/run/" + item, { method: "POST" }));
-      if (["0.93", "0.94"].includes(process.env.HOP_RELEASE)) {
-        for (const path of ["stats", "social", "social/invites"]) calls.push(fetch(origin + "/api/profile/" + path));
-      }
-      Promise.all(calls)
-        .then(responses => process.exit(responses.every(response => response.status === 401) ? 0 : 1))
-        .catch(() => process.exit(1));
-    ' </dev/null >/dev/null 2>&1; then
-      if [[ -z $room_image ]] || "${compose[@]}" exec -T -e "HOP_RELEASE=$version" game node -e '
-        const origin = "http://127.0.0.1:" + (process.env.PORT || 8787);
-        const health = fetch(origin + "/api/health", { signal: AbortSignal.timeout(2000) }).then(r => r.json());
-        const ranked = process.env.HOP_RELEASE === "0.94" ? fetch(origin + "/api/profile/ranked/minimums", { signal: AbortSignal.timeout(2000) }).then(r => r.json()) : {ok: true};
-        Promise.all([health, ranked]).then(items => process.exit(items.every(h => h.ok) ? 0 : 1)).catch(() => process.exit(1));
-      ' </dev/null >/dev/null 2>&1; then
-        echo "Production services are serving $image${room_image:+ and $room_image}"
-        exit 0
-      fi
+    if probe hopper-profile profile >/dev/null 2>&1 && { [[ -z $room_image ]] || probe hopper-game-1 game >/dev/null 2>&1; }; then
+      echo "Production services are serving $image${room_image:+ and $room_image}"
+      exit 0
     fi
     sleep 2
   done
 fi
 
+startup_details hopper-profile
+if [[ -n $room_image ]]; then startup_details hopper-game-1; fi
 cp -p "$backup/docker-compose.yml" docker-compose.yml
 "${compose[@]}" up -d --no-deps --no-build "${services[@]}"
 echo 'Restored the previous production service images. The additive schema remains compatible.' >&2
