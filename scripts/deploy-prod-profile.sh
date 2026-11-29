@@ -102,9 +102,14 @@ for service, image in [("profile_prod", sys.argv[1]), ("game", sys.argv[2])]:
     if not image:
         continue
     config = services[service]
-    url = urlparse(config["environment"]["DATABASE_URL"])
-    if config.get("image") != image or url.hostname != "pg_prod" or url.path != "/hoppak":
-        sys.exit("Unexpected image or database for production " + service)
+    if config.get("image") != image:
+        sys.exit("Unexpected image for production " + service)
+    database = config.get("environment", {}).get("DATABASE_URL")
+    if service == "game" and not database:
+        continue
+    url = urlparse(database or "")
+    if url.hostname != "pg_prod" or url.path != "/hoppak":
+        sys.exit("Unexpected database for production " + service)
 ' "$image" "$room_image"
 
 docker exec hopper-postgres sh -ec 'pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$backup/database.dump"
