@@ -59,6 +59,7 @@ var MAX_VX = 2.7;
 var ACCEL = 0.16;
 var TURN_ACCEL = 0.24;
 var AIR_FRIC = 0.91;
+var NINJA_WALL_KICK_MUL = 1.15;
 var WIND_HALF_H = 48;
 var WIND_MIN_GAP = 600;
 var WIND_PUSH = 0.1275;

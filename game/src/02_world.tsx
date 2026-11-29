@@ -521,7 +521,7 @@ function newPlayer(i: number, kind: number, look: any, x: number, isBot: boolean
     face: 1, squash: 0, iceT: 0, gravT: 0, camY: -LH + 70, place: 0, why: "",
     bubbleLiftT: 0, bubbleJumpV: JUMP_V, bubblePopTick: -BUBBLE.popTicks, bubblePopX: 0, bubblePopY: 0,
     bias: [0, -14, 14, 6][i], react: [1, 3, 4, 5][i], tgt: null, botDir: 0,
-    abCharge: CHARS[kind].need, abFx: 0, hookT: 0, hookN: 0, hookFx: 0, hx0: 0, hy0: 0, htx: 0, hty: 0, hookPl: null, hookMob: null,
+    abCharge: abChargeCap(CHARS[kind]), abFx: 0, hookT: 0, hookN: 0, hookFx: 0, hx0: 0, hy0: 0, htx: 0, hty: 0, hookPl: null, hookMob: null,
     teleT: 0, teleN: 0,
     domeT: 0, domeSave: false, kills: 0, shieldT: 0, magnetT: 0, rocketT: 0, invT: 0, freezeT: 0, grabT: 0, grabMob: null, dashT: 0, poundT: 0, wallT: 0, wall: 0, teleFx: 0, ramFx: 0, stallT: 0, stallH: 0
   };
@@ -1442,9 +1442,11 @@ function tickWorld(w: any, inputs: any) {
     if (p.hookFx > 0) p.hookFx--;
     if (p.wallT > 0) { p.wallT--; if (p.wallT === 0) p.wall = 0; }
     /* ninja on a wall: tap the ability button or press away from the wall -> kick up and away */
-    if (p.wall && (inp.ab || (inp.dir || 0) === -p.wall || (inp.ax && Math.sign(inp.ax) === -p.wall && Math.abs(inp.ax) > 0.3))) {
+    var wallKick = p.wall && (inp.ab || (inp.dir || 0) === -p.wall || (inp.ax && Math.sign(inp.ax) === -p.wall && Math.abs(inp.ax) > 0.3));
+    if (wallKick) {
       var wsd = p.wall;
-      p.vy = JUMP_V * 0.97; p.vx = -wsd * 2.6; p.face = -wsd; p.wall = 0; p.squash = 4; p.x += -wsd * 2;
+      p.vy = JUMP_V * 0.97 * NINJA_WALL_KICK_MUL;
+      p.vx = -wsd * 2.6; p.face = -wsd; p.wall = 0; p.squash = 4; p.x += -wsd * 2;
       spawnParts(w, wsd < 0 ? 1 : LW - 1, p.y + 10, 6, "#d8f0ff", 1.6, 0.05, 1);
     } else if (inp.ab && useAbility(w, p) && p.id === 0 && w.tick - w.secondLifeAt < SECOND_LIFE_ANIM) {
       w.secondLifeAt = -Infinity;
@@ -1525,6 +1527,8 @@ function tickWorld(w: any, inputs: any) {
       p.vx *= AIR_FRIC;
       if (Math.abs(p.vx) < 0.04) p.vx = 0;
     }
+    // Apply the launch boost after steering so the usual speed cap does not cut it off.
+    if (wallKick) p.vx *= NINJA_WALL_KICK_MUL;
     if (dir) p.face = dir;
     for (k = 0; k < w.monsters.length; k++) {
       var h = w.monsters[k];
