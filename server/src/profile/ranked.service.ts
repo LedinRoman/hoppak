@@ -4,7 +4,7 @@ import { randomUUID } from 'crypto';
 import { DataSource, EntityManager } from 'typeorm';
 import { MAP_IDS } from './limits';
 import { displayName } from './display-name';
-import { pickRankedBots, RankedBot, rankedBotRoster } from '../ranked-bots';
+import { pickRankedBots, RankedBot, rankedBotRoster, rankedGroupBots } from '../ranked-bots';
 import {
   RANKED_BOARD_PLACES, RANKED_CYCLE_MIN_MATCHES, RANKED_CYCLE_MS, RANKED_GROUP_CAP,
   RANKED_SEATS, RANKED_TICKETS, RANKED_THRESHOLDS, RANKED_TIERS, rankedMovement, rankedPoints,
@@ -173,7 +173,7 @@ export class RankedService {
         movement: movements.get(row.player_id) ?? 0 }));
       const seed = await this.botSeed(em);
       if (seed !== null) {
-        const bots = rankedBotRoster(seed, member.tier, member.group_no).slice(0, Math.max(0, RANKED_GROUP_CAP - entries.length));
+        const bots = rankedGroupBots(seed, member.tier, member.group_no, entries.length);
         for (const bot of bots) entries.push({ place: 0, rating: bot.rating, matches: 0, name: bot.name, me: false, bot: true, movement: 0 });
         entries.sort((a, b) => b.rating - a.rating || Number(a.bot) - Number(b.bot) || a.place - b.place);
         entries.forEach((entry, index) => { entry.place = index + 1; });
@@ -219,13 +219,13 @@ export class RankedService {
       let bots: RankedBot[] = [];
       if (ids.length < RANKED_SEATS) {
         const seed = await this.botSeed(em);
-        const roster = rankedBotRoster(seed ?? 0, tier, group!);
-        let primary = roster;
-        if (seed !== null) {
+        let primary: RankedBot[];
+        if (seed === null) primary = rankedBotRoster(0, tier, group!);
+        else {
           const [row] = await em.query(`SELECT count(*)::int AS count FROM ranked_player member
             JOIN player p ON p.id = member.player_id
             WHERE tier = $1 AND group_no = $2 AND p.merged_into IS NULL`, [tier, group]);
-          primary = roster.slice(0, Math.max(0, RANKED_GROUP_CAP - row.count));
+          primary = rankedGroupBots(seed, tier, group!, row.count);
         }
         bots = pickRankedBots(primary, rankedBotRoster(seed ?? 0, tier, group! + 1), RANKED_SEATS - ids.length);
       }

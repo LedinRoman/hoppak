@@ -69,6 +69,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     diamond: { base: "#23395b", accent: "#a4f6fc" }
   };
   var menuTabLayer: Ctx | null = null;
+  var menuTabBase = "#18172a";
   var socialModel: any = null, socialOwner = "", socialLoading = false, socialReload = false, socialMissing = false, socialBusy = false;
   var inviteOwner = "", closedInvites = new Set<string>();
   var inviteNotice: { id: string; name: string; playUntil: number } | null = null;
@@ -2157,50 +2158,54 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       { id: "set", key: "settings", label: t('menu.options'), lock: false }
     ];
     var homeOn = phase === "menu" && !showSet && !showProf;
-    // Compose the strip on one pixel grid so fractional phone scaling cannot split neighboring tabs.
+    // Compose the strip on one pixel grid, including the side space of short portrait viewports.
+    var fullWidth = isPhone && !phoneLand;
+    var barX = fullWidth ? -FIELD_OX / pScale : 0;
+    var barW = fullWidth ? canvas.width / pScale : LW;
+    var tw = Math.round(barW / tabs.length);
+    var stripW = tw * tabs.length, stripH = LH - L.tabY;
+    var tabScale = barW / stripW;
     if (!menuTabLayer) menuTabLayer = document.createElement("canvas").getContext("2d");
-    var tabH = LH - L.tabY, tabTop = menuTabLayer ? 0 : L.tabY;
     var g = menuTabLayer || ctx;
     if (menuTabLayer) {
-      if (g.canvas.width !== LW) g.canvas.width = LW;
-      if (g.canvas.height !== tabH) g.canvas.height = tabH;
+      if (g.canvas.width !== stripW) g.canvas.width = stripW;
+      if (g.canvas.height !== stripH) g.canvas.height = stripH;
       g.imageSmoothingEnabled = false;
+    } else {
+      ctx.save();
+      ctx.translate(barX, L.tabY);
+      ctx.scale(tabScale, 1);
     }
+    rect(g, 0, 0, stripW, stripH, menuTabBase);
     for (var ti = 0; ti < tabs.length; ti++) {
       var tb = tabs[ti];
-      var tx = Math.floor(ti * LW / tabs.length);
-      var tw = Math.floor((ti + 1) * LW / tabs.length) - tx;
+      var tx = ti * tw;
+      var hitX = barX + tx * tabScale, hitW = tw * tabScale;
       var on = (tb.id === "tab:home" && homeOn) || (tb.id === "set" && showSet);
-      addHit(tb.id, tx, L.tabY, tw, L.tabH);
-      markBox(tb.id === "set" ? "tab:settings" : tb.id, tx, L.tabY, tw, L.tabH);
+      addHit(tb.id, hitX, L.tabY, hitW, L.tabH);
+      markBox(tb.id === "set" ? "tab:settings" : tb.id, hitX, L.tabY, hitW, L.tabH);
       var tabKey = tb.lock ? "menu_tab_locked" : (on ? "menu_tab_active" : "menu_tab_normal");
-      if (!drawNineSlice(g, tabKey, tx, tabTop, tw, tabH, UI_SLICE.tab)) {
-        rect(g, tx, tabTop, tw, tabH, on ? "#24356a" : (tb.lock ? "#0c0a14" : "#100c22"));
-        if (on) rect(g, tx, tabTop, tw, 2, C.cream);
-        rect(g, tx, tabTop, tw, 1, INK);
-        if (ti > 0) rect(g, tx, tabTop, 1, tabH, INK);
+      if (!drawNineSlice(g, tabKey, tx, 0, tw, L.tabH, UI_SLICE.tab)) {
+        rect(g, tx, 0, tw, L.tabH, on ? "#24356a" : (tb.lock ? "#0c0a14" : "#100c22"));
+        if (on) rect(g, tx, 1, tw, 2, C.cream);
+        rect(g, tx, 0, tw, 1, INK);
+        if (ti > 0) rect(g, tx, 0, 1, L.tabH, INK);
       }
-      /* Own tab layout: 16×16 icon centred, label 6 px below it, lock in the top-right. */
-      var labY = tabTop + 26;
-      var iy = labY - 6 - 16;
-      /* Locked tabs slide the icon 4 px left so the 7×8 lock in the corner does not cover it. */
-      var ix = tb.lock ? tx + 4 : tx + Math.floor((tw - 16) / 2);
-      drawTabIcon(g, tb.key, ix, iy, !!tb.lock);
+      drawTabIcon(g, tb.key, tx + Math.floor((tw - 16) / 2), 4, !!tb.lock);
       if (tb.key === "friends") {
         var social = socialView();
-        if (social && social.incoming.length) rect(g, tx + tw - 7, tabTop + 3, 4, 4, C.gold);
+        if (social && social.incoming.length) rect(g, tx + tw - 7, 3, 4, 4, C.gold);
       }
       var tc = tb.lock ? "#6a6080" : (on ? TYPECOL.primary : TYPECOL.muted);
-      var labW = tinyWidth(tb.label);
-      var lx = tx + Math.floor((tw - labW) / 2);
-      drawTiny(g, tb.label, lx, labY, tc, "left");
+      drawTiny(g, tb.label, tx + tw / 2, 26, tc, "center");
       if (tb.lock) {
-        var lockX = tx + tw - 8, lockY = tabTop + 2;
+        var lockX = tx + tw - 8, lockY = 2;
         if (uiImgReady("menu_icon_lock")) drawUiPx(g, "menu_icon_lock", lockX, lockY, 1);
         else drawTabLock(g, lockX, lockY);
       }
     }
-    if (menuTabLayer) ctx.drawImage(g.canvas, 0, L.tabY);
+    if (menuTabLayer) ctx.drawImage(g.canvas, barX, L.tabY, barW, stripH);
+    else ctx.restore();
     if (showSet) {
       hits = [];
       screenLay = [];
@@ -4530,8 +4535,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         var ok = !(tg.isVersionAtLeast) || tg.isVersionAtLeast("7.7");
         if (ok && tg.disableVerticalSwipes) tg.disableVerticalSwipes();
       } catch (_e2) {}
-      if (tg.platform === "ios" && tg.setBottomBarColor && tg.bottomBarColor !== "#18172a" &&
-        (!tg.isVersionAtLeast || tg.isVersionAtLeast("7.10"))) tg.setBottomBarColor("#18172a");
+      if (tg.platform === "ios" && tg.setBottomBarColor && tg.bottomBarColor !== menuTabBase &&
+        (!tg.isVersionAtLeast || tg.isVersionAtLeast("7.10"))) tg.setBottomBarColor(menuTabBase);
     } catch (_e3) {}
   }
   function bindTgInsets() {

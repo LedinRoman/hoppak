@@ -27,7 +27,7 @@ const NAMES = [
 export type RankedBot = { name: string; kind: number; rating: number };
 
 export function rankedBotRoster(seed: number, tier: number, group: number): RankedBot[] {
-  // Each league group has its own stable random roster. The first N profiles fill the N vacant seats.
+  // Each league group has its own stable random roster.
   let state = createHash('sha256').update(`${seed}:${tier}:${group}`).digest().readUInt32LE();
   function next(max: number) {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
@@ -43,6 +43,15 @@ export function rankedBotRoster(seed: number, tier: number, group: number): Rank
     [names[i], names[pick]] = [names[pick], names[i]];
     return { name: names[i], kind: next(HERO_COUNT), rating: low + next(steps) * RANKED_POINT_STEP };
   });
+}
+
+export function rankedGroupBots(seed: number, tier: number, group: number, players: number): RankedBot[] {
+  // Keep the same starting size for a group across refreshes, and drop one bot for each player after the first.
+  const size = createHash('sha256').update(`${seed}:size:${group}`).digest();
+  let slots = 89 + size[0] % 8;
+  for (let i = 1; i <= tier; i++) slots -= 3 + size[i] % 3;
+  const count = Math.max(0, slots - Math.max(0, players - 1));
+  return rankedBotRoster(seed, tier, group).slice(0, count);
 }
 
 export function pickRankedBots(primary: RankedBot[], extra: RankedBot[], count: number) {
