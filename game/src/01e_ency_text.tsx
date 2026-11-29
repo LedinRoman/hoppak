@@ -35,14 +35,16 @@ var ENCY_BLURB: any = {
       ray: "ПЛЫВЁТ ПОПЕРЁК ЭКРАНА. ПРЫГАЙ НА НЕГО СВЕРХУ.",
       bob: "ПОКАЧИВАЕТСЯ В ВОДЕ. ОПАСЕН КУПОЛ, ЩУПАЛЬЦА БЕЗОПАСНЫ.",
       puffer: "РАЗДУВАЕТ ЩЁКИ, ЗАТЕМ ВЫПУСКАЕТ ИГЛЫ. ПРЫГАЙ НА НЕЁ, КОГДА ОНА СДУЕТСЯ.",
-      whirl: "ТЕЧЕНИЕ ЗАКРУЧИВАЕТ К ЦЕНТРУ. ДЕРЖИСЬ ПОДАЛЬШЕ ОТ ВОРОНКИ."
+      whirl: "ТЕЧЕНИЕ ЗАКРУЧИВАЕТ К ЦЕНТРУ. ДЕРЖИСЬ ПОДАЛЬШЕ ОТ ВОРОНКИ.",
+      alien: "ПАТРУЛИРУЕТ ПЛАТФОРМУ. ПРЫГАЙ СВЕРХУ ИЛИ ОБХОДИ.",
+      comet: "МИГАЕТ ПЕРЕД РЫВКОМ ПОПЕРЁК ЭКРАНА. ХВОСТ БЕЗОПАСЕН."
     },
     map: {
       city: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
       jungle: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
       lava: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
-      aqua: "ПУЗЫРИ ПОДБРАСЫВАЮТ, ЛОПАЮТСЯ И ВЫРАСТАЮТ ЗАНОВО.",
-      space: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА."
+      aqua: "ПУЗЫРЬ ПОДНИМАЕТ ГЕРОЯ. РУЛИ ВБОК. КОГДА ПУЗЫРЬ ЛОПНЕТ, ГЕРОЙ ПРЫГНЕТ.",
+      space: "АНТИГРАВИТАЦИОННЫЕ ПЛАТФОРМЫ НА МИГ ОСЛАБЛЯЮТ ПРИТЯЖЕНИЕ ПОСЛЕ ПРЫЖКА."
     }
   },
   en: {
@@ -76,14 +78,16 @@ var ENCY_BLURB: any = {
       ray: "GLIDES ACROSS THE SCREEN. STOMP IT FROM ABOVE.",
       bob: "SWAYS IN THE WATER. ONLY THE BELL CAN HIT YOU.",
       puffer: "PUFFS ITS CHEEKS BEFORE RAISING ITS SPINES. STOMP IT AFTER IT DEFLATES.",
-      whirl: "THE CURRENT SPIRALS INWARD. STAY CLEAR OF THE CORE."
+      whirl: "THE CURRENT SPIRALS INWARD. STAY CLEAR OF THE CORE.",
+      alien: "PATROLS A PLATFORM. STOMP IT OR GO AROUND.",
+      comet: "FLASHES BEFORE DASHING ACROSS THE SCREEN. THE TAIL IS SAFE."
     },
     map: {
       city: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
       jungle: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
       lava: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
-      aqua: "BUBBLES BOOST YOUR JUMP, POP, AND THEN GROW BACK.",
-      space: "PLACEHOLDER. LORE AND A JOKE GO HERE."
+      aqua: "RIDE A BUBBLE UP AND STEER SIDEWAYS. WHEN IT POPS, YOU JUMP.",
+      space: "ANTI-GRAVITY PADS BRIEFLY REDUCE GRAVITY AFTER A JUMP."
     }
   }
 };

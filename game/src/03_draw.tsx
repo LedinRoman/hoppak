@@ -390,7 +390,7 @@ function drawPlatform(ctx: Ctx, p: any, cam: number, mapId?: string, tick?: numb
     return;
   }
   if (p.broken) {
-    if (p.type === "bubble" && p.respawnT > 0) {
+    if (p.type === "bubble") {
       ctx.globalAlpha = 0.25;
       ctx.fillStyle = "#88f8ff";
       for (var bx = 2; bx < w - 2; bx += 5) ctx.fillRect(x + bx, y + 2, 2, 1);
@@ -803,6 +803,10 @@ function trackedMobFrame(m: any, tick: number) {
           (phase >= PUFFER_RELEASE && phase < PUFFER_RELEASE + 6)) return 2;
       return phase >= PUFFER_INFLATE - 20 ? 1 : 0;
     case "whirl": return Math.floor(tick / 4) % 4;
+    case "alien": return Math.floor(tick / 7) % 4;
+    case "comet":
+      if (m.st === "warn") return Math.floor((COMET_WARN_TICKS - m.cT) / 5) % 2;
+      return m.st === "go" ? 1 + (Math.floor(tick / 4) % 3) : 0;
   }
   return -1;
 }
@@ -878,7 +882,7 @@ function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean
     if (windY + WIND_HALF_H <= viewY0() || windY - WIND_HALF_H >= viewY1()) return;
   } else if (y < -60 || y > LH + 40) return;
   var frame = trackedMobFrame(m, t);
-  var flip = m.b === "wind" || m.b === "lob" ? m.dir < 0 : m.vx < 0;
+  var flip = m.b === "wind" || m.b === "lob" || m.b === "comet" ? m.dir < 0 : m.vx < 0;
   if (!m.alive) {
     if (m.squish <= 0) return;
     if (frame >= 0) {
@@ -905,6 +909,12 @@ function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean
   var k: number, b = m.b, lk = m.vx > 0 ? 1 : 0, wb = Math.floor(t / 12) % 2;
   if (b === "heat" && m.st === "attack" && !frozen) drawHeatRing(ctx, m, x, y);
   if (m.kind === "whirl" && MOB_SPRITES.whirl && !frozen) drawWhirlpoolCurrent(ctx, x + m.w / 2, y + m.h / 2, t);
+  if (b === "comet" && m.st === "warn" && !frozen) {
+    ctx.save();
+    ctx.globalAlpha *= 0.22 + (1 - m.cT / COMET_WARN_TICKS) * 0.32;
+    for (var dash = (Math.floor(t / 2) * m.dir) % 8; dash < LW; dash += 8) rect(ctx, dash, y + 4, 3, 1, "#ffc77d");
+    ctx.restore();
+  }
   if (frame >= 0 && b !== "wind" && drawMobSprite(ctx, m.kind, x, y, frame, flip)) {
     if (frozen) {
       ctx.globalAlpha = 0.45;
@@ -1056,11 +1066,7 @@ function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean
     if (m.shootT < 20) { ctx.globalAlpha = 0.5; rect(ctx, x + 4, y + 12, 4, 4, "#e8ffff"); ctx.globalAlpha = 1; }
   } else if (b === "comet") {
     var go = m.st === "go";
-    if (!go) {
-      ctx.globalAlpha = 0.3;
-      for (var px = 0; px < LW; px += 6) rect(ctx, px, y + 4, 3, 1, pal[1]);
-      ctx.globalAlpha = (t % 10 < 5) ? 0.5 : 0.25; rect(ctx, x - 2, y - 2, 16, 12, pal[2]); ctx.globalAlpha = 1;
-    } else {
+    if (go) {
       for (k = 1; k < 6; k++) { ctx.globalAlpha = 0.6 - k * 0.1; rect(ctx, x + (m.vx > 0 ? -k * 4 : 10 + k * 4 - 4), y + 2 + (k % 2), 4, 4 - (k > 3 ? 1 : 0), k % 2 ? pal[1] : pal[0]); }
       ctx.globalAlpha = 1;
     }
@@ -1135,6 +1141,20 @@ function drawBubble(ctx: Ctx, cx: number, cy: number) {
     }
   }
   ctx.restore();
+}
+var liftBubbleCanvas: HTMLCanvasElement;
+function drawLiftBubble(ctx: Ctx, cx: number, cy: number) {
+  if (!liftBubbleCanvas) {
+    var cv = document.createElement("canvas");
+    cv.width = cv.height = 32;
+    var g = cv.getContext("2d");
+    if (!g) return;
+    g.fillStyle = "rgba(110, 228, 246, 0.22)";
+    g.beginPath(); g.arc(16, 16, 12.5, 0, Math.PI * 2); g.fill();
+    drawBubble(g, 16, 16);
+    liftBubbleCanvas = cv;
+  }
+  ctx.drawImage(liftBubbleCanvas, cx - 16, cy - 16);
 }
 function drawBubblePop(ctx: Ctx, cx: number, cy: number, t: number) {
   /* v1.0 w13: hand-drawn 80×80 pop at the same scale(0.5) as the rest bubble. popTicks=10. */

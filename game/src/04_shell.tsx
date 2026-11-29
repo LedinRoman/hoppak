@@ -404,7 +404,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function heroOwned(i: number) { return CHARS[i].price === 0 || !!save.owned["char:" + i]; }
   function mapTip(id: string) {
     var s = mapInfo(id).special;
-    return s === "ice" ? t('map.effect_ice_boost') : s === "bounce" ? t('map.effect_bounce') : s === "lava" ? t('map.effect_lava') : s === "bubble" ? t('map.effect_bubble') : s === "grav" ? t('map.effect_gravity') : "";
+    return s === "ice" ? t('map.effect_ice_boost') : s === "bounce" ? t('map.effect_bounce') : s === "lava" ? t('map.effect_lava') : s === "bubble" ? t('map.effect_bubble_lift') : s === "grav" ? t('map.effect_gravity') : "";
   }
   function mapOpened(M: any) { return M.id === "jungle" ? t('map.jungle.opened') : t('map.opened', { name: M.name }); }
   function say(s: string) { flash = s; flashT = 90; flashPh = phase; }
@@ -1846,7 +1846,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   var ENCY_MOBS = ["blob", "trash", "bat", "hole", "ufo", "frog", "parrot", "snake", "monkey",
     "penguin", "owl", "frost", "wind", "armadillo", "salamander", "ashray", "cinderspirit",
-    "crab", "ray", "bob", "puffer", "whirl"];
+    "crab", "ray", "bob", "puffer", "whirl", "alien", "comet"];
   /* Neutral preview frames (parrot = wings mid, bat = base, snake = idle sway, monkey = idle). */
   var ENCY_MOB_FRAME: any = { blob: 0, trash: 0, bat: 1, hole: 0, ufo: 0, frog: 0, parrot: 1, snake: 1, monkey: 1, owl: 1 };
   var ENCY_ART = 64;
@@ -1866,21 +1866,13 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var out: any[] = [];
     for (var i = 0; i < MAPS.length; i++) {
       var M = MAPS[i];
-      if (!encyMapAvailable(M.id)) continue;
       var list = M.mobs || [];
       for (var j = 0; j < list.length; j++) if (list[j][0] === kind) out.push({ id: M.id, name: M.name, h: list[j][1] });
     }
     return out;
   }
-  function encyMapAvailable(id: string) { return id === "city" || id === "jungle" || id === "ice" || id === "lava" || id === "aqua"; }
   function encyMapItems() {
-    var out: any[] = [];
-    for (var i = 0; i < MAPS.length; i++) {
-      var M = MAPS[i];
-      var available = encyMapAvailable(M.id);
-      out.push({ type: "map", i: i, M: M, open: available && mapOpen(i), soon: !available });
-    }
-    return out;
+    return MAPS.map(function (M, i) { return { type: "map", i: i, M: M, open: mapOpen(i) }; });
   }
   function encyItems() {
     if (encyTab === "heroes") {
@@ -2276,12 +2268,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var nameLines = hudLines(name, "M", titleW, tightTitle);
     var body: string[] = [], extra: string[] = [], bi;
     if (!open) {
-      if (it.type === "map") {
-        if (it.soon) body = hudLines(t('common.soon'), "S", 152 - pad * 2);
-        else if (it.i > 0) {
-          body = hudLines(t('ency.map.need_m', { n: MAPS[it.i - 1].goal }), "S", 152 - pad * 2);
-          extra = hudLines(t('ency.map.need_prev'), "S", 152 - pad * 2);
-        }
+      if (it.type === "map" && it.i > 0) {
+        body = hudLines(t('ency.map.need_m', { n: MAPS[it.i - 1].goal }), "S", 152 - pad * 2);
+        extra = hudLines(t('ency.map.need_prev'), "S", 152 - pad * 2);
       } else if (it.type === "mob") {
         body = hudLines(t('ency.meet'), "S", 152 - pad * 2);
       }
@@ -2710,6 +2699,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (sy < viewY0() - 22 || sy > viewY1() + 10) continue;
       var blink = (w.tick + p.id * 41) % 170 < 6;
       var pose = p.alive ? animPose(p, w.tick * STEP * 1000) : "fall";
+      if (p.alive && p.bubbleLiftT > 0 && p.squash <= 3) pose = "idle";
       var drawHeroAt = function (xx: number) {
         var ox = p.x; p.x = xx;
         /* Render-only: while clinging, face into the field. p.face is used by dash/kick/net, so sim stays as-is. */
@@ -2717,7 +2707,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         drawFxBack(p, sy, cam, pose, faceDraw, w.tick);
         ctx.save();
         ctx.globalAlpha = p.id !== 0 ? remoteAlpha() : 1; /* own hero always opaque */
-        drawJumper(ctx, p.x, sy, p.look, faceDraw, pose, blink, p.alive, 1, "play");
+        drawJumper(ctx, p.x, sy, p.look, faceDraw, pose, blink, p.alive, 1, "play", false, p.freezeT);
         ctx.restore();
         if (p.id === 0) drawReadyPip(p, sy);
         drawFxFront(p, sy, w.tick);
@@ -2827,8 +2817,20 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (Math.min(rx, hx) < 0) drawHookLine(rx + LW, ry, hx + LW, hy);
     if (Math.max(rx, hx) >= LW) drawHookLine(rx - LW, ry, hx - LW, hy);
   }
-  function drawFxBack(p: any, sy: number, cam: number, pose?: string, faceDraw?: number, tick?: number) {
+  function drawFxBack(p: any, sy: number, cam: number, pose: string, faceDraw: number, tick: number) {
     var cx = Math.round(p.x + 6), cy = Math.round(sy + 8), k;
+    if (p.alive && p.bubbleLiftT > 0) {
+      var bubbleY = Math.round(sy + PH + 8);
+      drawLiftBubble(ctx, cx, bubbleY);
+      for (var b = 0; b < 2; b++) {
+        var driftY = 12 + ((tick + b * 5) % 10);
+        rect(ctx, cx + (b ? 5 : -7), bubbleY + driftY, 2, 2, "#9ae1ed");
+      }
+    }
+    var popAge = tick - p.bubblePopTick;
+    if (popAge >= 0 && popAge < BUBBLE.popTicks) {
+      drawBubblePop(ctx, wrapDrawX(p.bubblePopX - PW / 2, PW) + PW / 2, p.bubblePopY - cam, BUBBLE.popTicks - popAge);
+    }
     if (p.hookN > 0) drawPirateHook(p, sy, cam, pose, faceDraw);
     if (p.alive && p.iceT > 0) {
       var trail = fx64Sheet("iceTrail");
@@ -2872,7 +2874,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var cx = Math.round(p.x + 6), cy = Math.round(sy + 6);
     /* Robot and bonus share drawShieldAura (activation, idle, blink, break). Old dome ring is unused. */
     if (p.shieldT > 0) drawShieldAura(ctx, p, sy, tick);
-    if (p.freezeT > 0) { ctx.globalAlpha = 0.45; rect(ctx, p.x - 2, sy - 6, PW + 4, PH + 6, "#c8f8ff"); ctx.globalAlpha = 1; }
     if (p.rocketT > 0) {
       /* v1.0 w13: flame + baked smoke, anchored at the feet. -1 closes a 1 px boot gap. */
       var flame = typeof fx64Sheet === "function" ? fx64Sheet("rocketFlame") : null;

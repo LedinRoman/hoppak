@@ -69,6 +69,12 @@ ocean = {
     for kind, (fw, fh, ox, oy) in ocean_frames.items()
 }
 parts.append("Object.assign(MOB_SPRITES, " + json.dumps(ocean, separators=(",", ":")) + ");")
+space_frames = {"alien": (38, 46, -3.5, -9), "comet": (68, 40, -11, -6)}
+space = {
+    kind: dict(src=png_uri(art_dir / "space" / f"{kind}.png"), fw=fw, fh=fh, n=4, ox=ox, oy=oy, scale=0.5)
+    for kind, (fw, fh, ox, oy) in space_frames.items()
+}
+parts.append("Object.assign(MOB_SPRITES, " + json.dumps(space, separators=(",", ":")) + ");")
 parts.extend(Path(f"src/{name}.tsx").read_text(encoding="utf-8") for name in ("net", "profile", "04_shell"))
 Path("hoppak.page.tsx").write_text("\n".join(parts), encoding="utf-8")
 I18N

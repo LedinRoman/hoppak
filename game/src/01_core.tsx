@@ -43,6 +43,9 @@ var HURT_PAD_X = 1;
 var HURT_H = 24;
 var GRAVITY = 0.19;
 var JUMP_V = -5.55;
+var BUBBLE_LIFT_TICKS = 14, BUBBLE_LIFT_SPEED = 2;
+var PLAYER_FREEZE_TICKS = 75, PLAYER_FROST_GROW = 7, PLAYER_FROST_THAW = 10;
+var PLAYER_STATE_BUBBLE_LIFT = 32768;
 var JUMP_H = (JUMP_V * JUMP_V) / (2 * GRAVITY); /* ~81 px */
 var SPRING_V = -8.15;
 var STOMP_V = -5.2;
@@ -500,7 +503,7 @@ var MOBS: any = {
   magma: { b: "walk", w: 12, h: 8, gap: 0, plat: true, sp: 0.3, get name() { return t('mob.magma'); }, g: "f" },
   penguin: { b: "walk", w: 10, h: 11, gap: 0, plat: true, sp: 0.55, get name() { return t('mob.penguin'); }, g: "m" },
   crab: { b: "walk", w: 14, h: 8, gap: 0, plat: true, sp: 0.42, get name() { return t('mob.crab'); }, g: "m" },
-  alien: { b: "walk", w: 12, h: 9, gap: 0, plat: true, sp: 0.3, get name() { return t('mob.alien'); }, g: "m" },
+  alien: { b: "walk", w: 12, h: 14, gap: 0, plat: true, sp: 0.3, get name() { return t('mob.alien'); }, g: "m" },
   frog: { b: "hop", w: 12, h: 8, gap: 31, plat: true, get name() { return t('mob.frog'); }, g: "f" },
   monkey: { b: "throw", w: 12, h: 11, gap: 0, plat: true, get name() { return t('mob.monkey'); }, g: "f" },
   spitter: { b: "spit", w: 12, h: 10, gap: 0, plat: true, get name() { return t('mob.spitter'); }, g: "m" },
@@ -535,6 +538,7 @@ var VOLCANO_BEATS: any = {
 var HEAT_RING_WIDTH = 2;
 var PUFFER_CYCLE = 170, PUFFER_INFLATE = 110, PUFFER_RELEASE = 155;
 var WHIRL_CORE = 6, WHIRL_RANGE = 36;
+var COMET_WARN_TICKS = 20, COMET_TRAVEL_TICKS = 80;
 
 var FONT: any = {
   "0": [14, 17, 19, 21, 25, 17, 14], "1": [4, 12, 4, 4, 4, 4, 14], "2": [14, 17, 1, 2, 4, 8, 31],
@@ -1237,13 +1241,14 @@ function applyContrast(ctx: Ctx, pct: number, fn: any) {
 function applyBgContrast(ctx: Ctx, fn: any, mapId: string) {
   applyContrast(ctx, VISUAL_CONTRAST.bg + (mapId === "lava" ? 5 : 0), fn);
 }
-var LAVA_CONTRAST_BONUS = 7;
+var LAVA_CONTRAST_BONUS = 7, OCEAN_MOB_CONTRAST_BONUS = 10;
 function applyPlatContrast(ctx: Ctx, fn: any, mapId?: string) {
   applyContrast(ctx, VISUAL_CONTRAST.platforms + (mapId === "lava" ? LAVA_CONTRAST_BONUS : 0), fn);
 }
 function applyHeroContrast(ctx: Ctx, fn: any) { applyContrast(ctx, VISUAL_CONTRAST.hero, fn); }
 function applyMobContrast(ctx: Ctx, fn: any, mapId?: string) {
-  applyContrast(ctx, VISUAL_CONTRAST.mobs + (mapId === "lava" ? LAVA_CONTRAST_BONUS : 0), fn);
+  var bonus = mapId === "lava" ? LAVA_CONTRAST_BONUS : mapId === "aqua" ? OCEAN_MOB_CONTRAST_BONUS : 0;
+  applyContrast(ctx, VISUAL_CONTRAST.mobs + bonus, fn);
 }
 function applyCoinContrast(ctx: Ctx, fn: any) { applyContrast(ctx, VISUAL_CONTRAST.coins, fn); }
 function applyShieldContrast(ctx: Ctx, fn: any) { applyContrast(ctx, VISUAL_CONTRAST.shield, fn); }
@@ -1484,51 +1489,89 @@ function makeLook(kind: number, _color?: string, _hat?: string) {
   var b = CHARS[kind] || CHARS[0];
   return { id: b.id, name: b.name, hood: b.hood, kind: kind };
 }
-function drawJumper(ctx: Ctx, x: number, y: number, lk: any, face: number, pose: string, blink: boolean, alive: boolean, sc?: number, fine?: boolean | "play", locked?: boolean) {
-  if (locked) { drawJumperRaw(ctx, x, y, lk, face, pose, blink, alive, sc, fine, true); return; }
-  applyHeroContrast(ctx, function () { drawJumperRaw(ctx, x, y, lk, face, pose, blink, alive, sc, fine); });
+var heroFrostCache = new WeakMap();
+function heroFrostArt(spr: any, fw: number, cracks: boolean) {
+  var sheets = heroFrostCache.get(spr);
+  if (!sheets) { sheets = {}; heroFrostCache.set(spr, sheets); }
+  var key = cracks ? "cracks" : "rime";
+  if (sheets[key]) return sheets[key];
+  var cv = document.createElement("canvas");
+  cv.width = spr.naturalWidth || spr.width; cv.height = spr.naturalHeight || spr.height;
+  var g = cv.getContext("2d");
+  if (!g) return null;
+  g.drawImage(spr, 0, 0);
+  var image = g.getImageData(0, 0, cv.width, cv.height), d = image.data;
+  var row = cv.width * 4;
+  for (var i = 0; i < d.length; i += 4) {
+    if (!d[i + 3]) continue;
+    var x = (i / 4) % fw, y = Math.floor(i / row);
+    var exposed = x === 0 || !d[i - 1] || y === 0 || !d[i - row + 3];
+    var rime = exposed && (x + 2 * y) % 7 < 5;
+    var shade = (d[i] * 0.21 + d[i + 1] * 0.72 + d[i + 2] * 0.07) * 0.72;
+    var fissure = x - Math.round(fw * 0.48 + (y % 13 < 5 ? 2 : -1) + (y >> 3) % 3);
+    if (cracks && y > cv.height * 0.28 && y < cv.height * 0.78 && Math.abs(fissure) <= 1) {
+      d[i] = fissure === 0 ? 53 : 157;
+      d[i + 1] = fissure === 0 ? 97 : 216;
+      d[i + 2] = fissure === 0 ? 132 : 244;
+    } else {
+      d[i] = shade + (rime ? 116 : 21);
+      d[i + 1] = shade + (rime ? 172 : 67);
+      d[i + 2] = shade + (rime ? 191 : 100);
+    }
+  }
+  g.putImageData(image, 0, 0);
+  sheets[key] = cv;
+  return cv;
 }
-function drawJumperRaw(ctx: Ctx, x: number, y: number, lk: any, face: number, pose: string, blink: boolean, alive: boolean, sc?: number, fine?: boolean | "play", locked?: boolean) {
+function drawJumper(ctx: Ctx, x: number, y: number, lk: any, face: number, pose: string, blink: boolean, alive: boolean, sc?: number, fine?: boolean | "play", locked?: boolean, frostT?: number) {
+  if (locked) { drawJumperRaw(ctx, x, y, lk, face, pose, blink, alive, sc, fine, true); return; }
+  applyHeroContrast(ctx, function () { drawJumperRaw(ctx, x, y, lk, face, pose, blink, alive, sc, fine, false, frostT); });
+}
+function drawJumperRaw(ctx: Ctx, x: number, y: number, lk: any, face: number, pose: string, blink: boolean, alive: boolean, sc?: number, fine?: boolean | "play", locked?: boolean, frostT?: number) {
   var s = sc || 1;
   var mt: any = fine && ctx.getTransform ? ctx.getTransform() : null;
   if (!mt || !(mt.a > 0) || !(mt.d > 0) || mt.b || mt.c) { mt = null; x = Math.round(x); y = Math.round(y); }
   var flip = face < 0;
   var spr = heroSprite(lk.id);
   if (spr && locked) spr = spriteSilhouette(spr);
-  if (spr) {
-    var pn = !alive ? "ko" : pose === "idle" || !pose ? (blink ? "blink" : "idle") : pose;
-    var PL = posesFor(lk.id);
-    var fi = PL.indexOf(pn);
-    if (fi < 0 && POSE_FALLBACK[pn]) fi = PL.indexOf(POSE_FALLBACK[pn]);
-    if (fi < 0) fi = 0;
-    var fw = (spr.naturalWidth || spr.width) / PL.length, fh = spr.naturalHeight || spr.height;
-    var is64 = typeof HERO64 !== "undefined" && HERO64[lk.id];
-    /* 64-px sheets: 1 art px = 0.5 game px, no stretch (cell may be 65 art tall). Feet at the hitbox bottom. */
-    var dw = is64 ? fw * 0.5 * s : SPR_CW * s, dh = is64 ? fh * 0.5 * s : SPR_CH * s, cx = x + 6 * s, by = y + 16 * s;
-    if (mt) {
-      /* The UI uses whole art-pixel steps. In play, keep the world size and snap
-         the anchor and extent to device pixels so the sampling grid stays stable. */
-      var gpa = dw / fw; /* game px per art px */
-      var k = Math.max(1, Math.round(mt.a * gpa));
-      var dcx = Math.round(mt.a * cx + mt.e), dby = Math.round(mt.d * by + mt.f);
-      var sizeX = fine === "play" ? Math.max(1, Math.round(dw * mt.a)) : fw * k;
-      var sizeY = fine === "play" ? Math.max(1, Math.round(dh * mt.d)) : fh * k;
-      var ax = fine === "play" ? Math.round(SPR_AX * s * sizeX / dw) : Math.round(SPR_AX * s / gpa) * k;
-      ctx.save();
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.imageSmoothingEnabled = false;
-      if (flip) { ctx.translate(dcx, 0); ctx.scale(-1, 1); }
-      ctx.drawImage(spr, fi * fw, 0, fw, fh, (flip ? 0 : dcx) - ax, dby - sizeY, sizeX, sizeY);
-      ctx.restore();
-      return;
-    }
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    if (flip) { ctx.translate(cx, 0); ctx.scale(-1, 1); ctx.drawImage(spr, fi * fw, 0, fw, fh, -SPR_AX * s, by - dh, dw, dh); }
-    else ctx.drawImage(spr, fi * fw, 0, fw, fh, cx - SPR_AX * s, by - dh, dw, dh);
-    ctx.restore();
-    return;
+  if (!spr) return;
+  var pn = !alive ? "ko" : pose === "idle" || !pose ? (blink ? "blink" : "idle") : pose;
+  var PL = posesFor(lk.id);
+  var fi = PL.indexOf(pn);
+  if (fi < 0 && POSE_FALLBACK[pn]) fi = PL.indexOf(POSE_FALLBACK[pn]);
+  if (fi < 0) fi = 0;
+  var fw = (spr.naturalWidth || spr.width) / PL.length, fh = spr.naturalHeight || spr.height;
+  var is64 = typeof HERO64 !== "undefined" && HERO64[lk.id];
+  /* Native 64-px sheets are drawn at half size in world units, anchored at the feet. */
+  var dw = is64 ? fw * 0.5 * s : SPR_CW * s, dh = is64 ? fh * 0.5 * s : SPR_CH * s;
+  var cx = x + 6 * s, by = y + 16 * s, ax = SPR_AX * s;
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  if (mt) {
+    /* Keep gameplay size and snap the anchor and extent to device pixels. */
+    var gpa = dw / fw;
+    var k = Math.max(1, Math.round(mt.a * gpa));
+    cx = Math.round(mt.a * cx + mt.e); by = Math.round(mt.d * by + mt.f);
+    dw = fine === "play" ? Math.max(1, Math.round(dw * mt.a)) : fw * k;
+    dh = fine === "play" ? Math.max(1, Math.round(dh * mt.d)) : fh * k;
+    ax = fine === "play" ? Math.round(ax * dw / (fw * gpa)) : Math.round(ax / gpa) * k;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
+  if (flip) { ctx.translate(cx, 0); ctx.scale(-1, 1); }
+  var dx = (flip ? 0 : cx) - ax, dy = by - dh;
+  ctx.drawImage(spr, fi * fw, 0, fw, fh, dx, dy, dw, dh);
+  if (alive && frostT > 0) {
+    var frosted = heroFrostArt(spr, fw, frostT <= PLAYER_FROST_THAW);
+    if (frosted) {
+      var box = spriteFrameBox(lk.id, pn);
+      var top = box ? box.minY : 0;
+      var grow = Math.min(1, (PLAYER_FREEZE_TICKS - frostT + 2) / PLAYER_FROST_GROW);
+      var height = top + Math.round((fh - top) * grow);
+      ctx.globalAlpha *= frostT <= PLAYER_FROST_THAW ? 0.40 + 0.45 * frostT / PLAYER_FROST_THAW : 0.85;
+      ctx.drawImage(frosted, fi * fw, 0, fw, height, dx, dy, dw, dh * height / fh);
+    }
+  }
+  ctx.restore();
 }
 
 /* ===== v0.57 visual helpers (Hopper Design) — integer base pixels ===== */

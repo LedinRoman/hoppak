@@ -123,6 +123,7 @@
   "map.city.name": "CITY",
   "map.effect_bounce": "MORE SPRINGS",
   "map.effect_bubble": "BUBBLES",
+  "map.effect_bubble_lift": "BUBBLE LIFT",
   "map.effect_gravity": "LOW GRAVITY",
   "map.effect_ice_boost": "ICE: SIDE BOOST",
   "map.effect_lava": "HOT PLATFORMS",

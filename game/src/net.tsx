@@ -465,19 +465,32 @@ var NET: any = (function () {
       (p.freezeT > 0 ? 512 : 0) | (p.magnetT > 0 ? 1024 : 0) | (p.wall < 0 ? 2048 : 0) |
       (p.shieldT > 0 && p.shieldT <= SHIELD_BLINK_T ? 4096 : 0) |
       /* v0.59: ninja wall ability on (8192) and its last-1.2 s blink (16384); old clients ignore both */
-      (p.wallT > 0 ? 8192 : 0) | (p.wallT > 0 && p.wallT <= WALL_BLINK_T ? 16384 : 0);
+      (p.wallT > 0 ? 8192 : 0) | (p.wallT > 0 && p.wallT <= WALL_BLINK_T ? 16384 : 0) |
+      (p.bubbleLiftT > 0 ? PLAYER_STATE_BUBBLE_LIFT : 0);
   }
-  function applyFlags(p: any, ps: number) {
+  function applyFlags(w: any, p: any, ps: number) {
     p.abFx = ps & 1 ? 5 : 0; p.squash = ps & 2 ? 4 : 0; p.domeT = ps & 4 ? 100 : 0;
     p.shieldT = ps & 8 ? (ps & 4096 ? 40 : 120) : 0;
     p.rocketT = ps & 16 ? 10 : 0; p.wall = ps & 32 ? (ps & 2048 ? -1 : 1) : 0; p.wallT = ps & 8192 ? (ps & 16384 ? 30 : 120) : (p.wall ? 10 : 0); p.dashT = ps & 64 ? 5 : 0;
-    p.poundT = ps & 128 ? 5 : 0; p.hookN = 0; p.freezeT = ps & 512 ? 5 : 0; p.magnetT = ps & 1024 ? 100 : 0;
+    p.poundT = ps & 128 ? 5 : 0; p.hookN = 0; p.magnetT = ps & 1024 ? 100 : 0;
+    if (ps & 512) {
+      if (!p.freezeT) p.freezeStartedTick = w.tick;
+      p.freezeT = Math.max(1, PLAYER_FREEZE_TICKS - (w.tick - p.freezeStartedTick));
+    } else if (p.freezeT) {
+      p.freezeT = 0;
+      if (p.alive) shedPlayerFrost(w, p);
+    }
+    if (ps & PLAYER_STATE_BUBBLE_LIFT) p.bubbleLiftT = 1;
+    else if (p.bubbleLiftT > 0) {
+      if (p.alive) popBubbleLift(w, p);
+      else p.bubbleLiftT = 0;
+    }
   }
   function lerpX(a: number, b: number, t: number) {
     var d = b - a; if (d > LW / 2) d -= LW; if (d < -LW / 2) d += LW;
     var x = a + d * t; if (x < -PW) x += LW; if (x > LW) x -= LW; return x;
   }
-  function interp(p: any, b: any[], rt: number) {
+  function interp(w: any, p: any, b: any[], rt: number) {
     if (!b || !b.length) return;
     var s0 = b[0], s1: any = null;
     for (var i = 0; i < b.length; i++) { if (b[i].t <= rt) s0 = b[i]; else { s1 = b[i]; break; } }
@@ -493,7 +506,7 @@ var NET: any = (function () {
     p.x = x; p.y = y; p.vx = vx; p.vy = vy; p.face = s0.f;
     p.maxH = Math.max(p.maxH, last.m);
     if (p.alive && !last.a) p.alive = false;
-    applyFlags(p, s0.ps);
+    applyFlags(w, p, s0.ps);
     var cy = p.y - LH * 0.42; if (cy < p.camY) p.camY = cy;
   }
   /** Per frame, after the local ticks: send own state, place remote heroes, apply relayed events, end the round. */
@@ -538,7 +551,7 @@ var NET: any = (function () {
       if (!mo.alive && !mo.netSent) { mo.netSent = true; if (!mo.netRemote) send("ev", { e: "mob", id: mobId(mo) }); }
     }
     var rt = serverNow() - NET_DELAY_MS;
-    for (var i = 1; i < w.players.length; i++) { var p = w.players[i]; if (p.remote) interp(p, N.buf[p.pid], rt); }
+    for (var i = 1; i < w.players.length; i++) { var p = w.players[i]; if (p.remote) interp(w, p, N.buf[p.pid], rt); }
     while (N.events.length) {
       var e = N.events.shift(), rp = byPid(w, e.pid);
       if (e.e === "mob") {
@@ -583,16 +596,17 @@ var NET: any = (function () {
       return;
     }
     if (pl.type !== "break" && pl.type !== "lava" && pl.type !== "bubble") return;
+    var bubble = pl.type === "bubble";
     if (kind === "brk") {
       if (pl.broken) return;
       pl.broken = true;
-      pl.breakT = 14;
-      spawnParts(w, pl.x + pl.w / 2, pl.y + 2, 8, C.brk, 2, 0.2, 2);
+      pl.breakT = bubble ? 0 : 14;
+      if (!bubble) spawnParts(w, pl.x + pl.w / 2, pl.y + 2, 8, C.brk, 2, 0.2, 2);
     } else {
       pl.broken = false;
       pl.breakT = 0;
-      pl.restoreT = 16;
-      spawnParts(w, pl.x + pl.w / 2, pl.y, 6, C.brkRim, 1.4, -0.04, 1);
+      pl.restoreT = bubble ? 0 : 16;
+      spawnParts(w, pl.x + pl.w / 2, pl.y, 6, bubble ? "#88f8ff" : C.brkRim, 1.4, -0.04, 1);
     }
   }
   function byPid(w: any, pid: number) {

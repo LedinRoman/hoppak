@@ -514,6 +514,7 @@ function newPlayer(i: number, kind: number, look: any, x: number, isBot: boolean
     id: i, kind: kind, name: CHARS[kind].name, look: look,
     x: x, y: -PH, vx: 0, vy: 0, prevY: -PH, alive: true, maxH: 0, isBot: isBot,
     face: 1, squash: 0, iceT: 0, gravT: 0, camY: -LH + 70, place: 0, why: "",
+    bubbleLiftT: 0, bubbleJumpV: JUMP_V, bubblePopTick: -BUBBLE.popTicks, bubblePopX: 0, bubblePopY: 0,
     bias: [0, -14, 14, 6][i], react: [1, 3, 4, 5][i], tgt: null, botDir: 0,
     abCharge: CHARS[kind].need, abFx: 0, hookT: 0, hookN: 0, hookFx: 0, hx0: 0, hy0: 0, htx: 0, hty: 0, hookPl: null, hookMob: null,
     teleT: 0, teleN: 0, tx0: 0, ty0: 0, ttx: 0, tty: 0,
@@ -671,7 +672,7 @@ function killPlayer(w: any, p: any, why: string) {
   p.alive = false;
   p.vy = -2.5;
   p.why = why;
-  p.grabT = 0; p.wallT = 0; p.wall = 0;
+  p.grabT = 0; p.wallT = 0; p.wall = 0; p.bubbleLiftT = 0;
   spawnParts(w, p.x + 6, p.y + 8, 14, p.look.hood, 2.8, 0.1);
   if (p.id === 0) { w.shake = 8; hopSfx("death"); }
 }
@@ -687,15 +688,27 @@ function useShield(w: any, p: any) {
 /* any harmful touch: shield absorbs one hit, otherwise KO */
 function hurt(w: any, p: any, why: string, mo: any) {
   if (!p.alive || invuln(p)) return;
-  if (useShield(w, p)) { if (mo && mo.b !== "pull") killMob(w, mo, p, true); if (why === "hole" || why === "whirl") p.vy = JUMP_V * 1.1; return; }
+  if (useShield(w, p)) {
+    if (mo && mo.b !== "pull") killMob(w, mo, p, true);
+    if (why === "hole" || why === "whirl") {
+      if (p.bubbleLiftT > 0) popBubbleLift(w, p);
+      p.vy = JUMP_V * 1.1;
+    }
+    return;
+  }
   killPlayer(w, p, why === "mob" && mo && mo.kind ? "mob:" + mo.kind : why);
 }
-function freezePlayer(w: any, p: any) {
+function freezePlayer(w: any, p: any, x: number, y: number) {
   if (!p.alive || invuln(p)) return;
   if (useShield(w, p)) return;
-  p.freezeT = 75;
-  spawnParts(w, p.x + 6, p.y + 6, 10, "#c8f8ff", 2, 0.02, 1);
+  p.freezeT = PLAYER_FREEZE_TICKS;
+  spawnParts(w, x, y, 6, "#d1f6ff", 3.2, 0.1, 1);
+  spawnParts(w, x, y, 4, "#82caef", 2.4, 0.1, 2);
   if (p.id === 0) toast(w, t('play.frozen'));
+}
+function shedPlayerFrost(w: any, p: any) {
+  spawnParts(w, p.x + 3, p.y + 5, 4, "#b2eaff", 2.5, 0.13, 1);
+  spawnParts(w, p.x + PW - 3, p.y + 8, 4, "#78bde2", 2.8, 0.14, 2);
 }
 function grabPlayer(w: any, p: any, mo: any) {
   if (!p.alive || invuln(p) || mo.cool > 0) return;
@@ -714,6 +727,12 @@ function hasLandablePlat(w: any, p: any) {
     if (q.y + 3 >= (p.prevY + PH) - 2 && q.y <= feet + reach && overlapsX(p.x + LAND_PAD_X, PW - LAND_PAD_X * 2, q.x, q.w)) return true;
   }
   return false;
+}
+function popBubbleLift(w: any, p: any) {
+  p.bubbleLiftT = 0;
+  p.bubblePopTick = w.tick;
+  p.bubblePopX = p.x + PW / 2;
+  p.bubblePopY = p.y + PH + 8;
 }
 function landOn(w: any, p: any, pl: any) {
   p.y = pl.y - PH;
@@ -737,12 +756,13 @@ function landOn(w: any, p: any, pl: any) {
     if (p.id === 0) w.shake = 4;
     spawnParts(w, pl.x + pl.w / 2, pl.y, 10, "#ff9030", 2.6, 0.12, 2);
   } else if (pl.type === "bubble") {
-    p.vy = -6.9;
+    p.bubbleLiftT = BUBBLE_LIFT_TICKS;
+    p.bubbleJumpV = p.poundT > 0 ? JUMP_V * 1.42 : JUMP_V;
+    p.vy = -BUBBLE_LIFT_SPEED;
     pl.broken = true;
-    pl.breakT = 10;
     if (w.net) { pl.netTell = 1; pl.netKind = "bubble"; }
     else pl.respawnT = 75;
-    spawnParts(w, pl.x + pl.w / 2, pl.y, 10, "#88f8ff", 2.2, -0.04, 2);
+    spawnParts(w, p.x + PW / 2, pl.y, 4, "#a8edff", 1.2, -0.04, 1);
   } else if (pl.type === "grav") {
     p.vy = -6.3;
     p.gravT = 36;
@@ -761,8 +781,10 @@ function landOn(w: any, p: any, pl: any) {
   }
   if (p.poundT > 0) {
     p.poundT = 0;
-    p.ramFx = 20; /* render-only: knight impact / launch frames */
-    p.vy = Math.min(p.vy, JUMP_V * 1.42); /* risk -> reward: ~2x normal jump height */
+    if (!p.bubbleLiftT) {
+      p.ramFx = 20; /* render-only: knight impact / launch frames */
+      p.vy = Math.min(p.vy, JUMP_V * 1.42); /* risk -> reward: ~2x normal jump height */
+    }
     if (p.id === 0) w.shake = 7;
     spawnParts(w, p.x + 6, pl.y, 14, "#ffd046", 3, 0.1, 2);
   }
@@ -774,7 +796,7 @@ function landOn(w: any, p: any, pl: any) {
     spawnParts(w, pl.x + pl.w / 2, pl.y + 2, 4, C.brkRim, 1.6, 0.22, 1);
   }
   /* Takeoff: every landing here is the bounce that leaves the platform. */
-  if (p.id === 0) hopSfx("jump");
+  if (p.id === 0 && !p.bubbleLiftT) hopSfx("jump");
 }
 function isTargetableMob(mo: any) {
   return mo.alive && mo.b !== "wind" && mo.b !== "pull";
@@ -1133,8 +1155,9 @@ function tickWorld(w: any, inputs: any) {
       }
     } else if (b === "comet") {
       mo.cT -= sf;
-      if (mo.st === "wait") { if (mo.cT <= 0) { mo.st = "go"; mo.cT = 80; mo.vx = 2.6 * mo.dir; } }
-      else {
+      if (mo.st === "wait" && mo.cT <= 0) { mo.st = "warn"; mo.cT = COMET_WARN_TICKS; }
+      else if (mo.st === "warn" && mo.cT <= 0) { mo.st = "go"; mo.cT = COMET_TRAVEL_TICKS; mo.vx = 2.6 * mo.dir; }
+      else if (mo.st === "go") {
         mo.x = mod(mo.x + mo.vx * sf + 6, LW + 12) - 6;
         if (mo.cT <= 0) { mo.st = "wait"; mo.cT = 75; mo.vx = 0; mo.dir = -mo.dir; }
       }
@@ -1164,7 +1187,7 @@ function tickWorld(w: any, inputs: any) {
     if (p.shieldT > 0) p.shieldT--;
     if (p.magnetT > 0) p.magnetT--;
     if (p.invT > 0) p.invT--;
-    if (p.freezeT > 0) p.freezeT--;
+    if (p.freezeT > 0 && --p.freezeT === 0) shedPlayerFrost(w, p);
     if (p.dashT > 0) p.dashT--;
     var inp = inputs[p.id] || { dir: 0, ax: 0 };
     if (p.teleFx > 0) p.teleFx--;
@@ -1177,6 +1200,7 @@ function tickWorld(w: any, inputs: any) {
       p.vy = JUMP_V * 0.97; p.vx = -wsd * 2.6; p.face = -wsd; p.wall = 0; p.squash = 4; p.x += -wsd * 2;
       spawnParts(w, wsd < 0 ? 1 : LW - 1, p.y + 10, 6, "#d8f0ff", 1.6, 0.05, 1);
     } else if (inp.ab) useAbility(w, p);
+    if (p.bubbleLiftT > 0 && (p.teleN > 0 || p.hookN > 0 || p.rocketT > 0 || p.dashT > 0 || p.poundT > 0 || p.grabT > 0 || p.wall)) popBubbleLift(w, p);
     if (p.teleN > 0) {
       p.teleT++;
       var tu = p.teleT / p.teleN;
@@ -1291,7 +1315,8 @@ function tickWorld(w: any, inputs: any) {
       p.rocketT--;
       p.vy = -8.2;
       if (w.tick % 2 === 0) spawnParts(w, p.x + 6, p.y + PH + 2, 2, w.tick % 4 ? "#ffd046" : "#ff7830", 1.2, 0.1, 2);
-    } else if (p.poundT > 0) p.vy = Math.max(p.vy, 7.5);
+    } else if (p.bubbleLiftT > 0) p.vy = -BUBBLE_LIFT_SPEED;
+    else if (p.poundT > 0) p.vy = Math.max(p.vy, 7.5);
     else p.vy = Math.min(p.vy + grav, 6.5);
     p.x += p.vx;
     p.y += p.vy;
@@ -1306,6 +1331,12 @@ function tickWorld(w: any, inputs: any) {
       if (p.x > LW) p.x -= LW;
     }
     if (p.squash > 0) p.squash--;
+    if (p.bubbleLiftT > 0 && --p.bubbleLiftT === 0) {
+      popBubbleLift(w, p);
+      p.vy = p.bubbleJumpV;
+      if (p.bubbleJumpV < JUMP_V) p.ramFx = 20;
+      if (p.id === 0) hopSfx("jump");
+    }
     if (p.vy > 0) {
       var feet = p.y + PH, pf = p.prevY + PH;
       for (k = 0; k < w.platforms.length; k++) {
@@ -1371,7 +1402,7 @@ function tickWorld(w: any, inputs: any) {
       if (overlapsX(p.x + HURT_PAD_X, PW - HURT_PAD_X * 2, bl.x - 1, 3) && bl.y + 4 > p.y + PH - HURT_H && bl.y < p.y + PH) {
         if (invuln(p)) { bl.life = 0; continue; }
         bl.life = 0;
-        if (bl.kind === "ice") freezePlayer(w, p);
+        if (bl.kind === "ice") freezePlayer(w, p, p.x + PW / 2 + wrapDx(bl.x - (p.x + PW / 2)), clamp(bl.y + 3, p.y + PH - HURT_H, p.y + PH));
         else hurt(w, p, "shot", null);
         if (!p.alive) break;
       }
