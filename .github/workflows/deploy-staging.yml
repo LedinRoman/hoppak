@@ -6,8 +6,11 @@ on:
     paths:
       - 'game/**'
       - 'scripts/deploy-stage.sh'
+      - 'scripts/publish-prod-client.py'
+      - 'deploy/releases/**'
       - 'deploy/caddy/**'
       - '.github/workflows/deploy-staging.yml'
+      - '.github/workflows/deploy-prod.yml'
   workflow_dispatch:
 
 concurrency:
