@@ -1182,10 +1182,11 @@ async function admin(base, body) {
     console.log('PASS 12: every stable row is within jump reach');
 
     const tele = await pg.evaluate(() => window.__hoppak.mageProbe());
-    assert.ok(tele.n > 0, 'teleport is interpolated');
-    assert.ok(Math.abs(tele.y1 - tele.tty) > 2, 'first tick is not a snap');
-    assert.ok(Math.abs(tele.y2 - tele.y0) > 0, 'mage moves during the blend');
-    console.log('PASS 13: mage teleport blends');
+    assert.ok(tele.n > 0, 'teleport has a cast animation');
+    assert.strictEqual(tele.y1, tele.y0, 'mage casts in place');
+    assert.strictEqual(tele.y2, tele.y0, 'mage stays at the origin mid-cast');
+    assert.ok(tele.rise >= 40 && tele.rise <= 50 && tele.landed && tele.alive, JSON.stringify(tele));
+    console.log('PASS 13: mage teleports 40–50 m to a platform after a short cast');
 
     const flash = await pg.evaluate(() => {
       window.__hoppak.setHero(0);

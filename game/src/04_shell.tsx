@@ -702,7 +702,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     menuLay.chip = { x: 3, y: rowY, w: CHIP, h: CHIP };
     menuLay.hit = { x: 0, y: top, w: Math.max(hitH, hitW), h: hitH };
   }
-  function drawPrice(x: number, y: number, amount: number, color: string, align: string, label?: string) {
+  function drawPrice(x: number, y: number, amount: number, color: string, align: string, label?: string, maxWidth = Infinity) {
     var marker = "\ue000";
     // Older server catalogs still put a bullet before the coin amount.
     var caption = label ? t(label, { n: marker }).replace(/●/g, " ") : marker;
@@ -711,6 +711,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var suffixW = suffix ? textWidth(suffix, TYPE.M) + 4 : 0;
     var coin = 12, num = String(amount), numW = textWidth(num, TYPE.M);
     var width = prefixW + coin + 2 + numW + suffixW;
+    if (width > maxWidth) {
+      prefix = suffix = "";
+      prefixW = suffixW = 0;
+      width = coin + 2 + numW;
+    }
     var left = Math.round(align === "right" ? x - width : x - width / 2);
     if (prefix) drawText(ctx, prefix, left, y, color, TYPE.M, "left");
     if (!drawCoin64Ui(ctx, left + prefixW, y - 2, coin)) drawCoin(ctx, left + prefixW + 3, y, 0);
@@ -727,9 +732,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (on) fill = mixHex(fill, "#ffffff", 0.2);
     box(ctx, x, y, w, h, fill, lack ? "#8a8498" : C.cream);
     if (on) rect(ctx, x + 1, y + h - 2, w - 2, 1, "rgba(0,0,0,0.35)");
-    var lab = lack ? 'shop.need' : wait ? 'shop.confirm' : 'shop.buy';
+    var lab = lack ? (w < 100 ? 'shop.need_short' : 'shop.need') : wait ? 'shop.confirm' : 'shop.buy';
     drawPrice(x + w / 2, y + Math.round((h - 7 * TYPE.M) / 2) + (on ? 1 : 0),
-              lack ? price - save.coins : price, lack ? TYPECOL.muted : TYPECOL.ink, "center", lab);
+              lack ? price - save.coins : price, lack ? TYPECOL.muted : TYPECOL.ink, "center", lab, w - 6);
   }
   function tryBuy(id: string, price: number, apply: any) {
     if (save.coins < price) return;
@@ -739,7 +744,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function usesProfileWallet() { return typeof PROFILE !== "undefined" && !!PROFILE.apiOrigin(); }
   var SECOND_LIFE_ITEM = { id: "second-life", key: SECOND_LIFE_KEY, stock: "secondLife", price: SECOND_LIFE_PRICE, text: "second_life" };
   var START_BOOST_ITEM = { id: "start-boost", key: START_BOOST_KEY, stock: "startBoost", price: START_BOOST_PRICE, text: "start_boost" };
-  var SHOP_ITEMS = [START_BOOST_ITEM, SECOND_LIFE_ITEM];
+  var COOLANT_ITEM = { id: "coolant", key: COOLANT_KEY, stock: "coolant", price: COOLANT_PRICE, text: "coolant" };
+  var SHOP_ITEMS = [START_BOOST_ITEM, SECOND_LIFE_ITEM, COOLANT_ITEM];
   type ShopItem = typeof SECOND_LIFE_ITEM;
 
   function shopItemPrice(item: ShopItem) {
@@ -792,28 +798,44 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         return true;
       };
     }
-    if (selection[START_BOOST_ITEM.id] && shopItemStock(START_BOOST_ITEM)) {
-      if (usesProfileWallet()) requestStartBoost(run, hero);
-      else {
-        save.startBoost = shopItemStock(START_BOOST_ITEM) - 1;
-        writeSave(save);
-        applyStartBoost(run);
+    var starting = [START_BOOST_ITEM, COOLANT_ITEM].filter(function (item) {
+      return selection[item.id] && shopItemStock(item) > 0;
+    });
+    if (usesProfileWallet()) {
+      if (starting.length) {
+        run.startingItems = starting;
+        requestStartingBonuses(run, hero);
       }
+    } else if (starting.length) {
+      for (var item of starting) {
+        save[item.stock] = shopItemStock(item) - 1;
+        applyStartingBonus(run, item);
+      }
+      writeSave(save);
     }
   }
-  function requestStartBoost(run: any, hero: number) {
-    run.boostRetry = false;
-    run.boostPending = true;
-    var onClaim = function (used: boolean | null) {
-      run.boostPending = false;
+  function applyStartingBonus(run: any, item: ShopItem) {
+    if (item.key === COOLANT_KEY) run.players[0].coolant = true;
+    else {
+      applyStartBoost(run);
+      hopSfx("spring");
+    }
+  }
+  function requestStartingBonuses(run: any, hero: number) {
+    run.startBonusesRetry = false;
+    run.startBonusesPending = true;
+    var items: ShopItem[] = run.startingItems;
+    Promise.all(items.map(function (item) {
+      return PROFILE.useStartingBonus(run, hero, item.key).catch(function () { return null; });
+    })).then(function (used) {
+      run.startBonusesPending = false;
       if (world !== run || phase !== "play" || run.paid) return;
-      if (used === null) { run.boostRetry = true; return; }
-      if (used) {
-        applyStartBoost(run);
-        hopSfx("spring");
-      }
-    };
-    PROFILE.useStartBoost(run, hero).then(onClaim, function () { onClaim(null); });
+      run.startingItems = items.filter(function (_item, i) { return used[i] === null; });
+      run.startBonusesRetry = run.startingItems.length > 0;
+      items.forEach(function (item, i) {
+        if (used[i] === true) applyStartingBonus(run, item);
+      });
+    });
   }
   function abBar() {
     var coinW = 28;
@@ -921,7 +943,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   function goMenu() {
     /* Same payout as a finished run: map record, profile best, and the usual coins. No second pay once world.paid. */
-    if (phase === "play" && world && !world.paid && !world.boostPending && !world.boostRetry) payout();
+    if (phase === "play" && world && !world.paid && !world.startBonusesPending && !world.startBonusesRetry) payout();
     bonusPicker = null;
     phase = "menu"; world = null; showSet = false; showProf = false; campCard = -1; encyCard = -1; paused = false; landPause = false; manualPause = false; fieldLocked = false; resize();
   }
@@ -990,7 +1012,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       }
       return;
     }
-    if (id === "boost:retry" && phase === "play" && world.boostRetry) { requestStartBoost(world, world.players[0].kind); return; }
+    if (id === "bonuses:retry" && phase === "play" && world.startBonusesRetry) { requestStartingBonuses(world, world.players[0].kind); return; }
     if (id === "ency") { showSet = false; showProf = false; phase = "ency"; encyCard = -1; encyPage = 0; encyScroll = 0; return; }
     if (id.indexOf("ency:tab:") === 0) { encyTab = id.slice(9); encyCard = -1; encyPage = 0; encyScroll = 0; return; }
     if (id.indexOf("ency:card:") === 0) { var ei = parseInt(id.slice(10), 10); if (!isNaN(ei)) encyCard = ei; return; }
@@ -1038,7 +1060,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       showSet = false; campCard = -1; encyCard = -1; phase = "menu"; return;
     }
     if (id === "go") { chooseRunBonuses(t('lobby.start'), function (bonuses) { startSquad(undefined, bonuses); }); return; }
-    if (id === "pause") { if (phase === "play" && !paused && !world.secondLifePending && !world.boostPending && !world.boostRetry) { paused = true; manualPause = true; lastAbilityTap = null; acc = 0; uiAcc = 0; lastT = -1; } return; }
+    if (id === "pause") { if (phase === "play" && !paused && !world.secondLifePending && !world.startBonusesPending && !world.startBonusesRetry) { paused = true; manualPause = true; lastAbilityTap = null; acc = 0; uiAcc = 0; lastT = -1; } return; }
     if (id === "resume") { startResumeCountdown(); return; }
     if (id === "font") { phase = "font"; return; }
     if (id === "rematch") {
@@ -1144,7 +1166,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       encyDrag = { y: loc.y, s0: encyScroll, moved: false };
     }
     if (phase !== "play") return;
-    if (paused) return;
+    if (paused || world.startBonusesRetry) return;
     if (id === "ab" || id === "pause") return;
     var active = Object.keys(pointers);
     if (active.length) {
@@ -1201,7 +1223,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         var sdx = loc.x - sw.sx, sdy = loc.y - sw.sy;
         if (Math.abs(sdx) >= 18 && Math.abs(sdx) > Math.abs(sdy)) NET.cycleWatch(world, sdx < 0 ? -1 : 1);
       }
-      if (paused) { if (id === "resume" || id === "menu" || (id === "vol:mute" && pressId === id)) activate(id); }
+      if (world.startBonusesRetry && !paused) { if ((id === "bonuses:retry" || id === "menu") && pressId === id) activate(id); }
+      else if (paused) { if (id === "resume" || id === "menu" || (id === "vol:mute" && pressId === id)) activate(id); }
       else if (id === "pause" && pressId === "pause") activate("pause");
       else if (id === "ab" && pressId === "ab") requestAbility();
       else if (sw) {
@@ -1801,8 +1824,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function drawBonusPicker(picker: NonNullable<typeof bonusPicker>) {
     hits = [];
     dimView(ctx, "rgba(8,6,20,0.64)");
-    var x = colX(), y = Math.round((viewY0() + viewY1() - 136) / 2);
-    box(ctx, x, y, 152, 136, C.navy, C.gold);
+    var h = 76 + SHOP_ITEMS.length * 30;
+    var x = colX(), y = Math.round((viewY0() + viewY1() - h) / 2);
+    box(ctx, x, y, 152, h, C.navy, C.gold);
     drawText(ctx, t('run_bonuses.title'), LW / 2, y + 10, TYPECOL.accent, TYPE.L, "center");
     for (var i = 0; i < SHOP_ITEMS.length; i++) {
       var item = SHOP_ITEMS[i], stock = shopItemStock(item), checked = stock > 0 && !!picker.selection[item.id];
@@ -1819,8 +1843,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         rect(ctx, x + 132, rowY + 10, 2, 4, INK);
       }
     }
-    btn("bonus:cancel", x + 7, y + 98, 42, 24, C.navy, t('common.back'));
-    btn("bonus:confirm", x + 53, y + 98, 92, 24, C.mint, picker.label, TYPECOL.ink);
+    btn("bonus:cancel", x + 7, y + h - 38, 42, 24, C.navy, t('common.back'));
+    btn("bonus:confirm", x + 53, y + h - 38, 92, 24, C.mint, picker.label, TYPECOL.ink);
   }
   function drawItemShop() {
     drawBg(ctx, MENU_CAM(), ui, save.bg, true);
@@ -1830,39 +1854,48 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var bottomInset = Math.round(insetBottomUiCss() / Math.max(0.01, cssScale || 1));
     var backY = LH - 34 - bottomInset;
     var descriptions = SHOP_ITEMS.map(function (item) { return typeLines(t(item.text + ".shop_description"), "M", 140); });
-    var lines = descriptions[0].length + descriptions[1].length;
-    var compact = 2 * 61 + lines * 9 + 6 > backY - y - 4;
-    var row = compact ? 17 : 20, lineStep = compact ? 8 : 9;
+    var fullHeight = descriptions.reduce(function (h, lines) { return h + 69 + lines.length * 9; }, 5 * (SHOP_ITEMS.length - 1));
+    var compact = fullHeight > backY - y - 4;
+    var row = compact ? 18 : 20, lineStep = compact ? 8 : 9;
     for (var i = 0; i < SHOP_ITEMS.length; i++) {
       var item = SHOP_ITEMS[i], id = "items:" + item.id;
       var description = descriptions[i], price = shopItemPrice(item), count = shopItemStock(item);
       var pending = usesProfileWallet() && PROFILE.pendingConsumable(item.key);
-      var quantity = pending ? pending.quantity : shopItemQuantity(item, price);
+      var quantity = String(pending ? pending.quantity : shopItemQuantity(item, price));
       var quantityY = y + 23 + description.length * lineStep;
-      var buttonY = quantityY + row + 2;
+      var buttonY = compact ? quantityY : quantityY + row + 2;
+      var quantityX = x + (compact ? 6 : 77), controlW = compact ? 16 : 18;
+      var countW = compact ? Math.max(20, tinyWidth(quantity) + 4) : 32;
+      var countX = quantityX + controlW + countW / 2, plusX = quantityX + controlW + countW;
+      var buyX = compact ? plusX + controlW + 4 : x + 6, buyW = x + 146 - buyX;
       var h = buttonY + row + 4 - y;
       box(ctx, x, y, 152, h, C.navy, C.cream);
       drawItemIcon64(item.stock, x + 5, y + 2, 20);
-      drawText(ctx, t(item.text + ".title"), x + 28, y + 8, TYPECOL.accent, TYPE.M, "left");
+      var title = t(item.text + ".title");
+      drawText(ctx, title, x + 28, y + 8, TYPECOL.accent, TYPE.M, "left");
       for (var n = 0; n < description.length; n++) drawText(ctx, description[n], x + 6, y + 22 + n * lineStep, TYPECOL.primary, TYPE.M, "left");
       var stock = t('shop.stock', { n: count }), textY = quantityY + Math.floor((row - 7) / 2);
-      if (textWidth(stock, TYPE.M) > 69) drawTiny(ctx, stock, x + 6, textY + 1, TYPECOL.mint, "left");
+      if (compact) {
+        if (tinyWidth(stock) > 114 - textWidth(title, TYPE.M)) stock = String(count);
+        drawTiny(ctx, stock, x + 146, y + 9, TYPECOL.mint, "right");
+      } else if (textWidth(stock, TYPE.M) > 69) drawTiny(ctx, stock, x + 6, textY + 1, TYPECOL.mint, "left");
       else drawText(ctx, stock, x + 6, textY, TYPECOL.mint, TYPE.M, "left");
       if (price && !buyingItem) {
         if (!pending) {
-          btn(id + ":less", x + 77, quantityY, 18, row, C.navy, "-", quantity > 1 ? TYPECOL.primary : TYPECOL.muted);
-          btn(id + ":more", x + 128, quantityY, 18, row, C.navy, "+",
-            save.coins >= (quantity + 1) * price ? TYPECOL.primary : TYPECOL.muted);
+          btn(id + ":less", quantityX, quantityY, controlW, row, C.navy, "-", Number(quantity) > 1 ? TYPECOL.primary : TYPECOL.muted);
+          btn(id + ":more", plusX, quantityY, controlW, row, C.navy, "+",
+            save.coins >= (Number(quantity) + 1) * price ? TYPECOL.primary : TYPECOL.muted);
         }
-        if (textWidth(String(quantity), TYPE.M) > 30) drawTiny(ctx, String(quantity), x + 111, textY + 1, TYPECOL.primary, "center");
-        else drawText(ctx, String(quantity), x + 111, textY, TYPECOL.primary, TYPE.M, "center");
+        if (textWidth(quantity, TYPE.M) > countW - 2) drawTiny(ctx, quantity, countX, textY + 1, TYPECOL.primary, "center");
+        else drawText(ctx, quantity, countX, textY, TYPECOL.primary, TYPE.M, "center");
         if (pending) {
-          btn(id, x + 6, buttonY, 140, row, "#183d46", t('shop.retry_purchase'));
-        } else drawBuy(id, x + 6, buttonY, 140, row, price * quantity);
+          btn(id, buyX, buttonY, buyW, row, "#183d46", t(compact ? 'shop.retry' : 'shop.retry_purchase'));
+        } else drawBuy(id, buyX, buttonY, buyW, row, price * Number(quantity));
       } else {
-        var label = buyingItem === item.id ? t('second_life.buying') : !price ? t('second_life.unavailable') : t('shop.wait');
-        box(ctx, x + 6, buttonY, 140, row, "#342b4b", "#685b79");
-        drawText(ctx, label, LW / 2, buttonY + Math.floor((row - 7) / 2), TYPECOL.muted, TYPE.M, "center");
+        var label = buyingItem === item.id ? t('second_life.buying') :
+          !price ? t(compact ? 'shop.unavailable_short' : 'second_life.unavailable') : t('shop.wait');
+        box(ctx, buyX, buttonY, buyW, row, "#342b4b", "#685b79");
+        drawText(ctx, label, buyX + buyW / 2, buttonY + Math.floor((row - 7) / 2), TYPECOL.muted, TYPE.M, "center");
       }
       y += h + 5;
     }
@@ -2986,7 +3019,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     ctx.restore();
 
     var me = w.players[0];
-    var wantPause = !w.boostPending && !w.boostRetry && wantTouchPause();
+    var wantPause = !w.startBonusesPending && !w.startBonusesRetry && wantTouchPause();
     var meter = t('unit.meters', { n: metersOf(me) });
     var pb = pauseBox();
     coinsLabel(5, hudY(6), w.runCoins);
@@ -3001,15 +3034,16 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     drawBonusHud(me);
     drawAbRing(me);
-    var boostNotice = w.boostPending || flight || w.startBoostNotice > w.tick;
+    var boostNotice = w.startBonusesPending || flight || w.startBoostNotice > w.tick;
+    var coolantPending = w.startBonusesPending && w.startingItems.some(function (item: ShopItem) { return item.key === COOLANT_KEY; });
     if (w.secondLifePending || w.secondLifeFlash > w.tick || boostNotice) {
       var reviveNotice = w.secondLifePending || w.secondLifeFlash > w.tick;
       var label = t(reviveNotice ? (w.secondLifePending ? 'second_life.checking' : 'second_life.title') :
-        (w.boostPending ? 'start_boost.checking' : flight && flight.tick < START_BOOST_FLIGHT_TICKS ? 'start_boost.flying' : 'start_boost.active'));
+        (w.startBonusesPending ? (coolantPending ? 'run_bonuses.checking' : 'start_boost.checking') : flight && flight.tick < START_BOOST_FLIGHT_TICKS ? 'start_boost.flying' : 'start_boost.active'));
       var labelWidth = textWidth(label, TYPE.M) + 25, labelY = hudY(28);
       var labelX = Math.round((LW - labelWidth) / 2);
       box(ctx, labelX, labelY, labelWidth, 15, C.navy, C.mint);
-      drawItemIcon64(reviveNotice ? "secondLife" : "startBoost", labelX + 3, labelY + 2, 11);
+      drawItemIcon64(reviveNotice ? "secondLife" : coolantPending ? "coolant" : "startBoost", labelX + 3, labelY + 2, 11);
       drawText(ctx, label, labelX + 17, labelY + 4, TYPECOL.mint, TYPE.M, "left");
     }
     /* Floating/intro hint plaques (break, ability names, tap tutorial) are disabled for v1.0. */
@@ -3025,12 +3059,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       }
       /* liftWarn keeps the edge flash, without the «ЛЕЗЬ ВВЕРХ» text plaque. */
     }
-    if (w.boostRetry && !paused) {
+    if (w.startBonusesRetry && !paused) {
       dimView(ctx, "rgba(8,6,20,0.55)");
       var retryX = colX(), retryY = Math.round((viewY0() + viewY1() - 66) / 2);
       box(ctx, retryX, retryY, 152, 66, C.navy, C.gold);
-      drawText(ctx, t('start_boost.retry_title'), LW / 2, retryY + 9, TYPECOL.primary, TYPE.M, "center");
-      btn("boost:retry", retryX + 8, retryY + 23, 136, 17, C.mint, t('shop.retry'), TYPECOL.ink);
+      drawText(ctx, t('run_bonuses.retry_title'), LW / 2, retryY + 9, TYPECOL.primary, TYPE.M, "center");
+      btn("bonuses:retry", retryX + 8, retryY + 23, 136, 17, C.mint, t('shop.retry'), TYPECOL.ink);
       btn("menu", retryX + 8, retryY + 43, 136, 17, C.navy, t('common.menu'));
     }
     if (paused) {
@@ -3399,13 +3433,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     fillDisc(cx, cy, 10, INK);
     fillDisc(cx, cy, 9, "#38486a");
     fillDisc(cx, cy, 7, active ? "#3a2e31" : ready ? "#224039" : "#1d2944");
-    strokeAbProgress(cx, cy, rf > 0 ? "#f3968d" : active ? "#ffe08b" : ready ? "#6fe5bb" : "#87bef2",
+    strokeAbProgress(cx, cy, rf > 0 ? "#f3968d" : active ? "#ffe08b" : ready ? "#6fe5bb" : me.coolant ? "#a4faee" : "#87bef2",
       rf > 0 || ready || active ? 1 : f);
     ctx.globalAlpha = ready || active || rf > 0 ? 1 : 0.8;
     drawAbIcon(H.ab, cx - 6, cy - 6);
     ctx.globalAlpha = 1;
     var pips = (H.charges > 1) ? (H.charges | 0) : 0;
     if (pips > 1) drawAbPips(b.x + b.w + 2, cy, pips, me.abCharge, H.need);
+    if (me.coolant) drawItemIcon64("coolant", b.x + b.w + 1 + pips * 7, cy - 5, 10);
   }
   /* Pixel-safe 3×3 pips with a 1 px outline, integer coordinates only. */
   function drawAbPips(x: number, cy: number, n: number, charge: number, need: number) {
@@ -3811,7 +3846,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         for (var ek in prof.encyclopedia.mobs) if (prof.encyclopedia.mobs[ek]) save.ency.mobs[ek] = 1;
       }
       if (prof.purchases && typeof prof.purchases === "object") {
-        for (var k in prof.purchases) if (k !== SECOND_LIFE_KEY && k !== START_BOOST_KEY && prof.purchases[k]) save.owned[k] = 1;
+        for (var k in prof.purchases) if (k !== SECOND_LIFE_KEY && k !== START_BOOST_KEY && k !== COOLANT_KEY && prof.purchases[k]) save.owned[k] = 1;
         var pend: any = {};
         try { if (typeof PROFILE !== "undefined" && PROFILE && PROFILE.pendingBuyKeys) pend = PROFILE.pendingBuyKeys() || {}; } catch (_e) {}
         for (var ok in save.owned) {
@@ -4202,10 +4237,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       p.abCharge = CHARS[4].need;
       var y0 = p.y;
       tickWorld(world, { 0: { dir: 0, ab: true } });
-      var y1 = p.y, n = p.teleN, tty = p.tty;
+      var y1 = p.y, n = p.teleN;
       for (var i = 0; i < 4; i++) tickWorld(world, { 0: { dir: 0 } });
       var y2 = p.y;
-      return { y0: y0, y1: y1, y2: y2, n: n, tty: tty };
+      for (var i = 5; i < n; i++) tickWorld(world, { 0: { dir: 0 } });
+      return { y0: y0, y1: y1, y2: y2, n: n, rise: (y0 - p.y) / PX_PER_M, landed: p.baseY === p.y + PH, alive: p.alive };
     },
     lobbyProbe: function (inset: number) {
       testInsetTop = inset || 0;

@@ -1017,7 +1017,7 @@ var PROFILE: any = (function () {
     });
   };
 
-  P.useStartBoost = function (w: any, hero: number) {
+  P.useStartingBonus = function (w: any, hero: number, key: string) {
     return enqueue(function () {
       var tok = getToken();
       if (isLocked() || !w.runId) return false;
@@ -1025,11 +1025,12 @@ var PROFILE: any = (function () {
       return ensureStart({ runId: w.runId, map: w.map, hero: hero }, tok).then(function (status: string) {
         if (status === "later") return null;
         if (status !== "ok" || isLocked() || w.paid) return false;
-        return postConsumable("/api/run/start-boost", { runId: w.runId }, tok).then(function (res: any) {
+        var boost = key === START_BOOST_KEY;
+        return postConsumable(boost ? "/api/run/start-boost" : "/api/run/coolant", { runId: w.runId }, tok).then(function (res: any) {
           if (res.status === 0 || res.status >= 500 || (res.ok && !res.data)) return null;
           if (!handleStatus(res) || !res.data.profile) return false;
           applyProfile(res.data.profile);
-          return res.data.used === true && res.data.startHeightM === START_BOOST_HEIGHT;
+          return res.data.used === true && (!boost || res.data.startHeightM === START_BOOST_HEIGHT);
         });
       });
     });

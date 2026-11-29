@@ -73,7 +73,7 @@ jobs:
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_profile }}
         run: |
           code=$(curl -sS -m 20 -o /dev/null -w '%{http_code}' -X POST \
-            https://staging.76-13-250-251.sslip.io/api/run/start-boost)
+            https://staging.76-13-250-251.sslip.io/api/run/coolant)
           test "$code" = 401
 
       - name: Publish /stage/ on the VPS

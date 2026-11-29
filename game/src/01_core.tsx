@@ -46,6 +46,7 @@ var GRAVITY = 0.19;
 var JUMP_V = -5.55;
 var SECOND_LIFE_KEY = "item:second-life", SECOND_LIFE_PRICE = 250;
 var START_BOOST_KEY = "item:start-boost", START_BOOST_PRICE = 200, START_BOOST_HEIGHT = 500;
+var COOLANT_KEY = "item:coolant", COOLANT_PRICE = 150;
 var START_BOOST_FLIGHT_TICKS = 200, START_BOOST_LAND_TICKS = 5;
 var SECOND_LIFE_WINDUP = 25, SECOND_LIFE_ANIM = SECOND_LIFE_WINDUP + 22; /* Half a second before takeoff at 50 Hz. */
 var BUBBLE_LIFT_TICKS = 35, BUBBLE_LIFT_SPEED = 2.8;
@@ -132,7 +133,7 @@ var CHARS: any[] = [
   { id: "pirate", get name() { return t('hero.pirate.name'); }, hood: "#a8282c", price: 150, ab: "hook", get abName() { return t('hero.pirate.ability'); }, get type() { return t('hero.pirate.type'); }, get abDesc() { return [t('hero.pirate.hook_mob'), t('hero.pirate.hook_platform')]; }, charge: "time", need: 500 },
   { id: "ninja", get name() { return t('hero.ninja.name'); }, hood: "#26305a", price: 200, ab: "wall", get abName() { return t('hero.ninja.ability'); }, get type() { return t('hero.ninja.type'); }, get abDesc() { return [t('hero.ninja.description1'), t('hero.ninja.description2')]; }, charge: "time", need: 500 },
   { id: "robot", get name() { return t('hero.robot.name'); }, hood: "#d8dce8", price: 240, ab: ROBOT_OLD_DOME ? "dome" : "shield", get abName() { return t('hero.robot.shield_name'); }, get type() { return t('hero.robot.type'); }, get abDesc() { return [t('hero.robot.shield_hit'), t('hero.robot.shield_fall')]; }, charge: "height", need: 200 },
-  { id: "mage", get name() { return t('hero.mage.name'); }, hood: "#7a3ac8", price: 280, ab: "tele", get abName() { return t('hero.mage.ability'); }, get type() { return t('hero.mage.type'); }, get abDesc() { return [t('hero.mage.description1'), t('hero.mage.description2')]; }, charge: "coins", need: 5 },
+  { id: "mage", get name() { return t('hero.mage.name'); }, hood: "#7a3ac8", price: 280, ab: "tele", get abName() { return t('hero.mage.ability'); }, get type() { return t('hero.mage.type'); }, get abDesc() { return [t('hero.mage.description1'), t('hero.mage.description2')]; }, charge: "coins", need: 6 },
   { id: "knight", get name() { return t('hero.knight.name'); }, hood: "#c02a2a", price: 320, ab: "pound", get abName() { return t('hero.knight.ability'); }, get type() { return t('hero.knight.type'); }, get abDesc() { return [t('hero.knight.dive_charges', { n: this.charges }), t('hero.knight.description2')]; }, charge: "kills", need: 1, charges: 2 }
 ];
 /* Hero sprite sheets (made by /workspace/jumper/sprites_tool: make_sheet.py + unify.py).

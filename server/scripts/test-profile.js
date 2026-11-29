@@ -1791,6 +1791,24 @@ async function testStartBoostAndBulkPurchases() {
     const lifeRequest = () => req(base, 'POST', '/api/run/second-life', { runId: 'stacked-life' }, token);
     const revive = await Promise.all([lifeRequest(), lifeRequest()]);
     assert.deepStrictEqual(revive.map(r => r.data.profile.purchases[life]), [2, 2]);
+
+    const coolant = 'item:coolant';
+    assert.strictEqual(guest.profile.coolantPrice, 150);
+    players.get(playerId).coins = 450;
+    const coolantOrder = await Promise.all([buy(coolant, 3, 'coolant-order'), buy(coolant, 3, 'coolant-order')]);
+    assert.deepStrictEqual(coolantOrder.map(r => r.data.profile.purchases[coolant]), [3, 3]);
+    assert.deepStrictEqual(coolantOrder.map(r => r.data.profile.coins), [0, 0]);
+    const claimCoolant = (runId) => req(base, 'POST', '/api/run/coolant', { runId }, token);
+    assert.strictEqual((await claimCoolant('unstarted-coolant')).data.used, false);
+    assert.strictEqual((await claimCoolant('finished-before-use')).data.used, false);
+    await start('coolant-and-boost', 'city');
+    const [first, boostUse, replayCoolant] = await Promise.all([
+      claimCoolant('coolant-and-boost'), use('coolant-and-boost'), claimCoolant('coolant-and-boost'),
+    ]);
+    assert.strictEqual(first.data.used, true);
+    assert.strictEqual(boostUse.data.startHeightM, 500);
+    assert.strictEqual(replayCoolant.data.used, true);
+    assert.strictEqual(replayCoolant.data.profile.purchases[coolant], 2);
   } finally {
     await app.close();
   }

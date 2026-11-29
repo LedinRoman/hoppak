@@ -33,7 +33,9 @@ export const SECOND_LIFE_PRICE = 250;
 export const START_BOOST_KEY = 'item:start-boost';
 export const START_BOOST_PRICE = 200;
 export const START_BOOST_HEIGHT = 500;
-export const CONSUMABLE_KEYS = [SECOND_LIFE_KEY, START_BOOST_KEY] as const;
+export const COOLANT_KEY = 'item:coolant';
+export const COOLANT_PRICE = 150;
+export const CONSUMABLE_KEYS = [SECOND_LIFE_KEY, START_BOOST_KEY, COOLANT_KEY] as const;
 
 /** Server-authoritative item prices, matching client CHARS (01_core.tsx:44-51) and MAPS (01_core.tsx:263-270). */
 export const ITEM_PRICES: Record<string, number> = {
@@ -51,6 +53,7 @@ export const ITEM_PRICES: Record<string, number> = {
   'map:space': 160,
   [SECOND_LIFE_KEY]: SECOND_LIFE_PRICE,
   [START_BOOST_KEY]: START_BOOST_PRICE,
+  [COOLANT_KEY]: COOLANT_PRICE,
 };
 
 export function consumableStock(purchases: Record<string, number> | null | undefined, key: typeof CONSUMABLE_KEYS[number]): number {

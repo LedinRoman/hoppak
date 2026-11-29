@@ -27,7 +27,7 @@ latest=$(docker exec hs-postgres sh -ec '
     -c "SELECT name FROM migrations ORDER BY id DESC LIMIT 1"
 ')
 case "$latest" in
-  SecondLife1795710000000|StartBoostAndConsumablePurchases1795720000000) ;;
+  StartBoostAndConsumablePurchases1795720000000|Coolant1795730000000) ;;
   *) echo "Unexpected staging migration: $latest" >&2; exit 1 ;;
 esac
 
@@ -59,7 +59,7 @@ mv "$next" docker-compose.yml
 if "${compose[@]}" up -d --no-deps --no-build profile; then
   for _ in {1..30}; do
     if "${compose[@]}" exec -T profile node -e '
-      fetch("http://127.0.0.1:" + (process.env.PORT || 8787) + "/api/run/start-boost", { method: "POST" })
+      fetch("http://127.0.0.1:" + (process.env.PORT || 8787) + "/api/run/coolant", { method: "POST" })
         .then(response => process.exit(response.status === 401 ? 0 : 1))
         .catch(() => process.exit(1))
     ' </dev/null >/dev/null 2>&1; then

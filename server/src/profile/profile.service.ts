@@ -19,7 +19,7 @@ import { randomUUID } from 'crypto';
 import { parseRunMode } from './run-mode';
 import {
   ITEM_PRICES, MAP_IDS, RUN_HEIGHT_MAX, WALLET_COINS_MAX, SECOND_LIFE_KEY, SECOND_LIFE_PRICE,
-  START_BOOST_KEY, START_BOOST_PRICE, START_BOOST_HEIGHT, CONSUMABLE_KEYS, consumableStock,
+  START_BOOST_KEY, START_BOOST_PRICE, START_BOOST_HEIGHT, COOLANT_KEY, COOLANT_PRICE, CONSUMABLE_KEYS, consumableStock,
   awardForRun, clamp, emptyCampaign, mapPurchaseBlock, mergeCampaign, mergePurchases,
   purchasesWithoutMaps, sanitizeMapBest, sanitizePurchases, sanitizeRunId, Campaign,
 } from './limits';
@@ -31,6 +31,7 @@ export type PublicProfile = {
   purchases: Record<string, number>;
   secondLifePrice: number;
   startBoostPrice: number;
+  coolantPrice: number;
   campaign: Campaign;
   /** Server campaign-reset epoch. Client overwrites local mapBest when this is newer. */
   campaignEpoch: number;
@@ -87,6 +88,7 @@ export class ProfileService {
       purchases: p.purchases || {},
       secondLifePrice: SECOND_LIFE_PRICE,
       startBoostPrice: START_BOOST_PRICE,
+      coolantPrice: COOLANT_PRICE,
       campaign: mergeCampaign(p.campaign, emptyCampaign()),
       campaignEpoch: Math.max(0, Math.floor(Number(p.campaignEpoch) || 0)),
       migratedAt: p.migratedAt ? p.migratedAt.toISOString() : null,
@@ -200,7 +202,7 @@ export class ProfileService {
     const bulk = rawQuantity !== undefined || rawRequestId !== undefined;
     const quantity = bulk && typeof rawQuantity === 'number' ? rawQuantity : 1;
     const requestId = bulk ? sanitizeRunId(rawRequestId) : null;
-    if (bulk && (!(key === SECOND_LIFE_KEY || key === START_BOOST_KEY) || !requestId ||
+    if (bulk && (!CONSUMABLE_KEYS.some(item => item === key) || !requestId ||
         typeof rawQuantity !== 'number' || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > Math.floor(WALLET_COINS_MAX / price))) {
       throw new HttpException({ ok: false, error: 'INVALID_PURCHASE' }, HttpStatus.BAD_REQUEST);
     }
@@ -255,6 +257,10 @@ export class ProfileService {
     return { ...result, startHeightM: result.used ? START_BOOST_HEIGHT : 0 };
   }
 
+  async useCoolant(p: Player, rawId: unknown) {
+    return this.useRunConsumable(p, rawId, COOLANT_KEY);
+  }
+
   private async useRunConsumable(p: Player, rawId: unknown, key: typeof CONSUMABLE_KEYS[number]) {
     const runId = sanitizeRunId(rawId);
     if (!runId) throw new HttpException({ ok: false, error: 'INVALID_RUN_ID' }, HttpStatus.BAD_REQUEST);
@@ -267,9 +273,8 @@ export class ProfileService {
       const where = { playerId: fresh.id, runId };
       const start = await starts.findOne({ where });
       const stock = consumableStock(fresh.purchases, key);
-      const isBoost = key === START_BOOST_KEY;
-      const used = isBoost ? !!start?.startHeightM : !!start?.secondLifeUsed;
-      if (used) return { used: true, profile: this.publicOf(fresh, p) };
+      const field = key === START_BOOST_KEY ? 'startHeightM' : key === COOLANT_KEY ? 'coolantUsed' : 'secondLifeUsed';
+      if (start?.[field]) return { used: true, profile: this.publicOf(fresh, p) };
       if (!start || !stock || await em.getRepository(PlayerRun).exists({ where })) {
         return { used: false, profile: this.publicOf(fresh, p) };
       }
@@ -278,7 +283,7 @@ export class ProfileService {
       else delete purchases[key];
       fresh.purchases = purchases;
       await players.save(fresh);
-      await starts.update(where, isBoost ? { startHeightM: START_BOOST_HEIGHT } : { secondLifeUsed: true });
+      await starts.update(where, { [field]: key === START_BOOST_KEY ? START_BOOST_HEIGHT : true });
       return { used: true, profile: this.publicOf(fresh, p) };
     });
   }

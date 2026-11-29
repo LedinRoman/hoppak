@@ -20,6 +20,9 @@ export class RunStart {
   @Column({ name: 'start_height_m', type: 'smallint', default: 0 })
   startHeightM: number;
 
+  @Column({ name: 'coolant_used', type: 'boolean', default: false })
+  coolantUsed: boolean;
+
   @Column({ name: 'started_at', type: 'timestamptz', default: () => 'now()', comment: 'timestamptz, когда сервер принял старт. Часы клиента не используются.' })
   startedAt: Date;
 }

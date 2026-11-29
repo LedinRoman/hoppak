@@ -134,6 +134,13 @@ export class ProfileController {
     return { ok: true, ...(await this.profiles.useStartBoost(player, body?.runId)) };
   }
 
+  @Post('run/coolant')
+  async coolant(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { runId?: string }) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    return { ok: true, ...(await this.profiles.useCoolant(player, body?.runId)) };
+  }
+
   @Post('run/finish')
   async finish(
     @Req() req: Request,

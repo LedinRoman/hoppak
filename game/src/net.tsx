@@ -627,7 +627,7 @@ var NET: any = (function () {
   /** Countdown / connection overlay on top of the play screen. */
   N.overlay = function (api: any, w: any) {
     var ctx = api.ctx;
-    if (w.tick === 0 && w.netAt && !w.boostPending && !w.boostRetry) {
+    if (w.tick === 0 && w.netAt && !w.startBonusesPending && !w.startBonusesRetry) {
       var left = Math.max(0, w.netAt - serverNow());
       var n = Math.ceil(left / 500);
       box(ctx, LW / 2 - 30, LH / 2 - 24, 60, 40, C.navy, C.gold);

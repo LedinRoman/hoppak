@@ -517,7 +517,7 @@ function newPlayer(i: number, kind: number, look: any, x: number, isBot: boolean
     bubbleLiftT: 0, bubbleJumpV: JUMP_V, bubblePopTick: -BUBBLE.popTicks, bubblePopX: 0, bubblePopY: 0,
     bias: [0, -14, 14, 6][i], react: [1, 3, 4, 5][i], tgt: null, botDir: 0,
     abCharge: CHARS[kind].need, abFx: 0, hookT: 0, hookN: 0, hookFx: 0, hx0: 0, hy0: 0, htx: 0, hty: 0, hookPl: null, hookMob: null,
-    teleT: 0, teleN: 0, tx0: 0, ty0: 0, ttx: 0, tty: 0,
+    teleT: 0, teleN: 0,
     domeT: 0, domeSave: false, kills: 0, shieldT: 0, magnetT: 0, rocketT: 0, invT: 0, freezeT: 0, grabT: 0, grabMob: null, dashT: 0, poundT: 0, wallT: 0, wall: 0, teleFx: 0, ramFx: 0, stallT: 0, stallH: 0
   };
 }
@@ -1007,7 +1007,7 @@ function abChargeCap(H: any) { return H.need * abCharges(H); }
 function abReady(p: any) { return p.abCharge >= CHARS[p.kind].need; }
 function addCharge(p: any, kind: string, n: number) {
   var H = CHARS[p.kind];
-  if (H.charge === kind) p.abCharge = Math.min(abChargeCap(H), p.abCharge + n);
+  if (H.charge === kind) p.abCharge = Math.min(abChargeCap(H), p.abCharge + n * (p.coolant ? 2 : 1));
 }
 /* Pirate hook: take the highest visible mob above the hero, then try platforms. */
 function hookTarget(w: any, p: any) {
@@ -1037,10 +1037,51 @@ function updateHookDestination(p: any) {
   p.htx += wrapDx(target.x + (target.w - PW) / 2 - p.htx);
   p.hty = target.y - PH;
 }
+function mageLandingBlocked(w: any, pl: any, x: number) {
+  /* Leave space around the landing hitbox and above it for the first part of the bounce. */
+  var left = x - 8, top = pl.y - HURT_H - 36, width = PW + 16, height = pl.y + 4 - top;
+  for (var i = 0; i < w.monsters.length; i++) {
+    var mo = w.monsters[i];
+    if (!mo.alive || mo.b === "wind" || (mo.b === "comet" && mo.st === "wait")) continue;
+    if (mo.home === pl && mo.b !== "snake") return true;
+    if (mo.b === "pull" || mo.b === "heat") {
+      var r = mo.b === "heat" ? 24 : mo.kind === "hole" ? mo.w / 2 * HOLE_PULL_RANGE_MUL : WHIRL_RANGE;
+      var cx = mo.x + mo.w / 2, cy = mo.y + mo.h / 2;
+      if (overlapsMobBox(left, top, width, height, [cx - r, cy - r, r * 2, r * 2], 0)) return true;
+    }
+    if (overlapsMobBox(left, top, width, height, mobBox(mo), 0)) return true;
+    if (mo.kind === "blob" && overlapsMobBox(left, top, width, height, blobTopBox(mo), 0)) return true;
+  }
+  for (var j = 0; j < w.bullets.length; j++) {
+    var shot = w.bullets[j];
+    var ticks = Math.min(12, shot.life);
+    if (ticks <= 0) continue;
+    var dx = (shot.vx || 0) * ticks;
+    var dy = shot.vy * ticks, g = shot.g || 0;
+    var endY = dy + g * ticks * (ticks - 1) / 2;
+    var turn = g > 0 ? clamp(0.5 - shot.vy / g, 0, ticks) : 0;
+    var turnY = shot.vy * turn + g * turn * (turn - 1) / 2;
+    var minY = Math.min(0, endY, turnY);
+    if (overlapsMobBox(left, top, width, height, [shot.x + Math.min(0, dx) - 2,
+      shot.y + minY, Math.abs(dx) + 4, Math.max(0, endY) - minY + 4], 0)) return true;
+  }
+  return false;
+}
+function mageTarget(w: any, p: any) {
+  var feet = p.y + PH, best: any = null, bestGap = Infinity, bestDx = Infinity;
+  for (var i = 0; i < w.platforms.length; i++) {
+    var pl = w.platforms[i], rise = feet - pl.y;
+    if (rise < 40 * PX_PER_M || rise > 50 * PX_PER_M || pl.broken || pl.lifeT || !isStableType(pl.type)) continue;
+    var gap = Math.abs(rise - 45 * PX_PER_M);
+    var x = pl.x + (pl.w - PW) / 2, dx = Math.abs(wrapDx(x - p.x));
+    if (gap > bestGap || (gap === bestGap && dx >= bestDx) || mageLandingBlocked(w, pl, x)) continue;
+    best = pl; bestGap = gap; bestDx = dx;
+  }
+  return best;
+}
 function useAbility(w: any, p: any) {
   if (!p.alive || !abReady(p)) return false;
   var H = CHARS[p.kind] || CHARS[0];
-  var col = p.look.hood, i;
   if (H.ab === "hook") {
     var tg = hookTarget(w, p);
     if (!tg) { if (p.id === 0) toast(w, t('play.no_target')); return false; }
@@ -1051,24 +1092,11 @@ function useAbility(w: any, p: any) {
     p.grabT = 0; p.poundT = 0;
   }
   else if (H.ab === "tele") {
-    /* the highest SOLID platform within ~1.5 jumps above, visible, with no mob standing on it */
-    generateUntil(w, p.y - JUMP_H * 1.5 - 80);
-    var best: any = null;
-    for (i = 0; i < w.platforms.length; i++) {
-      var q = w.platforms[i];
-      if (q.broken || !isPerm(q.type) || q.type === "move" || q.lifeT) continue;
-      if (q.y > p.y - 24 || q.y < p.y + PH - JUMP_H * 1.5 || q.y < p.camY + 14) continue;
-      var busy = false;
-      for (var mi = 0; mi < w.monsters.length; mi++) { var mo = w.monsters[mi]; if (mo.alive && Math.abs(mo.y + mo.h - q.y) < 22 && overlapsX(mo.x - 4, mo.w + 8, q.x, q.w)) busy = true; }
-      if (!busy && (!best || q.y < best.y)) best = q;
-    }
-    if (!best) { if (p.id === 0) toast(w, t('play.no_platform')); return false; }
+    if (p.teleN > 0) return false;
+    generateUntil(w, p.y + PH - 50 * PX_PER_M - HURT_H - 64);
+    if (!mageTarget(w, p)) { if (p.id === 0) toast(w, t('play.no_platform')); return false; }
     spawnParts(w, p.x + 6, p.y + 8, 14, "#c890ff", 2.4, 0, 2);
-    /* Same destination as the old snap. Ten ticks of interpolation, then the same jump. */
-    p.tx0 = p.x; p.ty0 = p.y; p.ttx = clamp(best.x + best.w / 2 - PW / 2, 0, LW - PW); p.tty = best.y - PH;
     p.teleT = 0; p.teleN = 10;
-    p.invT = Math.max(p.invT, 30); p.grabT = 0; p.poundT = 0; p.teleFx = 18; p.vx = 0; p.vy = 0;
-    spawnParts(w, p.ttx + 6, p.tty + 8, 8, "#e8c8ff", 1.6, 0, 1);
   }
   else if (H.ab === "wall") { p.wallT = 300; p.wall = 0; spawnParts(w, p.x + 6, p.y + 8, 10, "#d82a2a", 2, 0, 1); }
   else if (H.ab === "dash") { p.vy = Math.min(p.vy, -6.6); p.vx = clamp(p.vx + p.face * 1.6, -MAX_VX * 1.3, MAX_VX * 1.3); p.dashT = 14; p.grabT = 0; spawnParts(w, p.x + 6, p.y + PH, 12, "#7ad8ff", 2.4, 0.08, 2); }
@@ -1168,7 +1196,7 @@ function heatRingHits(mo: any, x: number, y: number, w: number, h: number) {
   return nx * nx + ny * ny <= r * r && fx * fx + fy * fy >= (r - HEAT_RING_WIDTH) ** 2;
 }
 function tickWorld(w: any, inputs: any) {
-  if (w.secondLifePending || w.boostPending || w.boostRetry) return;
+  if (w.secondLifePending || w.startBonusesPending || w.startBonusesRetry) return;
   w.tick++;
   if (w.shake > 0) w.shake--;
   if (w.toastT > 0) w.toastT--;
@@ -1343,22 +1371,21 @@ function tickWorld(w: any, inputs: any) {
     }
     if (p.bubbleLiftT > 0 && (p.teleN > 0 || p.hookN > 0 || p.rocketT > 0 || p.dashT > 0 || p.poundT > 0 || p.grabT > 0 || p.wall)) popBubbleLift(w, p);
     if (p.teleN > 0) {
-      p.teleT++;
-      var tu = p.teleT / p.teleN;
-      var tdx = wrapDx(p.ttx - p.tx0);
-      p.x = p.tx0 + tdx * tu;
-      p.y = p.ty0 + (p.tty - p.ty0) * tu;
-      if (p.x < -PW) p.x += LW;
-      if (p.x > LW) p.x -= LW;
-      p.vx = 0; p.vy = 0;
-      if (p.teleT >= p.teleN) {
-        p.teleN = 0;
-        p.x = p.ttx; p.y = p.tty; p.prevY = p.y; p.vy = JUMP_V; p.vx = 0; p.squash = 6;
+      if (++p.teleT < p.teleN) continue;
+      /* Mobs and shots move during the cast. Recheck before materializing or awarding height. */
+      p.teleN = 0;
+      var landing = mageTarget(w, p);
+      if (landing) {
+        p.x = landing.x + (landing.w - PW) / 2;
+        p.prevY = landing.y - PH;
+        p.vx = 0; p.grabT = 0; p.grabMob = null;
+        p.poundT = 0; p.teleFx = 18; p.invT = Math.max(p.invT, 20);
+        landOn(w, p, landing);
+        p.maxH = Math.max(p.maxH, -landing.y);
         spawnParts(w, p.x + 6, p.y + 8, 16, "#e8c8ff", 2.6, 0, 2);
+        continue;
       }
-      var tmh = Math.max(0, -(p.y + PH));
-      if (tmh > p.maxH) { addCharge(p, "height", (tmh - p.maxH) / PX_PER_M); p.maxH = tmh; }
-      continue;
+      p.abCharge = abChargeCap(CHARS[p.kind]); p.abFx = 0;
     }
     if (p.hookN > 0) {
       var hookMob = p.hookMob, hookPl = p.hookPl;
@@ -1606,6 +1633,7 @@ function tickWorld(w: any, inputs: any) {
   for (i = 0; i < w.players.length; i++) {
     var ep = w.players[i];
     if (!ep.alive || ep.remote) continue;
+    if (ep.teleN > 0) continue;
     if (ep.stallT > 350) w.liftWarn = 1;
     /* Visible/audible warning just before falling off the bottom. */
     if (ep.vy >= 0 && ep.y + PH > ep.camY + LH - 28 && ep.y <= ep.camY + LH) {
