@@ -1037,20 +1037,24 @@ function updateHookDestination(p: any) {
   p.htx += wrapDx(target.x + (target.w - PW) / 2 - p.htx);
   p.hty = target.y - PH;
 }
-function mageLandingBlocked(w: any, pl: any, x: number) {
+function mageLandingThreats(w: any, pl: any) {
   /* Leave space around the landing hitbox and above it for the first part of the bounce. */
+  var x = pl.x + (pl.w - PW) / 2, mobs: any[] = [], shots: any[] = [], pulls = 0;
   var left = x - 8, top = pl.y - HURT_H - 36, width = PW + 16, height = pl.y + 4 - top;
   for (var i = 0; i < w.monsters.length; i++) {
     var mo = w.monsters[i];
     if (!mo.alive || mo.b === "wind" || (mo.b === "comet" && mo.st === "wait")) continue;
-    if (mo.home === pl && mo.b !== "snake") return true;
     if (mo.b === "pull" || mo.b === "heat") {
       var r = mo.b === "heat" ? 24 : mo.kind === "hole" ? mo.w / 2 * HOLE_PULL_RANGE_MUL : WHIRL_RANGE;
       var cx = mo.x + mo.w / 2, cy = mo.y + mo.h / 2;
-      if (overlapsMobBox(left, top, width, height, [cx - r, cy - r, r * 2, r * 2], 0)) return true;
+      if (overlapsMobBox(left, top, width, height, [cx - r, cy - r, r * 2, r * 2], 0)) {
+        if (mo.b === "pull") pulls++;
+        else mobs.push(mo);
+        continue;
+      }
     }
-    if (overlapsMobBox(left, top, width, height, mobBox(mo), 0)) return true;
-    if (mo.kind === "blob" && overlapsMobBox(left, top, width, height, blobTopBox(mo), 0)) return true;
+    if ((mo.home === pl && mo.b !== "snake") || overlapsMobBox(left, top, width, height, mobBox(mo), 0) ||
+        (mo.kind === "blob" && overlapsMobBox(left, top, width, height, blobTopBox(mo), 0))) mobs.push(mo);
   }
   for (var j = 0; j < w.bullets.length; j++) {
     var shot = w.bullets[j];
@@ -1063,20 +1067,56 @@ function mageLandingBlocked(w: any, pl: any, x: number) {
     var turnY = shot.vy * turn + g * turn * (turn - 1) / 2;
     var minY = Math.min(0, endY, turnY);
     if (overlapsMobBox(left, top, width, height, [shot.x + Math.min(0, dx) - 2,
-      shot.y + minY, Math.abs(dx) + 4, Math.max(0, endY) - minY + 4], 0)) return true;
+      shot.y + minY, Math.abs(dx) + 4, Math.max(0, endY) - minY + 4], 0)) shots.push(shot);
   }
-  return false;
+  return { pl: pl, mobs: mobs, shots: shots, pulls: pulls };
 }
 function mageTarget(w: any, p: any) {
-  var feet = p.y + PH, best: any = null, bestGap = Infinity, bestDx = Infinity;
+  var feet = p.y + PH, best: any = null, bestScore = Infinity;
   for (var i = 0; i < w.platforms.length; i++) {
     var pl = w.platforms[i], rise = feet - pl.y;
     if (rise < 40 * PX_PER_M || rise > 50 * PX_PER_M || pl.broken || pl.lifeT || !isStableType(pl.type)) continue;
     var gap = Math.abs(rise - 45 * PX_PER_M);
     var x = pl.x + (pl.w - PW) / 2, dx = Math.abs(wrapDx(x - p.x));
-    if (gap > bestGap || (gap === bestGap && dx >= bestDx) || mageLandingBlocked(w, pl, x)) continue;
-    best = pl; bestGap = gap; bestDx = dx;
+    var score = gap + dx / LW;
+    if (score >= bestScore) continue;
+    var threats = mageLandingThreats(w, pl);
+    if (threats.pulls) continue;
+    /* Any clear platform outranks a contested one. Clear as few threats as possible. */
+    score += (threats.mobs.length + threats.shots.length) * PX_PER_M * 10;
+    if (score < bestScore) { best = threats; bestScore = score; }
   }
+  return best || createMageLanding(w, p);
+}
+function createMageLanding(w: any, p: any) {
+  var width = 40, y = Math.round(p.y + PH - 45 * PX_PER_M);
+  /* Line up the temporary platform with a nearby row the Mage can bounce to. */
+  var next: any = null;
+  for (var i = 0; i < w.platforms.length; i++) {
+    var pl = w.platforms[i];
+    if (!pl.broken && !pl.lifeT && pl.y < y - 8 && pl.y >= y - JUMP_H + 8 && (!next || pl.y > next.y)) next = pl;
+  }
+  var center = next ? next.x + next.w / 2 : mod(p.x + PW / 2, LW);
+  var startX = clamp(Math.round(center - width / 2), 2, LW - width - 2);
+  var best = mageLandingThreats(w, mkPlat(startX, y, width, "normal", -1));
+  function threatCost(landing: any) {
+    return landing.pulls * LW * LW + (landing.mobs.length + landing.shots.length) * LW;
+  }
+  var bestCost = threatCost(best);
+  if (bestCost) {
+    /* A black hole or whirlpool stays in place. Look for open space around it. */
+    for (var dy of [0, -16, 16, -32, 32]) {
+      for (var x = 2; x <= LW - width - 2; x += 8) {
+        var candidate = mageLandingThreats(w, mkPlat(x, y + dy, width, "normal", -1));
+        var cost = threatCost(candidate) + Math.abs(dy) + Math.abs(x - startX) / LW;
+        if (cost < bestCost) { best = candidate; bestCost = cost; }
+      }
+    }
+  }
+  best.pl.seq = -1;
+  best.pl.lifeT = 100;
+  w.platforms.push(best.pl);
+  spawnParts(w, best.pl.x + width / 2, best.pl.y, 14, "#c890ff", 2.4, 0.05, 2);
   return best;
 }
 function useAbility(w: any, p: any) {
@@ -1094,7 +1134,6 @@ function useAbility(w: any, p: any) {
   else if (H.ab === "tele") {
     if (p.teleN > 0) return false;
     generateUntil(w, p.y + PH - 50 * PX_PER_M - HURT_H - 64);
-    if (!mageTarget(w, p)) { if (p.id === 0) toast(w, t('play.no_platform')); return false; }
     spawnParts(w, p.x + 6, p.y + 8, 14, "#c890ff", 2.4, 0, 2);
     p.teleT = 0; p.teleN = 10;
   }
@@ -1372,20 +1411,22 @@ function tickWorld(w: any, inputs: any) {
     if (p.bubbleLiftT > 0 && (p.teleN > 0 || p.hookN > 0 || p.rocketT > 0 || p.dashT > 0 || p.poundT > 0 || p.grabT > 0 || p.wall)) popBubbleLift(w, p);
     if (p.teleN > 0) {
       if (++p.teleT < p.teleN) continue;
-      /* Mobs and shots move during the cast. Recheck before materializing or awarding height. */
+      /* Mobs and shots move during the cast. Pick and clear the landing at arrival. */
       p.teleN = 0;
-      var landing = mageTarget(w, p);
-      if (landing) {
-        p.x = landing.x + (landing.w - PW) / 2;
-        p.prevY = landing.y - PH;
-        p.vx = 0; p.grabT = 0; p.grabMob = null;
-        p.poundT = 0; p.teleFx = 18; p.invT = Math.max(p.invT, 20);
-        landOn(w, p, landing);
-        p.maxH = Math.max(p.maxH, -landing.y);
-        spawnParts(w, p.x + 6, p.y + 8, 16, "#e8c8ff", 2.6, 0, 2);
-        continue;
+      var destination = mageTarget(w, p), landing = destination.pl;
+      for (var mo of destination.mobs) killMob(w, mo, p, true);
+      for (var shot of destination.shots) {
+        shot.life = 0;
+        spawnParts(w, shot.x, shot.y, 4, "#e8c8ff", 1.6, 0, 1);
       }
-      p.abCharge = abChargeCap(CHARS[p.kind]); p.abFx = 0;
+      p.x = landing.x + (landing.w - PW) / 2;
+      p.prevY = landing.y - PH;
+      p.vx = 0; p.grabT = 0; p.grabMob = null;
+      p.poundT = 0; p.teleFx = 18; p.invT = Math.max(p.invT, 20);
+      landOn(w, p, landing);
+      p.maxH = Math.max(p.maxH, -landing.y);
+      spawnParts(w, p.x + 6, p.y + 8, 16, "#e8c8ff", 2.6, 0, 2);
+      continue;
     }
     if (p.hookN > 0) {
       var hookMob = p.hookMob, hookPl = p.hookPl;

@@ -1188,6 +1188,14 @@ async function admin(base, body) {
     assert.ok(tele.rise >= 40 && tele.rise <= 50 && tele.landed && tele.alive, JSON.stringify(tele));
     console.log('PASS 13: mage teleports 40–50 m to a platform after a short cast');
 
+    const occupied = await pg.evaluate(() => window.__hoppak.mageProbe('occupied'));
+    assert.deepStrictEqual([occupied.rise, occupied.landed, occupied.alive, occupied.charge, occupied.kills, occupied.padLife],
+      [45, true, true, 0, 1, 0]);
+    const empty = await pg.evaluate(() => window.__hoppak.mageProbe('empty'));
+    assert.deepStrictEqual([empty.rise, empty.landed, empty.alive, empty.charge, empty.kills, empty.padLife],
+      [45, true, true, 0, 0, 100]);
+    console.log('PASS 13b: mage clears an occupied platform or creates a temporary one');
+
     const flash = await pg.evaluate(() => {
       window.__hoppak.setHero(0);
       window.__hoppak.screen('shop');

@@ -4229,11 +4229,20 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       }
       return { moves: moves, bad: bad };
     },
-    mageProbe: function () {
+    mageProbe: function (scenario?: string) {
       mode = "solo";
       save.char = 4;
       startRun(7, "city");
       var p = world.players[0];
+      if (scenario) {
+        world.platforms = [];
+        world.monsters = [];
+        world.nextY = -900;
+        if (scenario === "occupied") {
+          world.platforms.push(mkPlat(p.x - 12, -360, 36, "normal", 1));
+          world.monsters.push(mkMob("bat", p.x, -388, 0, {}));
+        }
+      }
       p.abCharge = CHARS[4].need;
       var y0 = p.y;
       tickWorld(world, { 0: { dir: 0, ab: true } });
@@ -4241,7 +4250,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       for (var i = 0; i < 4; i++) tickWorld(world, { 0: { dir: 0 } });
       var y2 = p.y;
       for (var i = 5; i < n; i++) tickWorld(world, { 0: { dir: 0 } });
-      return { y0: y0, y1: y1, y2: y2, n: n, rise: (y0 - p.y) / PX_PER_M, landed: p.baseY === p.y + PH, alive: p.alive };
+      var pad = world.platforms.find(function (pl: any) { return pl.lifeT > 0 && pl.y === p.baseY; });
+      return { y0: y0, y1: y1, y2: y2, n: n, rise: (y0 - p.y) / PX_PER_M, landed: p.baseY === p.y + PH,
+        alive: p.alive, charge: p.abCharge, kills: p.kills, padLife: pad ? pad.lifeT : 0 };
     },
     lobbyProbe: function (inset: number) {
       testInsetTop = inset || 0;
