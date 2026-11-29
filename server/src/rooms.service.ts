@@ -465,8 +465,8 @@ export class RoomsService implements OnModuleDestroy {
     this.broadcast(r, 'ev', { pid: p.pid, e: 'dead', m: p.m, why });
   }
 
-  private stepRanked(r: Room) {
-    const ranked = r.ranked!, now = Date.now();
+  private stepRanked(r: Room, now = Date.now()) {
+    const ranked = r.ranked!;
     if (r.phase !== 'play' || now < r.startAt) return;
     const targetTick = Math.floor((now - r.startAt) / 20);
     if (ranked.sim) {
@@ -484,8 +484,9 @@ export class RoomsService implements OnModuleDestroy {
       }
     }
     const alive = r.players.filter(p => !p.dead).sort((a, b) => b.m - a.m || (b.st?.[6] || 0) - (a.st?.[6] || 0) || a.pid - b.pid);
-    if (alive.length > 1 && now >= ranked.cutAt && now < ranked.endsAt) {
-      this.rankedDeath(r, alive.pop()!, 'ranked_cut');
+    while (alive.length > 1 && now >= ranked.cutAt && now < ranked.endsAt) {
+      const cut = (ranked.cutAt - r.startAt) / RANKED_CUT_MS;
+      if (alive.length > RANKED_SEATS - cut) this.rankedDeath(r, alive.pop()!, 'ranked_cut');
       ranked.cutAt += RANKED_CUT_MS;
     }
     if (alive.length > 1 && now < ranked.endsAt) return;

@@ -9,7 +9,7 @@ const { AppModule } = require('../dist/app.module');
 const { RoomsService } = require('../dist/rooms.service');
 const { RankedService } = require('../dist/profile/ranked.service');
 const { rankedBotRoster } = require('../dist/ranked-bots');
-const { RANKED_GROUP_CAP, RANKED_MINIMUMS, RANKED_POINT_STEP, RANKED_THRESHOLDS, rankedPoints } = require('../dist/ranked-rules');
+const { RANKED_CUT_MS, RANKED_GROUP_CAP, RANKED_MINIMUMS, RANKED_POINT_STEP, RANKED_THRESHOLDS, rankedPoints } = require('../dist/ranked-rules');
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const sockets = [];
@@ -117,9 +117,13 @@ function socket(account) {
   await clients[0].wait('snap', s => s.s.length === 4);
   clients[3].send('ev', { e: 'dead', why: 'fall', m: 999999 });
   assert.equal((await clients[0].wait('ev', e => e.pid === views[3].you && e.e === 'dead')).why, 'fall');
-  room.ranked.cutAt = Date.now() - 5;
+  const firstCut = starts[0].at + RANKED_CUT_MS;
+  rooms.stepRanked(room, firstCut);
+  assert.deepEqual(room.ranked.dead, [views[3].you]);
+  assert.equal(room.ranked.cutAt, firstCut + RANKED_CUT_MS);
+  rooms.stepRanked(room, firstCut + RANKED_CUT_MS);
   assert.equal((await clients[0].wait('ev', e => e.pid === views[2].you && e.e === 'dead')).why, 'ranked_cut');
-  room.ranked.cutAt = Date.now() - 5;
+  rooms.stepRanked(room, firstCut + 2 * RANKED_CUT_MS);
   assert.equal((await clients[0].wait('ev', e => e.pid === views[1].you && e.e === 'dead')).why, 'ranked_cut');
   const result = await clients[0].wait('results');
   assert.deepEqual(result.ranking.map(row => [row.pid, row.points]), views.map((v, i) => [v.you, [25, 10, -5, -10][i]]));
@@ -135,7 +139,7 @@ function socket(account) {
     [loss.id, players[3].id]), error => error.constraint === 'ranked_match_player_points_step_check');
   clients.forEach(client => client.close());
   stranger.close();
-  console.log('PASS ranked room, private invite boundary, falls, height cuts, and idempotent rating');
+  console.log('PASS ranked room, falls consume their scheduled cut, height cuts, and idempotent rating');
 
   const [a, b] = await Promise.all([player(), player()]);
   const pair = [socket(a), socket(b)];
