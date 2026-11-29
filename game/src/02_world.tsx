@@ -895,7 +895,7 @@ function landOn(w: any, p: any, pl: any) {
     spawnParts(w, pl.x + pl.w / 2, pl.y, 10, "#ff9030", 2.6, 0.12, 2);
   } else if (pl.type === "bubble") {
     p.bubbleLiftT = BUBBLE_LIFT_TICKS;
-    p.bubbleJumpV = p.poundT > 0 ? JUMP_V * 1.42 : JUMP_V;
+    p.bubbleJumpV = p.poundT > 0 ? KNIGHT_RAM_V : JUMP_V;
     p.vy = -BUBBLE_LIFT_SPEED;
     pl.broken = true;
     if (w.net) { pl.netTell = 1; pl.netKind = "bubble"; }
@@ -921,7 +921,7 @@ function landOn(w: any, p: any, pl: any) {
     p.poundT = 0;
     if (!p.bubbleLiftT) {
       p.ramFx = 20; /* render-only: knight impact / launch frames */
-      p.vy = Math.min(p.vy, JUMP_V * 1.42); /* risk -> reward: ~2x normal jump height */
+      p.vy = Math.min(p.vy, KNIGHT_RAM_V); /* ~2x normal jump height */
     }
     if (p.id === 0) w.shake = 7;
     spawnParts(w, p.x + 6, pl.y, 14, "#ffd046", 3, 0.1, 2);
@@ -935,6 +935,24 @@ function landOn(w: any, p: any, pl: any) {
   }
   /* Takeoff: every landing here is the bounce that leaves the platform. */
   if (p.id === 0 && !p.bubbleLiftT) hopSfx("jump");
+}
+function landAfterFall(w: any, p: any) {
+  if (p.vy <= 0) return;
+  var feet = p.y + PH, prevFeet = p.prevY + PH;
+  for (var i = 0; i < w.platforms.length; i++) {
+    var q = w.platforms[i];
+    if (q.broken || q.y > p.camY + LH) continue;
+    if (prevFeet > q.y + 3 || feet < q.y || !overlapsX(p.x + LAND_PAD_X, PW - LAND_PAD_X * 2, q.x, q.w)) continue;
+    if (p.poundT > 0 && (q.type === "break" || q.type === "cloud")) {
+      q.broken = true; q.breakT = 14;
+      if (w.net && q.type === "break") q.netTell = 1;
+      spawnParts(w, q.x + q.w / 2, q.y + 2, 12, C.brk, 2.6, 0.22, 2);
+      if (p.id === 0) w.shake = 3;
+      continue;
+    }
+    landOn(w, p, q);
+    return;
+  }
 }
 function isTargetableMob(mo: any) {
   return mo.alive && mo.b !== "wind" && mo.b !== "pull";
@@ -956,8 +974,7 @@ function killMob(w: any, mo: any, p: any, noBounce?: boolean) {
   defeatMob(w, mo);
   if (!noBounce) { p.vy = STOMP_V; p.y = mo.y - PH; }
   p.kills++;
-  /* Knight charge is "1 kill". A mid-slam/dash kill must not refund the ability. */
-  if (!(p.poundT > 0 || p.dashT > 0)) addCharge(p, "kills", 1);
+  if (!(p.dashT > 0)) addCharge(p, "kills", 1);
   if (p.id === 0) { w.shake = 5; hopSfx("hit"); }
 }
 function bumpOffMob(w: any, p: any, mo: any) {
@@ -1588,18 +1605,8 @@ function tickWorld(w: any, inputs: any) {
       if (p.bubbleJumpV < JUMP_V) p.ramFx = 20;
       if (p.id === 0) hopSfx("jump");
     }
-    if (p.vy > 0) {
-      var feet = p.y + PH, pf = p.prevY + PH;
-      for (k = 0; k < w.platforms.length; k++) {
-        var q = w.platforms[k];
-        if (q.broken) continue;
-        if (q.y > p.camY + LH) continue;
-        if (pf <= q.y + 3 && feet >= q.y && overlapsX(p.x + LAND_PAD_X, PW - LAND_PAD_X * 2, q.x, q.w)) {
-          if (p.poundT > 0 && (q.type === "break" || q.type === "cloud")) { q.broken = true; q.breakT = 14; if (w.net && q.type === "break") q.netTell = 1; spawnParts(w, q.x + q.w / 2, q.y + 2, 12, C.brk, 2.6, 0.22, 2); if (p.id === 0) w.shake = 3; continue; }
-          landOn(w, p, q); break;
-        }
-      }
-    }
+    // Check ram contact before a platform can end the dive on the same tick.
+    if (!p.poundT) landAfterFall(w, p);
     for (k = 0; k < w.monsters.length; k++) {
       var m2 = w.monsters[k];
       if (!isTargetableMob(m2)) continue;
@@ -1618,10 +1625,18 @@ function tickWorld(w: any, inputs: any) {
         contact = overlapsMobBox(hurtX, hurtY, hurtW, HURT_H, bb, 1);
       }
       if (contact) {
+        if (p.poundT > 0) {
+          p.poundT = 0;
+          killMob(w, m2, p, true);
+          p.y = bb[1] - PH;
+          p.vy = KNIGHT_RAM_V;
+          p.ramFx = 20;
+          break;
+        }
         var mid = bb[1] + bb[3] / 2;
         var fromAbove = p.vy > 0 && ((p.y + PH <= mid) || (p.prevY + PH <= mid) || p.y + PH - bb[1] < 9 || p.prevY + PH <= bb[1] + 5);
         if (m2.kind === "trash" && !fromAbove) { bumpOffMob(w, p, m2); continue; }
-        if (p.rocketT > 0 || p.dashT > 0 || p.poundT > 0 || p.domeT > 0) { killMob(w, m2, p, true); continue; }
+        if (p.rocketT > 0 || p.dashT > 0 || p.domeT > 0) { killMob(w, m2, p, true); continue; }
         if (mobFrozen) { if (p.vy > 0 && p.prevY + PH <= bb[1] + 5) killMob(w, m2, p); continue; }
         var stompable = !(m2.b === "puff" && m2.big) && !(m2.b === "heat" && m2.st === "attack");
         var stomped = false;
@@ -1647,6 +1662,7 @@ function tickWorld(w: any, inputs: any) {
       }
     }
     if (!p.alive) continue;
+    if (p.poundT > 0) landAfterFall(w, p);
     for (k = 0; k < w.bullets.length; k++) {
       var bl = w.bullets[k];
       if (bl.life <= 0) continue;

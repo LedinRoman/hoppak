@@ -30,7 +30,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var pointers: any = {};
   var simHold = false; /* test hook: sim frozen (no overlay), stepped with simTicks */
   var acc = 0, uiAcc = 0, UI_STEP = 1 / 60, lastT = -1, raf = 0, running = true, driving = false, ui = 0;
-  var androidCanvas = false, androidDprLimit = 2, androidNetDprLimit = 1.5, androidLateFrames = 0;
+  var androidCanvas = false, androidDprLimit = 2, androidLateFrames = 0;
   var hits: any[] = [];
   var SCALE = 1, pScale = 1, pScaleY = 1, cssScale = 1, isWide = false, isPhone = false, phoneLand = false, lastBackdropMap = "";
   var cinemaOn = false, cinemaBtn: any = null;
@@ -55,9 +55,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var showProf = false;
   var runStats: any = null, runStatsOwner = "";
   var socialModel: any = null, socialOwner = "", socialLoading = false, socialReload = false, socialMissing = false, socialBusy = false;
-  var inviteOwner = "", receivedInvites: any[] = [];
-  var shownInvites = new Map<string, "play" | "menu">();
-  var inviteNotice: { id: string; name: string; until: number; duringRun: boolean } | null = null;
+  var inviteOwner = "", closedInvites = new Set<string>();
+  var inviteNotice: { id: string; name: string; playUntil: number } | null = null;
   var socialPane = "friends", socialPage = 0, socialReturn = "menu";
   /* Tab/grid/portrait files live in game/ui/{tab,grid,portrait}. Replacing an icon is replacing that file. */
   var photoSlot: any = { url: "", cv: null, fail: false };
@@ -222,7 +221,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     resize();
   }
   function toggleCinema() { if (cinemaOn) exitCinema(); else enterCinema(); }
-  function androidNetPlay() { return phase === "play" && world && world.net; }
+  function androidNetPlay() { return androidCanvas && phase === "play" && world && world.net; }
   function resize() {
     var vs = viewSize();
     var cssW = Math.max(1, vs.w), cssH = Math.max(1, vs.h);
@@ -233,7 +232,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     isWide = cssW >= 540 && !isPhone;
     var tgPlatform = (window as any).Telegram?.WebApp?.platform;
     androidCanvas = !isWide && (tgPlatform === "android" || /\bAndroid\b/i.test(navigator.userAgent));
-    if (androidCanvas) dpr = Math.min(dpr, androidNetPlay() ? androidNetDprLimit : androidDprLimit);
+    if (androidCanvas) dpr = Math.min(dpr, androidDprLimit);
     phoneLand = isPhone && cssW > cssH;
     var frameX = isWide ? 24 : 0;
     var frameY = isWide ? (cssH >= 740 ? 16 : 4) : 0;
@@ -317,12 +316,15 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         cssWpx = (lw + 2 * VIEW_PAD) * cssScale;
         cssHpx = lh * cssScale;
       }
-      var pxW = Math.max(1, Math.round(cssWpx * dpr));
-      var pxH = Math.max(1, Math.round(cssHpx * dpr));
-      canvas.width = pxW;
-      canvas.height = pxH;
       var worldW = lw + 2 * VIEW_PAD;
       var worldH = lh - VIEW_CROP - VIEW_BOT + VIEW_TOPPAD;
+      // In Android matches, rasterize each game pixel once and let the browser upscale the canvas.
+      // The controls and safe-area layout still use CSS coordinates.
+      var nativePixels = androidNetPlay();
+      var pxW = Math.max(1, Math.round(nativePixels ? worldW : cssWpx * dpr));
+      var pxH = Math.max(1, Math.round(nativePixels ? worldH : cssHpx * dpr));
+      canvas.width = pxW;
+      canvas.height = pxH;
       pScale = pxW / worldW;
       pScaleY = pxH / Math.max(1e-6, worldH);
       sx = pScale;
@@ -984,7 +986,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       return;
     }
     if (id.indexOf("net:") === 0) { NET.tap(id, netApi); return; }
-    if (id === "invite:close") { inviteNotice = null; return; }
+    if (id === "invite:close" && inviteNotice && !socialBusy) { dismissGameInvite(inviteNotice.id); return; }
     if (id === "invite:join" && inviteNotice && !socialBusy && phase !== "play") { acceptGameInvite(inviteNotice.id); return; }
     if (id.indexOf("friend:") === 0 && phase === "friends") { friendTap(id); return; }
     if (world && world.netRound && (id === "rematch" || id === "menu")) { if (id === "menu") { NET.leave(); goMenu(); } else NET.tap("net:rematch", netApi); return; }
@@ -1469,19 +1471,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (inviteOwner !== owner) {
       inviteOwner = owner;
       inviteNotice = null;
-      shownInvites.clear();
+      closedInvites.clear();
     }
-    receivedInvites = invites;
-    var pending = new Set<string>(invites.map(function (invite: any) { return invite.id; }));
-    shownInvites.forEach(function (_screen, id) { if (!pending.has(id)) shownInvites.delete(id); });
-    if (inviteNotice && pending.has(inviteNotice.id) && inviteNotice.until > Date.now()) return;
-    var playing = phase === "play";
-    var next = invites.find(function (invite: any) {
-      var shown = shownInvites.get(invite.id);
-      return !shown || (!playing && shown === "play");
+    closedInvites.forEach(function (id) {
+      if (!invites.some(function (invite: any) { return invite.id === id; })) closedInvites.delete(id);
     });
-    inviteNotice = next ? { id: next.id, name: next.name, until: Date.now() + 15000, duringRun: playing } : null;
-    if (next) shownInvites.set(next.id, playing ? "play" : "menu");
+    var next = invites.find(function (invite: any) { return !closedInvites.has(invite.id); });
+    if (next && inviteNotice && next.id === inviteNotice.id) return;
+    inviteNotice = next ? { id: next.id, name: next.name, playUntil: Date.now() + 15000 } : null;
   }
   function refreshFriends(force?: boolean, inboxOnly?: boolean) {
     if (socialLoading) { if (force) socialReload = true; return; }
@@ -1498,9 +1495,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (!res.ok || !res.data || !res.data.social) return;
       var data = res.data.social;
       syncInvites(owner, data.invites);
-      data.requests = data.invites.map(function (p: any) { return { ...p, kind: "invite" }; })
-        .concat(data.incoming.map(function (p: any) { return { ...p, kind: "incoming" }; }),
-          data.outgoing.map(function (p: any) { return { ...p, kind: "outgoing" }; }));
+      data.requests = data.incoming.map(function (p: any) { return { ...p, kind: "incoming" }; })
+        .concat(data.outgoing.map(function (p: any) { return { ...p, kind: "outgoing" }; }));
       socialModel = data;
       socialOwner = owner;
     }).finally(function () {
@@ -1563,6 +1559,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (NET.room) sendToRoom(NET.room);
     else NET.create(sendToRoom);
   }
+  function dismissGameInvite(invite: string) {
+    closedInvites.add(invite);
+    if (inviteNotice && inviteNotice.id === invite) inviteNotice = null;
+    PROFILE.social("invite/dismiss", { invite: invite }).then(function () { refreshFriends(true); });
+  }
   function acceptGameInvite(invite: string) {
     var from = phase, owner = profileOwner();
     socialBusy = true;
@@ -1572,9 +1573,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         socialBusy = false;
         if (phase !== from || owner !== profileOwner()) return;
         if (!room) { say(t('social.room_unavailable')); return; }
-        if (inviteNotice && inviteNotice.id === invite) inviteNotice = null;
         showInvitedRoom();
-        PROFILE.social("invite/dismiss", { invite: invite }).then(function () { refreshFriends(true); });
+        dismissGameInvite(invite);
       }
       if (NET.room && NET.room.instance === data.roomInstance) joined(NET.room);
       else NET.join(data.roomCode, data.roomInstance, joined);
@@ -1599,9 +1599,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         navigator.clipboard.writeText(data.code).then(function () { say(t('social.copied')); }, showCode);
       } else showCode();
     } else if (action === "invite") inviteFriend(peer);
-    else if (action === "join") acceptGameInvite(peer);
     else if (action === "accept") runSocial("accept", { peer: peer }, 'social.accepted');
-    else if (action === "dismiss") runSocial("invite/dismiss", { invite: peer });
     else if (action === "remove") {
       if (data.friends.some(function (p: any) { return p.id === peer; }) && !window.confirm(t('social.remove_confirm'))) return;
       runSocial("remove", { peer: peer });
@@ -1626,7 +1624,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     btn("friend:copy", x + 76, y + 5, 70, 17, C.navy, t('social.copy'));
     btn("friend:add", x, y + 31, 152, 19, C.mint, t('social.add'), INK);
     y += 54;
-    var friends = socialPane === "friends", requests = data.incoming.length + data.invites.length;
+    var friends = socialPane === "friends", requests = data.incoming.length;
     btn("friend:friends", x, y, 74, 19, friends ? "#2a2050" : C.navy, data.friends.length + "/" + data.limit, friends ? TYPECOL.accent : TYPECOL.primary);
     var requestLabel = t('social.requests') + (requests ? " " + requests : "");
     btn("friend:requests", x + 78, y, 74, 19, friends ? C.navy : "#2a2050", requestLabel, requests || !friends ? TYPECOL.accent : TYPECOL.primary);
@@ -1642,9 +1640,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       drawText(ctx, glyphsOf(row.name, 13), x + 5, y + 5, TYPECOL.primary, TYPE.M, "left");
       var status = kind === "friend" ? (row.online ? "online" : "offline") : "row_" + kind;
       drawTiny(ctx, t('social.' + status), x + 5, y + 15, row.online ? TYPECOL.mint : TYPECOL.muted, "left");
-      var action = kind === "invite" ? "join" : kind === "incoming" ? "accept" : "invite";
-      if (kind === "invite" || kind === "incoming" || row.online) btn("friend:" + action + ":" + row.id, x + 88, y + 4, 43, 16, C.mint, t('social.' + action), INK);
-      btn("friend:" + (kind === "invite" ? "dismiss" : "remove") + ":" + row.id, x + 134, y + 4, 14, 16, C.navy, "X");
+      var action = kind === "incoming" ? "accept" : "invite";
+      if (kind === "incoming" || row.online) btn("friend:" + action + ":" + row.id, x + 88, y + 4, 43, 16, C.mint, t('social.' + action), INK);
+      btn("friend:remove:" + row.id, x + 134, y + 4, 14, 16, C.navy, "X");
     }
     if (pages > 1) {
       var navY = backY - 20;
@@ -1657,12 +1655,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function drawInviteNotice() {
     if (!inviteNotice || inviteOwner !== profileOwner()) return;
     var playing = phase === "play";
-    if (inviteNotice.duringRun && !playing) {
-      inviteNotice.duringRun = false;
-      inviteNotice.until = Date.now() + 15000;
-      shownInvites.set(inviteNotice.id, "menu");
-    }
-    if (inviteNotice.until <= Date.now()) return;
+    if (playing && inviteNotice.playUntil <= Date.now()) return;
     var x = colX(), y = playing ? hudY(25) : contentTop() - 2;
     if (playing && world && world.net && (NET.st === "reconnecting" || !world.players[0].alive)) y = Math.max(y, 49);
     var width = playing ? 118 : 152;
@@ -1918,7 +1911,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       drawTabIcon(tb.key, ix, iy, !!tb.lock);
       if (tb.key === "friends") {
         var social = socialView();
-        if ((social && social.incoming.length) || (inviteOwner === profileOwner() && receivedInvites.length)) rect(ctx, tx + tw - 7, L.tabY + 3, 4, 4, C.gold);
+        if (social && social.incoming.length) rect(ctx, tx + tw - 7, L.tabY + 3, 4, 4, C.gold);
       }
       var tc = tb.lock ? "#6a6080" : (on ? TYPECOL.primary : TYPECOL.muted);
       var labW = tinyWidth(tb.label);
@@ -3958,16 +3951,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (!running) return;
     if (lastT < 0) lastT = now;
     var frameMs = now - lastT;
-    var androidOnline = androidCanvas && androidNetPlay();
-    var dprFloor = androidOnline ? 1.25 : 1.5;
-    var dprLimit = androidOnline ? androidNetDprLimit : androidDprLimit;
-    if (androidCanvas && Math.min(window.devicePixelRatio, dprLimit) > dprFloor && !document.hidden && !driving) {
+    if (androidCanvas && !androidNetPlay() && androidDprLimit > 1.5 && window.devicePixelRatio > 1.5 && !document.hidden && !driving) {
       androidLateFrames = frameMs > 25 && frameMs < 250 ? androidLateFrames + 1 : Math.max(0, androidLateFrames - 2);
       /* Keep the lower resolution for the session to avoid resizing back and forth mid-run. */
       if (androidLateFrames >= 12) {
-        if (androidOnline) androidNetDprLimit = dprFloor;
-        else androidDprLimit = dprFloor;
-        androidLateFrames = 0;
+        androidDprLimit = 1.5;
         resize();
       }
     }

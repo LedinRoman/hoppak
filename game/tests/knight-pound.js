@@ -1,14 +1,13 @@
 'use strict';
 /**
- * Knight slam (pound): a mid-slam kill of a flying mob must not refill the 1-kill charge.
- * The flyer is killed with noBounce, same as a ground mob during the slam.
+ * Knight slam kills flyers and ground mobs, launches upward, and recharges on impact.
  *   node tests/knight-pound.js [baseUrl]
  */
 const assert = require('assert');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const pp = require('/tmp/pp/node_modules/puppeteer-core');
+const pp = require(process.env.PUPPETEER_CORE || '/tmp/pp/node_modules/puppeteer-core');
 const SITE = path.resolve(__dirname, '..', 'site');
 
 function serve() {
@@ -24,7 +23,7 @@ function serve() {
 (async () => {
   const srv = process.argv[2] ? null : await serve();
   const base = process.argv[2] || `http://127.0.0.1:${srv.address().port}/`;
-  const br = await pp.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox', '--disable-gpu'] });
+  const br = await pp.launch({ executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', args: ['--no-sandbox', '--disable-gpu'] });
   const pg = await br.newPage();
   await pg.setViewport({ width: 390, height: 844, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
   await pg.goto(base + '?t=' + Date.now(), { waitUntil: 'load', timeout: 30000 });
@@ -40,37 +39,29 @@ function serve() {
     s.mapBest.city = 2000;
     h.setHero(5); // knight, charge = kills / need 1
     const seeds = [1, 2, 3, 7, 11, 13, 21, 42, 77, 99, 123, 256];
-    const flyKinds = { parrot: 1, bat: 1, ufo: 1, owl: 1, firebat: 1, ray: 1 };
-    let slam = null, stomp = null;
-    for (let i = 0; i < seeds.length && !slam; i++) {
-      h.start('solo', seeds[i], 'jungle');
-      h.warp(340);
-      if (h.hold) h.hold(true);
-      const w = h.getWorld();
-      if (!w) continue;
-      const p = w.players[0];
-      const fly = (w.monsters || []).find((m) => m.alive && flyKinds[m.kind]);
-      if (!fly) continue;
-      p.x = fly.x;
-      p.y = fly.y - 16;
-      p.vy = 7.5;
-      p.abCharge = 0;
-      p.poundT = 1;
-      p.kills = 0;
-      const chargeBefore = p.abCharge;
-      if (h.simTicks) h.simTicks(8);
-      slam = {
-        seed: seeds[i],
-        kind: fly.kind,
-        alive: !!fly.alive,
-        chargeBefore,
-        chargeAfter: p.abCharge,
-        poundT: p.poundT,
-        kills: p.kills,
-        vy: p.vy
-      };
+    function slam(map, height, kind, coolant, sideContact = false) {
+      for (const seed of seeds) {
+        h.start('solo', seed, map);
+        h.warp(height);
+        h.hold(true);
+        const w = h.getWorld(), p = w.players[0];
+        const mob = w.monsters.find((m) => m.alive && m.kind === kind && Math.abs(m.y - p.y) < 180);
+        if (!mob) continue;
+        w.monsters = [mob];
+        w.platforms = [];
+        p.x = mob.x;
+        p.y = mob.y - (sideContact ? 7 : 17);
+        p.abCharge = 1;
+        p.coolant = coolant;
+        h.ability();
+        h.simTicks(1);
+        return { kind, alive: mob.alive, knightAlive: p.alive, charge: p.abCharge, poundT: p.poundT, kills: p.kills, vy: p.vy };
+      }
+      return null;
     }
+    const slams = [slam('aqua', 420, 'ray', false), slam('aqua', 420, 'ray', true), slam('city', 500, 'trash', false, true)];
     // Control: a normal stomp (no slam) on a ground mob refills the kill charge.
+    let stomp = null;
     for (let i = 0; i < seeds.length && !stomp; i++) {
       h.start('solo', seeds[i], 'jungle');
       h.warp(140);
@@ -94,19 +85,24 @@ function serve() {
         kills: p.kills
       };
     }
-    return { slam, stomp };
+    return { slams, stomp };
   });
 
   console.log(JSON.stringify(out));
-  assert(out.slam, 'need a flying mob under a mid-slam knight');
-  assert.strictEqual(out.slam.alive, false, 'flyer should die mid-slam');
-  assert.strictEqual(out.slam.chargeAfter, 0, 'mid-slam kill must not refill the knight charge, got ' + out.slam.chargeAfter);
-  assert(out.slam.kills >= 1, 'kill is counted');
+  for (const [index, slam] of out.slams.entries()) {
+    assert(slam, 'need a spawned mob for the slam fixture');
+    assert.strictEqual(slam.alive, false, slam.kind + ' should die on contact');
+    assert.strictEqual(slam.knightAlive, true);
+    assert.strictEqual(slam.charge, index === 1 ? 2 : 1);
+    assert.strictEqual(slam.kills, 1);
+    assert.strictEqual(slam.poundT, 0);
+    assert(slam.vy < -7, 'slam should launch the knight upward');
+  }
   if (out.stomp) {
     assert.strictEqual(out.stomp.alive, false, 'control stomp should kill');
     assert.ok(out.stomp.chargeAfter >= 1, 'a normal stomp still refills the 1-kill charge');
   }
-  console.log('PASS knight-pound: mid-slam flyer does not refill charge; normal stomp still does');
+  console.log('PASS knight-pound: ray and trash barrel hits kill, launch, and refund one charge or two with coolant');
   await br.close();
   if (srv) srv.close();
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -44,6 +44,7 @@ var HURT_PAD_X = 1;
 var HURT_H = 24;
 var GRAVITY = 0.19;
 var JUMP_V = -5.55;
+var KNIGHT_RAM_V = JUMP_V * 1.42;
 var SECOND_LIFE_KEY = "item:second-life", SECOND_LIFE_PRICE = 250;
 var START_BOOST_KEY = "item:start-boost", START_BOOST_PRICE = 200, START_BOOST_HEIGHT = 500;
 var COOLANT_KEY = "item:coolant", COOLANT_PRICE = 150;
