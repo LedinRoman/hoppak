@@ -44,6 +44,7 @@ if hero_slot not in art:
     raise ValueError("Missing hero atlas slot in src/01b_art64.tsx")
 parts.append(art.replace(hero_slot, '"hero":' + json.dumps(heroes, separators=(",", ":")), 1))
 parts.append("FX64.iceTrail = { src: " + json.dumps(png_uri(art_dir / "ice-trail.png")) + " };")
+parts.append("FX64.secondLife = { src: " + json.dumps(png_uri(art_dir / "second-life.png")) + " };")
 parts.extend(Path(f"src/{name}.tsx").read_text(encoding="utf-8")
              for name in ("01c_draw64", "01d_hudfont", "01e_ency_text", "02_world", "03_draw"))
 volcano_frames = {

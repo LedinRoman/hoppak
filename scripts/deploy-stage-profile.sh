@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+
+image=$1
+[[ $image =~ ^hoppak-staging-profile:[a-f0-9]{12}$ ]]
+cd /srv/hopper-staging
+compose=(docker compose -p hopper-staging -f docker-compose.yml)
+[[ $(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' hs-postgres) == hopper-staging ]]
+[[ $(docker inspect --format '{{index .Config.Labels "com.docker.compose.project.config_files"}}' hs-profile) == "$PWD/docker-compose.yml" ]]
+
+previous=$("${compose[@]}" config --format json | python3 -c '
+import json, sys
+from urllib.parse import urlparse
+config = json.load(sys.stdin)
+profile = config["services"]["profile"]
+url = urlparse(profile["environment"]["DATABASE_URL"])
+if url.hostname != "postgres" or url.path != "/hoppak_staging":
+    sys.exit("Unexpected database for staging profile")
+print(profile["image"])
+')
+[[ $previous == hoppak-staging-profile:* ]]
+
+latest=$(docker exec hs-postgres sh -ec '
+  test "$POSTGRES_DB" = hoppak_staging
+  psql -AtX -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"     -c "SELECT name FROM migrations ORDER BY id DESC LIMIT 1"
+')
+case "$latest" in
+  CampaignEpochAndMapAvailable1795700000000|SecondLife1795710000000) ;;
+  *) echo "Unexpected staging migration: $latest" >&2; exit 1 ;;
+esac
+
+mkdir -p backups
+backup=$(mktemp -d "$PWD/backups/profile.XXXXXXXX")
+cp -p docker-compose.yml "$backup/docker-compose.yml"
+next=$(mktemp "$PWD/.compose-profile.XXXXXXXX")
+trap 'rm -f "$next"' EXIT
+cp -p docker-compose.yml "$next"
+
+python3 - "$next" "$previous" "$image" <<'PYTHON'
+import re
+import sys
+from pathlib import Path
+
+target, previous, image = sys.argv[1:]
+path = Path(target)
+pattern = rf"""(?m)^( +image:[ \t]*)(['"]?){re.escape(previous)}\2([ \t]*(?:\#[^\n]*)?)$"""
+updated, count = re.subn(pattern, lambda m: m[1] + m[2] + image + m[2] + m[3], path.read_text())
+if count != 1:
+    sys.exit("Expected one staging profile image in the Compose file")
+path.write_text(updated)
+PYTHON
+
+docker exec hs-postgres sh -ec 'pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$backup/database.dump"
+docker compose -p hopper-staging -f "$next" run --rm --no-deps --entrypoint npm profile run migration:run
+mv "$next" docker-compose.yml
+
+if "${compose[@]}" up -d --no-deps --no-build profile; then
+  for _ in {1..30}; do
+    if "${compose[@]}" exec -T profile node -e '
+      fetch("http://127.0.0.1:" + (process.env.PORT || 8787) + "/api/run/second-life", { method: "POST" })
+        .then(response => process.exit(response.status === 401 ? 0 : 1))
+        .catch(() => process.exit(1))
+    ' >/dev/null 2>&1; then
+      echo "Staging profile is serving $image"
+      exit 0
+    fi
+    sleep 2
+  done
+fi
+
+cp -p "$backup/docker-compose.yml" docker-compose.yml
+"${compose[@]}" up -d --no-deps --no-build profile
+echo 'Restored the previous staging profile image' >&2
+exit 1

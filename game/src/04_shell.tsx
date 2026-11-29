@@ -695,6 +695,21 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     menuLay.chip = { x: 3, y: rowY, w: CHIP, h: CHIP };
     menuLay.hit = { x: 0, y: top, w: Math.max(hitH, hitW), h: hitH };
   }
+  function drawPrice(x: number, y: number, amount: number, color: string, align: string, label?: string) {
+    var marker = "\ue000";
+    // Older server catalogs still put a bullet before the coin amount.
+    var caption = label ? t(label, { n: marker }).replace(/●/g, " ") : marker;
+    var pieces = caption.split(marker), prefix = pieces[0].trim(), suffix = (pieces[1] || "").trim();
+    var prefixW = prefix ? textWidth(prefix, TYPE.M) + 4 : 0;
+    var suffixW = suffix ? textWidth(suffix, TYPE.M) + 4 : 0;
+    var coin = 12, num = String(amount), numW = textWidth(num, TYPE.M);
+    var width = prefixW + coin + 2 + numW + suffixW;
+    var left = Math.round(align === "right" ? x - width : x - width / 2);
+    if (prefix) drawText(ctx, prefix, left, y, color, TYPE.M, "left");
+    if (!drawCoin64Ui(ctx, left + prefixW, y - 2, coin)) drawCoin(ctx, left + prefixW + 3, y, 0);
+    drawText(ctx, num, left + prefixW + coin + 2, y, color, TYPE.M, "left");
+    if (suffix) drawText(ctx, suffix, left + width - suffixW + 4, y, color, TYPE.M, "left");
+  }
   function drawBuy(id: string, x: number, y: number, w: number, h: number, price: number) {
     addHit(id, x, y, w, h);
     markBox(id, x, y, w, h);
@@ -705,8 +720,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (on) fill = mixHex(fill, "#ffffff", 0.2);
     box(ctx, x, y, w, h, fill, lack ? "#8a8498" : C.cream);
     if (on) rect(ctx, x + 1, y + h - 2, w - 2, 1, "rgba(0,0,0,0.35)");
-    var lab = lack ? t('shop.need', { n: price - save.coins }) : wait ? t('shop.confirm', { n: price }) : t('shop.buy', { n: price });
-    drawText(ctx, lab, x + w / 2, y + Math.round((h - 7 * TYPE.M) / 2) + (on ? 1 : 0), lack ? TYPECOL.muted : TYPECOL.ink, TYPE.M, "center");
+    var lab = lack ? 'shop.need' : wait ? 'shop.confirm' : 'shop.buy';
+    drawPrice(x + w / 2, y + Math.round((h - 7 * TYPE.M) / 2) + (on ? 1 : 0),
+              lack ? price - save.coins : price, lack ? TYPECOL.muted : TYPECOL.ink, "center", lab);
   }
   function tryBuy(id: string, price: number, apply: any) {
     if (save.coins < price) return;
@@ -1683,6 +1699,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     ctx.drawImage(im, 0, 0, sw, sh, dx, dy, dw, dh);
     ctx.restore();
   }
+  function drawSecondLifeIcon(x: number, y: number, size: number) {
+    var icon = fx64Sheet("secondLife");
+    if (icon) ctx.drawImage(icon, x, y, size, size);
+  }
   function drawItemShop() {
     drawBg(ctx, MENU_CAM(), ui, save.bg, true);
     dimView(ctx, "rgba(18,14,44,0.32)");
@@ -1690,10 +1710,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var x = colX(), y = headerBox.bottom + 12;
     var price = secondLifePrice(), count = secondLifeStock();
     var description = typeLines(t('second_life.description'), "M", 136);
-    var buttonY = y + Math.max(73, 36 + description.length * 9);
+    var buttonY = y + 58 + description.length * 9;
     box(ctx, x, y, 152, buttonY - y + 32, C.navy, C.cream);
-    drawText(ctx, t('second_life.title'), LW / 2, y + 8, TYPECOL.accent, TYPE.L, "center");
-    for (var i = 0; i < description.length; i++) drawText(ctx, description[i], LW / 2, y + 32 + i * 9, TYPECOL.primary, TYPE.M, "center");
+    drawSecondLifeIcon(LW / 2 - 11, y + 6, 22);
+    drawText(ctx, t('second_life.title'), LW / 2, y + 32, TYPECOL.accent, TYPE.L, "center");
+    for (var i = 0; i < description.length; i++) drawText(ctx, description[i], LW / 2, y + 54 + i * 9, TYPECOL.primary, TYPE.M, "center");
     if (price && !count && !buyingSecondLife) drawBuy("items:second-life", x + 10, buttonY, 132, 22, price);
     else {
       var label = count ? t('second_life.stock', { n: count }) : t(buyingSecondLife ? 'second_life.buying' : 'second_life.unavailable');
@@ -1897,7 +1918,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
           for (var gi = 0; gi < gLines.length && gi < 2; gi++) {
             drawText(ctx, gLines[gi], x + 28, y + 13 + gi * 9, TYPECOL.muted, TYPE.M, "left");
           }
-          drawText(ctx, "● " + M.price, x + 148, y + 3, TYPECOL.accent, TYPE.M, "right");
+          drawPrice(x + 148, y + 3, M.price, TYPECOL.accent, "right");
         }
       }
     }
@@ -2814,9 +2835,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     drawAbRing(me);
     if (w.secondLifePending || w.secondLifeFlash > w.tick) {
       var label = t(w.secondLifePending ? 'second_life.checking' : 'second_life.title');
-      var labelWidth = textWidth(label, TYPE.M) + 12, labelY = hudY(28);
-      box(ctx, Math.round((LW - labelWidth) / 2), labelY, labelWidth, 15, C.navy, C.mint);
-      drawText(ctx, label, LW / 2, labelY + 4, TYPECOL.mint, TYPE.M, "center");
+      var labelWidth = textWidth(label, TYPE.M) + 25, labelY = hudY(28);
+      var labelX = Math.round((LW - labelWidth) / 2);
+      box(ctx, labelX, labelY, labelWidth, 15, C.navy, C.mint);
+      drawSecondLifeIcon(labelX + 3, labelY + 2, 11);
+      drawText(ctx, label, labelX + 17, labelY + 4, TYPECOL.mint, TYPE.M, "left");
     }
     /* Floating/intro hint plaques (break, ability names, tap tutorial) are disabled for v1.0. */
     if ((w.fallWarn || w.liftWarn) && !paused) {

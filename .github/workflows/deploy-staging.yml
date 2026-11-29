@@ -1,4 +1,4 @@
-name: Deploy staging client
+name: Deploy staging
 
 on:
   push:
@@ -13,8 +13,8 @@ on:
       - '.github/workflows/deploy-prod.yml'
   workflow_dispatch:
     inputs:
-      inspect_profile:
-        description: 'Read the staging profile deployment layout'
+      deploy_profile:
+        description: 'Also update the staging profile API and apply migrations'
         type: boolean
         default: false
 
@@ -23,32 +23,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  inspect-profile:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.inspect_profile }}
-    runs-on: ubuntu-latest
-    steps:
-      - name: Inspect the staging profile service
-        env:
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-        run: |
-          set -euo pipefail
-          umask 077
-          KEY_DIR=$(mktemp -d "$RUNNER_TEMP/profile-inspect.XXXXXX")
-          trap 'rm -rf "$KEY_DIR"' EXIT
-          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$KEY_DIR/known_hosts"
-          printf '%s\n' "$DEPLOY_SSH_KEY" > "$KEY_DIR/key"
-          ssh -i "$KEY_DIR/key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$KEY_DIR/known_hosts" "$DEPLOY_USER@$DEPLOY_HOST" 'bash -se' <<'REMOTE'
-          container=hs-profile
-          docker inspect --format '{{.Config.Image}}{{println}}{{index .Config.Labels "com.docker.compose.project"}}{{println}}{{index .Config.Labels "com.docker.compose.project.working_dir"}}{{println}}{{index .Config.Labels "com.docker.compose.project.config_files"}}{{println}}{{index .Config.Labels "com.docker.compose.service"}}' "$container"
-          docker inspect --format '{{range $name, $settings := .NetworkSettings.Networks}}{{$name}}{{println}}{{end}}' "$container"
-          docker inspect "$container" | python3 -c 'import json,sys,urllib.parse as u; e=dict(s.split("=",1) for s in json.load(sys.stdin)[0]["Config"]["Env"]); d=u.urlparse(e.get("DATABASE_URL","")); print("DB host and database:",d.hostname,d.path); print("App mode:", e.get("APP_MODE"))'
-          docker ps --filter label=com.docker.compose.project=hopper-staging --format '{{.Names}} {{.Image}}'
-          REMOTE
   deploy:
-    if: ${{ github.event_name == 'push' || !inputs.inspect_profile }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -65,7 +40,7 @@ jobs:
       - name: Build site
         env:
           HOP_SERVER: https://staging.76-13-250-251.sslip.io
-          HOP_BUILD_LABEL: v0.91
+          HOP_BUILD_LABEL: v0.92
         run: |
           export ESB=/tmp/esb/node_modules/.bin/esbuild
           bash game/build.sh staging
@@ -79,6 +54,20 @@ jobs:
           chmod 644 ~/.ssh/known_hosts
           printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
+
+      - name: Deploy staging profile API
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_profile }}
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          set -euo pipefail
+          IMAGE=hoppak-staging-profile:${GITHUB_SHA:0:12}
+          docker build --target profile -f server/Dockerfile -t "$IMAGE" .
+          ssh_stage=(ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes
+            -o UserKnownHostsFile=~/.ssh/known_hosts "$DEPLOY_USER@$DEPLOY_HOST")
+          docker save "$IMAGE" | gzip | "${ssh_stage[@]}" docker load
+          "${ssh_stage[@]}" "bash -se -- $IMAGE" < scripts/deploy-stage-profile.sh
 
       - name: Publish /stage/ on the VPS
         run: |
@@ -119,6 +108,13 @@ jobs:
           test "$code" = 200
           grep -q '<title>Хоппак' /tmp/stage.html
           curl -sfS -m 20 https://staging.76-13-250-251.sslip.io/api/health >/dev/null
+
+      - name: Verify staging profile API
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_profile }}
+        run: |
+          code=$(curl -sS -m 20 -o /dev/null -w '%{http_code}' -X POST \
+            https://staging.76-13-250-251.sslip.io/api/run/second-life)
+          test "$code" = 401
 
       - name: Clean up SSH key
         if: always()
