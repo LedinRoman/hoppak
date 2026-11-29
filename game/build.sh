@@ -57,6 +57,18 @@ volcano = {
     for kind, (fw, fh, n, ox, oy) in volcano_frames.items()
 }
 parts.append("Object.assign(MOB_SPRITES, " + json.dumps(volcano, separators=(",", ":")) + ");")
+ocean_frames = {
+    "crab": (48, 30, -5, -7),
+    "ray": (54, 36, -5.5, -5),
+    "bob": (38, 42, -3.5, -2),
+    "puffer": (40, 38, -4, -3.5),
+    "whirl": (40, 40, -3, -3),
+}
+ocean = {
+    kind: dict(src=png_uri(art_dir / "ocean" / f"{kind}.png"), fw=fw, fh=fh, n=4, ox=ox, oy=oy, scale=0.5)
+    for kind, (fw, fh, ox, oy) in ocean_frames.items()
+}
+parts.append("Object.assign(MOB_SPRITES, " + json.dumps(ocean, separators=(",", ":")) + ");")
 parts.extend(Path(f"src/{name}.tsx").read_text(encoding="utf-8") for name in ("net", "profile", "04_shell"))
 Path("hoppak.page.tsx").write_text("\n".join(parts), encoding="utf-8")
 I18N

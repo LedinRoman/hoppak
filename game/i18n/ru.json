@@ -13,6 +13,7 @@
   "death.detail": "{name} · {n} М",
   "death.fall": "СОРВАЛСЯ · {n} М",
   "death.hole": "ЗАТЯНУЛА ДЫРА · {n} М",
+  "death.whirl": "ЗАТЯНУЛ ВОДОВОРОТ · {n} М",
   "death.left": "ВЫШЕЛ · {n} М",
   "death.mob": "МОБ",
   "death.mob_f": "СБИЛА {name} · {n} М",

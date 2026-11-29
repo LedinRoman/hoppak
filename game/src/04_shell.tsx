@@ -1845,7 +1845,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     drawFlash();
   }
   var ENCY_MOBS = ["blob", "trash", "bat", "hole", "ufo", "frog", "parrot", "snake", "monkey",
-    "penguin", "owl", "frost", "wind", "armadillo", "salamander", "ashray", "cinderspirit"];
+    "penguin", "owl", "frost", "wind", "armadillo", "salamander", "ashray", "cinderspirit",
+    "crab", "ray", "bob", "puffer", "whirl"];
   /* Neutral preview frames (parrot = wings mid, bat = base, snake = idle sway, monkey = idle). */
   var ENCY_MOB_FRAME: any = { blob: 0, trash: 0, bat: 1, hole: 0, ufo: 0, frog: 0, parrot: 1, snake: 1, monkey: 1, owl: 1 };
   var ENCY_ART = 64;
@@ -1871,7 +1872,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     return out;
   }
-  function encyMapAvailable(id: string) { return id === "city" || id === "jungle" || id === "ice" || id === "lava"; }
+  function encyMapAvailable(id: string) { return id === "city" || id === "jungle" || id === "ice" || id === "lava" || id === "aqua"; }
   function encyMapItems() {
     var out: any[] = [];
     for (var i = 0; i < MAPS.length; i++) {
@@ -2308,8 +2309,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (it.type === "map") {
       drawMapDetailThumb(x + pad, artY, artBoxW, artBoxH, it.M.id, !open);
     } else {
-      /* Detail: exactly 2× the grid (native 64-px art), centred, text still fits below. */
-      encyDrawArt(encyItemArt(it), x + pad, artY, artBoxW, artBoxH, 0, "center", 2);
+      /* The knight occupies less of its idle cell. Compensate in the detail card. */
+      var detailScale = it.type === "hero" && CHARS[it.i].id === "knight" ? 2.25 : 2;
+      encyDrawArt(encyItemArt(it), x + pad, artY, artBoxW, artBoxH, 0, "center", detailScale);
     }
     var ty = artY + artBoxH + gap, li;
     for (li = 0; li < nameLines.length; li++) {
@@ -3056,6 +3058,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (w === "fall") return t('death.fall', { n: m });
     if (w === "shot") return t('death.shot', { n: m });
     if (w === "hole") return t('death.hole', { n: m });
+    if (w === "whirl") return t('death.whirl', { n: m });
     if (w === "left") return t('death.left', { n: m });
     if (w.indexOf("mob:") === 0) {
       var mk = w.slice(4);

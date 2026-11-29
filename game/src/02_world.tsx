@@ -687,7 +687,7 @@ function useShield(w: any, p: any) {
 /* any harmful touch: shield absorbs one hit, otherwise KO */
 function hurt(w: any, p: any, why: string, mo: any) {
   if (!p.alive || invuln(p)) return;
-  if (useShield(w, p)) { if (mo && mo.b !== "pull") killMob(w, mo, p, true); if (why === "hole") p.vy = JUMP_V * 1.1; return; }
+  if (useShield(w, p)) { if (mo && mo.b !== "pull") killMob(w, mo, p, true); if (why === "hole" || why === "whirl") p.vy = JUMP_V * 1.1; return; }
   killPlayer(w, p, why === "mob" && mo && mo.kind ? "mob:" + mo.kind : why);
 }
 function freezePlayer(w: any, p: any) {
@@ -810,6 +810,7 @@ function bumpOffMob(w: any, p: any, mo: any) {
 function mobBox(mo: any) {
   if (mo.b === "snake") return snakeHeadBox(mo);
   if (mo.b === "puff" && mo.big) return [mo.x - 3, mo.y - 3, mo.w + 6, mo.h + 6];
+  if (mo.kind === "bob") return [mo.x, mo.y, mo.w, 8];
   if (mo.kind === "blob") return [mo.x - 3, mo.y + 1, mo.w + 6, mo.h - 2];
   if (mo.kind === "magma") return [mo.x + 2, mo.y + 1, mo.w - 4, mo.h - 2];
   if (mo.kind === "bat" || mo.kind === "ufo" || mo.kind === "frog" || mo.kind === "parrot") {
@@ -1110,7 +1111,8 @@ function tickWorld(w: any, inputs: any) {
     } else if (b === "puff") {
       mo.y = mo.baseY + Math.round(Math.sin(mo.t * 0.04) * 1.5);
       mo.x = clamp(mo.baseX + Math.sin(mo.t * 0.015) * 12, 4, LW - mo.w - 4);
-      mo.big = mo.t % 170 > 110;
+      var puffPhase = mo.t % PUFFER_CYCLE;
+      mo.big = puffPhase >= PUFFER_INFLATE && puffPhase < PUFFER_RELEASE;
     } else if (b === "wind") {
       mo.x = mod(mo.x + mo.dir * 0.5 * sf, LW);
     } else if (b === "shoot") {
@@ -1267,14 +1269,19 @@ function tickWorld(w: any, inputs: any) {
       var crx = (h.w || (isHole ? HOLE_W : 14)) / 2, cry = (h.h || (isHole ? HOLE_H : 14)) / 2;
       var hx = wrapDx(h.x + crx - (p.x + PW / 2)), hy = h.y + cry - (p.y + PH / 2);
       var dist = Math.sqrt(hx * hx + hy * hy);
-      var killR = isHole ? HOLE_KILL_RADIUS : 6;
-      var pullR = isHole ? crx * HOLE_PULL_RANGE_MUL : 36;
-      if (dist < killR) { hurt(w, p, "hole", h); if (!p.alive) break; continue; }
+      var killR = isHole ? HOLE_KILL_RADIUS : WHIRL_CORE;
+      var pullR = isHole ? crx * HOLE_PULL_RANGE_MUL : WHIRL_RANGE;
+      if (dist < killR) { hurt(w, p, h.kind, h); if (!p.alive) break; continue; }
       if (dist < pullR && !invuln(p)) {
         var fpull = (isHole ? HOLE_PULL_ACCEL : 0.11) * (1 - dist / pullR);
         if (isHole && fpull > HOLE_PULL_ACCEL_CAP) fpull = HOLE_PULL_ACCEL_CAP;
         p.vx += (hx / dist) * fpull;
         p.vy += (hy / dist) * fpull * (isHole ? HOLE_PULL_VY : 0.6);
+        if (!isHole) {
+          /* Water circles the core clockwise while it pulls inward. */
+          p.vx += hy / dist * fpull * 0.55;
+          p.vy -= hx / dist * fpull * 0.55;
+        }
       }
     }
     if (!p.alive) continue;

@@ -508,7 +508,7 @@ var MOBS: any = {
   parrot: { b: "fly", w: 14, h: 10, gap: 38, dive: true, get name() { return t('mob.parrot'); }, g: "m" },
   owl: { b: "fly", w: 14, h: 10, gap: 34, get name() { return t('mob.owl'); }, g: "f" },
   firebat: { b: "fly", w: 14, h: 10, gap: 34, get name() { return t('mob.firebat'); }, g: "f" },
-  ray: { b: "fly", w: 16, h: 8, gap: 34, dive: true, get name() { return t('mob.ray'); }, g: "m" },
+  ray: { b: "fly", w: 16, h: 8, gap: 34, get name() { return t('mob.ray'); }, g: "m" },
   bob: { b: "sway", w: 12, h: 12, gap: 34, get name() { return t('mob.bob'); }, g: "f" },
   ember: { b: "sway", w: 12, h: 12, gap: 34, get name() { return t('mob.ember'); }, g: "m" },
   armadillo: { b: "roll", w: 14, h: 11, gap: 0, plat: true, sp: 0.45, get name() { return t('mob.armadillo'); }, g: "m" },
@@ -533,6 +533,8 @@ var VOLCANO_BEATS: any = {
   heat: { warn: 36, attack: 17, recover: 30, wait: 112 }
 };
 var HEAT_RING_WIDTH = 2;
+var PUFFER_CYCLE = 170, PUFFER_INFLATE = 110, PUFFER_RELEASE = 155;
+var WHIRL_CORE = 6, WHIRL_RANGE = 36;
 
 var FONT: any = {
   "0": [14, 17, 19, 21, 25, 17, 14], "1": [4, 12, 4, 4, 4, 4, 14], "2": [14, 17, 1, 2, 4, 8, 31],

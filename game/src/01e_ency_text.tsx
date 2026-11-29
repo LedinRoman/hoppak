@@ -30,13 +30,18 @@ var ENCY_BLURB: any = {
       armadillo: "СВОРАЧИВАЕТСЯ И КАТИТСЯ ПО ПЛАТФОРМЕ. ПРЫГАЙ НА НЕГО СВЕРХУ.",
       salamander: "РАЗОГРЕВАЕТ ГОРЛО И ПЛЮЁТСЯ ЛАВОЙ ПО ДУГЕ.",
       ashray: "СКЛАДЫВАЕТ КРЫЛЬЯ ПЕРЕД РЫВКОМ. ОПАСНО ТОЛЬКО ТЕЛО.",
-      cinderspirit: "ДВЕ ВСПЫШКИ ПРЕДУПРЕЖДАЮТ О ВОЛНЕ ЖАРА. ОТСКАКИВАЙ ПОСЛЕ ВОЛНЫ."
+      cinderspirit: "ДВЕ ВСПЫШКИ ПРЕДУПРЕЖДАЮТ О ВОЛНЕ ЖАРА. ОТСКАКИВАЙ ПОСЛЕ ВОЛНЫ.",
+      crab: "ХОДИТ БОКОМ ПО ПЛАТФОРМЕ И ЩЁЛКАЕТ КЛЕШНЁЙ.",
+      ray: "ПЛЫВЁТ ПОПЕРЁК ЭКРАНА. ПРЫГАЙ НА НЕГО СВЕРХУ.",
+      bob: "ПОКАЧИВАЕТСЯ В ВОДЕ. ОПАСЕН КУПОЛ, ЩУПАЛЬЦА БЕЗОПАСНЫ.",
+      puffer: "РАЗДУВАЕТ ЩЁКИ, ЗАТЕМ ВЫПУСКАЕТ ИГЛЫ. ПРЫГАЙ НА НЕЁ, КОГДА ОНА СДУЕТСЯ.",
+      whirl: "ТЕЧЕНИЕ ЗАКРУЧИВАЕТ К ЦЕНТРУ. ДЕРЖИСЬ ПОДАЛЬШЕ ОТ ВОРОНКИ."
     },
     map: {
       city: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
       jungle: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
       lava: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
-      aqua: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА.",
+      aqua: "ПУЗЫРИ ПОДБРАСЫВАЮТ, ЛОПАЮТСЯ И ВЫРАСТАЮТ ЗАНОВО.",
       space: "ПОКА ЗАГЛУШКА. ЗДЕСЬ БУДЕТ ИСТОРИЯ И ШУТКА."
     }
   },
@@ -66,13 +71,18 @@ var ENCY_BLURB: any = {
       armadillo: "CURLS UP AND ROLLS ALONG THE PLATFORM. STOMP IT FROM ABOVE.",
       salamander: "HEATS UP ITS THROAT AND LOBS A GLOB OF LAVA.",
       ashray: "TUCKS ITS WINGS BEFORE DASHING. ONLY THE BODY CAN HIT YOU.",
-      cinderspirit: "TWO FLASHES WARN OF A HEAT WAVE. STOMP THE SPIRIT AFTER THE WAVE."
+      cinderspirit: "TWO FLASHES WARN OF A HEAT WAVE. STOMP THE SPIRIT AFTER THE WAVE.",
+      crab: "SCUTTLES ALONG A PLATFORM AND SNAPS ITS CLAW.",
+      ray: "GLIDES ACROSS THE SCREEN. STOMP IT FROM ABOVE.",
+      bob: "SWAYS IN THE WATER. ONLY THE BELL CAN HIT YOU.",
+      puffer: "PUFFS ITS CHEEKS BEFORE RAISING ITS SPINES. STOMP IT AFTER IT DEFLATES.",
+      whirl: "THE CURRENT SPIRALS INWARD. STAY CLEAR OF THE CORE."
     },
     map: {
       city: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
       jungle: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
       lava: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
-      aqua: "PLACEHOLDER. LORE AND A JOKE GO HERE.",
+      aqua: "BUBBLES BOOST YOUR JUMP, POP, AND THEN GROW BACK.",
       space: "PLACEHOLDER. LORE AND A JOKE GO HERE."
     }
   }

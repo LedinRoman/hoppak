@@ -13,6 +13,7 @@
   "death.detail": "{name} · {n} M",
   "death.fall": "FELL · {n} M",
   "death.hole": "BLACK HOLE · {n} M",
+  "death.whirl": "WHIRLPOOL · {n} M",
   "death.left": "LEFT · {n} M",
   "death.mob": "MOB",
   "death.mob_f": "HIT BY {name} · {n} M",
