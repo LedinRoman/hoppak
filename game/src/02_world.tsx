@@ -914,8 +914,8 @@ function useAbility(w: any, p: any) {
   else if (H.ab === "dome" || H.ab === "shield") { giveBonus(w, p, "shield"); }
   else if (H.ab === "pound") { p.poundT = 1; p.vy = 7.5; p.grabT = 0; spawnParts(w, p.x + 6, p.y, 8, "#ffd046", 2, -0.05, 1); }
   p.abCharge = Math.max(0, p.abCharge - H.need);
-  /* Shield ability uses the same bonus visual, so no ability-pose flash. */
-  if (H.ab !== "shield" && H.ab !== "dome") p.abFx = 16;
+  /* The robot makes a short cast pose while the shared shield effect appears. */
+  p.abFx = H.ab === "dome" || H.ab === "shield" ? 8 : 16;
   if (p.id === 0) toast(w, H.abName + "!");
   return true;
 }

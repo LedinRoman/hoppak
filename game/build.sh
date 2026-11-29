@@ -23,16 +23,29 @@ if [ -n "${BUILD_SHA}" ]; then BUILD_DEFS="${BUILD_DEFS} --define:HOP_BUILD_SHA=
 echo "build version ${BUILD_LABEL} · ${BUILD_SHA:-?}"
 ESB=/tmp/esb/node_modules/.bin/esbuild
 python3 - << 'I18N'
-import json
+import base64, json
 from pathlib import Path
+
+def png_uri(path):
+    return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode("ascii")
+
 core = Path("src/01_core.tsx").read_text(encoding="utf-8")
 header, core = core.split("\n", 1)
 catalog = {lang: json.loads(Path(f"i18n/{lang}.json").read_text(encoding="utf-8")) for lang in ("ru", "en")}
 parts = [header, "var GAME_I18N_BUILTIN = " + json.dumps(catalog, ensure_ascii=False) + ";",
          Path("src/00_i18n.tsx").read_text(encoding="utf-8").replace(
              "declare const GAME_I18N_BUILTIN: Record<GameLanguage, GameDictionary>;\n", ""), core]
+art_dir = Path("art64")
+hero_ids = ("pilot", "pirate", "ninja", "robot", "mage", "knight")
+heroes = {name: png_uri(art_dir / "heroes" / f"{name}.png") for name in hero_ids}
+art = Path("src/01b_art64.tsx").read_text(encoding="utf-8")
+hero_slot = '"hero":{}'
+if hero_slot not in art:
+    raise ValueError("Missing hero atlas slot in src/01b_art64.tsx")
+parts.append(art.replace(hero_slot, '"hero":' + json.dumps(heroes, separators=(",", ":")), 1))
+parts.append("FX64.iceTrail = { src: " + json.dumps(png_uri(art_dir / "ice-trail.png")) + " };")
 parts.extend(Path(f"src/{name}.tsx").read_text(encoding="utf-8")
-             for name in ("01b_art64", "01c_draw64", "01d_hudfont", "01e_ency_text", "02_world", "03_draw", "net", "profile", "04_shell"))
+             for name in ("01c_draw64", "01d_hudfont", "01e_ency_text", "02_world", "03_draw", "net", "profile", "04_shell"))
 Path("hoppak.page.tsx").write_text("\n".join(parts), encoding="utf-8")
 I18N
 python3 - << 'PY'

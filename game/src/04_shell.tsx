@@ -712,7 +712,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function abBar() {
     var coinW = 28;
     try { if (world) coinW = textWidth(String(world.runCoins || 0), TYPE.M) + 19; } catch (_e) {}
-    return { x: 4 + coinW, y: hudY(5), w: 16, h: 16 };
+    return { x: 4 + coinW, y: hudY(2), w: 21, h: 21 };
   }
   function startSquad(seed?: number) {
     /* Bot-only run. Online rooms will call a net start later; keep this off the lobby draw path. */
@@ -864,6 +864,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (id === "set:language") { toggleGameLanguage(); try { document.documentElement.lang = gameLanguage(); } catch (_e) {} updateDesktopLanguage(); resize(); return; }
     if (id === "set:gesture:swipe" || id === "set:gesture:doubleTap") {
       save.abilityGesture = id === "set:gesture:swipe" ? "swipe" : "doubleTap";
+      save.abilityGestureChosen = true;
       lastAbilityTap = null;
       writeSave(save);
       return;
@@ -2430,7 +2431,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (demoP.vy > 0 && demoP.y >= 0) { demoP.y = 0; demoP.squash = 7; demoP.vy = JUMP_V; }
     }
     var yi = demoP.prevY + (demoP.y - demoP.prevY) * clamp(demoAcc / STEP, 0, 1);
-    return { hop: Math.max(0, -yi) / JUMP_H * room, pose: animPose(demoP) };
+    return { hop: Math.max(0, -yi) / JUMP_H * room, pose: animPose(demoP, now) };
   }
   function menuHop(periodMs: number, H: number) {
     var ph = (menuNow() % periodMs) / periodMs, G = 0.14;
@@ -2455,7 +2456,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   /* v1.0 ability phases (render-only, frames ability/ab2/ab3/ab4 of the 64-px sheet):
      pirate hook: throw -> grab -> pull -> hit (by hookT/hookN); mage tele: cast -> out -> in (teleT) -> land (teleFx);
      knight pound: ram_up (first ticks) -> ram_dive; on impact ram_hit ~110 ms -> ram_jump while rising (~330 ms). */
-  function abSub(p: any, a: any, now: number) {
+  function abSub(p: any) {
+    if (p.remote) return null; /* Remote players only send ability flags, not per-ability timers. */
     var id = p.look && p.look.id;
     if (id === "pirate") {
       if (p.hookN > 0) {
@@ -2478,21 +2480,25 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     return null;
   }
-  function animPose(p: any) {
+  function animPose(p: any, now: number) {
     var raw = poseOf(p);
     var id = p.look && p.look.id;
     if (!animSt || !(typeof HERO64 !== "undefined" && HERO64[id])) return raw;
-    var now = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+    var sub = abSub(p);
+    /* A phased ability supplies its own active/recovery poses. */
+    if (sub === "none" && raw === "ability") raw = (p.squash || 0) > 3 ? "squash" : "idle";
     var a = animSt.get(p);
-    if (!a) { a = { pose: raw === "idle" ? "apex" : raw, t: now, sq: p.squash || 0 }; animSt.set(p, a); return a.pose; }
+    if (!a) {
+      var initial = sub && sub !== "none" ? sub : raw === "idle" ? "apex" : raw;
+      a = { pose: initial, t: now, sq: p.squash || 0 };
+      animSt.set(p, a);
+      return a.pose;
+    }
     var dt = now - a.t, vy = p.vy || 0;
     var landed = (p.squash || 0) > a.sq && (p.squash || 0) >= 4;
     a.sq = p.squash || 0;
     var air = vy < -1.2 ? "up" : vy > 0.9 ? "fstart" : "apex";
     var next = a.pose, forced = false;
-    /* "none": a phased-ability hero with nothing running - the generic abFx 'ability' flash is skipped */
-    var sub = abSub(p, a, now);
-    if (sub === "none" && raw === "ability") raw = (p.squash || 0) > 3 ? "squash" : "idle";
     if (sub && sub !== "none") { next = sub; forced = true; }
     else if (raw === "ability") { next = "ability"; forced = true; }
     else if (landed) { next = "squash"; forced = true; }
@@ -2683,7 +2689,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var sy = p.y - cam;
       if (sy < viewY0() - 22 || sy > viewY1() + 10) continue;
       var blink = (w.tick + p.id * 41) % 170 < 6;
-      var pose = p.alive ? animPose(p) : "fall";
+      var pose = p.alive ? animPose(p, w.tick * STEP * 1000) : "fall";
       var drawHeroAt = function (xx: number) {
         var ox = p.x; p.x = xx;
         /* Render-only: while clinging, face into the field. p.face is used by dash/kick/net, so sim stays as-is. */
@@ -2691,7 +2697,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         drawFxBack(p, sy, cam, pose, faceDraw, w.tick);
         ctx.save();
         ctx.globalAlpha = p.id !== 0 ? remoteAlpha() : 1; /* own hero always opaque */
-        drawJumper(ctx, p.x, sy, p.look, faceDraw, pose, blink, p.alive);
+        drawJumper(ctx, p.x, sy, p.look, faceDraw, pose, blink, p.alive, 1, "play");
         ctx.restore();
         if (p.id === 0) drawReadyPip(p, sy);
         drawFxFront(p, sy, w.tick);
@@ -2790,9 +2796,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   function drawPirateHook(p: any, sy: number, cam: number, pose?: string, faceDraw?: number) {
     var art = PIRATE_HOOK_ART[pose || ""] || PIRATE_HOOK_ART.ability;
-    var cx = Math.round(p.x) + PW / 2;
+    var cx = p.x + PW / 2;
     var rx = cx + (faceDraw || 1) * (art.hand[0] * 0.5 - SPR_AX);
-    var ry = Math.round(sy) + PH - ART64.cell.h * 0.5 + art.hand[1] * 0.5;
+    var ry = sy + PH - ART64.cell.h * 0.5 + art.hand[1] * 0.5;
     var tx = cx + wrapDx(p.htx + PW / 2 - cx);
     var ty = p.hty - cam + PH + (p.hookMob ? p.hookMob.h / 2 : 0);
     var cast = Math.min(1, p.hookT / hookCastTicks(p));
@@ -2804,6 +2810,22 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function drawFxBack(p: any, sy: number, cam: number, pose?: string, faceDraw?: number, tick?: number) {
     var cx = Math.round(p.x + 6), cy = Math.round(sy + 8), k;
     if (p.hookN > 0) drawPirateHook(p, sy, cam, pose, faceDraw);
+    if (p.alive && p.iceT > 0) {
+      var trail = fx64Sheet("iceTrail");
+      if (trail) {
+        var frame = spriteFrameBox(p.look.id, pose || "idle");
+        var feet = sy + PH - (frame ? (frame.fh - frame.maxY - 1) * 0.5 : 0);
+        var dir = Math.abs(p.vx) > 0.25 ? Math.sign(p.vx) : faceDraw || 1;
+        var drift = ((ICE_BOOST_T - p.iceT) >> 2) % 3;
+        ctx.save();
+        ctx.translate(cx, Math.round(feet) - 3);
+        ctx.scale(dir, 1);
+        ctx.globalAlpha = Math.min(1, 0.5 + p.iceT / 16);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(trail, -trail.width / 2 - 4 - drift, drift % 2, trail.width / 2, trail.height / 2);
+        ctx.restore();
+      }
+    }
     if (p.grabT > 0 && p.grabMob) { for (k = 0; k < 4; k++) rect(ctx, cx - 5 + k * 3, cy - 2 + (k % 2) * 3, 3, 2, "#3a9a2a"); }
     if (p.magnetT > 0) drawMagnetCloud(ctx, p, sy, pose || "idle", faceDraw || 1, tick || 0);
     if (p.teleFx > 0) { ctx.globalAlpha = p.teleFx / 18; for (k = 0; k < 10; k++) { var a2 = k * 0.63 + ui * 0.2, r2 = 18 - p.teleFx * 0.6; rect(ctx, cx + Math.cos(a2) * r2, cy + Math.sin(a2) * r2, 2, 2, k % 2 ? "#e8c8ff" : "#a060ff"); } ctx.globalAlpha = 1; }
@@ -2854,22 +2876,21 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       }
     }
   }
-  var BON_HUD: any[] = [["shieldT", "shield", 500], ["magnetT", "magnet", 450], ["rocketT", "rocket", 85], ["domeT", "shield", 200], ["wallT", "rocket", 300], ["iceT", "ice", ICE_BOOST_T]];
+  var BON_HUD: any[] = [["shieldT", "shield", 500], ["magnetT", "magnet", 450], ["rocketT", "rocket", 85]];
   function drawBonusHud(me: any) {
     /* v1.0: 16×18 game (32×36 art) plates, hand-drawn 20×20 icons, timer bar 20×4.
        Slot size unchanged. Bar blinks for the last min(90, duration/3) ticks
        (rocket ~28 ticks; shield/magnet stay at 90). */
     var x = 3, y = hudY(36);
     var icons = typeof fx64Sheet === "function" ? fx64Sheet("hudIcons") : null;
-    var BAR: any = { shield: "#3e6eb4", magnet: "#c03a3a", rocket: "#e0602a", ice: "#a4e8ff" };
+    var BAR: any = { shield: "#3e6eb4", magnet: "#c03a3a", rocket: "#e0602a" };
     var IDX: any = { shield: 0, magnet: 1, rocket: 2 };
     for (var i = 0; i < BON_HUD.length; i++) {
       var b = BON_HUD[i], left = me[b[0]];
       if (!(left > 0)) continue;
-      if (b[0] === "domeT" || b[0] === "wallT" || (b[0] === "iceT" && !me.alive)) continue;
       var f = clamp(left / b[2], 0, 1);
       var blinkT = Math.min(90, b[2] / 3);
-      var blink = b[1] !== "ice" && left <= blinkT && (((left >> 2) % 2) === 0);
+      var blink = left <= blinkT && (((left >> 2) % 2) === 0);
       var iconIndex = IDX[b[1]];
       ctx.save();
       ctx.imageSmoothingEnabled = false;
@@ -2886,19 +2907,27 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
   }
   function fillDisc(cx: number, cy: number, r: number, col: string) {
-    for (var y = -r; y <= r; y++) { var hw = Math.floor(Math.sqrt(r * r - y * y)); rect(ctx, cx - hw, cy + y, hw * 2 + 1, 1, col); }
+    ctx.fillStyle = col;
+    for (var y = -r; y <= r; y++) {
+      var hw = Math.floor(Math.sqrt(r * r - y * y));
+      ctx.fillRect(cx - hw, cy + y, hw * 2 + 1, 1);
+    }
   }
-  function strokeArc(cx: number, cy: number, r: number, col: string, frac: number) {
+  var AB_RING_PIXELS: [number, number, number][] = [];
+  for (var ry = -9; ry <= 9; ry++) for (var rx = -9; rx <= 9; rx++) {
+    var r2 = rx * rx + ry * ry;
+    if (r2 > 49 && r2 <= 81) AB_RING_PIXELS.push([rx, ry, mod(Math.atan2(rx, -ry) / (2 * Math.PI), 1)]);
+  }
+  function strokeAbProgress(cx: number, cy: number, col: string, frac: number) {
     if (frac <= 0) return;
-    var n = Math.max(20, r * 10), steps = Math.max(1, Math.round(n * Math.min(1, frac))), i;
-    for (i = 0; i <= steps; i++) {
-      var a = -Math.PI / 2 + (i / n) * Math.PI * 2;
-      rect(ctx, Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), 1, 1, col);
+    ctx.fillStyle = col;
+    for (var i = 0; i < AB_RING_PIXELS.length; i++) {
+      var pixel = AB_RING_PIXELS[i];
+      if (pixel[2] <= frac) ctx.fillRect(cx + pixel[0], cy + pixel[1], 1, 1);
     }
   }
   var AB_FI: any = { dash: 0, hook: 1, wall: 2, dome: 3, tele: 4, pound: 5 };
   function drawAbIcon(ab: string, x: number, y: number) {
-    /* v1.0 w13: brighter v1 glyphs only. Disc, rings and states stay in drawAbRing. */
     if (ab === "shield") { drawHudIcon(ctx, "shield", x + 1, y + 1); return; }
     var sheet = typeof fx64Sheet === "function" ? fx64Sheet("abIcons") : null;
     var fi = AB_FI[ab];
@@ -2969,19 +2998,20 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var H = CHARS[me.kind], dbg: any = (window as any).__dbg || {}, rs = dbg.ring || {};
     var f = rs.f != null ? rs.f : clamp(me.abCharge / H.need, 0, 1);
     var ready = rs.state ? rs.state === "ready" : (me.alive && me.abCharge >= H.need);
-    var active = rs.state ? rs.state === "active" : !!(me.dashT > 0 || me.wall || me.domeT > 0 || me.poundT > 0 || (H.ab === "shield" && me.shieldT > 0));
+    var active = rs.state ? rs.state === "active" : me.alive && !!(me.dashT > 0 || me.hookN > 0 ||
+      me.wallT > 0 || me.domeT > 0 || me.poundT > 0 || me.teleN > 0 || (H.ab === "dome" && me.abFx > 0));
     var rf = rs.refuse != null ? rs.refuse : abDenyT;
     var b = abBar();
     var shx = rf > 0 ? ((rf % 4 < 2) ? 1 : -1) : 0;
-    var cx = b.x + 8 + shx, cy = b.y + 8;
+    var cx = b.x + 10 + shx, cy = b.y + 10;
     addHit("ab", b.x, b.y, b.w, b.h);
-    fillDisc(cx, cy, 8, INK);
-    fillDisc(cx, cy, 7, ready ? "#3a6848" : "#3a4a7a");
-    fillDisc(cx, cy, 6, "#1a1430");
-    if (active) strokeArc(cx, cy, 6, C.cream, rs.f != null ? rs.f : 1);
-    else if (ready) strokeArc(cx, cy, 8, "#4e8a58", 1);
-    else strokeArc(cx, cy, 6, "#5ec8ff", f);
-    ctx.globalAlpha = ready || active || rf > 0 ? 1 : 0.55;
+    fillDisc(cx + 1, cy + 1, 10, "rgba(8,10,24,0.4)");
+    fillDisc(cx, cy, 10, INK);
+    fillDisc(cx, cy, 9, "#38486a");
+    fillDisc(cx, cy, 7, active ? "#3a2e31" : ready ? "#224039" : "#1d2944");
+    strokeAbProgress(cx, cy, rf > 0 ? "#f3968d" : active ? "#ffe08b" : ready ? "#6fe5bb" : "#87bef2",
+      rf > 0 || ready || active ? 1 : f);
+    ctx.globalAlpha = ready || active || rf > 0 ? 1 : 0.8;
     drawAbIcon(H.ab, cx - 6, cy - 6);
     ctx.globalAlpha = 1;
     var pips = (H.charges > 1) ? (H.charges | 0) : 0;

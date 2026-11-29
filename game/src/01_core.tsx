@@ -150,10 +150,22 @@ var spriteCache: any = {};
 /* Decode an 8-bit indexed PNG (our hero sheets) into a canvas synchronously.
    The Canvas Page CSP blocks Image() + data: URIs, so we never use those. */
 function pngInflate(src: Uint8Array) {
-  var i = 0, bits = 0, nbit = 0, out: number[] = [], outI = 0;
-  function nbits(n: number) { while (nbit < n) { bits |= src[i++] << nbit; nbit += 8; } var v = bits & ((1 << n) - 1); bits >>>= n; nbit -= n; return v; }
+  var end = src.length - 4; /* Adler-32 follows the zlib payload. */
+  if (end < 3 || (src[0] & 15) !== 8 || src[0] >>> 4 > 7 ||
+    ((src[0] << 8) + src[1]) % 31 !== 0 || (src[1] & 32)) throw new Error("Invalid PNG zlib header");
+  var i = 2, bits = 0, nbit = 0, out: number[] = [], outI = 0;
+  function nbits(n: number) {
+    while (nbit < n) {
+      if (i >= end) throw new Error("Truncated PNG deflate block");
+      bits |= src[i++] << nbit;
+      nbit += 8;
+    }
+    var v = bits & ((1 << n) - 1);
+    bits >>>= n;
+    nbit -= n;
+    return v;
+  }
   function drop() { bits = 0; nbit = 0; }
-  if (src[0] === 0x78 && ((src[0] << 8) + src[1]) % 31 === 0) i = 2;
   var lenBase = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
   var lenExtra = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
   var distBase = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
@@ -193,6 +205,7 @@ function pngInflate(src: Uint8Array) {
     if (btype === 0) {
       drop();
       var len = src[i] | (src[i + 1] << 8); i += 4;
+      if (i + len > end) throw new Error("Truncated PNG deflate block");
       for (k = 0; k < len; k++) put(src[i++]);
     } else if (btype === 1 || btype === 2) {
       if (btype === 1) { lit = fixedLit(); dist = fixedDist(); }
@@ -612,7 +625,8 @@ function loadSave() {
   if (typeof s.mapBest.city !== "number") s.mapBest.city = s.best;
   if (s.sfx !== false) s.sfx = true; else s.sfx = false;
   if (s.vib !== false) s.vib = true; else s.vib = false;
-  if (s.abilityGesture !== "swipe") s.abilityGesture = "doubleTap";
+  /* Earlier saves wrote the old default even without an explicit choice. */
+  if (!(s.abilityGestureChosen === true && s.abilityGesture === "doubleTap")) s.abilityGesture = "swipe";
   if (!s.seen || typeof s.seen !== "object") s.seen = {};
   if (!s.ency || typeof s.ency !== "object") s.ency = {};
   if (!s.ency.mobs || typeof s.ency.mobs !== "object") s.ency.mobs = {};
@@ -1445,11 +1459,11 @@ function makeLook(kind: number, _color?: string, _hat?: string) {
   var b = CHARS[kind] || CHARS[0];
   return { id: b.id, name: b.name, hood: b.hood, kind: kind };
 }
-function drawJumper(ctx: Ctx, x: number, y: number, lk: any, face: number, pose: string, blink: boolean, alive: boolean, sc?: number, fine?: boolean, locked?: boolean) {
+function drawJumper(ctx: Ctx, x: number, y: number, lk: any, face: number, pose: string, blink: boolean, alive: boolean, sc?: number, fine?: boolean | "play", locked?: boolean) {
   if (locked) { drawJumperRaw(ctx, x, y, lk, face, pose, blink, alive, sc, fine, true); return; }
   applyHeroContrast(ctx, function () { drawJumperRaw(ctx, x, y, lk, face, pose, blink, alive, sc, fine); });
 }
-function drawJumperRaw(ctx: Ctx, x: number, y: number, lk: any, face: number, pose: string, blink: boolean, alive: boolean, sc?: number, fine?: boolean, locked?: boolean) {
+function drawJumperRaw(ctx: Ctx, x: number, y: number, lk: any, face: number, pose: string, blink: boolean, alive: boolean, sc?: number, fine?: boolean | "play", locked?: boolean) {
   var s = sc || 1;
   var mt: any = fine && ctx.getTransform ? ctx.getTransform() : null;
   if (!mt || !(mt.a > 0) || !(mt.d > 0) || mt.b || mt.c) { mt = null; x = Math.round(x); y = Math.round(y); }
@@ -1467,19 +1481,19 @@ function drawJumperRaw(ctx: Ctx, x: number, y: number, lk: any, face: number, po
     /* 64-px sheets: 1 art px = 0.5 game px, no stretch (cell may be 65 art tall). Feet at the hitbox bottom. */
     var dw = is64 ? fw * 0.5 * s : SPR_CW * s, dh = is64 ? fh * 0.5 * s : SPR_CH * s, cx = x + 6 * s, by = y + 16 * s;
     if (mt) {
-      /* UI heroes (menu, shop, lobby, results): drawn on the DEVICE grid with a whole number of device px
-         per art px (floor(scale x dpr)), anchor rounded to a device pixel - like the portraits. The fractional
-         menu scale (~7.31) otherwise gives art pixels of mixed size (eaten / doubled pixels). */
+      /* The UI uses whole art-pixel steps. In play, keep the world size and snap
+         the anchor and extent to device pixels so the sampling grid stays stable. */
       var gpa = dw / fw; /* game px per art px */
-      /* whole device px per art px, rounded (not floored) so the hero is ~85-115% of its slot on any dpr */
       var k = Math.max(1, Math.round(mt.a * gpa));
       var dcx = Math.round(mt.a * cx + mt.e), dby = Math.round(mt.d * by + mt.f);
-      var ax = Math.round((SPR_AX * s) / gpa);
+      var sizeX = fine === "play" ? Math.max(1, Math.round(dw * mt.a)) : fw * k;
+      var sizeY = fine === "play" ? Math.max(1, Math.round(dh * mt.d)) : fh * k;
+      var ax = fine === "play" ? Math.round(SPR_AX * s * sizeX / dw) : Math.round(SPR_AX * s / gpa) * k;
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.imageSmoothingEnabled = false;
-      if (flip) { ctx.translate(dcx, 0); ctx.scale(-1, 1); ctx.drawImage(spr, fi * fw, 0, fw, fh, -ax * k, dby - fh * k, fw * k, fh * k); }
-      else ctx.drawImage(spr, fi * fw, 0, fw, fh, dcx - ax * k, dby - fh * k, fw * k, fh * k);
+      if (flip) { ctx.translate(dcx, 0); ctx.scale(-1, 1); }
+      ctx.drawImage(spr, fi * fw, 0, fw, fh, (flip ? 0 : dcx) - ax, dby - sizeY, sizeX, sizeY);
       ctx.restore();
       return;
     }
@@ -1499,7 +1513,6 @@ var THREAT: any = null;
 var HUD_PAL: any = { k: "#140c1c", S: "#f4f6fc", s: "#b8c0d4", m: "#6a7090", L: "#a4e8ff", B: "#3ca4ec", b: "#2a5cb4", g: "#ffcc40", G: "#cc7418",
   R: "#ff8f70", r: "#e8363c", d: "#a81e3a", W: "#ffffff", w: "#d6dbea", v: "#8a92b4", f: "#ff7418", F: "#ffd040" };
 var HUD_ICONS: any = {
-  ice: ["..........", "...L..L...", "..LB..BL..", ".LBB..BBL.", "LWWWWWWWWL", "LWWWWWWWWL", ".LBB..BBL.", "..LB..BL..", "...L..L...", ".........."],
   shield: [".kkkkkkkk.", "kSSssssssk", "kSLLBBBbmk", "ksLBBgBbmk", "ksBBgggbmk", "ksBBBgbbmk", ".ksBBbbmk.", ".kssbbmmk.", "..kssmmk..", "...kkkk..."],
   magnet: ["kkkk..kkkk", "kSsk..kSsk", "kmmk..kmmk", "kRrk..kRdk", "kRrk..kRdk", "kRrkkkkrdk", "kRRrrrrrdk", ".kRrrrrdk.", "..kkkkkk..", ".........."],
   rocket: ["....kk....", "...kRrk...", "...kWwk...", "..kWBbwk..", "..kWbbvk..", "..kWwwvk..", ".kRkWvkRk.", ".kdkrdkdk.", "..kkFfkk..", "....ff...."],
