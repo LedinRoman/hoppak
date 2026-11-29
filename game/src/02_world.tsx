@@ -714,34 +714,24 @@ function clearSecondLifeThreats(w: any, p: any, cam: number) {
 function revivePlayer(w: any, p: any) {
   var cam = w.cameraY + VIEW_SHIFT;
   clearSecondLifeThreats(w, p, cam);
-  var center = LW / 2;
-  /* Match the visible crop, including look-down after a fall. The sprite is anchored at its feet. */
-  var feet = Math.min(0, Math.round(cam + (viewY0() + viewY1()) / 2 + PH));
-  var platform = null, best = Infinity;
-  for (var i = 0; i < w.platforms.length; i++) {
-    var pl = w.platforms[i];
-    if (pl.broken || pl.lifeT > 0 || !isStableType(pl.type)) continue;
-    var mid = pl.x + pl.w / 2;
-    var dx = Math.abs(mid - center), dy = Math.abs(pl.y - feet);
-    if (dx > 20 || dy > 20) continue;
-    var blocked = w.monsters.some(function (m: any) {
-      var reach = m.b === "pull" ? (m.kind === "hole" ? m.w * HOLE_PULL_RANGE_MUL / 2 : WHIRL_RANGE) : 24;
-      return m.alive && m.b !== "wind" && Math.abs(wrapDx(m.x + m.w / 2 - mid)) < reach && Math.abs(m.y + m.h / 2 - pl.y + PH / 2) < reach;
-    });
-    var score = dx + dy;
-    if (!blocked && score < best) { platform = pl; best = score; }
-  }
-  if (!platform) {
+  var center = LW / 2, x = center - PW / 2;
+  /* The hero sprite is anchored at its feet, PH pixels below its visual centre. */
+  var feet = Math.round(cam + reviveScreenCenterY() + PH);
+  var supported = w.platforms.some(function (pl: any) {
+    return pl.y === feet && !pl.broken && !pl.lifeT && isStableType(pl.type) && pl.x <= x && pl.x + pl.w >= x + PW;
+  });
+  if (!supported) {
     var width = 44;
-    platform = mkPlat(center - width / 2, feet, width, "normal", -1);
+    var platform = mkPlat(center - width / 2, feet, width, "normal", -1);
+    platform.seq = -1;
     platform.lifeT = 180;
     w.platforms.push(platform);
   }
   p.alive = true;
   p.why = "";
-  p.x = platform.x + platform.w / 2 - PW / 2;
-  p.y = p.prevY = platform.y - PH;
-  p.baseY = platform.y;
+  p.x = x;
+  p.y = p.prevY = feet - PH;
+  p.baseY = feet;
   p.vx = 0;
   p.vy = JUMP_V;
   p.iceT = p.gravT = p.freezeT = p.teleN = p.hookN = p.dashT = p.poundT = p.ramFx = p.hookFx = p.teleFx = p.abFx = 0;
@@ -753,11 +743,11 @@ function revivePlayer(w: any, p: any) {
   w.finishWait = w.fallWarn = w.liftWarn = 0;
   w.secondLifeAt = w.tick;
   w.secondLifeLaunch = w.tick + SECOND_LIFE_WINDUP;
-  w.secondLifeX = p.x + PW / 2;
-  w.secondLifeY = platform.y;
+  w.secondLifeX = center;
+  w.secondLifeY = feet;
   w.secondLifeViewShift = VIEW_SHIFT;
   w.secondLifeFlash = w.tick + 55;
-  w.shake = 5;
+  w.shake = 0;
   hopSfx("shield");
 }
 function killPlayer(w: any, p: any, why: string) {

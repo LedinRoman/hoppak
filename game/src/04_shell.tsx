@@ -2835,13 +2835,16 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var reviveAge = w.tick - w.secondLifeAt;
     /* Render-only: snap the camera to a device pixel, as 0.56 did with world-pixel sprite rounds, to avoid shimmer under fractional scale. Physics/camY stay untouched. */
     var me0 = w.players[0];
-    if (w.tick < w.secondLifeLaunch) VIEW_SHIFT = Math.min(VIEW_BOT, w.secondLifeViewShift);
+    var reviving = w.tick < w.secondLifeLaunch;
+    if (reviving) VIEW_SHIFT = Math.min(VIEW_BOT, w.secondLifeViewShift);
     else if (VIEW_BOT > 0 && me0) {
       /* Look-down: keep the hero's feet >= 20 px above the visible bottom; snap down at once, ease back up 2 px/frame. */
       var lookT = Math.max(0, Math.min(VIEW_BOT, me0.y + PH - w.cameraY + 20 - viewBottom()));
       VIEW_SHIFT = lookT >= VIEW_SHIFT ? lookT : Math.max(lookT, VIEW_SHIFT - 2);
     } else VIEW_SHIFT = 0;
-    var cam = Math.round((w.cameraY + VIEW_SHIFT) * pScaleY) / pScaleY;
+    /* Keep the platform fixed in the world even if Telegram changes its insets during the animation. */
+    var eye = reviving ? w.secondLifeY - PH - reviveScreenCenterY() : w.cameraY + VIEW_SHIFT;
+    var cam = Math.round(eye * pScaleY) / pScaleY;
     THREAT = w.players[0] && w.players[0].alive ? { x: w.players[0].x, y: w.players[0].y, w: PW, h: PH } : null;
     var shx = w.shake > 0 ? (w.tick % 2 ? 1 : -1) * Math.ceil(w.shake / 3) : 0;
     ctx.save();
