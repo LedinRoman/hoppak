@@ -823,6 +823,7 @@ var PROFILE: any = (function () {
     if (head.ver) body.ver = head.ver;
     if (head.cause) body.cause = head.cause;
     if (head.hero != null) body.hero = head.hero;
+    if (typeof head.activeMs === "number") body.activeMs = head.activeMs;
 
     var start = isLocked() ? Promise.resolve("locked") : ensureStart(head, tok);
     return start.then(function (started: string) {
@@ -1069,6 +1070,7 @@ var PROFILE: any = (function () {
       map: (meta && meta.map) || "",
       ver: (meta && meta.ver) || "",
       cause: (meta && meta.cause) || "",
+      activeMs: worldRef && Number.isFinite(worldRef.activeTicks) ? Math.round(worldRef.activeTicks * STEP * 1000) : undefined,
       estAward: pre,
       createdAt: Date.now()
     };
@@ -1106,6 +1108,19 @@ var PROFILE: any = (function () {
 
   P.flush = function () {
     return enqueue(function () { return flushAll(true); });
+  };
+
+  function profileFeature(path: string, body?: any) {
+    if (!hasSession() || isLocked() || !P.live) return Promise.resolve({ ok: false, data: null });
+    var owner = P.profile && P.profile.id;
+    return req(body === undefined ? "GET" : "POST", path, body, getToken()).then(function (res: any) {
+      if (isLocked() || !P.profile || owner !== P.profile.id) return { ok: false, data: null };
+      return res;
+    });
+  }
+  P.runStats = function () { return enqueue(function () { return profileFeature("/api/profile/stats"); }); };
+  P.social = function (action?: string, body?: any) {
+    return profileFeature("/api/profile/social" + (action ? "/" + action : ""), body);
   };
 
   P.getToken = getToken;

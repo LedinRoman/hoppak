@@ -1196,6 +1196,25 @@ async function admin(base, body) {
       [45, true, true, 0, 0, 100]);
     console.log('PASS 13b: mage clears an occupied platform or creates a temporary one');
 
+    const hookLoot = await pg.evaluate(() => {
+      const g = window.__hoppak;
+      g.setHero(1);
+      g.start('solo', 7, 'city');
+      const w = g.getWorld(), p = w.players[0];
+      w.platforms = [{ x: p.x - 12, y: -150, w: 36, type: 'normal' }];
+      w.monsters = [];
+      w.nextY = -900;
+      w.coins = [{ x: p.x + 3, y: -70 }];
+      w.items = [{ kind: 'bigcoin', x: p.x + 3, y: -90 }, { kind: 'shield', x: p.x + 3, y: -118 }];
+      g.ability();
+      g.simTicks(13);
+      const collectedInFlight = p.hookN > 0 && w.coins[0].taken && w.items.every(item => item.taken) && p.shieldT > 0;
+      g.forceResults();
+      return { collectedInFlight, coins: w.runCoins, treasures: w.bonusCoins, earned: w.earned };
+    });
+    assert.deepStrictEqual(hookLoot, { collectedInFlight: true, coins: 1, treasures: 25, earned: 26 });
+    console.log('PASS 13c: pirate collects coins, treasure and a shield in flight and is paid once');
+
     const flash = await pg.evaluate(() => {
       window.__hoppak.setHero(0);
       window.__hoppak.screen('shop');

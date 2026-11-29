@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, HttpException, HttpStatus, Optional, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, Header, Headers, HttpException, HttpStatus, Optional, Post, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { ProfileService } from './profile.service';
 import { accessToken, bearerToken, clearSessionCookie, cookieToken, setSessionCookie } from './auth';
@@ -56,6 +56,14 @@ export class ProfileController {
     await this.geo(player.id, req);
     this.seen(player.id);
     return this.withSession(player, viaCookie);
+  }
+
+  @Get('profile/stats')
+  @Header('Cache-Control', 'no-store')
+  async stats(@Req() req: Request, @Headers('authorization') auth?: string) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    return { ok: true, stats: await this.profiles.runStats(player) };
   }
 
   /**
@@ -145,13 +153,13 @@ export class ProfileController {
   async finish(
     @Req() req: Request,
     @Headers('authorization') auth?: string,
-    @Body() body?: { height?: number; runCoins?: number; bonusCoins?: number; runId?: string; map?: string; hero?: number; ver?: string; cause?: string; mode?: string },
+    @Body() body?: { height?: number; runCoins?: number; bonusCoins?: number; runId?: string; map?: string; hero?: number; ver?: string; cause?: string; mode?: string; activeMs?: number },
   ) {
     const { bearer, cookie } = this.tokens(req, auth);
     const { player } = await this.profiles.playerFromRequest(bearer, cookie, { allowPrevious: true });
     const result = await this.profiles.finishRun(
       player, body?.height, body?.runCoins, body?.bonusCoins, body?.runId, body?.map, body?.hero, body?.ver,
-      body?.cause, body?.mode,
+      body?.cause, body?.mode, body?.activeMs,
     );
     return { ok: true, awarded: result.awarded, profile: result.profile, limited: result.limited, duplicate: result.duplicate };
   }

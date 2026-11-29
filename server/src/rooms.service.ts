@@ -32,6 +32,7 @@ export interface Player {
 
 export interface Room {
   code: string;
+  instance: string;
   host: number;
   phase: Phase;
   map: string;
@@ -97,7 +98,7 @@ export class RoomsService implements OnModuleDestroy {
   }
   roomView(r: Room, p: Player) {
     return {
-      code: r.code, you: p.pid, token: p.token, host: r.host, phase: r.phase, map: r.map, lw: r.lw, round: r.round,
+      code: r.code, instance: r.instance, you: p.pid, token: p.token, host: r.host, phase: r.phase, map: r.map, lw: r.lw, round: r.round,
       players: r.players.map((q) => this.info(q)),
     };
   }
@@ -173,7 +174,7 @@ export class RoomsService implements OnModuleDestroy {
   create(ws: WebSocket, name: unknown, kind: unknown, gen?: unknown, accountId?: string) {
     const code = this.newCode();
     const r: Room = {
-      code, host: 0, phase: 'lobby', map: 'city', lw: NET_LW, round: 0, seed: 0, startAt: 0, players: [], nextPid: 0,
+      code, instance: randomBytes(8).toString('hex'), host: 0, phase: 'lobby', map: 'city', lw: NET_LW, round: 0, seed: 0, startAt: 0, players: [], nextPid: 0,
       touched: Date.now(), snapTimer: null, broken: new Map(), gen: RoomsService.cleanGen(gen),
     };
     this.rooms.set(code, r);
@@ -182,9 +183,9 @@ export class RoomsService implements OnModuleDestroy {
     this.log.log(`room ${code} created by ${p.name}`);
     return { room: r, player: p };
   }
-  join(ws: WebSocket, code: unknown, name: unknown, kind: unknown, gen?: unknown, accountId?: string) {
+  join(ws: WebSocket, code: unknown, name: unknown, kind: unknown, gen?: unknown, accountId?: string, instance?: unknown) {
     const r = this.rooms.get(String(code ?? '').trim());
-    if (!r) throw new RoomError('NOT_FOUND', 'Комната не найдена');
+    if (!r || (instance != null && instance !== r.instance)) throw new RoomError('NOT_FOUND', 'Комната не найдена');
     if (RoomsService.cleanGen(gen) !== (r.gen || '')) throw new RoomError('GEN', 'Обнови страницу');
     if (r.phase === 'play') throw new RoomError('IN_GAME', 'Забег уже идёт');
     if (r.players.length >= MAX_PLAYERS) throw new RoomError('FULL', 'Комната заполнена');
@@ -251,6 +252,9 @@ export class RoomsService implements OnModuleDestroy {
   start(r: Room, p: Player) {
     if (p.pid !== r.host) throw new RoomError('NOT_HOST', 'Только хост');
     if (r.phase === 'play') throw new RoomError('IN_GAME', 'Забег уже идёт');
+    if (!r.players.some((q) => q.pid !== p.pid && (q.bot || !q.offSince))) {
+      throw new RoomError('NEED_PLAYERS', 'Нужно двое участников');
+    }
     const others = r.players.filter((q) => q.pid !== r.host && !q.offSince && !q.bot);
     if (others.some((q) => !q.ready)) throw new RoomError('NOT_READY', 'Не все готовы');
     r.phase = 'play';

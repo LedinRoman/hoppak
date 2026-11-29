@@ -17,6 +17,7 @@ import { kickAccount } from '../session-kick';
 import { publishAccountKick } from '../account-kick-bus';
 import { randomUUID } from 'crypto';
 import { parseRunMode } from './run-mode';
+import { SocialService } from './social.service';
 import {
   ITEM_PRICES, MAP_IDS, RUN_HEIGHT_MAX, WALLET_COINS_MAX, SECOND_LIFE_KEY, SECOND_LIFE_PRICE,
   START_BOOST_KEY, START_BOOST_PRICE, START_BOOST_HEIGHT, COOLANT_KEY, COOLANT_PRICE, CONSUMABLE_KEYS, consumableStock,
@@ -67,6 +68,7 @@ export class ProfileService {
     @Optional() @InjectRepository(RunStart) private readonly starts?: Repository<RunStart>,
     @Optional() @InjectRepository(RulesPlausibility) private readonly rules?: Repository<RulesPlausibility>,
     @Optional() @InjectRepository(SuspiciousRun) private readonly suspicious?: Repository<SuspiciousRun>,
+    @Optional() private readonly social?: SocialService,
   ) {}
 
   enabled(): boolean {
@@ -111,6 +113,18 @@ export class ProfileService {
     const p = Player.make({ guestTokenHash: hashToken(token) });
     await repo.save(p);
     return { token, profile: this.toPublic(p) };
+  }
+
+  async runStats(player: Player) {
+    if (!this.runs) throw new HttpException({ ok: false, error: 'PROFILE_UNAVAILABLE' }, HttpStatus.SERVICE_UNAVAILABLE);
+    const [totals] = await this.runs.query(`
+      SELECT COUNT(DISTINCT run_id)::int AS runs, MAX(active_duration_ms) AS "longestMs"
+      FROM player_run
+      WHERE finished_at IS NOT NULL AND player_id IN (
+        SELECT $1::uuid UNION ALL SELECT id FROM player WHERE merged_into = $1
+      )
+    `, [player.id]);
+    return { runs: totals.runs, best: player.best || 0, longestMs: totals.longestMs };
   }
 
   async findByToken(token: string): Promise<Player | null> {
@@ -330,6 +344,7 @@ export class ProfileService {
     rawVer?: unknown,
     rawCause?: unknown,
     rawMode?: unknown,
+    rawActiveMs?: unknown,
   ): Promise<{ awarded: number; profile: PublicProfile; limited?: string; duplicate?: boolean }> {
     const repo = this.requireDb();
     const runId = sanitizeRunId(rawRunId);
@@ -394,6 +409,8 @@ export class ProfileService {
           hero: clamp(Math.floor(Number(rawHero) || 0), 0, 5),
           mode: runMode,
           durationS: Math.floor(validated.duration),
+          activeDurationMs: typeof rawActiveMs === 'number' && Number.isInteger(rawActiveMs)
+            && rawActiveMs >= 0 && rawActiveMs <= Math.min(2147483647, Math.ceil(validated.duration * 1000) + 2000) ? rawActiveMs : null,
           clientVersion: typeof rawVer === 'string' ? Array.from(rawVer.replace(/\0/g, '')).slice(0, 16).join('') : null,
           finishedAt,
         });
@@ -565,6 +582,9 @@ export class ProfileService {
       const foundGuest = tokenHash
         ? await playerRepo.findOne({ where: { auth: { tokenHash } } })
         : null;
+      if (this.social && foundTg && foundGuest && foundTg.id !== foundGuest.id && !foundGuest.telegramId && !foundGuest.mergedInto) {
+        await this.social.lock(playerRepo.manager);
+      }
       const locked = await this.lockByIds(
         playerRepo,
         [foundTg && foundTg.id, foundGuest && foundGuest.id].filter(Boolean) as string[],
@@ -585,6 +605,7 @@ export class ProfileService {
         }
         if (guest && guest.id !== existingByTg.id && !guest.telegramId && !guest.mergedInto) {
           const mergedCoins = this.applyMerge(existingByTg, guest);
+          await this.social?.mergeGuest(playerRepo.manager, guest.id, existingByTg.id);
           this.closeGuest(guest, existingByTg.id);
           const nextToken = this.rotateSession(existingByTg);
           await playerRepo.save(guest);

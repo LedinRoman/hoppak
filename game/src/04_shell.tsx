@@ -53,6 +53,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var resultLay: any[] = [];
   var pauseLay: any[] = [];
   var showProf = false;
+  var runStats: any = null, runStatsOwner = "";
+  var socialModel: any = null, socialOwner = "", socialLoading = false, socialReload = false, socialMissing = false, socialBusy = false;
+  var socialPane = "friends", socialPage = 0, socialReturn = "menu";
   /* Tab/grid/portrait files live in game/ui/{tab,grid,portrait}. Replacing an icon is replacing that file. */
   var photoSlot: any = { url: "", cv: null, fail: false };
   var tgInsetBound = false;
@@ -837,9 +840,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       });
     });
   }
+  function runCoinsCollected(w: any) { return (w.runCoins || 0) + (w.bonusCoins || 0); }
   function abBar() {
     var coinW = 28;
-    try { if (world) coinW = textWidth(String(world.runCoins || 0), TYPE.M) + 19; } catch (_e) {}
+    try { if (world) coinW = textWidth(String(runCoinsCollected(world)), TYPE.M) + 19; } catch (_e) {}
     return { x: 4 + coinW, y: hudY(2), w: 21, h: 21 };
   }
   function startSquad(seed?: number, bonuses?: RunBonuses) {
@@ -978,6 +982,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       return;
     }
     if (id.indexOf("net:") === 0) { NET.tap(id, netApi); return; }
+    if (id.indexOf("friend:") === 0 && phase === "friends") { friendTap(id); return; }
     if (world && world.netRound && (id === "rematch" || id === "menu")) { if (id === "menu") { NET.leave(); goMenu(); } else NET.tap("net:rematch", netApi); return; }
     if (id === "start") {
       chooseRunBonuses(t('menu.play_label'), function (bonuses) { mode = "solo"; startRun(undefined, undefined, bonuses); });
@@ -1018,13 +1023,13 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (id.indexOf("ency:card:") === 0) { var ei = parseInt(id.slice(10), 10); if (!isNaN(ei)) encyCard = ei; return; }
     if (id === "soon") { say(t('common.soon')); return; }
     if (id === "tab:leagues") { say(t('menu.leagues_soon')); return; }
-    if (id === "tab:friends") { say(t('menu.friends_soon')); return; }
+    if (id === "tab:friends") { openFriends(); return; }
     if (id === "tab:home") { showSet = false; showProf = false; if (phase !== "menu") goMenu(); return; }
     if (id === "mp" || id === "create") {
       if (openMaps().indexOf(lobbyMap) < 0) lobbyMap = save.bg;
       room = room || { round: 0 }; phase = "lobby"; return;
     }
-    if (id === "acct") { showSet = false; showProf = !showProf; return; }
+    if (id === "acct") { showSet = false; showProf = !showProf; if (showProf) updateRunStats(); return; }
     if (id === "set:language") { toggleGameLanguage(); try { document.documentElement.lang = gameLanguage(); } catch (_e) {} updateDesktopLanguage(); resize(); return; }
     if (id === "set:gesture:swipe" || id === "set:gesture:doubleTap") {
       save.abilityGesture = id === "set:gesture:swipe" ? "swipe" : "doubleTap";
@@ -1033,7 +1038,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       writeSave(save);
       return;
     }
-    if (id === "set:prof") { showSet = false; showProf = true; return; }
+    if (id === "set:prof") { showSet = false; showProf = true; updateRunStats(); return; }
     if (id === "prof:close" || id === "prof:out") { showProf = false; return; }
     if (id === "prof:login") {
       if (typeof PROFILE !== "undefined" && PROFILE && PROFILE.startTelegramWebLogin) PROFILE.startTelegramWebLogin();
@@ -1390,6 +1395,18 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       return !!(st && st.plainBrowser && st.cookieSession && (st.telegramId || st.auth === "telegram"));
     } catch (_e) { return false; }
   }
+  function profileOwner(): string { return PROFILE && PROFILE.profile && PROFILE.profile.id || ""; }
+  function updateRunStats() {
+    PROFILE.runStats().then(function (res: any) {
+      if (res.ok && res.data && res.data.stats) { runStats = res.data.stats; runStatsOwner = profileOwner(); }
+    });
+  }
+  function runTimeText(ms: number | null) {
+    if (ms == null) return "-";
+    var s = Math.floor(ms / 1000), hours = Math.floor(s / 3600), mins = Math.floor(s / 60) % 60;
+    var sec = ("0" + s % 60).slice(-2);
+    return hours ? hours + ":" + ("0" + mins).slice(-2) + ":" + sec : mins + ":" + sec;
+  }
   function drawProfileCard() {
     hits = [];
     screenLay = [];
@@ -1399,8 +1416,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var linked = telegramLinked();
     var webLogin = !linked && webLoginAvailable();
     var webLogout = linked && webLogoutAvailable();
-    var h = (linked ? 118 : 132) + (webLogin || webLogout ? 22 : 0);
-    var y = Math.max(belowBand(), menuTop() + 28, 70);
+    var h = (linked ? 142 : 154) + (webLogin || webLogout ? 22 : 0);
+    var y = Math.min(Math.max(belowBand(), menuTop() + 28, 70), Math.max(belowBand(), viewY1() - h - 5));
     addHit("prof:card", x, y, 152, h);
     box(ctx, x, y, 152, h, C.navy, C.cream);
     markBox("profile", x, y, 152, h);
@@ -1426,11 +1443,183 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var entryY = y + 54;
     drawText(ctx, linked ? t('profile.telegram') : t('profile.guest'), x + 8, entryY, TYPECOL.primary, TYPE.M, "left");
     if (!linked) drawText(ctx, t('profile.local_progress'), x + 8, entryY + 12, TYPECOL.muted, TYPE.M, "left");
-    var extraY = (webLogin || webLogout) ? 20 : 0;
-    drawText(ctx, t('score.record', { n: save.best || 0 }), x + 8, y + h - 36 - extraY, TYPECOL.accent, TYPE.M, "left");
+    var stats = runStatsOwner === profileOwner() ? runStats : null;
+    var sy = entryY + (linked ? 16 : 26);
+    var measures = [[t('profile.runs'), stats ? String(stats.runs) : "-"],
+      [t('profile.record'), t('unit.meters', { n: stats ? stats.best : save.best || 0 })],
+      [t('profile.longest'), runTimeText(stats && stats.longestMs)]];
+    rect(ctx, x + 8, sy, 136, 36, "#211b36");
+    rect(ctx, x + 8, sy, 136, 1, "#5a4a72");
+    markBox("profileStats", x + 8, sy, 136, 36);
+    for (var i = 0; i < measures.length; i++) {
+      var rowY = sy + 5 + i * 10;
+      drawText(ctx, measures[i][0], x + 13, rowY, TYPECOL.primary, TYPE.M, "left");
+      drawText(ctx, measures[i][1], x + 139, rowY, i === 1 ? TYPECOL.accent : C.mint, TYPE.M, "right");
+    }
     if (webLogin) btn("prof:login", x + 8, y + h - 40, 136, 16, C.gold, t('profile.login_telegram'));
     if (webLogout) btn("prof:logout", x + 8, y + h - 40, 136, 16, C.navy, t('profile.logout'));
     btn("prof:close", x + 26, y + h - 22, 100, 16, C.navy, t('common.close'));
+  }
+  function socialView() { return socialOwner === profileOwner() ? socialModel : null; }
+  function refreshFriends(force?: boolean) {
+    if (socialLoading) { if (force) socialReload = true; return; }
+    if (!PROFILE.live) return;
+    var owner = profileOwner();
+    socialLoading = true;
+    PROFILE.social().then(function (res: any) {
+      if (owner !== profileOwner()) return;
+      socialMissing = res.status === 404;
+      if (!res.ok || !res.data || !res.data.social) return;
+      var data = res.data.social;
+      data.requests = data.invites.map(function (p: any) { return { ...p, kind: "invite" }; })
+        .concat(data.incoming.map(function (p: any) { return { ...p, kind: "incoming" }; }),
+          data.outgoing.map(function (p: any) { return { ...p, kind: "outgoing" }; }));
+      socialModel = data;
+      socialOwner = owner;
+    }).finally(function () {
+      socialLoading = false;
+      if (socialReload) { socialReload = false; refreshFriends(); }
+    });
+  }
+  function openFriends() {
+    socialReturn = phase === "net" && NET.room ? "net" : "menu";
+    showProf = showSet = false;
+    phase = "friends";
+    var data = socialView();
+    socialPane = data && (data.invites.length || data.incoming.length) ? "requests" : "friends";
+    socialPage = 0;
+    refreshFriends();
+  }
+  function showInvitedRoom() { phase = "net"; NET.sub = "room"; resize(); }
+  function socialFailure(code: string) {
+    switch (code) {
+      case "SOCIAL_LIMIT": return t('social.limit');
+      case "SOCIAL_REQUEST_LIMIT": return t('social.request_limit');
+      case "SOCIAL_INVALID_CODE": return t('social.invalid_code');
+      case "SOCIAL_NOT_FOUND": return t('social.not_found');
+      case "SOCIAL_SELF": return t('social.self');
+      case "SOCIAL_INVITE_EXPIRED": return t('social.expired');
+      case "SOCIAL_NOT_FRIEND": return t('social.not_friend');
+      default: return t('social.unavailable');
+    }
+  }
+  function sendSocial(action: string, body: any): Promise<any> {
+    return PROFILE.social(action, body).then(function (res: any) {
+      if (res.ok && res.data && res.data.ok) return res.data;
+      say(socialFailure(res.data && res.data.error));
+      return null;
+    });
+  }
+  function runSocial(action: string, body: any, success?: string) {
+    socialBusy = true;
+    sendSocial(action, body).then(function (data: any) {
+      if (data && success) say(t(data.accepted ? 'social.accepted' : success));
+      refreshFriends(true);
+    }).finally(function () { socialBusy = false; });
+  }
+  function inviteFriend(peer: string) {
+    socialBusy = true;
+    function sendToRoom(room: any) {
+      if (!room || !room.instance || room.phase !== "lobby" || room.players.length >= 4) {
+        socialBusy = false;
+        say(t('social.room_unavailable'));
+        return;
+      }
+      socialReturn = "net";
+      sendSocial("invite", { peer: peer, roomCode: room.code, roomInstance: room.instance }).then(function (data: any) {
+        if (data && phase === "friends") { showInvitedRoom(); say(t('social.invited')); }
+      }).finally(function () { socialBusy = false; });
+    }
+    if (NET.room) sendToRoom(NET.room);
+    else NET.create(sendToRoom);
+  }
+  function acceptGameInvite(invite: string) {
+    socialBusy = true;
+    sendSocial("invite/open", { invite: invite }).then(function (data: any) {
+      if (!data || phase !== "friends") { socialBusy = false; refreshFriends(); return; }
+      function joined(room: any) {
+        socialBusy = false;
+        if (phase !== "friends") return;
+        if (!room) { say(t('social.room_unavailable')); return; }
+        showInvitedRoom();
+        PROFILE.social("invite/dismiss", { invite: invite }).then(function () { refreshFriends(true); });
+      }
+      if (NET.room && NET.room.instance === data.roomInstance) joined(NET.room);
+      else NET.join(data.roomCode, data.roomInstance, joined);
+    });
+  }
+  function friendTap(id: string) {
+    var parts = id.split(":"), action = parts[1], peer = parts[2], data = socialView();
+    if (action === "back") { if (!socialBusy) { if (socialReturn === "net" && NET.room) showInvitedRoom(); else goMenu(); } return; }
+    if (action === "retry") { refreshFriends(true); return; }
+    if (action === "friends" || action === "requests") { socialPane = action; socialPage = 0; refreshFriends(); return; }
+    if (action === "prev" || action === "next") { socialPage = Math.max(0, socialPage + (action === "next" ? 1 : -1)); return; }
+    if (!data || socialBusy) return;
+    if (action === "add") {
+      var code = window.prompt && window.prompt(t('social.code_prompt'), "");
+      if (code && code.trim()) {
+        socialPane = "requests"; socialPage = 0;
+        runSocial("request", { code: code }, 'social.requested');
+      }
+    } else if (action === "copy") {
+      var showCode = function () { if (window.prompt) window.prompt(t('social.your_code'), data.code); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(data.code).then(function () { say(t('social.copied')); }, showCode);
+      } else showCode();
+    } else if (action === "invite") inviteFriend(peer);
+    else if (action === "join") acceptGameInvite(peer);
+    else if (action === "accept") runSocial("accept", { peer: peer }, 'social.accepted');
+    else if (action === "dismiss") runSocial("invite/dismiss", { invite: peer });
+    else if (action === "remove") {
+      if (data.friends.some(function (p: any) { return p.id === peer; }) && !window.confirm(t('social.remove_confirm'))) return;
+      runSocial("remove", { peer: peer });
+    }
+  }
+  function drawFriends() {
+    drawBg(ctx, MENU_CAM(), ui, menuMap(), true);
+    dimView(ctx, "rgba(18,14,44,0.32)");
+    var x = colX(), head = header(t('menu.friends'), TYPE.L), y = head.bottom + 4;
+    var backY = Math.min(viewY1() - 24, LH - 34 - Math.round(insetBottomUiCss() / Math.max(0.01, cssScale || 1)));
+    var data = socialView(), busy = socialBusy || socialLoading;
+    btn("friend:back", x + 26, backY, 100, 22, C.navy, t('common.back'));
+    if (!data) {
+      drawText(ctx, t(busy ? 'social.loading' : 'social.unavailable'), LW / 2, y + 16, TYPECOL.primary, TYPE.M, "center");
+      if (!busy) btn("friend:retry", x + 26, y + 34, 100, 22, C.navy, t('common.retry'));
+      drawFlash();
+      return;
+    }
+    box(ctx, x, y, 152, 27, C.navy, C.cream);
+    drawTiny(ctx, t('social.your_code'), x + 6, y + 4, TYPECOL.muted, "left");
+    drawText(ctx, data.code, x + 6, y + 13, TYPECOL.accent, TYPE.M, "left");
+    btn("friend:copy", x + 76, y + 5, 70, 17, C.navy, t('social.copy'));
+    btn("friend:add", x, y + 31, 152, 19, C.mint, t('social.add'), INK);
+    y += 54;
+    var friends = socialPane === "friends", requests = data.incoming.length + data.invites.length;
+    btn("friend:friends", x, y, 74, 19, friends ? "#2a2050" : C.navy, data.friends.length + "/" + data.limit, friends ? TYPECOL.accent : TYPECOL.primary);
+    var requestLabel = t('social.requests') + (requests ? " " + requests : "");
+    btn("friend:requests", x + 78, y, 74, 19, friends ? C.navy : "#2a2050", requestLabel, requests || !friends ? TYPECOL.accent : TYPECOL.primary);
+    y += 23;
+    var rows = friends ? data.friends : data.requests;
+    var pageSize = Math.max(1, Math.floor((backY - y - 21) / 27));
+    var pages = Math.max(1, Math.ceil(rows.length / pageSize));
+    socialPage = Math.min(socialPage, pages - 1);
+    if (!rows.length) drawText(ctx, t(friends ? 'social.no_friends' : 'social.no_requests'), LW / 2, y + 10, TYPECOL.muted, TYPE.M, "center");
+    for (var i = socialPage * pageSize; i < Math.min(rows.length, (socialPage + 1) * pageSize); i++, y += 27) {
+      var row = rows[i], kind = row.kind || "friend";
+      box(ctx, x, y, 152, 24, C.navy, "#5a4a72");
+      drawText(ctx, glyphsOf(row.name, 13), x + 5, y + 5, TYPECOL.primary, TYPE.M, "left");
+      if (kind !== "friend") drawTiny(ctx, t('social.row_' + kind), x + 5, y + 15, TYPECOL.muted, "left");
+      var action = kind === "invite" ? "join" : kind === "incoming" ? "accept" : "invite";
+      if (kind !== "outgoing") btn("friend:" + action + ":" + row.id, x + 88, y + 4, 43, 16, C.mint, t('social.' + action), INK);
+      btn("friend:" + (kind === "invite" ? "dismiss" : "remove") + ":" + row.id, x + 134, y + 4, 14, 16, C.navy, "X");
+    }
+    if (pages > 1) {
+      var navY = backY - 20;
+      if (socialPage > 0) btn("friend:prev", x + 24, navY, 22, 15, C.navy, "<");
+      if (socialPage + 1 < pages) btn("friend:next", x + 106, navY, 22, 15, C.navy, ">");
+      drawText(ctx, (socialPage + 1) + "/" + pages, LW / 2, navY + 4, TYPECOL.primary, TYPE.M, "center");
+    }
+    drawFlash();
   }
   function uiImgReady(key: string) {
     var im = UI_IMGS[key];
@@ -1644,7 +1833,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       { id: "tab:shop", key: "shop", label: t('shop.title'), lock: false },
       { id: "tab:leagues", key: "leagues", label: t('menu.leagues'), lock: true },
       { id: "tab:home", key: "home", label: t('menu.home'), lock: false },
-      { id: "tab:friends", key: "friends", label: t('menu.friends'), lock: true },
+      { id: "tab:friends", key: "friends", label: t('menu.friends'), lock: false },
       { id: "set", key: "settings", label: t('menu.options'), lock: false }
     ];
     var homeOn = phase === "menu" && !showSet && !showProf;
@@ -1672,6 +1861,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       /* Locked tabs slide the icon 4 px left so the 7×8 lock in the corner does not cover it. */
       var ix = tb.lock ? tx + 4 : tx + Math.floor((tw - 16) / 2);
       drawTabIcon(tb.key, ix, iy, !!tb.lock);
+      if (tb.key === "friends") {
+        var social = socialView();
+        if (social && (social.incoming.length || social.invites.length)) rect(ctx, tx + tw - 7, L.tabY + 3, 4, 4, C.gold);
+      }
       var tc = tb.lock ? "#6a6080" : (on ? TYPECOL.primary : TYPECOL.muted);
       var labW = tinyWidth(tb.label);
       var lx = tx + Math.floor((tw - labW) / 2);
@@ -3022,7 +3215,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var wantPause = !w.startBonusesPending && !w.startBonusesRetry && wantTouchPause();
     var meter = t('unit.meters', { n: metersOf(me) });
     var pb = pauseBox();
-    coinsLabel(5, hudY(6), w.runCoins);
+    coinsLabel(5, hudY(6), runCoinsCollected(w));
     drawTextO(ctx, meter, wantPause ? pb.x - 4 : LW - edgePad("right"), hudY(6), TYPECOL.primary, "right");
     drawRankColumn(w);
     if (wantPause) {
@@ -3766,6 +3959,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (phase === "menu") drawMenu();
     else if (phase === "shop") drawShop();
     else if (phase === "items") drawItemShop();
+    else if (phase === "friends") drawFriends();
     else if (phase === "camp") drawCamp();
     else if (phase === "ency") drawEncy();
     else if (phase === "lobby") drawLobby();
@@ -3804,7 +3998,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     ui: function () { return ui; }, save: function () { return save; }, saveNow: function () { writeSave(save); },
     world: function () { return world; }, phase: function () { return phase; },
     setPhase: function (p: string) { if (!sessionNote) phase = p; }, goMenu: goMenu,
-    bots: function () { activate("mp"); }, startNet: startNet, chooseBonuses: chooseRunBonuses
+    bots: function () { activate("mp"); }, friends: openFriends, startNet: startNet, chooseBonuses: chooseRunBonuses
   };
   NET.bind(netApi);
   var profileApi: any = {
@@ -3868,6 +4062,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   if (typeof PROFILE !== "undefined" && PROFILE) {
     PROFILE.init(profileApi).then(function () {
       if (running && !sessionNote) NET.tryResume(netApi);
+      if (running && showProf) updateRunStats();
+      if (running && (phase === "menu" || phase === "friends")) refreshFriends();
     });
   } else NET.tryResume(netApi);
   function onVis() {
@@ -4037,9 +4233,13 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   } else raf = requestAnimationFrame(frame);
 
   try { if (typeof PROFILE !== "undefined" && PROFILE && PROFILE.apiOrigin) loadGameTranslations(PROFILE.apiOrigin(), function () { if (running) { updateDesktopLanguage(); resize(); } }); } catch (_e) {}
+  var socialPoll = setInterval(function () {
+    if (!document.hidden && !socialMissing && (phase === "menu" || phase === "friends")) refreshFriends();
+  }, 15000);
   return {
     destroy: function () {
       running = false;
+      clearInterval(socialPoll);
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", resize);
       window.removeEventListener("orientationchange", onOrientationChange);

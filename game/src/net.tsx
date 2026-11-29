@@ -8,6 +8,7 @@ function roomErrorText(code: string) {
     case "BAD_PID": return t('err.bad_pid');
     case "BAD_MAP": return t('err.bad_map');
     case "NOT_READY": return t('err.not_ready');
+    case "NEED_PLAYERS": return t('lobby.need_players');
     case "NO_ROOM": return t('err.no_room');
     case "INTERNAL": return t('err.internal');
     case "NO_SESSION": return t('err.room_closed');
@@ -27,7 +28,7 @@ function roomErrorText(code: string) {
 /* Must match server PROTOCOL_VERSION in net @ 2e6bfc0 (hello { v, s }). */
 var NET_PROTO = 1;
 /* Room generation. 0.59 clients omit this and only meet each other. */
-var NET_GEN = "1.0.3"; /* Volcano roster and spawn spacing change seeded rows. */
+var NET_GEN = "1.0.4"; /* Additional single coins change the seeded coin indices. */
 var NET_SEND_MS = 66; /* own state ~15 Hz */
 var NET_DELAY_MS = 150; /* interpolation buffer */
 var NET_GRACE_MS = 10000;
@@ -260,6 +261,7 @@ var NET: any = (function () {
       sessionFor(d.code);
       if (wasRecon) { var f = N.onOpen; N.onOpen = null; if (f) f(true); }
       if (N.api && N.api.phase() === "net" && N.sub !== "room") N.sub = "room";
+      if (waitingRoom && waitingRoom.matches(d)) finishRoomRequest(d);
     } else if (ev === "start") {
       N.startInfo = d; N.results = null; N.buf = {};
       var w0 = N.api && N.api.world();
@@ -284,6 +286,7 @@ var NET: any = (function () {
       N.results = d;
       noteResults(d);
     } else if (ev === "err") {
+      finishRoomRequest(null);
       if (d.code === "GEN") {
         N.st = "update";
         N.err = t('err.reload');
@@ -349,12 +352,31 @@ var NET: any = (function () {
     send("presence", { screen: screenNow(), v: m.v, p: m.p, pt: m.pt });
   };
   if (typeof setInterval !== "undefined") setInterval(function () { try { N.presence(); } catch (_e) {} }, 30000);
-  N.create = function () { N.connect(function (ok: boolean) { if (ok) { var m = me(); send("create", m); } }); };
-  N.join = function (code: string) {
-    if (wasKicked(code)) { if (N.api) { N.api.goMenu(); N.api.say(t('err.kicked')); } return; }
-    N.connect(function (ok: boolean) { if (ok) { var m: any = me(); m.code = code; send("join", m); } });
+  var waitingRoom: { matches: (room: any) => boolean; done: (room: any) => void; timer: any } | null = null;
+  function finishRoomRequest(room: any) {
+    var waiting = waitingRoom;
+    if (!waiting) return;
+    waitingRoom = null;
+    clearTimeout(waiting.timer);
+    waiting.done(room);
+  }
+  function roomRequest(event: string, data: any, matches: (room: any) => boolean, done?: (room: any) => void) {
+    N.connect(function (ok: boolean) {
+      if (!ok) { if (done) done(null); return; }
+      if (done) waitingRoom = { matches: matches, done: done, timer: setTimeout(function () { finishRoomRequest(null); }, 5000) };
+      if (!send(event, Object.assign(me(), data))) finishRoomRequest(null);
+    });
+  }
+  N.create = function (done?: (room: any) => void) {
+    var previous = N.room && N.room.instance;
+    roomRequest("create", {}, function (room) { return room.instance && previous !== room.instance; }, done);
+  };
+  N.join = function (code: string, instance?: string, done?: (room: any) => void) {
+    if (wasKicked(code)) { if (done) done(null); else if (N.api) { N.api.goMenu(); N.api.say(t('err.kicked')); } return; }
+    roomRequest("join", { code: code, instance: instance }, function (room) { return room.code === code && room.instance === instance; }, done);
   };
   N.leave = function () {
+    finishRoomRequest(null);
     if (N.room) send("leave", {});
     N.room = null; N.token = ""; N.startInfo = null; N.results = null; N.roundBonuses = null; N.session = emptySession(""); store("hoppak.net.token", null);
     if (N.reconTimer) { clearTimeout(N.reconTimer); N.reconTimer = 0; }
@@ -362,6 +384,9 @@ var NET: any = (function () {
   };
   N.inRoom = function () { return !!N.room; };
   N.isHost = function () { return !!N.room && N.room.host === N.you; };
+  function hasOpponent(room: any) {
+    return room && room.players.some(function (p: any) { return p.pid !== room.host && (p.bot || p.on); });
+  }
   N.mePlayer = function () { if (!N.room) return null; for (var i = 0; i < N.room.players.length; i++) if (N.room.players[i].pid === N.you) return N.room.players[i]; return null; };
   /** Online rooms pin the logical width: the map generator depends on LW. */
   N.fixedLW = function () { return N.room ? N.room.lw : 0; };
@@ -743,7 +768,8 @@ var NET: any = (function () {
     if (api.markBox) api.markBox("room", x, y0, 152, 34);
     drawText(ctx, t('lobby.room'), LW / 2, y0 + 4, C.cream, 1, "center");
     drawText(ctx, R.code, LW / 2, y0 + 14, C.gold, 2, "center");
-    drawText(ctx, t('lobby.share_code'), LW / 2, y0 + 38, "#9a8ab8", 1, "center");
+    if (R.instance && R.players.length < 4 && R.phase === "lobby") api.btn("net:friends", x + 18, y0 + 35, 116, 14, "#1a1430", t('social.invite_friend'), C.cream);
+    else drawText(ctx, t('lobby.share_code'), LW / 2, y0 + 38, "#9a8ab8", 1, "center");
     var sorted = R.players.slice().sort(function (a: any, b: any) { return a.slot - b.slot; });
     var row0 = y0 + 50;
     /* 36px rows like the bot lobby: full 32 px portrait with 2 px padding, no crop. Evening table already scrolls. */
@@ -779,8 +805,12 @@ var NET: any = (function () {
     if (host) {
       var others = R.players.filter(function (q: any) { return q.pid !== R.host && q.on && !q.bot; });
       var allReady = others.every(function (q: any) { return q.ready; });
-      var lab = R.players.length < 2 ? t('lobby.start_solo') : allReady ? t('lobby.start') : t('lobby.waiting_ready');
-      api.btn("net:start", x, by, 152, 26, allReady ? C.mint : "#3a3450", lab, INK, 1);
+      if (hasOpponent(R)) {
+        api.btn("net:start", x, by, 152, 26, allReady ? C.mint : "#3a3450", allReady ? t('lobby.start') : t('lobby.waiting_ready'), INK, 1);
+      } else {
+        box(ctx, x, by, 152, 26, "#3a3450", C.cream);
+        drawText(ctx, t('lobby.need_players'), LW / 2, by + 9, C.cream, 1, "center");
+      }
     } else {
       var rd = mine && mine.ready;
       api.btn("net:ready", x, by, 152, 26, rd ? C.mint : C.gold, rd ? t('lobby.ready') : t('lobby.set_ready'), INK, 1);
@@ -814,6 +844,7 @@ var NET: any = (function () {
     w.watchP = list[cur];
   };
   N.tap = function (id: string, api: any) {
+    if (id === "net:friends") { api.friends(); return; }
     N.api = api;
     if (id === "net:menu") { api.setPhase("net"); N.open(api); return; }
     if (id === "net:back") { api.goMenu(); return; }
@@ -852,9 +883,9 @@ var NET: any = (function () {
     if (id === "net:start") {
       /* The button already says ЖДЁМ ГОТОВНОСТИ; don't fire a start the server will refuse (its toast covered the lobby). */
       var R0 = N.room, notReady = R0 && R0.players.some(function (q: any) { return q.pid !== R0.host && q.on && !q.bot && !q.ready; });
-      if (notReady) return;
+      if (!hasOpponent(R0) || notReady) return;
       api.chooseBonuses(t('lobby.start'), function (bonuses: any) {
-        if (send("start", {})) N.roundBonuses = bonuses;
+        if (hasOpponent(N.room) && send("start", {})) N.roundBonuses = bonuses;
       });
       return;
     }

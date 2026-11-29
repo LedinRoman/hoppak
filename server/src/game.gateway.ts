@@ -197,7 +197,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
         /* One account = one player: seats of this account under any other (older) login are dropped first. */
         this.rooms.kickAccount(idn.id, idn.sessionId);
       }
-      const hit = this.rooms.join(ws, d?.code, this.roomName(idn, d), d?.kind, d?.g, idn?.id);
+      const hit = this.rooms.join(ws, d?.code, this.roomName(idn, d), d?.kind, d?.g, idn?.id, d?.instance);
       if (idn && hit.player) hit.player.sessionId = idn.sessionId;
       this.attach(ws, hit);
       this.rooms.pushRoom(hit.room);

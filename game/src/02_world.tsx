@@ -372,6 +372,12 @@ function spawnMob(w: any, row: any[], y: number, gap: number, m: number, d: numb
   w.monsters.push(mkMob(kind, mx, my, d, ex));
   return true;
 }
+function placeSingleCoin(w: any, row: any[], y: number, rng: () => number) {
+  var platforms = row.filter(function (p: any) { return isPerm(p.type); });
+  if (!platforms.length) return;
+  var pl = platforms[Math.floor(rng() * platforms.length)];
+  w.coins.push({ x: Math.round(pl.x + pl.w / 2 - 3), y: y - 13, taken: false });
+}
 function genRow(w: any) {
   var r = w.rng, y = w.nextY, m = -y / PX_PER_M, d = difficulty(m);
   var spec = mapInfo(w.map).special;
@@ -485,14 +491,13 @@ function genRow(w: any) {
   if (!bonus && !mob) {
     var lateCoins = m >= 1000;
     if (!isMove && r() < (lateCoins ? 0.48 : 0.20)) {
-      var cps = row.filter(function (p: any) { return isPerm(p.type); });
-      if (cps.length) {
-        var cp = cps[Math.floor(r() * cps.length)];
-        w.coins.push({ x: Math.round(cp.x + cp.w / 2 - 3), y: y - 13, taken: false });
-      }
+      placeSingleCoin(w, row, y, r);
     } else if (lateCoins && gap >= 30 && r() < 0.22) {
       var cx = randInt(r, 6, LW - 30);
       for (var q = 0; q < 3; q++) w.coins.push({ x: cx + q * 9, y: Math.round(y - gap / 2 - 3), taken: false });
+    } else if (!isMove && w.coinRng() < (lateCoins ? 0.17 : 0.075)) {
+      // Extra singles use a separate seed so platform, mob, bonus and triple placement stay identical.
+      placeSingleCoin(w, row, y, w.coinRng);
     }
   }
   /* Safety platforms are added after coins so they do not change the coin rows. */
@@ -543,11 +548,11 @@ function stampRunMode(w: any) {
 }
 function createWorld(seed: number, mode: string, humanKind: number, humanLook: any, mapId?: string) {
   var w: any = {
-    seed: seed >>> 0, rng: mulberry32(seed >>> 0), mode: mode, map: mapInfo(mapId || "city").id,
+    seed: seed >>> 0, rng: mulberry32(seed >>> 0), coinRng: mulberry32(seed ^ 0x8428ac37), mode: mode, map: mapInfo(mapId || "city").id,
     platforms: [], monsters: [], bullets: [], coins: [], items: [], particles: [],
     nextY: -24, rowN: 1, platSeq: 0, netBreaks: {}, lastKind: "", lastMobRow: {}, lastWindY: null, cameraY: -LH + 70, tick: 0, shake: 0,
     reachFrom: [{ x: 8, w: LW - 16 }], reachGap: 24,
-    phase: "play", players: [], finishWait: 0, runCoins: 0, bonusCoins: 0, paid: false, freezeMobT: 0, toast: "", toastT: 0, nextBonusM: 0, fallWarn: 0, liftWarn: 0, warnSfxT: 0
+    phase: "play", players: [], finishWait: 0, activeTicks: 0, runCoins: 0, bonusCoins: 0, paid: false, freezeMobT: 0, toast: "", toastT: 0, nextBonusM: 0, fallWarn: 0, liftWarn: 0, warnSfxT: 0
   };
   w.nextBonusM = randInt(w.rng, 160, 240);
   /* Opening row: a few normal-width platforms (early-game size), not one nearly full-width floor.
@@ -1172,6 +1177,41 @@ function pickItem(w: any, p: any, it: any) {
   it.popT = BUBBLE.popTicks;
   giveBonus(w, p, it.kind);
 }
+function collectPickups(w: any, p: any, pad = 0) {
+  if (p.isBot) return;
+  var cx = p.x + PW / 2, cy = p.y + PH / 2;
+  var x = p.x - pad, top = p.y - pad, bottom = p.y + PH + pad, width = PW + pad * 2;
+  var rewardLimit = w.startHeightM ? -w.startHeightM * PX_PER_M : Infinity;
+  for (var i = 0; i < w.coins.length; i++) {
+    var coin = w.coins[i];
+    if (coin.taken || coin.y >= rewardLimit) continue;
+    if (p.magnetT > 0) {
+      var dx = wrapDx(cx - (coin.x + 3)), dy = cy - (coin.y + 3), dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < MAGNET_RADIUS && dist > 0.5) {
+        var move = Math.min(dist, 3.4);
+        coin.x += dx / dist * move;
+        coin.y += dy / dist * move;
+      }
+    }
+    if (overlapsX(x, width, coin.x, 6) && coin.y + 6 > top && coin.y < bottom) {
+      coin.taken = true;
+      coin.netTell = w.net ? 1 : 0;
+      coin.idx = i;
+      w.runCoins += 1;
+      addCharge(p, "coins", 1);
+      spawnParts(w, coin.x + 3, coin.y + 3, 6, "#ffe07a", 1.8, 0, 1);
+      hopSfx("coin");
+    }
+  }
+  for (var j = 0; j < w.items.length; j++) {
+    var item = w.items[j];
+    if (!item.taken && item.y < rewardLimit && overlapsX(x, width, item.x - 2, 14) && item.y + 12 > top && item.y - 2 < bottom) {
+      item.idx = j;
+      pickItem(w, p, item);
+      if (w.net) item.netTell = 1;
+    }
+  }
+}
 
 function tickVolcanoMob(w: any, mo: any) {
   var b = mo.b, beat = VOLCANO_BEATS[b];
@@ -1237,6 +1277,7 @@ function heatRingHits(mo: any, x: number, y: number, w: number, h: number) {
 function tickWorld(w: any, inputs: any) {
   if (w.secondLifePending || w.startBonusesPending || w.startBonusesRetry) return;
   w.tick++;
+  if (w.players[0].alive && !(w.tick < w.secondLifeLaunch)) w.activeTicks++;
   if (w.shake > 0) w.shake--;
   if (w.toastT > 0) w.toastT--;
   var sf = 1;
@@ -1451,10 +1492,7 @@ function tickWorld(w: any, inputs: any) {
       }
       var hmh = Math.max(0, -(p.y + PH));
       if (hmh > p.maxH) { addCharge(p, "height", (hmh - p.maxH) / PX_PER_M); p.maxH = hmh; }
-      if (!p.isBot) for (k = 0; k < w.coins.length; k++) {
-        var hc = w.coins[k];
-        if (!hc.taken && overlapsX(p.x - 2, PW + 4, hc.x, 6) && hc.y + 6 > p.y - 2 && hc.y < p.y + PH + 2) { hc.taken = true; hc.netTell = w.net ? 1 : 0; hc.idx = k; w.runCoins += 1; addCharge(p, "coins", 1); spawnParts(w, hc.x + 3, hc.y + 3, 6, "#ffe07a", 1.8, 0, 1); }
-      }
+      collectPickups(w, p, 2);
       continue;
     }
     if (p.grabT > 0) {
@@ -1617,36 +1655,7 @@ function tickWorld(w: any, inputs: any) {
       }
     }
     if (!p.alive) continue;
-    if (!p.isBot) {
-      var pcx = p.x + PW / 2, pcy = p.y + PH / 2;
-      var rewardLimit = w.startHeightM ? -w.startHeightM * PX_PER_M : Infinity;
-      for (k = 0; k < w.coins.length; k++) {
-        var cn = w.coins[k];
-        if (cn.taken || cn.y >= rewardLimit) continue;
-        if (p.magnetT > 0) {
-          var mdx = wrapDx(pcx - (cn.x + 3)), mdy = pcy - (cn.y + 3), md = Math.sqrt(mdx * mdx + mdy * mdy);
-          /* MAGNET_RADIUS was 70. Attract range only; the aura sprite is not derived from this. */
-          if (md < MAGNET_RADIUS && md > 0.5) { var ms = Math.min(md, 3.4); cn.x += (mdx / md) * ms; cn.y += (mdy / md) * ms; }
-        }
-        if (overlapsX(p.x, PW, cn.x, 6) && cn.y + 6 > p.y && cn.y < p.y + PH) {
-          cn.taken = true;
-          cn.netTell = w.net ? 1 : 0;
-          cn.idx = k;
-          w.runCoins += 1;
-          addCharge(p, "coins", 1);
-          spawnParts(w, cn.x + 3, cn.y + 3, 6, "#ffe07a", 1.8, 0, 1);
-          hopSfx("coin");
-        }
-      }
-      for (k = 0; k < w.items.length; k++) {
-        var it = w.items[k];
-        if (!it.taken && it.y < rewardLimit && overlapsX(p.x, PW, it.x - 2, 14) && it.y + 12 > p.y && it.y - 2 < p.y + PH) {
-          it.idx = k;
-          pickItem(w, p, it);
-          if (w.net) it.netTell = 1;
-        }
-      }
-    }
+    collectPickups(w, p);
     var mh = Math.max(0, -(p.y + PH));
     if (mh > p.maxH) { addCharge(p, "height", (mh - p.maxH) / PX_PER_M); p.maxH = mh; }
   }

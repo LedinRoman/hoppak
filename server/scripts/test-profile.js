@@ -1342,7 +1342,7 @@ async function testRunTelemetry() {
     const start = starts.get(id + ':recorded').startedAt;
     await req(base, 'POST', '/api/run/start', { runId: 'recorded', map: 'lava', hero: 5 }, token);
     assert.strictEqual(starts.get(id + ':recorded').startedAt, start);
-    const body = { runId: 'recorded', height: 120, map: 'ice', hero: 3, mode: 'online', cause: 'mob:bat', ver: '12345678901234567890' };
+    const body = { runId: 'recorded', height: 120, map: 'ice', hero: 3, mode: 'online', cause: 'mob:bat', ver: '12345678901234567890', activeMs: 1850 };
     const finish = await req(base, 'POST', '/api/run/finish', body, token);
     assert.strictEqual(finish.status, 201);
     const row = runs.get(id + ':recorded');
@@ -1352,7 +1352,8 @@ async function testRunTelemetry() {
     );
     assert.strictEqual(row.durationS, Math.floor((row.finishedAt - start) / 1000));
     assert.ok(row.durationS >= 3);
-    const duplicate = await req(base, 'POST', '/api/run/finish', { ...body, height: 140, cause: 'hole' }, token);
+    assert.strictEqual(row.activeDurationMs, 1850);
+    const duplicate = await req(base, 'POST', '/api/run/finish', { ...body, height: 140, cause: 'hole', activeMs: 2500 }, token);
     assert.strictEqual(duplicate.data.duplicate, true);
     assert.strictEqual(duplicate.data.profile.coins, finish.data.profile.coins);
     assert.strictEqual(runs.get(id + ':recorded'), row);
@@ -1361,6 +1362,12 @@ async function testRunTelemetry() {
     assert.strictEqual(zero.data.awarded, 0);
     assert.strictEqual(runs.get(id + ':zero-m').cause, 'exit');
     assert.strictEqual(runs.get(id + ':zero-m').mode, 'solo');
+    assert.strictEqual(runs.get(id + ':zero-m').activeDurationMs, null);
+
+    await primeRun(base, token, 'invalid-clock', starts, 0);
+    const invalidClock = await req(base, 'POST', '/api/run/finish', { runId: 'invalid-clock', height: 0, activeMs: 60000 }, token);
+    assert.strictEqual(invalidClock.status, 201);
+    assert.strictEqual(runs.get(id + ':invalid-clock').activeDurationMs, null);
 
     const modeCases = [
       ['squad-legacy', 'squad', 'not_available'],

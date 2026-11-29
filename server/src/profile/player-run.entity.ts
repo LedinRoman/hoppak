@@ -32,6 +32,9 @@ export class PlayerRun {
   @Column({ name: 'duration_s', type: 'int', nullable: true })
   durationS: number | null;
 
+  @Column({ name: 'active_duration_ms', type: 'int', nullable: true })
+  activeDurationMs: number | null;
+
   @Column({ name: 'client_version', type: 'varchar', length: 16, nullable: true })
   clientVersion: string | null;
 

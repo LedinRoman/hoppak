@@ -18,18 +18,21 @@ import { ProfileService } from './profile.service';
 import { GameSetting } from '../db/game-setting.entity';
 import { VisualConfigController } from '../admin/visual-config.controller';
 import { OnlineService } from '../online.service';
+import { SocialController } from './social.controller';
+import { SocialService } from './social.service';
 
 const ENTITIES = [Player, PlayerRun, PlayerTelegram, PlayerGeo, RunStart, ConsumablePurchase, RulesPlausibility, SuspiciousRun, PlayerAuth, PlayerStats, PlayerPresence, OnlineSnapshot, GameSetting];
 
 @Module({})
 export class ProfileModule {
   static forRoot(): DynamicModule {
-    const controllers = [ProfileController, TelemetryController, VisualConfigController];
+    const controllers = [ProfileController, TelemetryController, VisualConfigController, SocialController];
+    const providers = [ProfileService, OnlineService, SocialService];
     if (!process.env.DATABASE_URL) {
       return {
         module: ProfileModule,
         controllers,
-        providers: [ProfileService, OnlineService],
+        providers,
         exports: [ProfileService, OnlineService],
       };
     }
@@ -37,7 +40,7 @@ export class ProfileModule {
       module: ProfileModule,
       imports: [TypeOrmModule.forFeature(ENTITIES)],
       controllers,
-      providers: [ProfileService, OnlineService],
+      providers,
       exports: [ProfileService, OnlineService, TypeOrmModule],
     };
   }

@@ -5,7 +5,8 @@
  *
  * Client -> server
  *   create  { name, kind }                       -> room
- *   join    { code, name, kind }                 -> room | err(NOT_FOUND|FULL|IN_GAME)
+ *   join    { code, name, kind, instance? }      -> room | err(NOT_FOUND|FULL|IN_GAME)
+ *           A friend invite includes the room instance so a recycled code cannot open another room.
  *   resume  { token }                            -> room (+ start if a round is running) | err(NO_SESSION)
  *   ready   { ready: boolean }                   -> room (to everyone)
  *   hero    { kind }                             -> room (to everyone), lobby only
@@ -24,7 +25,7 @@
  *   ping    { c }                                -> pong { c, s }
  *
  * Server -> client
- *   room    { code, you, token, host, phase, map, lw, round, players: PlayerInfo[] }
+ *   room    { code, instance, you, token, host, phase, map, lw, round, players: PlayerInfo[] }
  *   start   { round, seed, map, lw, at, players: PlayerInfo[] }   `at` = server ms when the run begins
  *   snap    { ts, s: [pid, x, y, vx, vy, f, a, m, ps][] }          20 Hz while phase = play
  *   ev      { pid, e, ... }
