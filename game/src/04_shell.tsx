@@ -102,6 +102,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function menuMap() {
     if (world && (phase === "play" || phase === "results")) return world.map || save.bg;
     if (phase === "lobby") return lobbyMap || save.bg;
+    if (phase === "leaderboard" && boardMap > 0) return MAPS[boardMap - 1].id;
     if (phase === "net" && typeof NET !== "undefined" && NET && NET.room && NET.room.map) return NET.room.map;
     return save.bg;
   }
@@ -1622,7 +1623,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     else if (id === "league:cancel") { NET.cancelRanked(); loadLeague(); }
     else if (id === "league:retry") loadLeague();
     else if (id === "league:search" && leagueData && leagueData.tickets && !leagueError) NET.searchRanked();
-    else if (id === "league:records") openLeaderboard();
   }
   function leagueTime(ms: number, now: number) {
     var minutes = Math.max(0, Math.ceil((ms - now) / 60000));
@@ -1637,10 +1637,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function drawLeagueRow(entry: any, x: number, y: number, h: number, accent: string, own?: boolean) {
     box(ctx, x, y, 152, h, entry.me ? "#243b4b" : C.navy, entry.me ? C.mint : "#5a4a72");
     var ty = y + Math.floor((h - typeH("M")) / 2);
-    var name = own ? t('league.your_place')
-      : entry.bot ? t('league.bot') + " " + glyphsOf(entry.name, 6) : glyphsOf(entry.name, 12);
+    var name = own ? t('league.your_place') : glyphsOf(entry.name, 12);
     drawText(ctx, entry.place, x + 24, ty, accent, TYPE.M, "right");
-    drawText(ctx, name, x + 31, ty, entry.bot ? HUDCOL.secondary : TYPECOL.primary, TYPE.M, "left");
+    drawText(ctx, name, x + 31, ty, TYPECOL.primary, TYPE.M, "left");
     drawText(ctx, entry.rating, x + 146, ty, TYPECOL.primary, TYPE.M, "right");
   }
   function drawLeague() {
@@ -1653,10 +1652,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (data) {
       var tickets = data.tickets + "/" + data.ticketLimit;
       var right = x + 152, top = menuTop();
-      drawUiPx(ctx, "menu_icon_ticket", right - textWidth(tickets, TYPE.M) - 19, top);
-      drawTextO(ctx, tickets, right, top + 3, TYPECOL.accent, "right", "#1a1030");
+      var ticket = UI_IMGS.menu_icon_ticket;
+      if (ticket) drawUiPx(ctx, "menu_icon_ticket", right - textWidth(tickets, TYPE.M) - ticket.naturalWidth - 3, top);
+      drawTextO(ctx, tickets, right, top + 4, TYPECOL.accent, "right", "#1a1030");
     }
-    var y = header(t('menu.leagues'), TYPE.L, data ? 10 : 0).bottom + 4;
+    var y = header(t('menu.leagues'), TYPE.L, data ? 15 : 0).bottom + 4;
     var backY = Math.min(viewY1() - 24, LH - 34 - Math.round(insetBottomUiCss() / Math.max(0.01, cssScale || 1)));
     btn("league:back", x + 26, backY, 100, 22, C.navy, t('common.back'));
     if (!data) {
@@ -1688,8 +1688,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       drawText(ctx, leagueError || t('league.no_tickets'), LW / 2, y + 9, TYPECOL.muted, TYPE.M, "center");
     }
     y += 29;
-    btn("league:records", x, y, 152, 17, C.navy, t('leaderboard.title'));
-    y += 21;
     if (NET.err) {
       drawTiny(ctx, NET.err.slice(0, 34), x + 5, y, TYPECOL.danger, "left");
       y += 9;
