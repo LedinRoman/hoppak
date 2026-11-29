@@ -1271,11 +1271,16 @@ function warmUiImages() {
     "panel", "cell_idle", "cell_dim",
     "tab_normal", "tab_active", "tab_locked",
     "slot_idle", "slot_active", "name_row",
-    "logo", "logo_x2", "icon_lock",
+    "logo", "logo_x2", "icon_lock", "icon_profile", "icon_wallet",
     "icon_tab_home", "icon_tab_shop", "icon_tab_leagues", "icon_tab_friends", "icon_tab_settings",
     "icon_grid_map", "icon_grid_multiplayer", "icon_grid_encyclopedia", "icon_grid_quests"
   ];
-  for (i = 0; i < menuFiles.length; i++) loadUiImage("menu_" + menuFiles[i], "ui/menu/" + menuFiles[i] + ".png");
+  var sha = buildSha();
+  for (i = 0; i < menuFiles.length; i++) {
+    var file = menuFiles[i];
+    var version = sha && file.indexOf("icon_") === 0 ? "?v=" + encodeURIComponent(sha) : "";
+    loadUiImage("menu_" + file, "ui/menu/" + file + ".png" + version);
+  }
   var mapIds = ["city", "jungle", "ice", "lava", "aqua", "space"];
   for (i = 0; i < mapIds.length; i++) {
     loadUiImage("mapthumb_" + mapIds[i] + "_locked", "ui/map_thumbs/" + mapIds[i] + "_locked.png");

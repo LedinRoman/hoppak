@@ -244,71 +244,85 @@
    "file": "icon_tab_home.png",
    "w": 16,
    "h": 16,
-   "role": "иконка таба ГЛАВНАЯ 16×16 (ручная чистка по 08)",
-   "source": "08"
+   "role": "иконка таба ГЛАВНАЯ 16×16",
+   "source": "ImageGen, 4×3"
   },
   "icon_grid_map": {
    "file": "icon_grid_map.png",
    "w": 16,
    "h": 16,
    "role": "иконка КАРТЫ 16×16 (в ячейке x+4, y+5)",
-   "source": "09 (ручная перерисовка 16×16)"
+   "source": "ImageGen, 4×3"
   },
   "icon_grid_quests": {
    "file": "icon_grid_quests.png",
    "w": 16,
    "h": 16,
    "role": "иконка ЗАДАНИЯ 16×16 (в ячейке x+4, y+5)",
-   "source": "24 (ручная перерисовка 16×16)"
+   "source": "ImageGen, 4×3"
   },
   "icon_tab_shop": {
    "file": "icon_tab_shop.png",
    "w": 16,
    "h": 16,
    "role": "иконка 16×16",
-   "source": "redo_17 (ручная чистка 16×16)"
+   "source": "ImageGen, 4×3"
   },
   "icon_tab_leagues": {
    "file": "icon_tab_leagues.png",
    "w": 16,
    "h": 16,
    "role": "иконка 16×16 (содержимое 16×16)",
-   "source": "redo_18_icon_leagues.png"
+   "source": "ImageGen, 4×3"
   },
   "icon_tab_friends": {
    "file": "icon_tab_friends.png",
    "w": 16,
    "h": 16,
    "role": "иконка 16×16 (содержимое 16×16)",
-   "source": "redo_19_icon_friends.png"
+   "source": "ImageGen, 4×3"
   },
   "icon_tab_settings": {
    "file": "icon_tab_settings.png",
    "w": 16,
    "h": 16,
    "role": "иконка 16×16 (содержимое 16×16)",
-   "source": "redo_20_icon_settings.png"
+   "source": "ImageGen, 4×3"
   },
   "icon_lock": {
    "file": "icon_lock.png",
    "w": 7,
    "h": 8,
    "role": "замок-значок 7×8 для закрытых табов",
-   "source": "redo_21 (ручная чистка, значок 7×8 в угол таба)"
+   "source": "ImageGen, 4×3"
   },
   "icon_grid_multiplayer": {
    "file": "icon_grid_multiplayer.png",
    "w": 16,
    "h": 16,
    "role": "иконка сетки 16×16, в ячейке (x+4, y+5)",
-   "source": "redo2_22 (ручная перерисовка 16×16, красный+синий)"
+   "source": "ImageGen, 4×3"
   },
   "icon_grid_encyclopedia": {
    "file": "icon_grid_encyclopedia.png",
    "w": 16,
    "h": 16,
    "role": "иконка сетки 16×16, в ячейке (x+4, y+5)",
-   "source": "redo_23 (ручная перерисовка 16×16)"
+   "source": "ImageGen, 4×3"
+  },
+  "icon_profile": {
+   "file": "icon_profile.png",
+   "w": 13,
+   "h": 13,
+   "role": "аватар профиля без фотографии",
+   "source": "ImageGen, 4×3"
+  },
+  "icon_wallet": {
+   "file": "icon_wallet.png",
+   "w": 14,
+   "h": 14,
+   "role": "баланс монет в главном меню",
+   "source": "ImageGen, 4×3"
   }
  },
  "palette": [

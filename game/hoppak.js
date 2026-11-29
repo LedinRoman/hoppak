@@ -199,7 +199,7 @@
   }
   function buildSha() {
     try {
-      if ("0b54548") return String("0b54548");
+      if ("3a2d885") return String("3a2d885");
     } catch (_e) {
     }
     return "";
@@ -1783,6 +1783,8 @@
       "logo",
       "logo_x2",
       "icon_lock",
+      "icon_profile",
+      "icon_wallet",
       "icon_tab_home",
       "icon_tab_shop",
       "icon_tab_leagues",
@@ -1793,7 +1795,12 @@
       "icon_grid_encyclopedia",
       "icon_grid_quests"
     ];
-    for (i = 0; i < menuFiles.length; i++) loadUiImage("menu_" + menuFiles[i], "ui/menu/" + menuFiles[i] + ".png");
+    var sha = buildSha();
+    for (i = 0; i < menuFiles.length; i++) {
+      var file = menuFiles[i];
+      var version = sha && file.indexOf("icon_") === 0 ? "?v=" + encodeURIComponent(sha) : "";
+      loadUiImage("menu_" + file, "ui/menu/" + file + ".png" + version);
+    }
     var mapIds = ["city", "jungle", "ice", "lava", "aqua", "space"];
     for (i = 0; i < mapIds.length; i++) {
       loadUiImage("mapthumb_" + mapIds[i] + "_locked", "ui/map_thumbs/" + mapIds[i] + "_locked.png");
@@ -9169,7 +9176,9 @@
       var w = tw + cw + gap;
       var x0 = Math.round(align === "right" ? x - w : align === "center" ? x - w / 2 : x);
       var cy = Math.round(y + 3.5 - cw / 2);
-      if (!(typeof drawCoin64Ui === "function" && drawCoin64Ui(ctx, x0, cy))) {
+      if (phase === "menu" && uiImgReady("menu_icon_wallet")) {
+        drawUiPx(ctx, "menu_icon_wallet", x0, cy, 1);
+      } else if (!(typeof drawCoin64Ui === "function" && drawCoin64Ui(ctx, x0, cy))) {
         drawCoin(ctx, x0 + Math.round((cw - 6) / 2), y, 0);
       }
       drawTextO(ctx, s, x0 + cw + gap, Math.round(y), TYPECOL.accent, "left", "#1a1030");
@@ -9431,7 +9440,8 @@
         rect(ctx, x, y + CHIP - 1, CHIP, 1, "#1a1030");
         rect(ctx, x, y, 1, CHIP, "#1a1030");
         rect(ctx, x + CHIP - 1, y, 1, CHIP, "#1a1030");
-      } else drawSil(x + 4, y + 3, 1);
+      } else if (uiImgReady("menu_icon_profile")) drawUiPx(ctx, "menu_icon_profile", x + 1, y + 1, 1);
+      else drawSil(x + 4, y + 3, 1);
       if (bang) drawBang(x + CHIP - 4, y + 1);
     }
     function drawWallet() {
@@ -10298,7 +10308,8 @@
         ctx.restore();
       } else {
         rect(ctx, x + 8, y + 22, av, av, "#241838");
-        drawSil(x + 16, y + 28, 2);
+        if (uiImgReady("menu_icon_profile")) drawUiPx(ctx, "menu_icon_profile", x + 9, y + 23, 2);
+        else drawSil(x + 16, y + 28, 2);
       }
       rect(ctx, x + 8, y + 22, av, 1, "#1a1030");
       rect(ctx, x + 8, y + 22 + av - 1, av, 1, "#1a1030");
@@ -12725,7 +12736,7 @@
         } else applyMaster();
       }
       if (document.hidden && phase === "play") paused = true;
-      if (!document.hidden) lockTgSwipes();
+      if (!document.hidden) syncTgChrome();
     }
     var envSide = {};
     var testInsetTop = 0;
@@ -12790,7 +12801,7 @@
     function pauseBox() {
       return { x: LW - edgePad("right") - 22, y: hudY(0), w: 22, h: 22 };
     }
-    function lockTgSwipes() {
+    function syncTgChrome() {
       try {
         var tg = window.Telegram && window.Telegram.WebApp;
         if (!tg) return;
@@ -12803,6 +12814,7 @@
           if (ok && tg.disableVerticalSwipes) tg.disableVerticalSwipes();
         } catch (_e2) {
         }
+        if (tg.platform === "ios" && tg.setBottomBarColor && tg.bottomBarColor !== "#18172a" && (!tg.isVersionAtLeast || tg.isVersionAtLeast("7.10"))) tg.setBottomBarColor("#18172a");
       } catch (_e3) {
       }
     }
@@ -12815,15 +12827,15 @@
           w.__hopInsetWait = true;
           w.__tgReady.then(function() {
             bindTgInsets();
-            lockTgSwipes();
+            syncTgChrome();
           });
         }
         return;
       }
       tgInsetBound = true;
-      lockTgSwipes();
+      syncTgChrome();
       var bump = function() {
-        lockTgSwipes();
+        syncTgChrome();
         resize();
       };
       try {

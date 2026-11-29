@@ -1360,11 +1360,16 @@ function warmUiImages() {
     "panel", "cell_idle", "cell_dim",
     "tab_normal", "tab_active", "tab_locked",
     "slot_idle", "slot_active", "name_row",
-    "logo", "logo_x2", "icon_lock",
+    "logo", "logo_x2", "icon_lock", "icon_profile", "icon_wallet",
     "icon_tab_home", "icon_tab_shop", "icon_tab_leagues", "icon_tab_friends", "icon_tab_settings",
     "icon_grid_map", "icon_grid_multiplayer", "icon_grid_encyclopedia", "icon_grid_quests"
   ];
-  for (i = 0; i < menuFiles.length; i++) loadUiImage("menu_" + menuFiles[i], "ui/menu/" + menuFiles[i] + ".png");
+  var sha = buildSha();
+  for (i = 0; i < menuFiles.length; i++) {
+    var file = menuFiles[i];
+    var version = sha && file.indexOf("icon_") === 0 ? "?v=" + encodeURIComponent(sha) : "";
+    loadUiImage("menu_" + file, "ui/menu/" + file + ".png" + version);
+  }
   var mapIds = ["city", "jungle", "ice", "lava", "aqua", "space"];
   for (i = 0; i < mapIds.length; i++) {
     loadUiImage("mapthumb_" + mapIds[i] + "_locked", "ui/map_thumbs/" + mapIds[i] + "_locked.png");
@@ -7444,7 +7449,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var w = tw + cw + gap;
     var x0 = Math.round(align === "right" ? x - w : align === "center" ? x - w / 2 : x);
     var cy = Math.round(y + 3.5 - cw / 2);
-    if (!(typeof drawCoin64Ui === "function" && drawCoin64Ui(ctx, x0, cy))) {
+    if (phase === "menu" && uiImgReady("menu_icon_wallet")) {
+      drawUiPx(ctx, "menu_icon_wallet", x0, cy, 1);
+    } else if (!(typeof drawCoin64Ui === "function" && drawCoin64Ui(ctx, x0, cy))) {
       drawCoin(ctx, x0 + Math.round((cw - 6) / 2), y, 0);
     }
     drawTextO(ctx, s, x0 + cw + gap, Math.round(y), TYPECOL.accent, "left", "#1a1030");
@@ -7649,7 +7656,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       rect(ctx, x, y + CHIP - 1, CHIP, 1, "#1a1030");
       rect(ctx, x, y, 1, CHIP, "#1a1030");
       rect(ctx, x + CHIP - 1, y, 1, CHIP, "#1a1030");
-    } else drawSil(x + 4, y + 3, 1);
+    } else if (uiImgReady("menu_icon_profile")) drawUiPx(ctx, "menu_icon_profile", x + 1, y + 1, 1);
+    else drawSil(x + 4, y + 3, 1);
     if (bang) drawBang(x + CHIP - 4, y + 1);
   }
   /* Wallet row on every screen except the run. Coins stay top-right. Account is the quieter chip and 3×5 nick. */
@@ -8228,7 +8236,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       ctx.restore();
     } else {
       rect(ctx, x + 8, y + 22, av, av, "#241838");
-      drawSil(x + 16, y + 28, 2);
+      if (uiImgReady("menu_icon_profile")) drawUiPx(ctx, "menu_icon_profile", x + 9, y + 23, 2);
+      else drawSil(x + 16, y + 28, 2);
     }
     rect(ctx, x + 8, y + 22, av, 1, "#1a1030");
     rect(ctx, x + 8, y + 22 + av - 1, av, 1, "#1a1030");
@@ -10424,7 +10433,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       } else applyMaster();
     }
     if (document.hidden && phase === "play") paused = true;
-    if (!document.hidden) lockTgSwipes();
+    if (!document.hidden) syncTgChrome();
   }
   var envSide: any = {};
   var testInsetTop = 0;
@@ -10487,10 +10496,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function pauseBox() {
     return { x: LW - edgePad("right") - 22, y: hudY(0), w: 22, h: 22 };
   }
-  /* Expand the Mini App and turn off Telegram's own swipe-to-collapse (the white bottom pull bar).
-     Version-guarded; in-game touch controls are handled by the canvas.
-     Never logs initData or the token. */
-  function lockTgSwipes() {
+  /* Telegram owns the area around the iOS home indicator; match the dark menu
+     bar via its WebApp API. The canvas handles in-game swipes. */
+  function syncTgChrome() {
     try {
       var tg = (window as any).Telegram && (window as any).Telegram.WebApp;
       if (!tg) return;
@@ -10499,6 +10507,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         var ok = !(tg.isVersionAtLeast) || tg.isVersionAtLeast("7.7");
         if (ok && tg.disableVerticalSwipes) tg.disableVerticalSwipes();
       } catch (_e2) {}
+      if (tg.platform === "ios" && tg.setBottomBarColor && tg.bottomBarColor !== "#18172a" &&
+        (!tg.isVersionAtLeast || tg.isVersionAtLeast("7.10"))) tg.setBottomBarColor("#18172a");
     } catch (_e3) {}
   }
   function bindTgInsets() {
@@ -10508,13 +10518,13 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (!tg) {
       if (w.__tgReady && w.__tgReady.then && !w.__hopInsetWait) {
         w.__hopInsetWait = true;
-        w.__tgReady.then(function () { bindTgInsets(); lockTgSwipes(); });
+        w.__tgReady.then(function () { bindTgInsets(); syncTgChrome(); });
       }
       return;
     }
     tgInsetBound = true;
-    lockTgSwipes();
-    var bump = function () { lockTgSwipes(); resize(); };
+    syncTgChrome();
+    var bump = function () { syncTgChrome(); resize(); };
     try {
       if (tg.onEvent) {
         tg.onEvent("safeAreaChanged", bump);
