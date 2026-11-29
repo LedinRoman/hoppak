@@ -589,27 +589,51 @@ function createWorld(seed: number, mode: string, humanKind: number, humanLook: a
 
 function applyStartBoost(w: any) {
   var p = w.players[0], feet = -START_BOOST_HEIGHT * PX_PER_M;
+  var targetY = feet - PH, targetCam = targetY - LH * 0.42;
   w.startHeightM = START_BOOST_HEIGHT;
-  p.y = p.prevY = feet - PH;
-  p.baseY = feet;
-  p.camY = w.cameraY = p.y - LH * 0.42;
-  p.maxH = p.stallH = -feet;
-  generateUntil(w, w.cameraY - 80);
-  /* Anchor the launch to the next reachable row in the real layout of this map. */
+  generateUntil(w, targetCam - 80);
+  /* Line up with a reachable platform in the real layout above the landing pad. */
   var near = w.platforms.reduce(function (best: any, pl: any) {
-    return pl.y < feet - 7 && pl.y >= feet - JUMP_H + 8 && (!best || pl.y > best.y) ? pl : best;
+    return isStableType(pl.type) && pl.y < feet - 7 && pl.y >= feet - JUMP_H + 8 && (!best || pl.y > best.y) ? pl : best;
   }, null);
   var width = 40;
   var center = near ? near.x + near.w / 2 : LW / 2;
   var x = clamp(Math.round(center - width / 2), 2, LW - width - 2);
   var launchPad = mkPlat(x, feet, width, "normal", -1);
-  launchPad.lifeT = 180;
+  launchPad.seq = -1;
+  launchPad.lifeT = START_BOOST_FLIGHT_TICKS + 180;
   w.platforms.push(launchPad);
-  p.x = x + (width - PW) / 2;
-  p.vy = JUMP_V;
-  p.invT = 50;
-  p.squash = 6;
-  spawnParts(w, p.x + PW / 2, feet, 10, "#77e9cd", 2.8, 0.1, 2);
+  p.startBoostFlight = {
+    tick: 0, x: p.x, y: p.y, cam: p.camY, prevX: p.x, prevCam: p.camY,
+    targetX: x + (width - PW) / 2, targetY: targetY, targetCam: targetCam,
+  };
+  spawnParts(w, p.x + PW / 2, p.y + PH, 10, "#ffb45d", 2.8, 0.1, 2);
+}
+
+function stepStartBoost(w: any, p: any) {
+  var flight = p.startBoostFlight;
+  var u = Math.min(1, ++flight.tick / START_BOOST_FLIGHT_TICKS);
+  var pos = u * u * (3 - 2 * u);
+  flight.prevX = p.x;
+  flight.prevCam = p.camY;
+  p.prevY = p.y;
+  p.x = lerp(flight.x, flight.targetX, pos);
+  p.y = lerp(flight.y, flight.targetY, pos);
+  p.camY = lerp(flight.cam, flight.targetCam, pos);
+  p.vx = p.x - flight.prevX;
+  p.vy = p.y - p.prevY;
+  p.maxH = p.stallH = Math.max(0, -(p.y + PH));
+  if (flight.tick === START_BOOST_FLIGHT_TICKS) {
+    p.baseY = p.y + PH;
+    p.squash = 6;
+    p.invT = 50;
+    w.startBoostNotice = w.tick + 40;
+    spawnParts(w, p.x + PW / 2, p.baseY, 10, "#77e9cd", 2.8, 0.1, 2);
+  }
+  if (flight.tick >= START_BOOST_FLIGHT_TICKS + START_BOOST_LAND_TICKS) {
+    p.startBoostFlight = null;
+    p.vy = JUMP_V;
+  }
 }
 
 function spawnParts(w: any, x: number, y: number, n: number, col: string, spr: number, g: number, sz?: number) {
@@ -1279,6 +1303,7 @@ function tickWorld(w: any, inputs: any) {
     var p = w.players[pi];
     if (p.remote) continue; /* net: remote heroes are placed by NET.frame */
     if (!p.alive) { if (p.y < p.camY + LH + 60) { p.vy = Math.min(p.vy + GRAVITY, 5); p.y += p.vy; } continue; }
+    if (p.startBoostFlight) { stepStartBoost(w, p); continue; }
     if (p.id === 0 && w.tick < w.secondLifeLaunch) continue;
     p.prevY = p.y;
     if (p.iceT > 0) p.iceT--;
@@ -1550,6 +1575,7 @@ function tickWorld(w: any, inputs: any) {
   for (i = 0; i < w.players.length; i++) {
     var cp = w.players[i];
     if (!cp.alive) continue;
+    if (cp.startBoostFlight) { minCam = Math.min(minCam, cp.camY); continue; }
     if (cp.id === 0 && w.tick < w.secondLifeLaunch) continue;
     var target = cp.y - LH * 0.42;
     if (target < cp.camY) cp.camY = target;
@@ -1611,6 +1637,8 @@ function tickWorld(w: any, inputs: any) {
   if (w.net) { /* net: the server ends the round (NET.frame calls finish) */
   } else if (w.mode === "solo") {
     if (!me.alive && ++w.finishWait > 70) finish(w);
+  } else if (me.startBoostFlight) {
+    w.finishWait = 0;
   } else if (alive <= 1) {
     if (++w.finishWait > 45) finish(w);
   } else if (!me.alive) {

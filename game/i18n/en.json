@@ -282,6 +282,7 @@
   "start_boost.title": "500 M START",
   "start_boost.shop_description": "START AT 500 M ON ANY MAP.",
   "start_boost.checking": "PREPARING BOOST…",
+  "start_boost.flying": "LIFTING TO 500 M",
   "start_boost.active": "START AT 500 M",
   "start_boost.retry_title": "BOOST UNCONFIRMED",
   "shop.buy": "BUY {n}",

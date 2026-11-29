@@ -889,7 +889,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     world.best = save.best;
     writeSave(save);
     if (typeof PROFILE !== "undefined" && PROFILE) {
-      PROFILE.finishRun(mtr, runC, bonC, world, {
+      /* Exiting mid-flight still closes the consumed boost at its recorded starting height. */
+      PROFILE.finishRun(Math.max(mtr, world.startHeightM || 0), runC, bonC, world, {
         mode: world.runMode || "solo",
         map: world.map,
         ver: "1.0",
@@ -2835,6 +2836,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var reviveAge = w.tick - w.secondLifeAt;
     /* Render-only: snap the camera to a device pixel, as 0.56 did with world-pixel sprite rounds, to avoid shimmer under fractional scale. Physics/camY stay untouched. */
     var me0 = w.players[0];
+    var flight = me0 && me0.startBoostFlight;
+    var blend = flight && !paused && !simHold ? clamp(acc / STEP, 0, 1) : 1;
     var reviving = w.tick < w.secondLifeLaunch;
     if (reviving) VIEW_SHIFT = Math.min(VIEW_BOT, w.secondLifeViewShift);
     else if (VIEW_BOT > 0 && me0) {
@@ -2843,7 +2846,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       VIEW_SHIFT = lookT >= VIEW_SHIFT ? lookT : Math.max(lookT, VIEW_SHIFT - 2);
     } else VIEW_SHIFT = 0;
     /* Keep the platform fixed in the world even if Telegram changes its insets during the animation. */
-    var eye = reviving ? w.secondLifeY - PH - reviveScreenCenterY() : w.cameraY + VIEW_SHIFT;
+    var eye = reviving ? w.secondLifeY - PH - reviveScreenCenterY() :
+      (flight ? lerp(flight.prevCam, w.cameraY, blend) : w.cameraY) + VIEW_SHIFT;
     var cam = Math.round(eye * pScaleY) / pScaleY;
     THREAT = w.players[0] && w.players[0].alive ? { x: w.players[0].x, y: w.players[0].y, w: PW, h: PH } : null;
     var shx = w.shake > 0 ? (w.tick % 2 ? 1 : -1) * Math.ceil(w.shake / 3) : 0;
@@ -2907,6 +2911,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         var ox = bu.x; bu.x = xx + 2; drawBullet(ctx, bu, cam); bu.x = ox;
       });
     }
+    if (flight && flight.tick < START_BOOST_FLIGHT_TICKS) drawStartBoostStreaks(cam, -me0.vy);
     for (i = 0; i < w.particles.length; i++) {
       var pt = w.particles[i];
       ctx.globalAlpha = clamp(pt.life / pt.max, 0, 1);
@@ -2921,7 +2926,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var tags: any[] = [];
     for (var pi = w.players.length - 1; pi >= 0; pi--) {
       var p = w.players[pi];
-      var sy = p.y - cam;
+      var inFlight = p.id === 0 && flight;
+      var sx = inFlight ? lerp(flight.prevX, p.x, blend) : p.x;
+      var sy = (inFlight ? lerp(p.prevY, p.y, blend) : p.y) - cam;
       if (sy < viewY0() - 22 || sy > viewY1() + 10) continue;
       if (p.id === 0 && p.alive && reviveAge >= 0 && reviveAge < SECOND_LIFE_ANIM) {
         drawSecondLifeHero(p, wrapDrawX(p.x, PW), sy, reviveAge);
@@ -2929,6 +2936,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       }
       var blink = (w.tick + p.id * 41) % 170 < 6;
       var pose = p.alive ? animPose(p, w.tick * STEP * 1000) : "fall";
+      if (inFlight) pose = flight.tick < START_BOOST_FLIGHT_TICKS ? "up" : "squash";
       if (p.alive && p.bubbleLiftT > 0 && p.squash <= 3) pose = "idle";
       var drawHeroAt = function (xx: number) {
         var ox = p.x; p.x = xx;
@@ -2943,8 +2951,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         drawFxFront(p, sy, w.tick);
         p.x = ox;
       };
-      drawHeroAt(p.wallT > 0 ? p.x : wrapDrawX(p.x, PW));
-      if (w.mode === "squad") tags.push({ p: p, x: p.x + 6, y: Math.round(sy) - 13 });
+      drawHeroAt(p.wallT > 0 ? sx : wrapDrawX(sx, PW));
+      if (w.mode === "squad") tags.push({ p: p, x: sx + 6, y: Math.round(sy) - 13 });
     }
     tags.sort(function (a: any, b: any) { return b.y - a.y; });
     for (i = 0; i < tags.length; i++) {
@@ -2982,11 +2990,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     drawBonusHud(me);
     drawAbRing(me);
-    var boostNotice = w.boostPending || (w.startHeightM && w.tick < 65);
+    var boostNotice = w.boostPending || flight || w.startBoostNotice > w.tick;
     if (w.secondLifePending || w.secondLifeFlash > w.tick || boostNotice) {
       var reviveNotice = w.secondLifePending || w.secondLifeFlash > w.tick;
       var label = t(reviveNotice ? (w.secondLifePending ? 'second_life.checking' : 'second_life.title') :
-        (w.boostPending ? 'start_boost.checking' : 'start_boost.active'));
+        (w.boostPending ? 'start_boost.checking' : flight && flight.tick < START_BOOST_FLIGHT_TICKS ? 'start_boost.flying' : 'start_boost.active'));
       var labelWidth = textWidth(label, TYPE.M) + 25, labelY = hudY(28);
       var labelX = Math.round((LW - labelWidth) / 2);
       box(ctx, labelX, labelY, labelWidth, 15, C.navy, C.mint);
@@ -3208,7 +3216,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var cx = Math.round(p.x + 6), cy = Math.round(sy + 6);
     /* Robot and bonus share drawShieldAura (activation, idle, blink, break). Old dome ring is unused. */
     if (p.shieldT > 0) drawShieldAura(ctx, p, sy, tick);
-    if (p.rocketT > 0) {
+    var boosting = p.startBoostFlight && p.startBoostFlight.tick < START_BOOST_FLIGHT_TICKS;
+    if (p.rocketT > 0 || boosting) {
       /* v1.0 w13: flame + baked smoke, anchored at the feet. -1 closes a 1 px boot gap. */
       var flame = typeof fx64Sheet === "function" ? fx64Sheet("rocketFlame") : null;
       if (flame) {
@@ -3217,7 +3226,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         ctx.imageSmoothingEnabled = false;
         ctx.translate(Math.round(p.x + PW / 2), Math.round(sy + PH - 1));
         ctx.scale(0.5, 0.5);
-        ctx.drawImage(flame, fi * 24, 0, 24, 36, -12, 0, 24, 36);
+        var flameHeight = boosting ? Math.round(16 + 64 * clamp(-p.vy / 30, 0, 1)) : 36;
+        ctx.drawImage(flame, fi * 24, 0, 24, 36, -12, 0, 24, flameHeight);
         ctx.restore();
       } else {
         var flick = (ui % 3);
@@ -3230,6 +3240,20 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         rect(ctx, cx + 2, sy + PH + 10 + flick, 1, 1, "#5a5a68");
       }
     }
+  }
+  function drawStartBoostStreaks(cam: number, speed: number) {
+    var thrust = clamp((speed - 3) / 24, 0, 1);
+    if (!thrust) return;
+    var top = viewY0(), span = viewY1() - top;
+    ctx.save();
+    ctx.globalAlpha = thrust * 0.48;
+    for (var i = 0; i < 16; i++) {
+      var x = viewX0() + (0.03 + 0.94 * hash(i + 81)) * viewW();
+      var length = Math.round((5 + 18 * hash(i + 104)) * thrust);
+      var y = top - length + mod(hash(i + 43) * span - cam * (1 + i % 3 * 0.1), span + length);
+      rect(ctx, x, y, 1, length, i % 3 ? "#fff0c0" : "#ffb45d");
+    }
+    ctx.restore();
   }
   var BON_HUD: any[] = [["shieldT", "shield", 500], ["magnetT", "magnet", 450], ["rocketT", "rocket", 85]];
   function drawBonusHud(me: any) {
