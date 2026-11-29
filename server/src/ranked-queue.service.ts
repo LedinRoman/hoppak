@@ -5,7 +5,7 @@ import { RANKED_SEARCH_MS, RANKED_SEATS } from './ranked-rules';
 import type { RankedBotResult } from './ranked-bots';
 import { RankedEntrant, RoomsService } from './rooms.service';
 
-type Waiting = RankedEntrant & { gen: string; since: number; tier?: number };
+type Waiting = RankedEntrant & { gen: string; since: number; league?: Awaited<ReturnType<RankedService['queueMember']>> };
 
 @Injectable()
 export class RankedQueue implements OnModuleDestroy {
@@ -53,7 +53,7 @@ export class RankedQueue implements OnModuleDestroy {
     const waiting: Waiting = { ...entry, gen, since: Date.now() };
     this.waiting.set(entry.id, waiting);
     try {
-      waiting.tier = await this.ranks.queueMember(entry.id, entry.kind);
+      waiting.league = await this.ranks.queueMember(entry.id, entry.kind);
       if (!this.valid(waiting)) return;
       this.rooms.send(entry.ws, 'ranked_queue', { waiting: true, until: waiting.since + RANKED_SEARCH_MS });
       if (!this.matching) void this.match();
@@ -84,8 +84,13 @@ export class RankedQueue implements OnModuleDestroy {
       const groups = new Map<string, Waiting[]>();
       for (const entry of this.waiting.values()) {
         if (!this.valid(entry)) { this.waiting.delete(entry.id); continue; }
-        if (entry.tier === undefined) continue;
-        const key = `${entry.tier}/${entry.gen}`;
+        if (!entry.league) continue;
+        if (Date.now() >= entry.league.endsAt) {
+          this.waiting.delete(entry.id);
+          this.rooms.send(entry.ws, 'err', { code: 'RANKED_ROLLOVER' });
+          continue;
+        }
+        const key = `${entry.league.cycle}/${entry.league.tier}/${entry.gen}`;
         const group = groups.get(key) || [];
         group.push(entry);
         groups.set(key, group);
@@ -98,14 +103,15 @@ export class RankedQueue implements OnModuleDestroy {
           if (selected.length < RANKED_SEATS && Date.now() - first.since < RANKED_SEARCH_MS - 100) continue;
           let id: string | undefined;
           try {
-            const reservation = await this.ranks.reserve(selected.map(entry => entry.id), first.tier!);
+            const { tier, cycle } = first.league!;
+            const reservation = await this.ranks.reserve(selected.map(entry => entry.id), tier, cycle);
             id = reservation.id;
             if (!selected.every(entry => this.valid(entry))) {
               await this.ranks.cancel(id);
               continue;
             }
             const matchId = id;
-            this.rooms.startRanked(selected, first.gen, id, first.tier!, reservation.bots,
+            this.rooms.startRanked(selected, first.gen, id, tier, reservation.bots,
               (entries, complete, bots) => this.settle(matchId, entries, complete, bots));
             for (const entry of selected) this.waiting.delete(entry.id);
           } catch (error) {

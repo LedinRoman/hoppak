@@ -335,6 +335,38 @@ function socket(account) {
   const rejoined = await status(absent);
   assert.deepEqual([rejoined.tier, rejoined.rating, rejoined.tickets], ['wood', 1000, 10]);
   console.log('PASS activity cutoff, bot backfill, and Wood restart even when presence updates first');
+
+  const [firstRunner, lastRunner, waitingRunner] = await Promise.all([player(), player(), player()]);
+  await Promise.all([firstRunner, lastRunner, waitingRunner].map(status));
+  await pool.query('UPDATE ranked_player SET group_no = 499, rating = 1130 WHERE player_id = $1', [lastRunner.id]);
+  const firstMatch = await ranks.reserve([firstRunner.id], 0);
+  const lastMatch = await ranks.reserve([lastRunner.id], 0);
+  const [oldCycle] = (await pool.query('UPDATE ranked_cycle SET number = number - 1 RETURNING number')).rows;
+  const pending = await status(lastRunner);
+  assert.deepEqual([pending.cycleUpdating, pending.tier, pending.rating], [true, 'wood', 1130]);
+  const rollover = error => error.getResponse().error === 'RANKED_ROLLOVER';
+  await assert.rejects(ranks.reserve([waitingRunner.id], 0), rollover);
+  assert.equal((await status(waitingRunner)).tickets, 10);
+  const waitingClient = socket(waitingRunner);
+  await waitingClient.wait('hello');
+  waitingClient.join();
+  assert.equal((await waitingClient.wait('err')).code, 'RANKED_ROLLOVER');
+
+  await ranks.finish(firstMatch.id, [{ id: firstRunner.id, place: 4 }], true, botPlaces(firstMatch, 4));
+  assert.equal((await status(waitingRunner)).cycleUpdating, true);
+  assert.equal((await pool.query('SELECT number FROM ranked_cycle')).rows[0].number, oldCycle.number);
+  await ranks.finish(lastMatch.id, [{ id: lastRunner.id, place: 1 }], true, botPlaces(lastMatch, 1));
+  assert.equal((await pool.query('SELECT number FROM ranked_cycle')).rows[0].number, oldCycle.number + 1);
+  const updated = await status(lastRunner);
+  assert.deepEqual([updated.cycleUpdating, updated.tier, updated.rating], [false, 'stone', 1155]);
+  assert.equal((await pool.query('SELECT cycle_matches FROM ranked_player WHERE player_id = $1', [lastRunner.id])).rows[0].cycle_matches, 0);
+  await assert.rejects(ranks.reserve([waitingRunner.id], 0, oldCycle.number), rollover);
+  waitingClient.join();
+  await waitingClient.wait('ranked_queue', state => state.waiting);
+  waitingClient.send('ranked_cancel');
+  await waitingClient.wait('ranked_queue', state => !state.waiting);
+  waitingClient.close();
+  console.log('PASS cycle locks new games, waits for both active matches, includes the last win and reopens matchmaking');
 })().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
   for (const ws of sockets) ws.terminate();
   if (app) await app.close();

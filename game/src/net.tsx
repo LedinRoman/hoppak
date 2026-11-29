@@ -315,6 +315,7 @@ var NET: any = (function () {
         return;
       }
       N.err = (d.code ? roomErrorText(d.code) : (d.msg || t('err.generic')));
+      if (d.code === "RANKED_ROLLOVER" && N.api?.refreshLeague) N.api.refreshLeague();
       if (d.code === "NO_SESSION") giveUp(t('err.room_closed'));
       if (N.api) N.api.say(cleanText(N.err, 24) || t('err.generic'));
     } else if (ev === "replaced") {

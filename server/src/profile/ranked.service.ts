@@ -75,9 +75,10 @@ export class RankedService {
   }
 
   private async clock(em: EntityManager): Promise<LeagueClock> {
-    const [time] = await em.query(`SELECT floor(extract(epoch FROM now()) * 1000 / $1)::int AS current,
-      to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
-      to_char((now() AT TIME ZONE 'UTC') + interval '1 day', 'YYYY-MM-DD') AS next_day`, [RANKED_CYCLE_MS]);
+    const [time] = await em.query(`SELECT floor(extract(epoch FROM ts) * 1000 / $1)::int AS current,
+      to_char(ts AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
+      to_char((ts AT TIME ZONE 'UTC') + interval '1 day', 'YYYY-MM-DD') AS next_day
+      FROM (SELECT statement_timestamp() AS ts) AS clock`, [RANKED_CYCLE_MS]);
     await em.query('INSERT INTO ranked_cycle (number) VALUES ($1) ON CONFLICT DO NOTHING', [time.current]);
     const [cycle] = await em.query(`SELECT number, (SELECT value FROM game_settings
       WHERE key IN ('ranked_bots', 'ranked_stage_bots') ORDER BY key LIMIT 1) AS value
@@ -123,8 +124,14 @@ export class RankedService {
 
   private async prepare(em: EntityManager) {
     await this.voidOpen(em, null);
-    const time = await this.clock(em);
+    return this.advanceCycle(em, await this.clock(em));
+  }
+
+  private async advanceCycle(em: EntityManager, time: LeagueClock) {
     if (time.cycle === time.current) return time;
+    // The last completed match must be included in the cycle that admitted it.
+    const [matches] = await em.query('SELECT EXISTS (SELECT 1 FROM ranked_match WHERE closed_at IS NULL) AS pending');
+    if (matches.pending) return time;
     await this.syncBotGroups(em, time.seed, await this.pruneInactive(em));
     const contenders: Pick<Member, 'player_id' | 'tier' | 'group_no' | 'rating'>[] = await em.query(`
       SELECT member.player_id, tier, group_no, rating
@@ -246,6 +253,7 @@ export class RankedService {
         tier: RANKED_TIERS[member.tier], group: member.group_no, rating: member.rating,
         tickets: this.tickets(member, time.day), ticketLimit: RANKED_TICKETS,
         ticketsResetAt: Date.parse(time.next_day + 'T00:00:00Z'), cycleEndsAt: (time.cycle + 1) * RANKED_CYCLE_MS,
+        cycleUpdating: time.cycle !== time.current,
         minimums: RANKED_THRESHOLDS,
         entries: entries.filter(entry => entry.place <= leaderCount || entry.me),
         demotions,
@@ -257,17 +265,19 @@ export class RankedService {
   queueMember(id: string, hero: number) {
     return this.transact(async em => {
       const time = await this.prepare(em);
+      if (time.cycle !== time.current) rankedError('RANKED_ROLLOVER');
       const { member, purchases } = await this.member(em, id, time);
       if (member.active_match) rankedError('RANKED_ACTIVE');
       if (!this.tickets(member, time.day)) rankedError('RANKED_NO_TICKETS');
       if (hero !== 0 && !purchases[`char:${hero}`]) rankedError('RANKED_HERO');
-      return member.tier;
+      return { tier: member.tier, cycle: time.cycle, endsAt: (time.cycle + 1) * RANKED_CYCLE_MS };
     });
   }
 
-  reserve(ids: string[], tier: number) {
+  reserve(ids: string[], tier: number, expectedCycle?: number) {
     return this.transact(async em => {
       const time = await this.prepare(em);
+      if (time.cycle !== time.current || (expectedCycle !== undefined && expectedCycle !== time.cycle)) rankedError('RANKED_ROLLOVER');
       if (!ids.length || ids.length > RANKED_SEATS || new Set(ids).size !== ids.length) rankedError('RANKED_UNAVAILABLE');
       let group: number | undefined;
       for (const id of ids) {
@@ -290,8 +300,11 @@ export class RankedService {
         }
       }
       const matchId = randomUUID();
-      await em.query(`INSERT INTO ranked_match (id, tier, ticket_day, expires_at, bot_ids)
-        VALUES ($1, $2, $3, now() + interval '5 minutes', $4)`, [matchId, tier, time.day, bots.flatMap(bot => bot.id ?? [])]);
+      const started: { id: string }[] = await em.query(`INSERT INTO ranked_match (id, tier, ticket_day, expires_at, bot_ids)
+        SELECT $1::uuid, $2::smallint, $3::date, statement_timestamp() + interval '5 minutes', $4::int[]
+        WHERE floor(extract(epoch FROM statement_timestamp()) * 1000 / $5)::int = $6 RETURNING id`,
+      [matchId, tier, time.day, bots.flatMap(bot => bot.id ?? []), RANKED_CYCLE_MS, time.cycle]);
+      if (!started.length) rankedError('RANKED_ROLLOVER');
       await em.query(`INSERT INTO ranked_match_player (match_id, player_id) SELECT $1, id FROM unnest($2::uuid[]) AS entrant(id)`, [matchId, ids]);
       await em.query(`UPDATE ranked_player SET active_match = $1,
         tickets_used = (CASE WHEN ticket_day = $2 THEN tickets_used ELSE 0 END) + 1, ticket_day = $2
@@ -300,7 +313,12 @@ export class RankedService {
     });
   }
 
-  cancel(matchId: string) { return this.transact(em => this.voidOpen(em, matchId)); }
+  cancel(matchId: string) {
+    return this.transact(async em => {
+      await this.voidOpen(em, matchId);
+      await this.prepare(em);
+    });
+  }
 
   maintain() {
     return this.transact(async em => {
@@ -360,7 +378,10 @@ export class RankedService {
       if (bots.length) await em.query(`UPDATE ranked_bot bot SET rating = rating + result.points
         FROM unnest($1::int[], $2::int[]) AS result(id, points) WHERE bot.id = result.id`,
       [bots.map(bot => bot.id), bots.map(bot => rankedPoints(match.tier, bot.place))]);
-      if (complete) await em.query('UPDATE ranked_match SET closed_at = now() WHERE id = $1', [matchId]);
+      if (complete) {
+        await em.query('UPDATE ranked_match SET closed_at = now() WHERE id = $1', [matchId]);
+        await this.advanceCycle(em, await this.clock(em));
+      }
       return result;
     });
   }

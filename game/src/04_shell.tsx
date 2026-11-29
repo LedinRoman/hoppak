@@ -1620,7 +1620,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (owner !== leagueOwner) { leagueData = null; leagueRows = []; leagueOwner = owner; }
     leagueLoading = true;
     leagueError = "";
-    leagueRefreshAt = Date.now() + 10000;
+    leagueRefreshAt = Date.now() + (leagueData?.cycleUpdating ? 3000 : 10000);
     PROFILE.ranked().then(function (res: any) {
       leagueLoading = false;
       var refresh = leagueRefreshPending;
@@ -1628,6 +1628,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (owner !== profileOwner()) return;
       if (res.ok && res.data && res.data.ranked) {
         leagueData = res.data.ranked;
+        if (!leagueCycleUpdating(leagueData, Date.now()) && NET.err === t('league.rollover')) NET.err = "";
         var byPlace = new Map<number, any>();
         for (var entry of [...leagueData.entries, ...(leagueData.bottom || leagueData.demotions || [])]) byPlace.set(entry.place, entry);
         leagueRows = Array.from(byPlace.values()).sort(function (a, b) { return a.place - b.place; });
@@ -1641,8 +1642,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (id === "league:back") goMenu();
     else if (id === "league:cancel") { NET.cancelRanked(); loadLeague(); }
     else if (id === "league:retry") loadLeague();
-    else if (id === "league:search" && leagueData && leagueData.tickets && !leagueError) NET.searchRanked();
+    else if (id === "league:search" && leagueData && leagueData.tickets && !leagueError && !leagueCycleUpdating(leagueData, Date.now())) NET.searchRanked();
   }
+  function leagueCycleUpdating(data: any, now: number) { return data.cycleUpdating || now >= data.cycleEndsAt; }
   function leagueTime(ms: number, now: number) {
     var minutes = Math.max(0, Math.ceil((ms - now) / 60000));
     var days = Math.floor(minutes / 1440);
@@ -1696,6 +1698,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       return;
     }
     var now = Date.now();
+    var cycleUpdating = leagueCycleUpdating(data, now);
     if (!NET.rankedSearching && now >= leagueRefreshAt && now >= Math.min(data.ticketsResetAt, data.cycleEndsAt)) loadLeague();
     var accent = theme ? theme.accent : TYPECOL.accent;
     box(ctx, x, y, 152, 32, C.navy, accent);
@@ -1714,13 +1717,13 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       btn("league:cancel", x + 20, y + 34, 112, 22, C.navy, t('league.cancel'));
       return;
     }
-    if (data.tickets && !leagueError) btn("league:search", x, y, 152, 25, C.mint, t('league.play'), INK);
+    if (data.tickets && !leagueError && !cycleUpdating) btn("league:search", x, y, 152, 25, C.mint, t('league.play'), INK);
     else {
       box(ctx, x, y, 152, 25, C.navy, C.cream);
-      drawText(ctx, leagueError || t('league.no_tickets'), LW / 2, y + 9, TYPECOL.muted, TYPE.M, "center");
+      drawText(ctx, cycleUpdating ? t('league.rollover') : (leagueError || t('league.no_tickets')), LW / 2, y + 9, TYPECOL.muted, TYPE.M, "center");
     }
     y += 29;
-    if (NET.err) {
+    if (NET.err && !(cycleUpdating && NET.err === t('league.rollover'))) {
       drawTiny(ctx, NET.err.slice(0, 34), x + 5, y, TYPECOL.danger, "left");
       y += 9;
     }
