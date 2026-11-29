@@ -1,0 +1,226 @@
+import { HttpException, HttpStatus, Injectable, Optional } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { randomUUID } from 'crypto';
+import { DataSource, EntityManager } from 'typeorm';
+import { MAP_IDS } from './limits';
+import { displayName } from './display-name';
+import {
+  RANKED_CYCLE_MS, RANKED_GROUP_CAP, RANKED_MINIMUMS, RANKED_SEATS, RANKED_TICKETS,
+  RANKED_TIERS, rankedMovement, rankedPoints,
+} from '../ranked-rules';
+
+type Member = {
+  player_id: string;
+  tier: number;
+  group_no: number;
+  rating: number;
+  active_match: string | null;
+  ticket_day: string;
+  tickets_used: number;
+};
+
+type LeagueClock = { cycle: number; current: number; day: string; next_day: string };
+
+function rankedError(error: string, status = HttpStatus.CONFLICT): never {
+  throw new HttpException({ ok: false, error }, status);
+}
+
+@Injectable()
+export class RankedService {
+  constructor(@Optional() @InjectDataSource() private readonly db?: DataSource) {}
+
+  get enabled() { return !!this.db; }
+
+  private transact<T>(fn: (em: EntityManager) => Promise<T>) {
+    if (!this.db) rankedError('RANKED_UNAVAILABLE', HttpStatus.SERVICE_UNAVAILABLE);
+    return this.db.transaction(async em => {
+      await em.query('SELECT pg_advisory_xact_lock(179575, 1)');
+      return fn(em);
+    });
+  }
+
+  private async counts(em: EntityManager, excluding: string[] = []) {
+    const rows: { tier: number; group_no: number; count: number }[] = await em.query(
+      'SELECT tier, group_no, count(*)::int AS count FROM ranked_player WHERE NOT (player_id = ANY($1::uuid[])) GROUP BY tier, group_no',
+      [excluding],
+    );
+    return new Map(rows.map(row => [`${row.tier}:${row.group_no}`, row.count]));
+  }
+
+  private takeGroup(counts: Map<string, number>, tier: number) {
+    for (let group = 1; ; group++) {
+      const key = `${tier}:${group}`;
+      const n = counts.get(key) || 0;
+      if (n >= RANKED_GROUP_CAP) continue;
+      counts.set(key, n + 1);
+      return group;
+    }
+  }
+
+  private async clock(em: EntityManager): Promise<LeagueClock> {
+    const [time] = await em.query(`SELECT floor(extract(epoch FROM now()) * 1000 / $1)::int AS current,
+      to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
+      to_char((now() AT TIME ZONE 'UTC') + interval '1 day', 'YYYY-MM-DD') AS next_day`, [RANKED_CYCLE_MS]);
+    await em.query('INSERT INTO ranked_cycle (number) VALUES ($1) ON CONFLICT DO NOTHING', [time.current]);
+    const [cycle] = await em.query('SELECT number FROM ranked_cycle WHERE singleton');
+    return { ...time, cycle: cycle.number };
+  }
+
+  /** A match whose room process disappeared expires and releases its ticket reservations. */
+  private async voidOpen(em: EntityManager, id: string | null) {
+    await em.query(`WITH closed AS (
+      UPDATE ranked_match SET closed_at = now()
+      WHERE closed_at IS NULL AND (($1::uuid IS NULL AND expires_at <= now()) OR id = $1)
+      RETURNING id, ticket_day
+    ) UPDATE ranked_player member SET active_match = NULL,
+      tickets_used = CASE WHEN member.ticket_day = closed.ticket_day THEN GREATEST(0, tickets_used - 1) ELSE tickets_used END
+      FROM closed WHERE member.active_match = closed.id`, [id]);
+  }
+
+  private async prepare(em: EntityManager) {
+    await this.voidOpen(em, null);
+    const time = await this.clock(em);
+    if (time.cycle === time.current) return time;
+    const contenders: { player_id: string; tier: number; rating: number; position: number; total: number }[] = await em.query(`
+      SELECT member.player_id, tier, rating,
+        (row_number() OVER (PARTITION BY tier, group_no
+          ORDER BY rating DESC, cycle_wins DESC, cycle_places::float / cycle_matches, member.player_id) - 1)::int AS position,
+        count(*) OVER (PARTITION BY tier, group_no)::int AS total
+      FROM ranked_player member JOIN player p ON p.id = member.player_id
+      WHERE cycle_matches >= 3 AND p.merged_into IS NULL`);
+    const movers = contenders.map(row => ({ ...row, next: rankedMovement(row.tier, row.position, row.total, row.rating) }))
+      .filter(row => row.next !== row.tier);
+    if (movers.length) {
+      const ids = movers.map(row => row.player_id);
+      const capacity = await this.counts(em, ids);
+      const groups = movers.map(row => this.takeGroup(capacity, row.next));
+      await em.query(`UPDATE ranked_player member SET tier = move.tier, group_no = move.group_no
+        FROM unnest($1::uuid[], $2::smallint[], $3::int[]) AS move(id, tier, group_no)
+        WHERE member.player_id = move.id`, [ids, movers.map(row => row.next), groups]);
+    }
+    await em.query('UPDATE ranked_player SET cycle_matches = 0, cycle_wins = 0, cycle_places = 0 WHERE cycle_matches > 0');
+    await em.query('UPDATE ranked_cycle SET number = $1 WHERE singleton', [time.current]);
+    return { ...time, cycle: time.current };
+  }
+
+  private async member(em: EntityManager, id: string, day: string) {
+    const [account] = await em.query('SELECT purchases FROM player WHERE id = $1 AND merged_into IS NULL', [id]);
+    if (!account || MAP_IDS.slice(1).some(map => !account.purchases[`map:${map}`])) {
+      rankedError('RANKED_CAMPAIGN', HttpStatus.FORBIDDEN);
+    }
+    const memberships: Member[] = await em.query(`SELECT member.*, to_char(member.ticket_day, 'YYYY-MM-DD') AS ticket_day
+      FROM ranked_player member JOIN player p ON p.id = member.player_id
+      WHERE member.player_id = $1 OR p.merged_into = $1
+      ORDER BY tier DESC, rating DESC, (member.player_id = $1) DESC, member.player_id`, [id]);
+    let existing = memberships.find(row => row.player_id === id);
+    const merged = memberships.filter(row => row.player_id !== id);
+    if (merged.some(row => row.active_match)) rankedError('RANKED_ACTIVE');
+
+    if (merged.length && !existing?.active_match) {
+      const best = memberships[0];
+      const spent = Math.min(RANKED_TICKETS, memberships.reduce((n, row) => n + (row.ticket_day === day ? row.tickets_used : 0), 0));
+      await em.query('DELETE FROM ranked_player WHERE player_id = ANY($1::uuid[]) AND player_id <> $2',
+        [memberships.map(row => row.player_id).filter(playerId => playerId !== best.player_id), best.player_id]);
+      const [row] = await em.query(`UPDATE ranked_player
+        SET player_id = $1, ticket_day = $2, tickets_used = $3 WHERE player_id = $4
+        RETURNING *, to_char(ticket_day, 'YYYY-MM-DD') AS ticket_day`, [id, day, spent, best.player_id]);
+      // TypeORM uses [rows, affected] for UPDATE ... RETURNING in PostgreSQL.
+      existing = Array.isArray(row) ? row[0] : row;
+    }
+    if (!existing) {
+      const group = this.takeGroup(await this.counts(em), 0);
+      [existing] = await em.query(`INSERT INTO ranked_player (player_id, group_no, ticket_day)
+        VALUES ($1, $2, $3) RETURNING *, to_char(ticket_day, 'YYYY-MM-DD') AS ticket_day`, [id, group, day]);
+    }
+    return { member: existing!, purchases: account.purchases };
+  }
+
+  private tickets(member: Member, day: string) {
+    return RANKED_TICKETS - (member.ticket_day === day ? member.tickets_used : 0);
+  }
+
+  status(id: string) {
+    return this.transact(async em => {
+      const time = await this.prepare(em);
+      const { member } = await this.member(em, id, time.day);
+      const rows: { player_id: string; rating: number; cycle_matches: number; place: number; first_name: string | null; username: string | null }[] = await em.query(`
+        SELECT member.player_id, rating, cycle_matches, first_name, username,
+          row_number() OVER (ORDER BY rating DESC, cycle_wins DESC,
+            cycle_places::float / NULLIF(cycle_matches, 0) NULLS LAST, member.player_id)::int AS place
+        FROM ranked_player member JOIN player p ON p.id = member.player_id
+        LEFT JOIN player_telegram tg ON tg.player_id = member.player_id
+        WHERE tier = $1 AND group_no = $2 AND p.merged_into IS NULL
+        ORDER BY place`, [member.tier, member.group_no]);
+      return {
+        tier: RANKED_TIERS[member.tier], group: member.group_no, rating: member.rating,
+        tickets: this.tickets(member, time.day), ticketLimit: RANKED_TICKETS,
+        ticketsResetAt: Date.parse(time.next_day + 'T00:00:00Z'), cycleEndsAt: (time.cycle + 1) * RANKED_CYCLE_MS,
+        minimums: Object.fromEntries(RANKED_TIERS.map((tier, i) => [tier, RANKED_MINIMUMS[i]])),
+        entries: rows.map(row => ({ place: row.place, rating: row.rating, matches: row.cycle_matches,
+          name: displayName(row.first_name, row.username, row.player_id), me: row.player_id === id })),
+      };
+    });
+  }
+
+  queueMember(id: string, hero: number) {
+    return this.transact(async em => {
+      const time = await this.prepare(em);
+      const { member, purchases } = await this.member(em, id, time.day);
+      if (member.active_match) rankedError('RANKED_ACTIVE');
+      if (!this.tickets(member, time.day)) rankedError('RANKED_NO_TICKETS');
+      if (hero !== 0 && !purchases[`char:${hero}`]) rankedError('RANKED_HERO');
+      return member.tier;
+    });
+  }
+
+  reserve(ids: string[], tier: number) {
+    return this.transact(async em => {
+      const time = await this.prepare(em);
+      if (!ids.length || ids.length > RANKED_SEATS || new Set(ids).size !== ids.length) rankedError('RANKED_UNAVAILABLE');
+      for (const id of ids) {
+        const { member } = await this.member(em, id, time.day);
+        if (member.active_match) rankedError('RANKED_ACTIVE');
+        if (!this.tickets(member, time.day)) rankedError('RANKED_NO_TICKETS');
+        if (member.tier !== tier) rankedError('RANKED_ROLLOVER');
+      }
+      const matchId = randomUUID();
+      await em.query(`INSERT INTO ranked_match (id, tier, ticket_day, expires_at) VALUES ($1, $2, $3, now() + interval '5 minutes')`, [matchId, tier, time.day]);
+      await em.query(`INSERT INTO ranked_match_player (match_id, player_id) SELECT $1, id FROM unnest($2::uuid[]) AS entrant(id)`, [matchId, ids]);
+      await em.query(`UPDATE ranked_player SET active_match = $1,
+        tickets_used = (CASE WHEN ticket_day = $2 THEN tickets_used ELSE 0 END) + 1, ticket_day = $2
+        WHERE player_id = ANY($3::uuid[])`, [matchId, time.day, ids]);
+      return matchId;
+    });
+  }
+
+  cancel(matchId: string) { return this.transact(em => this.voidOpen(em, matchId)); }
+
+  maintain() { return this.transact(em => this.prepare(em)); }
+
+  finish(matchId: string, entries: { id: string; place: number }[]) {
+    return this.transact(async em => {
+      await this.prepare(em);
+      const [match] = await em.query('SELECT tier, closed_at FROM ranked_match WHERE id = $1', [matchId]);
+      const seats: { player_id: string; points: number | null }[] = await em.query(
+        'SELECT player_id, points FROM ranked_match_player WHERE match_id = $1', [matchId]);
+      if (!match || seats.length !== entries.length || !seats.every(row => entries.some(entry => row.player_id === entry.id)) ||
+        new Set(entries.map(entry => entry.place)).size !== entries.length || entries.some(entry => entry.place < 1 || entry.place > RANKED_SEATS)) {
+        rankedError('RANKED_UNAVAILABLE');
+      }
+      if (match.closed_at) return Object.fromEntries(seats.map(row => [row.player_id, row.points || 0]));
+      const result: Record<string, number> = {};
+      for (const entry of entries) {
+        const points = rankedPoints(match.tier, entry.place);
+        await em.query('UPDATE ranked_match_player SET place = $3, points = $4 WHERE match_id = $1 AND player_id = $2',
+          [matchId, entry.id, entry.place, points]);
+        const [updated, count] = await em.query(`UPDATE ranked_player SET active_match = NULL, rating = rating + $2, cycle_matches = cycle_matches + 1,
+          cycle_places = cycle_places + $3, cycle_wins = cycle_wins + CASE WHEN $3 = 1 THEN 1 ELSE 0 END
+          WHERE player_id = $1 AND active_match = $4 RETURNING player_id`, [entry.id, points, entry.place, matchId]);
+        if (count !== 1 || updated.length !== 1) rankedError('RANKED_UNAVAILABLE');
+        result[entry.id] = points;
+      }
+      await em.query('UPDATE ranked_match SET closed_at = now() WHERE id = $1', [matchId]);
+      return result;
+    });
+  }
+}

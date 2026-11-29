@@ -5,6 +5,7 @@ import { RoomsService, stats } from './rooms.service';
 import { DbModule } from './db/db.module';
 import { ProfileModule } from './profile/profile.module';
 import { AccountKickBus } from './account-kick-bus';
+import { RankedQueue } from './ranked-queue.service';
 
 @Controller('api')
 export class HealthController {
@@ -19,5 +20,5 @@ export class HealthController {
   }
 }
 
-@Module({ imports: [DbModule.forRoot(), ProfileModule.forRoot()], controllers: [HealthController, TranslationsController], providers: [RoomsService, GameGateway, AccountKickBus] })
+@Module({ imports: [DbModule.forRoot(), ProfileModule.forRoot()], controllers: [HealthController, TranslationsController], providers: [RoomsService, GameGateway, AccountKickBus, RankedQueue] })
 export class AppModule {}

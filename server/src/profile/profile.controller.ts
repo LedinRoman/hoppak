@@ -5,6 +5,7 @@ import { accessToken, bearerToken, clearSessionCookie, cookieToken, setSessionCo
 import { publicBotId } from './telegram';
 import { clientAddress } from './client-ip';
 import { OnlineService } from '../online.service';
+import { RankedService } from './ranked.service';
 import type { Player } from './player.entity';
 
 @Controller('api')
@@ -12,6 +13,7 @@ export class ProfileController {
   constructor(
     private readonly profiles: ProfileService,
     @Optional() private readonly online?: OnlineService,
+    @Optional() private readonly rankedService?: RankedService,
   ) {}
 
   /** HTTP activity counts as "seen" (login, profile load, run start/finish). Throttled inside the service. */
@@ -72,6 +74,15 @@ export class ProfileController {
     const { bearer, cookie } = this.tokens(req, auth);
     const { player } = await this.profiles.playerFromRequest(bearer, cookie);
     return { ok: true, leaderboard: await this.profiles.leaderboard(player, map) };
+  }
+
+  @Post('profile/ranked')
+  @Header('Cache-Control', 'no-store')
+  async ranked(@Req() req: Request, @Headers('authorization') auth?: string) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    if (!this.rankedService) throw new HttpException({ ok: false, error: 'RANKED_UNAVAILABLE' }, HttpStatus.SERVICE_UNAVAILABLE);
+    return { ok: true, ranked: await this.rankedService.status(player.id) };
   }
 
   /**

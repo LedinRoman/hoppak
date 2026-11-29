@@ -4,9 +4,9 @@
   "private": true,
   "description": "Хоппак realtime multiplayer server (NestJS + ws)",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node scripts/build-ranked-sim.js",
     "start": "node dist/main.js",
-    "dev": "tsc -p tsconfig.json && node dist/main.js",
+    "dev": "npm run build && node dist/main.js",
     "client": "bash scripts/build-client.sh",
     "migration:run": "typeorm -d dist/db/data-source.js migration:run",
     "migration:revert": "typeorm -d dist/db/data-source.js migration:revert",

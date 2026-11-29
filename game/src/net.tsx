@@ -12,6 +12,13 @@ function roomErrorText(code: string) {
     case "NO_ROOM": return t('err.no_room');
     case "INTERNAL": return t('err.internal');
     case "NO_SESSION": return t('err.room_closed');
+    case "RANKED_SIGN_IN": return t('league.sign_in');
+    case "RANKED_CAMPAIGN": return t('league.campaign_required');
+    case "RANKED_NO_TICKETS": return t('league.no_tickets');
+    case "RANKED_ACTIVE": return t('league.active');
+    case "RANKED_ROLLOVER": return t('league.rollover');
+    case "RANKED_HERO": return t('league.hero_unavailable');
+    case "RANKED_UNAVAILABLE": return t('league.unavailable');
     default: return t('err.generic');
   }
 }
@@ -177,7 +184,11 @@ var NET: any = (function () {
       N.ws = null;
       if (N.st === "unsupported") return;
       if (!opened && N.st !== "reconnecting") { if (!retryLink()) failLink(); return; }
-      if (N.room) startReconnect(); else if (N.st !== "error") N.st = "off";
+      if (N.room) startReconnect();
+      else {
+        if (N.rankedSearching) { N.rankedSearching = false; N.err = t('league.unavailable'); }
+        if (N.st !== "error") N.st = "off";
+      }
     };
     ws.onerror = function () {};
   }
@@ -232,7 +243,10 @@ var NET: any = (function () {
   function giveUp(msg: string) {
     N.st = "error"; N.err = msg; N.room = null; N.token = ""; store("hoppak.net.token", null);
     var w = N.api && N.api.world();
-    if (w && w.net && w.phase === "play") { w.net = false; w.netLost = true; }
+    if (w && w.net && w.phase === "play") {
+      w.net = false; w.netLost = true;
+      if (w.netRanked) finish(w);
+    }
     if (N.api && N.api.phase() === "net") N.sub = "home";
   }
   function ping() {
@@ -255,9 +269,12 @@ var NET: any = (function () {
       if (N.st === "reconnecting" && tok) send("resume", { token: tok });
       else { N.st = "online"; N.linkTry = 0; var f = N.onOpen; N.onOpen = null; if (f) f(true); }
       if (d.s && !N.rtt) N.off = d.s - now();
+    } else if (ev === "ranked_queue") {
+      if (N.rankedSearching) { N.rankedSearching = !!d.waiting; N.rankedUntil = d.until || 0; }
     } else if (ev === "room") {
       var wasRecon = N.st === "reconnecting";
       N.room = d; N.you = d.you; N.token = d.token; store("hoppak.net.token", d.token); N.st = "online";
+      if (d.ranked) N.rankedSearching = false;
       sessionFor(d.code);
       if (wasRecon) { var f = N.onOpen; N.onOpen = null; if (f) f(true); }
       if (N.api && N.api.phase() === "net" && N.sub !== "room") N.sub = "room";
@@ -269,7 +286,7 @@ var NET: any = (function () {
       if (d.resumed) { /* page reloaded mid-run: sit this round out, the room continues */
         send("ev", { e: "dead", m: 0, why: "left" }); N.sub = "room"; return;
       }
-      var bonuses = N.roundBonuses; N.roundBonuses = null;
+      var bonuses = d.ranked ? null : N.roundBonuses; N.roundBonuses = null;
       if (N.api) N.api.startNet(d, bonuses);
     } else if (ev === "snap") {
       N.stats.snaps++;
@@ -284,9 +301,10 @@ var NET: any = (function () {
       N.events.push(d);
     } else if (ev === "results") {
       N.results = d;
-      noteResults(d);
+      if (!d.ranked) noteResults(d);
     } else if (ev === "err") {
       finishRoomRequest(null);
+      if (N.rankedSearching) N.rankedSearching = false;
       if (d.code === "GEN") {
         N.st = "update";
         N.err = t('err.reload');
@@ -376,6 +394,7 @@ var NET: any = (function () {
     roomRequest("join", { code: code, instance: instance }, function (room) { return room.code === code && room.instance === instance; }, done);
   };
   N.leave = function () {
+    N.cancelRanked();
     finishRoomRequest(null);
     if (N.room) send("leave", {});
     N.room = null; N.token = ""; N.startInfo = null; N.results = null; N.roundBonuses = null; N.session = emptySession(""); store("hoppak.net.token", null);
@@ -383,6 +402,26 @@ var NET: any = (function () {
     if (N.st === "reconnecting") N.st = N.ws ? "online" : "off";
   };
   N.inRoom = function () { return !!N.room; };
+  N.searchRanked = function () {
+    if (N.rankedSearching) return;
+    if (N.room) N.leave();
+    N.err = "";
+    N.rankedSearching = true;
+    N.rankedUntil = Date.now() + 15000;
+    N.connect(function (ok: boolean) {
+      if (!N.rankedSearching) return;
+      if (!ok || !send("ranked_join", me())) {
+        N.rankedSearching = false;
+        N.err = t('league.unavailable');
+      }
+    });
+  };
+  N.cancelRanked = function () {
+    if (!N.rankedSearching) return;
+    N.rankedSearching = false;
+    send("ranked_cancel", {});
+  };
+  N.rankedTime = function () { return Math.max(0, Math.ceil((N.rankedUntil - serverNow()) / 1000)); };
   N.isHost = function () { return !!N.room && N.room.host === N.you; };
   function hasOpponent(room: any) {
     return room && room.players.some(function (p: any) { return p.pid !== room.host && (p.bot || p.on); });
@@ -469,11 +508,12 @@ var NET: any = (function () {
   N.attachWorld = function (w: any, info: any) {
     w.net = true; w.mode = "squad"; w.netRound = info.round; w.netAt = info.at; w.netDead = false;
     w.netEventTick = -1;
+    w.netRanked = info.ranked || null;
     var mine: any = null, others: any[] = [];
     for (var i = 0; i < info.players.length; i++) { if (info.players[i].pid === N.you) mine = info.players[i]; else others.push(info.players[i]); }
     var me0 = w.players[0];
     if (mine) { me0.x = NET_XS[mine.slot % 4]; me0.name = mine.name; me0.pid = mine.pid; }
-    var hostSim = N.isHost();
+    var hostSim = !info.ranked && N.isHost();
     for (var k = 0; k < others.length; k++) {
       var o = others[k];
       var mineBot = !!(o.bot && hostSim);
@@ -602,6 +642,7 @@ var NET: any = (function () {
       } else if (e.e === "dead" && rp) {
         if (rp.alive) { rp.alive = false; rp.why = e.why || "fall"; spawnParts(w, rp.x + 6, rp.y + 8, 10, rp.look.hood, 2.6, 0.1); }
         rp.maxH = Math.max(rp.maxH, (e.m || 0) * PX_PER_M);
+        if (w.netRanked && rp === me0) w.netDead = true;
         toast(w, t('play.player_eliminated', { name: rp.name }));
       }       else if (e.e === "left" && rp) { rp.alive = false; rp.why = "left"; }
       else if (e.e === "brk" || e.e === "rst") applyPlatNet(w, e.id, e.e);
@@ -622,7 +663,10 @@ var NET: any = (function () {
       var R = N.results.ranking;
       for (var r = 0; r < R.length; r++) { var pp = byPid(w, R[r].pid); if (pp) pp.maxH = Math.max(pp.maxH, R[r].m * PX_PER_M); }
       finish(w);
-      for (var r2 = 0; r2 < R.length; r2++) { var p3 = byPid(w, R[r2].pid); if (p3) p3.place = R[r2].place; }
+      for (var r2 = 0; r2 < R.length; r2++) {
+        var p3 = byPid(w, R[r2].pid);
+        if (p3) { p3.place = R[r2].place; if (p3 === me0 && w.netRanked) w.rankedPoints = R[r2].points; }
+      }
     }
   };
   function applyPlatNet(w: any, id: number, kind: string) {
@@ -657,6 +701,12 @@ var NET: any = (function () {
   /** Countdown / connection overlay on top of the play screen. */
   N.overlay = function (api: any, w: any) {
     var ctx = api.ctx;
+    if (w.netRanked && w.tick > 0) {
+      var secs = Math.max(0, Math.ceil((w.netRanked.endsAt - serverNow()) / 1000));
+      var clock = Math.floor(secs / 60) + ":" + ("0" + secs % 60).slice(-2);
+      box(ctx, LW / 2 - 17, hudY(3), 34, 13, C.navy, C.gold);
+      drawText(ctx, clock, LW / 2, hudY(6), C.cream, TYPE.M, "center");
+    }
     if (w.tick === 0 && w.netAt && !w.startBonusesPending && !w.startBonusesRetry) {
       var left = Math.max(0, w.netAt - serverNow());
       var n = Math.ceil(left / 500);

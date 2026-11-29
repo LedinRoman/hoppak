@@ -1,0 +1,163 @@
+/* Run against an isolated, migrated PostgreSQL database with DATABASE_URL set. */
+const assert = require('node:assert/strict');
+const { setTimeout: delay } = require('node:timers/promises');
+const { NestFactory } = require('@nestjs/core');
+const { WsAdapter } = require('@nestjs/platform-ws');
+const { Pool } = require('pg');
+const WebSocket = require('ws');
+const { AppModule } = require('../dist/app.module');
+const { RoomsService } = require('../dist/rooms.service');
+const { RankedService } = require('../dist/profile/ranked.service');
+const { RANKED_MINIMUMS, rankedPoints } = require('../dist/ranked-rules');
+
+const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+const sockets = [];
+let app, origin;
+
+async function post(path, account, body = {}, status = 201) {
+  const headers = { 'content-type': 'application/json' };
+  if (account) headers.authorization = 'Bearer ' + account.token;
+  const response = await fetch(origin + '/api/' + path, { method: 'POST', headers, body: JSON.stringify(body) });
+  const data = await response.json();
+  assert.equal(response.status, status, path + ': ' + JSON.stringify({ error: data.error, message: data.message }));
+  return data;
+}
+const status = account => post('profile/ranked', account).then(r => r.ranked);
+const unlocked = Object.fromEntries(['jungle', 'ice', 'lava', 'aqua', 'space'].map(map => ['map:' + map, 1]));
+
+async function player(open = true) {
+  const guest = await post('profile/guest');
+  const account = { id: guest.profile.id, token: guest.token };
+  if (open) await pool.query('UPDATE player SET purchases = $2 WHERE id = $1', [account.id, unlocked]);
+  return account;
+}
+
+function socket(account) {
+  const ws = new WebSocket(origin.replace('http:', 'ws:') + '/ws');
+  sockets.push(ws);
+  const messages = [];
+  ws.on('message', raw => messages.push(JSON.parse(raw.toString())));
+  const send = (event, data = {}) => ws.send(JSON.stringify({ event, data }));
+  return {
+    join: (kind = 0) => send('ranked_join', { pt: account.token, g: '1.0.4', kind }),
+    send, close: () => ws.close(),
+    async wait(event, predicate = () => true, timeout = 5000) {
+      const deadline = Date.now() + timeout;
+      while (Date.now() < deadline && ws.readyState !== WebSocket.CLOSED) {
+        const index = messages.findIndex(item => item.event === event && predicate(item.data));
+        if (index >= 0) return messages.splice(index, 1)[0].data;
+        await delay(20);
+      }
+      throw new Error('Timed out waiting for ' + event);
+    },
+  };
+}
+
+(async () => {
+  app = await NestFactory.create(AppModule, { logger: ['error'] });
+  app.useWebSocketAdapter(new WsAdapter(app));
+  await app.listen(0, '127.0.0.1');
+  origin = 'http://127.0.0.1:' + app.getHttpServer().address().port;
+  const rooms = app.get(RoomsService), ranks = app.get(RankedService);
+  assert.deepEqual(Array.from({ length: 6 }, (_, tier) => rankedPoints(tier, 1)), [25, 25, 20, 20, 15, 15]);
+  assert.deepEqual(Array.from({ length: 6 }, (_, tier) => rankedPoints(tier, 2)), [5, 5, 5, 5, 0, 0]);
+
+  const locked = await player(false);
+  const denied = await post('profile/ranked', locked, {}, 403);
+  assert.equal(denied.error, 'RANKED_CAMPAIGN');
+  const players = await Promise.all(Array.from({ length: 4 }, () => player()));
+  const initial = await Promise.all(players.map(status));
+  for (const record of initial) {
+    assert.deepEqual([record.tier, record.group, record.rating, record.tickets], ['wood', 1, 1000, 10]);
+    assert.deepEqual(Object.values(record.minimums), RANKED_MINIMUMS);
+  }
+
+  const clients = players.map(socket);
+  await Promise.all(clients.map(client => client.wait('hello')));
+  clients.forEach(client => client.join());
+  const views = await Promise.all(clients.map(client => client.wait('room')));
+  const starts = await Promise.all(clients.map(client => client.wait('start')));
+  assert.ok(starts.every(s => s.players.length === 4 && s.players.every(p => !p.bot) && s.ranked.endsAt - s.at === 120000));
+  assert.deepEqual(new Set(views.map(view => view.code)).size, 1);
+  assert.equal((await status(players[0])).tickets, 9);
+  const stranger = socket(locked);
+  await stranger.wait('hello');
+  stranger.send('join', { code: views[0].code, g: '1.0.4' });
+  assert.equal((await stranger.wait('err')).code, 'NOT_FOUND');
+  await delay(Math.max(0, starts[0].at - Date.now() + 100));
+  const room = rooms.rooms.get(views[0].code);
+  // Height for ranking comes from positions. The client-supplied record is ignored.
+  clients.forEach((client, i) => client.send('st', { x: 50 + i, y: -400 + i * 40, a: 1, m: i * 999999 }));
+  await clients[0].wait('snap', s => s.s.length === 4);
+  clients[3].send('ev', { e: 'dead', why: 'fall', m: 999999 });
+  assert.equal((await clients[0].wait('ev', e => e.pid === views[3].you && e.e === 'dead')).why, 'fall');
+  room.ranked.cutAt = Date.now() - 5;
+  assert.equal((await clients[0].wait('ev', e => e.pid === views[2].you && e.e === 'dead')).why, 'ranked_cut');
+  room.ranked.cutAt = Date.now() - 5;
+  assert.equal((await clients[0].wait('ev', e => e.pid === views[1].you && e.e === 'dead')).why, 'ranked_cut');
+  const result = await clients[0].wait('results');
+  assert.deepEqual(result.ranking.map(row => [row.pid, row.points]), views.map((v, i) => [v.you, [25, 5, 0, 0][i]]));
+  await ranks.finish(room.ranked.id, players.map((p, i) => ({ id: p.id, place: i + 1 })));
+  assert.deepEqual((await Promise.all(players.map(status))).map(row => row.rating), [1025, 1005, 1000, 1000]);
+  clients.forEach(client => client.close());
+  stranger.close();
+  console.log('PASS ranked room, private invite boundary, falls, height cuts, and idempotent rating');
+
+  const [a, b] = await Promise.all([player(), player()]);
+  const pair = [socket(a), socket(b)];
+  await Promise.all(pair.map(client => client.wait('hello')));
+  pair[0].join();
+  await pair[0].wait('ranked_queue', state => state.waiting);
+  pair[0].send('ranked_cancel');
+  await pair[0].wait('ranked_queue', state => !state.waiting);
+  assert.equal((await status(a)).tickets, 10);
+  const began = Date.now();
+  pair.forEach(client => client.join());
+  await Promise.all(pair.map(client => client.wait('ranked_queue', state => state.waiting)));
+  const mixed = await Promise.all(pair.map(client => client.wait('room', () => true, 16500)));
+  const waited = Date.now() - began;
+  assert.ok(waited >= 14700 && waited < 15500, 'match search ' + waited + ' ms');
+  assert.ok(mixed.every(view => view.players.length === 4 && view.players.filter(p => p.bot).length === 2));
+  const snap = await pair[0].wait('snap', packet => packet.s.some(row => mixed[0].players.some(p => p.pid === row[0] && p.bot) && row[7] > 30));
+  assert.ok(snap.s.length);
+  const active = rooms.rooms.get(mixed[0].code);
+  await ranks.cancel(active.ranked.id);
+  pair.forEach(client => client.close());
+  assert.equal((await status(a)).tickets, 10);
+  await pool.query('UPDATE ranked_player SET tickets_used = 10 WHERE player_id = $1', [a.id]);
+  await assert.rejects(ranks.queueMember(a.id, 0), error => error.getResponse().error === 'RANKED_NO_TICKETS');
+  await pool.query("UPDATE ranked_player SET ticket_day = (now() AT TIME ZONE 'UTC')::date - 1 WHERE player_id = $1", [a.id]);
+  assert.equal((await status(a)).tickets, 10);
+  console.log('PASS timed bot fill in ' + waited + ' ms, server-controlled bots, cancellations, daily limit and reset');
+
+  await pool.query(`WITH generated AS (INSERT INTO player(id) SELECT gen_random_uuid() FROM generate_series(1,994) RETURNING id)
+    INSERT INTO ranked_player(player_id, group_no, ticket_day) SELECT id, 1, current_date FROM generated`);
+  const next = await status(await player());
+  assert.equal(next.group, 2);
+  const promotable = await Promise.all(Array.from({ length: 5 }, () => player()));
+  await Promise.all(promotable.map(status));
+  for (let i = 0; i < promotable.length; i++) {
+    await pool.query('UPDATE ranked_player SET group_no = 100, cycle_matches = 3, cycle_wins = $2, rating = $3 WHERE player_id = $1',
+      [promotable[i].id, 3 - Math.min(i, 3), 1140 - i]);
+  }
+  await pool.query('UPDATE ranked_cycle SET number = number - 1');
+  assert.equal((await status(promotable[0])).tier, 'wood');
+  await pool.query('UPDATE ranked_player SET cycle_matches = 3 WHERE group_no = 100');
+  await pool.query('UPDATE ranked_player SET rating = 1150 WHERE player_id = $1', [promotable[0].id]);
+  await pool.query('UPDATE ranked_cycle SET number = number - 1');
+  assert.equal((await status(promotable[0])).tier, 'stone');
+  console.log('PASS 1,000-player group capacity, minimum points and cycle promotion');
+
+  const [oldAccount, activeAccount] = await Promise.all([player(), player()]);
+  await Promise.all([status(oldAccount), status(activeAccount)]);
+  await pool.query('UPDATE ranked_player SET rating = 1120, tickets_used = 3 WHERE player_id = $1', [oldAccount.id]);
+  await pool.query('UPDATE ranked_player SET tickets_used = 2 WHERE player_id = $1', [activeAccount.id]);
+  await pool.query('UPDATE player SET merged_into = $2 WHERE id = $1', [oldAccount.id, activeAccount.id]);
+  const merged = await status(activeAccount);
+  assert.deepEqual([merged.rating, merged.tickets], [1120, 5]);
+  console.log('PASS merged accounts retain rating and cannot duplicate today’s tickets');
+})().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
+  for (const ws of sockets) ws.terminate();
+  if (app) await app.close();
+  await pool.end();
+});

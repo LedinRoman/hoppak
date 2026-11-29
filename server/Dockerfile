@@ -12,7 +12,9 @@ COPY server/package*.json ./
 RUN npm ci
 COPY server/tsconfig.json ./
 COPY server/src ./src
-RUN npx tsc -p tsconfig.json && npm prune --omit=dev
+COPY server/scripts/build-ranked-sim.js server/scripts/ranked-sim.ts ./scripts/
+COPY game/src /game/src
+RUN npm run build && npm prune --omit=dev
 
 FROM node:22-bookworm-slim AS profile
 WORKDIR /app

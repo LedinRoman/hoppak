@@ -13,6 +13,8 @@
  *   map     { map }            host only         -> room
  *   start   {}                 host only         -> start (to everyone)
  *   bot     {}                 host, lobby       -> room. Fills one empty slot with a bot.
+ *   ranked_join { g, pt, kind }                  -> ranked_queue, then room and start
+ *   ranked_cancel {}                            -> ranked_queue. No ticket spent while waiting.
  *   kick    { pid }            host, lobby       -> room, and `kicked` to that human
  *   st      { x, y, vx, vy, f, a, m, ps, tk }    ~15 Hz, own player state, relayed in `snap`
  *   sb      { s: st[] }        host only         bot states. Each row is a `st` plus `b` = bot pid.
@@ -30,6 +32,7 @@
  *   snap    { ts, s: [pid, x, y, vx, vy, f, a, m, ps][] }          20 Hz while phase = play
  *   ev      { pid, e, ... }
  *   results { round, ranking: { pid, name, kind, m, place }[] }
+ *           Ranked rows for humans also include points. The room assigns all four places.
  *   kicked  { code, msg }   the host removed you. Resume token is dead.
  *   err     { code, msg }
  *   pong    { c, s }

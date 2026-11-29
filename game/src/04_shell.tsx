@@ -55,6 +55,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var showProf = false;
   var runStats: any = null, runStatsOwner = "";
   var boardMap = 0, boardPage = 0, boardRequest = 0, boardLoading = false, boardOwner = "", boardData: any = null;
+  var leagueData: any = null, leagueOwner = "", leagueLoading = false, leagueError = "", leaguePage = 0, leagueMinimums = false;
   var menuTabLayer: Ctx | null = null;
   var socialModel: any = null, socialOwner = "", socialLoading = false, socialReload = false, socialMissing = false, socialBusy = false;
   var inviteOwner = "", closedInvites = new Set<string>();
@@ -369,7 +370,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       lastBackdropMap = "";
       syncBackdrop(menuMap());
     }
-    if (fieldLocked && phase === "play" && phoneLand) {
+    if (fieldLocked && phase === "play" && phoneLand && !(world && world.netRanked)) {
       if (!landPause || resumeCd > 0) { paused = true; landPause = true; resumeCd = 0; acc = 0; uiAcc = 0; lastT = -1; }
     } else if (landPause && !phoneLand) {
       landPause = false;
@@ -418,7 +419,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function mapBest(i: number) { return save.mapBest[MAPS[i].id] || 0; }
   function mapGoalMet(i: number) { return i > 0 && mapOpen(i - 1) && mapBest(i - 1) >= MAPS[i - 1].goal; }
   function campaignComplete() {
-    return MAPS.every(function (_map: any, i: number) { return mapOpen(i) && (i === 0 || mapGoalMet(i)); });
+    return MAPS.every(function (_map: any, i: number) { return mapOpen(i); });
   }
   /* Campaign 2000 m line and results goal are solo-only. Co-op (online or bots) must not show it. */
   function showRunGoal() { return mode !== "squad" && !(world && world.net); }
@@ -955,8 +956,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     resize();
   }
   function goMenu() {
+    NET.cancelRanked();
     /* Same payout as a finished run: map record, profile best, and the usual coins. No second pay once world.paid. */
-    if (phase === "play" && world && !world.paid && !world.startBonusesPending && !world.startBonusesRetry) payout();
+    if (phase === "play" && world && !world.netRanked && !world.paid && !world.startBonusesPending && !world.startBonusesRetry) payout();
     bonusPicker = null;
     phase = "menu"; world = null; showSet = false; showProf = false; campCard = -1; encyCard = -1; paused = false; landPause = false; manualPause = false; fieldLocked = false; resize();
   }
@@ -995,6 +997,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (id === "invite:join" && inviteNotice && !socialBusy && phase !== "play") { acceptGameInvite(inviteNotice.id); return; }
     if (id.indexOf("friend:") === 0 && phase === "friends") { friendTap(id); return; }
     if (id.indexOf("board:") === 0 && phase === "leaderboard") { boardTap(id); return; }
+    if (id.indexOf("league:") === 0 && phase === "league") { leagueTap(id); return; }
+    if (id === "rematch" && world && world.netRanked) { NET.leave(); goMenu(); openLeague(); return; }
     if (world && world.netRound && (id === "rematch" || id === "menu")) { if (id === "menu") { NET.leave(); goMenu(); } else NET.tap("net:rematch", netApi); return; }
     if (id === "start") {
       chooseRunBonuses(t('menu.play_label'), function (bonuses) { mode = "solo"; startRun(undefined, undefined, bonuses); });
@@ -1035,7 +1039,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (id.indexOf("ency:card:") === 0) { var ei = parseInt(id.slice(10), 10); if (!isNaN(ei)) encyCard = ei; return; }
     if (id === "soon") { say(t('common.soon')); return; }
     if (id === "tab:leagues") {
-      if (campaignComplete()) openLeaderboard();
+      if (campaignComplete()) openLeague();
       else say(t('league.campaign_required'));
       return;
     }
@@ -1082,7 +1086,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       showSet = false; campCard = -1; encyCard = -1; phase = "menu"; return;
     }
     if (id === "go") { chooseRunBonuses(t('lobby.start'), function (bonuses) { startSquad(undefined, bonuses); }); return; }
-    if (id === "pause") { if (phase === "play" && !paused && !world.secondLifePending && !world.startBonusesPending && !world.startBonusesRetry) { paused = true; manualPause = true; lastAbilityTap = null; acc = 0; uiAcc = 0; lastT = -1; } return; }
+    if (id === "pause") {
+      if (phase === "play" && world.netRanked) {
+        if (window.confirm(t('league.leave_confirm'))) { NET.leave(); goMenu(); }
+      } else if (phase === "play" && !paused && !world.secondLifePending && !world.startBonusesPending && !world.startBonusesRetry) {
+        paused = true; manualPause = true; lastAbilityTap = null; acc = 0; uiAcc = 0; lastT = -1;
+      }
+      return;
+    }
     if (id === "resume") { startResumeCountdown(); return; }
     if (id === "font") { phase = "font"; return; }
     if (id === "rematch") {
@@ -1549,6 +1560,106 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       drawText(ctx, (boardPage + 1) + "/" + pages, LW / 2, listEnd + 4, TYPECOL.primary, TYPE.M, "center");
     }
     if (board.self && !selfVisible) drawLeaderboardRow(board.self, x, backY - 20);
+  }
+  function openLeague() {
+    if (!campaignComplete()) { say(t('league.campaign_required')); return; }
+    showProf = showSet = false;
+    phase = "league";
+    NET.err = "";
+    leaguePage = 0;
+    leagueMinimums = false;
+    loadLeague();
+  }
+  function loadLeague() {
+    if (leagueLoading) return;
+    var owner = profileOwner();
+    if (owner !== leagueOwner) { leagueData = null; leagueOwner = owner; }
+    leagueLoading = true;
+    leagueError = "";
+    PROFILE.ranked().then(function (res: any) {
+      leagueLoading = false;
+      if (owner !== profileOwner()) return;
+      if (res.ok && res.data && res.data.ranked) leagueData = res.data.ranked;
+      else leagueError = res.data && res.data.error === "RANKED_CAMPAIGN" ? t('league.campaign_required') : t('league.unavailable');
+    });
+  }
+  function leagueTap(id: string) {
+    if (id === "league:back") goMenu();
+    else if (id === "league:cancel") { NET.cancelRanked(); loadLeague(); }
+    else if (id === "league:retry") loadLeague();
+    else if (id === "league:search" && leagueData && leagueData.tickets && !leagueError) NET.searchRanked();
+    else if (id === "league:records") openLeaderboard();
+    else if (id === "league:minimums") leagueMinimums = !leagueMinimums;
+    else if (id === "league:prev" || id === "league:next") leaguePage = Math.max(0, leaguePage + (id === "league:next" ? 1 : -1));
+  }
+  function leagueTime(ms: number) {
+    var minutes = Math.max(0, Math.ceil((ms - Date.now()) / 60000));
+    return Math.floor(minutes / 60) + ":" + ("0" + minutes % 60).slice(-2);
+  }
+  function drawLeague() {
+    drawBg(ctx, MENU_CAM(), ui, menuMap(), true);
+    dimView(ctx, "rgba(18,14,44,0.32)");
+    var x = colX(), y = header(t('menu.leagues'), TYPE.L).bottom + 4;
+    var backY = Math.min(viewY1() - 24, LH - 34 - Math.round(insetBottomUiCss() / Math.max(0.01, cssScale || 1)));
+    btn("league:back", x + 26, backY, 100, 22, C.navy, t('common.back'));
+    var data = leagueOwner === profileOwner() ? leagueData : null;
+    if (!data) {
+      drawText(ctx, leagueLoading ? t('leaderboard.loading') : (leagueError || t('league.unavailable')),
+        LW / 2, y + 8, TYPECOL.muted, TYPE.M, "center");
+      if (!leagueLoading) btn("league:retry", x + 26, y + 24, 100, 19, C.navy, t('common.retry'));
+      return;
+    }
+    box(ctx, x, y, 152, 43, C.navy, C.gold);
+    drawText(ctx, t('league.' + data.tier) + "-" + data.group, x + 5, y + 5, TYPECOL.accent, TYPE.M, "left");
+    drawText(ctx, String(data.rating), x + 146, y + 5, TYPECOL.accent, TYPE.M, "right");
+    drawTiny(ctx, t('league.tickets', { n: data.tickets, max: data.ticketLimit }), x + 5, y + 17, TYPECOL.primary, "left");
+    drawTiny(ctx, t('league.reset', { n: leagueTime(data.ticketsResetAt) }), x + 146, y + 17, TYPECOL.muted, "right");
+    drawTiny(ctx, t('league.cycle', { n: leagueTime(data.cycleEndsAt) }), x + 5, y + 30, TYPECOL.muted, "left");
+    y += 47;
+    if (NET.rankedSearching) {
+      box(ctx, x, y, 152, 28, C.navy, C.gold);
+      drawText(ctx, t('league.searching', { n: NET.rankedTime() }), LW / 2, y + 10, TYPECOL.primary, TYPE.M, "center");
+      btn("league:cancel", x + 20, y + 34, 112, 22, C.navy, t('league.cancel'));
+      return;
+    }
+    if (data.tickets && !leagueError) btn("league:search", x, y, 152, 25, C.mint, t('league.play'), INK);
+    else {
+      box(ctx, x, y, 152, 25, C.navy, C.cream);
+      drawText(ctx, leagueError || t('league.no_tickets'), LW / 2, y + 9, TYPECOL.muted, TYPE.M, "center");
+    }
+    y += 29;
+    btn("league:records", x, y, 74, 17, C.navy, t('leaderboard.title'));
+    btn("league:minimums", x + 78, y, 74, 17, C.navy, t('league.minimums'));
+    y += 21;
+    if (NET.err) {
+      drawTiny(ctx, NET.err.slice(0, 34), x + 5, y, TYPECOL.danger, "left");
+      y += 9;
+    }
+    if (leagueMinimums) {
+      for (var key of Object.keys(data.minimums)) {
+        if (y + 15 > backY) break;
+        box(ctx, x, y, 152, 15, C.navy, "#5a4a72");
+        drawText(ctx, t('league.' + key), x + 5, y + 4, TYPECOL.primary, TYPE.M, "left");
+        drawText(ctx, data.minimums[key], x + 146, y + 4, TYPECOL.accent, TYPE.M, "right");
+        y += 17;
+      }
+      return;
+    }
+    var listEnd = backY - 21;
+    var pageSize = Math.max(1, Math.floor((listEnd - y) / 18)), pages = Math.ceil(data.entries.length / pageSize);
+    leaguePage = Math.min(leaguePage, Math.max(0, pages - 1));
+    for (var i = leaguePage * pageSize; i < Math.min(data.entries.length, (leaguePage + 1) * pageSize); i++, y += 18) {
+      var entry = data.entries[i];
+      box(ctx, x, y, 152, 16, entry.me ? "#243b4b" : C.navy, entry.me ? C.mint : "#5a4a72");
+      drawText(ctx, entry.place, x + 30, y + 4, TYPECOL.accent, TYPE.M, "right");
+      drawText(ctx, glyphsOf(entry.name, 10), x + 38, y + 4, TYPECOL.primary, TYPE.M, "left");
+      drawText(ctx, entry.rating, x + 146, y + 4, TYPECOL.primary, TYPE.M, "right");
+    }
+    if (pages > 1) {
+      if (leaguePage > 0) btn("league:prev", x + 24, listEnd, 22, 15, C.navy, "<");
+      if (leaguePage + 1 < pages) btn("league:next", x + 106, listEnd, 22, 15, C.navy, ">");
+      drawText(ctx, (leaguePage + 1) + "/" + pages, LW / 2, listEnd + 4, TYPECOL.primary, TYPE.M, "center");
+    }
   }
   function socialView() { return socialOwner === profileOwner() ? socialModel : null; }
   function syncInvites(owner: string, invites: any[]) {
@@ -3360,8 +3471,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       addHit("pause", pb.x, pb.y, pb.w, pb.h);
       rect(ctx, pb.x + 3, hudY(3), 15, 15, pressId === "pause" ? "#3a4a7a" : INK);
       rect(ctx, pb.x + 4, hudY(4), 13, 13, "#1a1430");
-      rect(ctx, pb.x + 7, hudY(7), 2, 7, C.cream);
-      rect(ctx, pb.x + 12, hudY(7), 2, 7, C.cream);
+      if (w.netRanked) drawTiny(ctx, "X", pb.x + 10, hudY(8), C.cream, "center");
+      else {
+        rect(ctx, pb.x + 7, hudY(7), 2, 7, C.cream);
+        rect(ctx, pb.x + 12, hudY(7), 2, 7, C.cream);
+      }
     }
     drawBonusHud(me);
     drawAbRing(me);
@@ -3791,6 +3905,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   function whyText(p: any) {
     var m = metersOf(p), w = p.why || "";
+    if (w === "ranked_cut") return t('league.eliminated');
     if (w === "fall") return t('death.fall', { n: m });
     if (w === "shot") return t('death.shot', { n: m });
     if (w === "hole") return t('death.hole', { n: m });
@@ -3890,9 +4005,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var resPad = 3;
     var resRow = Math.max(33, Math.ceil(resVis + resPad * 2)), resStep = resRow + 3;
     var full = list.length * (squad ? Math.max(28, resStep) : resStep) + (whyCount ? 18 + whyExtra : 0) + (hasGoal ? (met ? 26 : 32) : 0) + (note ? 72 : 60) + (evN ? (13 + evN * 11 + 6) : 0) + 16 + (nh ? 26 : 0);
-    var compact = full > btnY - 4 - y0;
+    var limitY = btnY - (world.netRanked ? 21 : 4);
+    var compact = full > limitY - y0;
     var y = y0;
-    var limitY = btnY - 4;
     for (var i = 0; i < list.length; i++) {
       var p = list[i];
       var rowH = compact ? 13 : (squad ? Math.max(25, resRow) : resRow);
@@ -4015,7 +4130,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         drawText(ctx, t('results.hero_progress', { name: hto(nh.i), n: nh.left }), LW / 2, y + 3, TYPECOL.primary, TYPE.M, "center");
       }
     }
-    var lab = squad ? t('results.rematch') : t('results.again');
+    if (world.netRanked) {
+      box(ctx, x, btnY - 18, 152, 15, C.navy, C.gold);
+      drawText(ctx, world.rankedPoints == null ? t('league.points_pending') : t('league.points', { n: world.rankedPoints }),
+        LW / 2, btnY - 14, TYPECOL.accent, TYPE.M, "center");
+    }
+    var lab = world.netRanked ? t('menu.leagues') : squad ? t('results.rematch') : t('results.again');
     btn("rematch", x, btnY, 152, 28, C.mint, lab, TYPECOL.ink, TYPE.L);
     btn("menu", x, btnY + 32, 72, 22, C.navy, t('common.menu'));
     btn("shop", x + 80, btnY + 32, 72, 22, C.navy, t('shop.title'));
@@ -4090,6 +4210,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (world.net && NET.frame) NET.frame(world);
       if (world.phase === "results") { payout(); phase = "results"; }
     } else acc = 0;
+    if (phase === "play" && world && world.netRanked && world.phase === "results") { payout(); phase = "results"; }
     if (phase === "play" && world) noteEncyEncounters();
     ctx.imageSmoothingEnabled = false;
     hits = [];
@@ -4099,6 +4220,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     else if (phase === "items") drawItemShop();
     else if (phase === "friends") drawFriends();
     else if (phase === "leaderboard") drawLeaderboard();
+    else if (phase === "league") drawLeague();
     else if (phase === "camp") drawCamp();
     else if (phase === "ency") drawEncy();
     else if (phase === "lobby") drawLobby();
@@ -4108,7 +4230,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (phase !== "play") drawWallet();
     else { drawPlay(); if (world && world.net) NET.overlay(netApi, world); }
     if (showProf && phase !== "play") drawProfileCard();
-    if (!sessionNote && !bonusPicker && !phoneLand) drawInviteNotice();
+    if (!sessionNote && !bonusPicker && !phoneLand && !NET.rankedSearching) drawInviteNotice();
     if (sessionNote) drawSessionNote();
     else if (bonusPicker) drawBonusPicker(bonusPicker);
     else if (phoneLand && phase !== "play") {
@@ -4218,9 +4340,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         hopMusic(id);
       } else applyMaster();
     }
-    if (document.hidden && phase === "play") paused = true;
+    if (document.hidden && phase === "play" && !world.netRanked) paused = true;
     if (!document.hidden) {
       syncTgChrome();
+      if (phase === "league" && !NET.rankedSearching) loadLeague();
       if (!socialMissing) refreshFriends(false, phase !== "menu" && phase !== "friends");
     }
   }
@@ -4380,6 +4503,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var socialPoll = setInterval(function () {
     socialPollTick++;
     if (document.hidden || socialMissing || sessionNote) return;
+    if (phase === "league" && !NET.rankedSearching && socialPollTick % 3 === 0) loadLeague();
     refreshFriends(false, phase !== "friends" && (phase !== "menu" || socialPollTick % 3 !== 0));
   }, 5000);
   return {

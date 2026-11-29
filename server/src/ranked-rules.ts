@@ -1,0 +1,24 @@
+export const RANKED_TIERS = ['wood', 'stone', 'copper', 'silver', 'gold', 'diamond'] as const;
+export const RANKED_MINIMUMS = [1000, 1150, 1350, 1600, 1900, 2250] as const;
+export const RANKED_TICKETS = 10;
+export const RANKED_GROUP_CAP = 1000;
+export const RANKED_CYCLE_MS = 3 * 24 * 60 * 60_000;
+export const RANKED_SEARCH_MS = 15_000;
+export const RANKED_DURATION_MS = 120_000;
+export const RANKED_CUT_MS = 30_000;
+export const RANKED_SEATS = 4;
+export const RANKED_PROMOTION = [0.2, 0.2, 0.2, 0.2, 0.2, 0] as const;
+export const RANKED_DEMOTION = [0, 0.2, 0.2, 0.2, 0.2, 0.2] as const;
+
+export function rankedPoints(tier: number, place: number) {
+  if (place === 1) return tier < 2 ? 25 : tier < 4 ? 20 : 15;
+  if (place === 2 && tier < 4) return 5;
+  return 0;
+}
+
+export function rankedMovement(tier: number, index: number, count: number, rating: number) {
+  if (tier < RANKED_TIERS.length - 1 && index < Math.floor(count * RANKED_PROMOTION[tier]) &&
+    rating >= RANKED_MINIMUMS[tier + 1]) return tier + 1;
+  if (tier > 0 && index >= count - Math.floor(count * RANKED_DEMOTION[tier])) return tier - 1;
+  return tier;
+}
