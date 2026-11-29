@@ -1370,7 +1370,7 @@ function tickWorld(w: any, inputs: any) {
       /* Monkey windup is 14 ticks (fi 2, nut still in hand). Spawn the nut on the release tick, then hold fi 3. Spit still fires immediately. Same nut pos/vel/hitbox as before. */
       if (b === "throw" && mo.nutPend && mo.fx === 0) {
         mo.nutPend = 0;
-        w.bullets.push({ kind: "nut", x: mo.x + 6, y: mo.y - 2, vx: 0.45 * mo.dir, vy: -3.1, g: 0.075, life: 260 });
+        w.bullets.push({ kind: "nut", source: mo, x: mo.x + 6, y: mo.y - 2, vx: 0.45 * mo.dir, vy: -3.1, g: 0.075, life: 260 });
         mo.fx = -10;
       }
       mo.shootT -= sf;
@@ -1607,6 +1607,7 @@ function tickWorld(w: any, inputs: any) {
     }
     // Check ram contact before a platform can end the dive on the same tick.
     if (!p.poundT) landAfterFall(w, p);
+    var monkeyContact: any = null;
     for (k = 0; k < w.monsters.length; k++) {
       var m2 = w.monsters[k];
       if (!isTargetableMob(m2)) continue;
@@ -1625,6 +1626,7 @@ function tickWorld(w: any, inputs: any) {
         contact = overlapsMobBox(hurtX, hurtY, hurtW, HURT_H, bb, 1);
       }
       if (contact) {
+        if (m2.kind === "monkey") monkeyContact = m2;
         if (p.poundT > 0) {
           p.poundT = 0;
           killMob(w, m2, p, true);
@@ -1667,6 +1669,8 @@ function tickWorld(w: any, inputs: any) {
       var bl = w.bullets[k];
       if (bl.life <= 0) continue;
       if (overlapsX(p.x + HURT_PAD_X, PW - HURT_PAD_X * 2, bl.x - 1, 3) && bl.y + 4 > p.y + PH - HURT_H && bl.y < p.y + PH) {
+        /* Body contact resolves first. Its own overlapping nut must not undo the bounce. */
+        if (monkeyContact && bl.kind === "nut" && bl.source === monkeyContact) { bl.life = 0; continue; }
         if (invuln(p)) { bl.life = 0; continue; }
         bl.life = 0;
         if (bl.kind === "ice") freezePlayer(w, p, p.x + PW / 2 + wrapDx(bl.x - (p.x + PW / 2)), clamp(bl.y + 3, p.y + PH - HURT_H, p.y + PH));

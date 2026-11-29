@@ -4132,8 +4132,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     if (world.netRanked) {
       box(ctx, x, btnY - 18, 152, 15, C.navy, C.gold);
-      drawText(ctx, world.rankedPoints == null ? t('league.points_pending') : t('league.points', { n: world.rankedPoints }),
-        LW / 2, btnY - 14, TYPECOL.accent, TYPE.M, "center");
+      var points = world.rankedPoints;
+      drawText(ctx, points == null ? t('league.points_pending') : t('league.points', { n: points > 0 ? "+" + points : points }),
+        LW / 2, btnY - 14, points < 0 ? TYPECOL.danger : TYPECOL.accent, TYPE.M, "center");
     }
     var lab = world.netRanked ? t('menu.leagues') : squad ? t('results.rematch') : t('results.again');
     btn("rematch", x, btnY, 152, 28, C.mint, lab, TYPECOL.ink, TYPE.L);

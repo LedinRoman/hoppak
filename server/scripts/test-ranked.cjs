@@ -60,7 +60,11 @@ function socket(account) {
   origin = 'http://127.0.0.1:' + app.getHttpServer().address().port;
   const rooms = app.get(RoomsService), ranks = app.get(RankedService);
   assert.deepEqual(Array.from({ length: 6 }, (_, tier) => rankedPoints(tier, 1)), [25, 25, 20, 20, 15, 15]);
-  assert.deepEqual(Array.from({ length: 6 }, (_, tier) => rankedPoints(tier, 2)), [5, 5, 5, 5, 0, 0]);
+  assert.deepEqual(Array.from({ length: 6 }, (_, tier) => rankedPoints(tier, 2)), [10, 5, 5, 5, -2, -2]);
+  for (let tier = 0; tier < 6; tier++) {
+    assert.equal(rankedPoints(tier, 3), -5);
+    assert.equal(rankedPoints(tier, 4), -10);
+  }
 
   const locked = await player(false);
   const denied = await post('profile/ranked', locked, {}, 403);
@@ -96,9 +100,13 @@ function socket(account) {
   room.ranked.cutAt = Date.now() - 5;
   assert.equal((await clients[0].wait('ev', e => e.pid === views[1].you && e.e === 'dead')).why, 'ranked_cut');
   const result = await clients[0].wait('results');
-  assert.deepEqual(result.ranking.map(row => [row.pid, row.points]), views.map((v, i) => [v.you, [25, 5, 0, 0][i]]));
+  assert.deepEqual(result.ranking.map(row => [row.pid, row.points]), views.map((v, i) => [v.you, [25, 10, -5, -10][i]]));
   await ranks.finish(room.ranked.id, players.map((p, i) => ({ id: p.id, place: i + 1 })));
-  assert.deepEqual((await Promise.all(players.map(status))).map(row => row.rating), [1025, 1005, 1000, 1000]);
+  assert.deepEqual((await Promise.all(players.map(status))).map(row => row.rating), [1025, 1010, 995, 990]);
+  await pool.query('UPDATE ranked_player SET rating = 0 WHERE player_id = $1', [players[3].id]);
+  const loss = await ranks.reserve([players[3].id], 0);
+  await ranks.finish(loss, [{ id: players[3].id, place: 4 }]);
+  assert.equal((await status(players[3])).rating, -10);
   clients.forEach(client => client.close());
   stranger.close();
   console.log('PASS ranked room, private invite boundary, falls, height cuts, and idempotent rating');

@@ -329,7 +329,7 @@
   "league.sign_in": "SIGN IN TO PLAY",
   "league.leave_confirm": "Leave the ranked match?",
   "league.eliminated": "ELIMINATED BY HEIGHT",
-  "league.points": "RATING +{n}",
+  "league.points": "RATING {n}",
   "league.points_pending": "RATING UPDATING",
   "social.invite_friend": "INVITE A FRIEND",
   "social.your_code": "MY CODE",

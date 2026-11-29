@@ -331,7 +331,7 @@
   "league.sign_in": "ВОЙДИ В ПРОФИЛЬ",
   "league.leave_confirm": "Покинуть рейтинговый матч?",
   "league.eliminated": "ВЫБЫЛ ПО ВЫСОТЕ",
-  "league.points": "РЕЙТИНГ +{n}",
+  "league.points": "РЕЙТИНГ {n}",
   "league.points_pending": "РЕЙТИНГ ОБНОВЛЯЕТСЯ",
   "social.invite_friend": "ПОЗВАТЬ ДРУГА",
   "social.your_code": "МОЙ КОД",

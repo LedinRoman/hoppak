@@ -12,8 +12,8 @@ export const RANKED_DEMOTION = [0, 0.2, 0.2, 0.2, 0.2, 0.2] as const;
 
 export function rankedPoints(tier: number, place: number) {
   if (place === 1) return tier < 2 ? 25 : tier < 4 ? 20 : 15;
-  if (place === 2 && tier < 4) return 5;
-  return 0;
+  if (place === 2) return tier === 0 ? 10 : tier < 4 ? 5 : -2;
+  return place === 3 ? -5 : -10;
 }
 
 export function rankedMovement(tier: number, index: number, count: number, rating: number) {
