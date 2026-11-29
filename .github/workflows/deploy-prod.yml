@@ -11,6 +11,10 @@ on:
         description: 'Release version with a prepared catalog entry (for example 0.91).'
         required: true
         type: string
+      deploy_profile:
+        description: 'Update the production profile API and apply its migrations before publishing the client.'
+        type: boolean
+        default: false
 
 concurrency:
   group: deploy-hoppak-prod
@@ -51,12 +55,17 @@ jobs:
             "deploy/releases/$RELEASE_VERSION" scripts/publish-prod-client.py live-versions.html
           printf 'RELEASE_SHA=%s\n' "$RELEASE_SHA" >> "$GITHUB_ENV"
 
-      - name: Publish the client and changelog over SSH
+      - name: Build the production profile image
+        if: ${{ inputs.deploy_profile }}
+        run: docker build --target profile -f server/Dockerfile -t "hopper-profile:${GITHUB_SHA:0:12}" .
+
+      - name: Publish the release over SSH
         env:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_PROFILE: ${{ inputs.deploy_profile }}
         run: |
           set -euo pipefail
           umask 077
@@ -65,6 +74,15 @@ jobs:
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$KEY_DIR/known_hosts"
           printf '%s\n' "$DEPLOY_SSH_KEY" > "$KEY_DIR/deploy_key"
           SSH_OPTS=(-i "$KEY_DIR/deploy_key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$KEY_DIR/known_hosts")
+          if [[ "$DEPLOY_PROFILE" == true ]]; then
+            IMAGE=hopper-profile:${GITHUB_SHA:0:12}
+            docker save "$IMAGE" | gzip | ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" docker load
+            ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "bash -se -- $IMAGE" < scripts/deploy-prod-profile.sh
+            for item in second-life start-boost coolant; do
+              code=$(curl -sS -m 15 -o /dev/null -w '%{http_code}' -X POST "$PROD_ORIGIN/api/run/$item")
+              test "$code" = 401
+            done
+          fi
           ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "set -eu
             incoming=\$(mktemp -d /tmp/hoppak-prod-client.XXXXXX)
             trap 'rm -rf \"\$incoming\"' EXIT
