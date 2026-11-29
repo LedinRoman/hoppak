@@ -44,7 +44,7 @@ var HURT_H = 24;
 var GRAVITY = 0.19;
 var JUMP_V = -5.55;
 var SECOND_LIFE_KEY = "item:second-life", SECOND_LIFE_PRICE = 250;
-var SECOND_LIFE_WINDUP = 14, SECOND_LIFE_ANIM = 36; /* 50 Hz: 280 ms to takeoff, 720 ms total. */
+var SECOND_LIFE_WINDUP = 25, SECOND_LIFE_ANIM = SECOND_LIFE_WINDUP + 22; /* Half a second before takeoff at 50 Hz. */
 var BUBBLE_LIFT_TICKS = 35, BUBBLE_LIFT_SPEED = 2.8;
 var PLAYER_FREEZE_TICKS = 75, PLAYER_FROST_GROW = 7, PLAYER_FROST_THAW = 10;
 var PLAYER_STATE_BUBBLE_LIFT = 32768;
@@ -1240,8 +1240,8 @@ function applyContrast(ctx: Ctx, pct: number, fn: any) {
   st.pct = pct;
   try { fn(); } finally { st.pct = prev; ctx.restore(); }
 }
-function applyBgContrast(ctx: Ctx, fn: any, mapId: string) {
-  applyContrast(ctx, VISUAL_CONTRAST.bg + (mapId === "lava" ? 5 : 0), fn);
+function applyBgContrast(ctx: Ctx, fn: any, mapId: string, contrastBonus: number) {
+  applyContrast(ctx, VISUAL_CONTRAST.bg + (mapId === "lava" ? 5 : 0) + contrastBonus, fn);
 }
 var LAVA_CONTRAST_BONUS = 7, OCEAN_MOB_CONTRAST_BONUS = 10;
 function applyPlatContrast(ctx: Ctx, fn: any, mapId?: string) {

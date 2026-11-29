@@ -689,23 +689,26 @@ function clearSecondLifeThreats(w: any, p: any, cam: number) {
 function revivePlayer(w: any, p: any) {
   var cam = w.cameraY + VIEW_SHIFT;
   clearSecondLifeThreats(w, p, cam);
-  var bottom = cam + viewY1() - 20;
-  var feet = clamp(p.y + PH, cam + viewY0() + 40, bottom), center = p.x + PW / 2;
+  var center = LW / 2;
+  /* Match the visible crop, including look-down after a fall. The sprite is anchored at its feet. */
+  var feet = Math.min(0, Math.round(cam + (viewY0() + viewY1()) / 2 + PH));
   var platform = null, best = Infinity;
   for (var i = 0; i < w.platforms.length; i++) {
     var pl = w.platforms[i];
-    if (pl.broken || pl.lifeT > 0 || !isStableType(pl.type) || pl.y < feet || pl.y > Math.min(feet + 80, bottom)) continue;
+    if (pl.broken || pl.lifeT > 0 || !isStableType(pl.type)) continue;
     var mid = pl.x + pl.w / 2;
+    var dx = Math.abs(mid - center), dy = Math.abs(pl.y - feet);
+    if (dx > 20 || dy > 20) continue;
     var blocked = w.monsters.some(function (m: any) {
       var reach = m.b === "pull" ? (m.kind === "hole" ? m.w * HOLE_PULL_RANGE_MUL / 2 : WHIRL_RANGE) : 24;
       return m.alive && m.b !== "wind" && Math.abs(wrapDx(m.x + m.w / 2 - mid)) < reach && Math.abs(m.y + m.h / 2 - pl.y + PH / 2) < reach;
     });
-    var score = pl.y - feet + Math.abs(wrapDx(mid - center)) * 0.4;
+    var score = dx + dy;
     if (!blocked && score < best) { platform = pl; best = score; }
   }
   if (!platform) {
     var width = 44;
-    platform = mkPlat(clamp(center - width / 2, 2, LW - width - 2), Math.floor(Math.min(0, feet + 18, bottom)), width, "normal", -1);
+    platform = mkPlat(center - width / 2, feet, width, "normal", -1);
     platform.lifeT = 180;
     w.platforms.push(platform);
   }

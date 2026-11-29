@@ -1461,8 +1461,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     };
   }
   function drawMenu() {
-    drawBg(ctx, MENU_CAM(), ui, save.bg, true);
-    dimView(ctx, "rgba(18,14,44,0.14)");
+    drawBg(ctx, MENU_CAM(), ui, save.bg, true, 12);
+    dimView(ctx, "rgba(18,14,44,0.06)");
     var x = colX();
     var L = menuFrame();
     var logoKey = (L.logoSc === TYPE.XL && uiImgReady("menu_logo_x2")) ? "menu_logo_x2" : (uiImgReady("menu_logo") ? "menu_logo" : "");
@@ -2923,12 +2923,15 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     mage: [[5, "ko"], [12, "ab3"], [14, "ab4"], [19, "ability"]],
     knight: [[4, "ko"], [10, "crouch"], [14, "ab3"], [20, "ab4"]],
   };
-  function drawSecondLifeHero(p: any, x: number, y: number, age: number) {
+  function drawSecondLifeHero(p: any, x: number, y: number, elapsed: number) {
     var hero = p.look.id, face = p.face < 0 ? -1 : 1;
     var cx = x + PW / 2, feet = y + PH;
+    /* Stretch the windup poses to the gameplay delay and keep the airborne frames at their original speed. */
+    var poseLaunch = 14;
+    var age = elapsed < SECOND_LIFE_WINDUP ? Math.floor(elapsed * poseLaunch / SECOND_LIFE_WINDUP) : poseLaunch + elapsed - SECOND_LIFE_WINDUP;
     var poses = REVIVE_POSES[hero] || REVIVE_POSES.pilot;
     var pose = poses.find(function (frame) { return age < frame[0]; })?.[1] || "up";
-    var lift = Math.max(0, age - SECOND_LIFE_WINDUP);
+    var lift = Math.max(0, age - poseLaunch);
     if (hero === "pirate" && age >= 4 && age < 24) {
       var hand = (PIRATE_HOOK_ART[pose] || PIRATE_HOOK_ART.ability).hand;
       var reach = Math.min(1, (age - 4) / 7, (24 - age) / 8);

@@ -68,9 +68,9 @@ function drawPeaks(ctx: Ctx, baseY: number, seed: number, col: string, capCol: s
     i++;
   }
 }
-function drawBg(ctx: Ctx, camY: number, tick: number, skin: string, menu?: boolean) {
+function drawBg(ctx: Ctx, camY: number, tick: number, skin: string, menu?: boolean, contrastBonus = 0) {
   var map = mapInfo(skin).id;
-  applyBgContrast(ctx, function () { drawBgLayers(ctx, camY, tick, map, menu); }, map);
+  applyBgContrast(ctx, function () { drawBgLayers(ctx, camY, tick, map, menu); }, map, contrastBonus);
 }
 function spaceObjectFade(centerY: number, top: number, bottom: number) {
   var opacity = band(centerY, top - 30, top + 40, bottom - 50, bottom + 30);
