@@ -1,5 +1,6 @@
 export const RANKED_TIERS = ['wood', 'stone', 'copper', 'silver', 'gold', 'diamond'] as const;
 export const RANKED_MINIMUMS = [1000, 1150, 1350, 1600, 1900, 2250] as const;
+export const RANKED_POINT_STEP = 5;
 export const RANKED_TICKETS = 10;
 export const RANKED_GROUP_CAP = 100;
 export const RANKED_CYCLE_MS = 3 * 24 * 60 * 60_000;
@@ -14,7 +15,7 @@ export const RANKED_DEMOTION = [0, 0.2, 0.2, 0.2, 0.2, 0.2] as const;
 
 export function rankedPoints(tier: number, place: number) {
   if (place === 1) return tier < 2 ? 25 : tier < 4 ? 20 : 15;
-  if (place === 2) return tier === 0 ? 10 : tier < 4 ? 5 : -2;
+  if (place === 2) return tier === 0 ? 10 : tier < 4 ? 5 : -5;
   return place === 3 ? -5 : -10;
 }
 

@@ -1,8 +1,29 @@
 import { createHash, randomInt } from 'node:crypto';
 import { HERO_COUNT } from './protocol';
-import { RANKED_GROUP_CAP, RANKED_MINIMUMS } from './ranked-rules';
+import { RANKED_GROUP_CAP, RANKED_MINIMUMS, RANKED_POINT_STEP } from './ranked-rules';
 
-const NAMES = ['ЛИС', 'КИТ', 'ЛУЧ', 'ЛЁД', 'ДЫМ', 'ЯК', 'СОМ', 'КЕДР', 'КРОТ', 'БАРС', 'ЛИСТ', 'ИСКР', 'НЕОН', 'РИФ', 'ВИХР', 'МОРС'];
+const NAMES = [
+  'Макс В', 'Лёха', 'SilverRex', 'mochi', 'Лера', 'Федот', 'Rafik', 'nami7', 'Илья С',
+  'iggy', 'Valera', 'Мотя', 'Sashko', 'Анютка', 'GreyFox', 'Vlad 17', 'juno', 'Сёмка',
+  'Костя', 'Rainroom', 'Бродяга', 'Tori', 'Лисов', 'mira', 'MilaK', 'Гоша П',
+  'Лада', 'Boris K', 'aleko', 'Zed', 'Ванёк', 'MintChip', 'Тёма Г', 'Noxx',
+  'Гриша', 'potato', 'Kira 02', 'Паша Я', 'Yokka', 'Аня Ли', 'glitch', 'Данька',
+  'Rudy', 'Умка', 'Dima West', 'Лиза В', 'lofi', 'Шнырь', 'kirik', 'Nadya T',
+  'Соня', 'Gorec', 'LimeDash', 'Рыжий', 'Frostbyte', 'mikha', 'Юрец', 'Vita S',
+  'Даша Н', 'Fox 404', 'vinnie', 'Мартын', 'Rolo', 'Никита Л', 'DriftCat', 'Злата',
+  'avel', 'Птичкин', 'Sant', 'Nin0', 'Васёк', 'Tess', 'Денис Б', 'LowKey',
+  'NeoSam', 'Лёня', 'Sova V', 'Глеб', 'cherry', 'Makar', 'Катя Ш', 'Kveld',
+  'Серёга М', 'Kolya 4', 'Arsen', 'Бублик', 'Nellie', 'Вика К', 'Loft', 'Монах',
+  'NoelK', 'Alenka', 'Женя Х', 'Коралина', 'Tundra', 'andrik', 'Рифыч', 'Валек',
+  'kivvi', 'Vika 13', 'Altair', 'Даня П', 'Yasha', 'Марс', 'Polly', 'Дед Мазай',
+  'zephyr', 'Sofi G', 'Олег К', 'Kettu', 'Ромыч', 'Maru', 'Zolt', 'Петя Р',
+  'Keksik', 'Beken', 'Марья', 'Ecko', 'Timo', 'Витёк', 'Rivka', 'Taha',
+  'havok', 'Лиска', 'Samir', 'Ната', 'moxie', 'Morr', 'Рустам', 'Rina V',
+  'tangerine', 'Ян Б', 'roki', 'Ирка', 'bonson', 'Jax', 'Кузьма', 'Lenny',
+  'dex88', 'Феликс', 'Silva', 'Нюра', 'Moza', 'Виталя', 'Finch', 'Савва А',
+  'Lenok', 'Dosik', 'Al V', 'Жужа', 'renzo', 'Zhen', 'Игорёк', 'Motte',
+  'Кари', 'Oskar P', 'havva', 'Maki 9', 'Стася', 'Nico R', 'Arda', 'Yorik',
+];
 export type RankedBot = { name: string; kind: number; rating: number };
 
 export function rankedBotRoster(seed: number, tier: number, group: number): RankedBot[] {
@@ -13,13 +34,15 @@ export function rankedBotRoster(seed: number, tier: number, group: number): Rank
     return Math.floor(state / 0x100000000 * max);
   }
   const minimum = RANKED_MINIMUMS[tier];
+  const low = minimum - 75;
   const high = RANKED_MINIMUMS[tier + 1] ?? minimum + 450;
-  const suffix = next(100);
-  return Array.from({ length: RANKED_GROUP_CAP }, (_, i) => ({
-    name: NAMES[next(NAMES.length)] + String((suffix + i * 73) % 100).padStart(2, '0'),
-    kind: next(HERO_COUNT),
-    rating: minimum - 75 + next(high - minimum + 75),
-  }));
+  const steps = (high - low) / RANKED_POINT_STEP;
+  const names = [...NAMES];
+  return Array.from({ length: RANKED_GROUP_CAP }, (_, i) => {
+    const pick = i + next(names.length - i);
+    [names[i], names[pick]] = [names[pick], names[i]];
+    return { name: names[i], kind: next(HERO_COUNT), rating: low + next(steps) * RANKED_POINT_STEP };
+  });
 }
 
 export function pickRankedBots(primary: RankedBot[], extra: RankedBot[], count: number) {
