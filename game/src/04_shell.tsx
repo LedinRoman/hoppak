@@ -2109,7 +2109,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       safeBottom: L.bot
     };
     var mi = mapIdx(save.bg), M = MAPS[mi], bestM = mapBest(mi);
-    var sub = M.goal ? t('menu.map_progress', { name: M.name, n: bestM, goal: M.goal }) : t('menu.map_best', { name: M.name, n: bestM });
+    var sub = M.goal && bestM < M.goal
+      ? t('menu.map_progress', { name: M.name, n: bestM, goal: M.goal })
+      : t('menu.map_best', { name: M.name, n: bestM });
     var platY = L.platY;
     var mPlatW = menuPlatW(L.heroSc), mPlatX = Math.round(LW / 2 - mPlatW / 2), mPlatH = menuPlatBelow();
     drawMenuPlat(mPlatX, platY, mPlatW);
