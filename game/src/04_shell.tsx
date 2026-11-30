@@ -1121,7 +1121,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (id === "ency:league-retry") { loadLeagueThresholds(); return; }
     if (id.indexOf("ency:card:") === 0) { var ei = parseInt(id.slice(10), 10); if (!isNaN(ei)) encyCard = ei; return; }
     if (id === "daily") {
-      phase = "daily"; dailyRows = []; refreshDaily(); return;
+      phase = "daily";
+      if (dailyOwner !== profileOwner() || !dailyExpires || Date.now() >= dailyExpires) dailyRows = [];
+      refreshDaily();
+      return;
     }
     if (phase === "daily" && id === "daily:reload") { refreshDaily(); return; }
     if (phase === "daily" && id.startsWith("daily:claim:")) {
@@ -1654,6 +1657,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
   }
 
+  function dailyTimeLeft(now: number) {
+    const day = 24 * 60 * 60;
+    const moscowSeconds = Math.floor(now / 1000) + 3 * 60 * 60;
+    const seconds = day - moscowSeconds % day;
+    return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+      .map(value => String(value).padStart(2, "0")).join(":");
+  }
+
   function dailyTitle(task: any) {
     if (gameLanguage() === "ru") return task.title_ru;
     const parts = [t("daily." + task.objective), String(task.target) + (task.objective === "height" ? " m" : "")];
@@ -1672,9 +1683,13 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     let y = header(t("daily.title"), TYPE.M).bottom + 6;
     const backY = Math.min(viewY1() - 24, LH - 34 - Math.round(insetBottomUiCss() / Math.max(.01, cssScale || 1)));
     btn("back", x + 26, backY, 100, 22, C.navy, t("common.back"));
-    if (dailyOwner !== profileOwner() || (dailyExpires && Date.now() >= dailyExpires)) {
+    const now = Date.now();
+    if (dailyOwner !== profileOwner() || (dailyExpires && now >= dailyExpires)) {
       dailyRows = []; refreshDaily();
     }
+    drawText(ctx, t("daily.refresh_in", { time: dailyTimeLeft(now) }),
+      LW / 2, y, TYPECOL.accent, TYPE.M, "center", width - 8);
+    y += 14;
     if (!dailyRows.length) {
       drawText(ctx, dailyBusy ? "…" : t("shop.unavailable_short"), LW / 2, y + 10, TYPECOL.muted, TYPE.M, "center");
       if (!dailyBusy) btn("daily:reload", x + 26, y + 25, 100, 22, C.navy, t("common.retry"));
@@ -1829,7 +1844,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (id === "league:back") goMenu();
     else if (id === "league:cancel") { NET.cancelRanked(); loadLeague(); }
     else if (id === "league:retry") loadLeague();
-    else if (id === "league:search" && leagueData && leagueData.tickets && !leagueError && !leagueCycleUpdating(leagueData, Date.now())) NET.searchRanked();
+    else if (id === "league:search" && leagueData && leagueData.tickets && !leagueError && !leagueCycleUpdating(leagueData, Date.now())) {
+      chooseRunBonuses(t('league.play'), NET.searchRanked);
+    }
   }
   function leagueCycleUpdating(data: any, now: number) { return data.cycleUpdating || now >= data.cycleEndsAt; }
   function leagueTime(ms: number, now: number) {
@@ -4321,8 +4338,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     /* Place-card heroes: keep scale 1, pin feet resPad above the card bottom so the sprite sits fully inside with padding. */
     var resPad = 3;
     var resRow = Math.max(33, Math.ceil(resVis + resPad * 2)), resStep = resRow + 3;
+    const progress: any[] = world.dailyProgress || [];
+    const progressRows = progress.map(task => typeLines(dailyTitle(task), "S", 140));
+    const dailyHeight = progress.length ? 15 + progressRows.reduce((total, lines) => total + lines.length * 8 + 11, 0) : 0;
     var full = list.length * (squad ? Math.max(28, resStep) : resStep) + (whyCount ? 18 + whyExtra : 0) + (hasGoal ? (met ? 26 : 32) : 0) + (note ? 72 : 60) + (evN ? (13 + evN * 11 + 6) : 0) + 16 + (nh ? 26 : 0);
-    var limitY = btnY - (world.netRanked ? 21 : 4);
+    var limitY = btnY - (world.netRanked ? 21 : 4) - (dailyHeight ? dailyHeight + 4 : 0);
     var compact = full > limitY - y0;
     var y = y0;
     for (var i = 0; i < list.length; i++) {
@@ -4446,6 +4466,22 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         pushRes("need", x, y, 152, nhH);
         drawText(ctx, t('results.hero_progress', { name: hto(nh.i), n: nh.left }), LW / 2, y + 3, TYPECOL.primary, TYPE.M, "center");
       }
+    }
+    if (dailyHeight) {
+      y = Math.min(y, limitY) + 4;
+      box(ctx, x, y, 152, dailyHeight, C.navy, C.mint);
+      pushRes("daily:progress", x, y, 152, dailyHeight);
+      drawText(ctx, t("daily.title"), LW / 2, y + 4, TYPECOL.mint, TYPE.M, "center", 140);
+      y += 15;
+      progress.forEach((task, i) => {
+        for (const line of progressRows[i]) {
+          drawTiny(ctx, line, x + 6, y, TYPECOL.primary, "left");
+          y += 8;
+        }
+        drawTiny(ctx, "+" + task.gained, x + 6, y, TYPECOL.mint, "left");
+        drawTiny(ctx, task.progress + " / " + task.target, x + 146, y, TYPECOL.primary, "right");
+        y += 11;
+      });
     }
     if (world.netRanked) {
       box(ctx, x, btnY - 18, 152, 15, C.navy, C.gold);

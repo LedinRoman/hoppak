@@ -1,4 +1,6 @@
 {
+  "daily.refresh_in": "Nye opgaver om {time}",
+  "daily.refresh_in": "Nye opgaver om {time}",
   "daily.title": "Dagens opgaver",
   "daily.claim": "Hent",
   "daily.claimed": "Hentet",

@@ -1,4 +1,6 @@
 {
+  "daily.refresh_in": "Frissítés {time} múlva",
+  "daily.refresh_in": "Frissítés {time} múlva",
   "daily.title": "Napi küldetések",
   "daily.claim": "Átvétel",
   "daily.claimed": "Átvéve",

@@ -1,4 +1,5 @@
 {
+  "daily.refresh_in": "รีเซ็ตใน {time}",
   "daily.title": "ภารกิจรายวัน",
   "daily.claim": "รับรางวัล",
   "daily.claimed": "รับแล้ว",

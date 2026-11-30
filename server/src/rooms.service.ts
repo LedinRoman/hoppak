@@ -337,7 +337,7 @@ export class RoomsService implements OnModuleDestroy {
     this.log.log(`room ${r.code}: round ${r.round} started, seed ${r.seed}, map ${r.map}, ${r.players.length} players`);
   }
   startView(r: Room) {
-    const ranked = r.ranked && { tier: r.ranked.tier, endsAt: r.ranked.endsAt };
+    const ranked = r.ranked && { id: r.ranked.id, tier: r.ranked.tier, endsAt: r.ranked.endsAt };
     return { round: r.round, seed: r.seed, map: r.map, lw: r.lw, at: r.startAt, players: r.players.map((q) => this.info(q)), ranked };
   }
 

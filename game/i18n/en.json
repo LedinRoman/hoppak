@@ -1,4 +1,6 @@
 {
+  "daily.refresh_in": "Resets in {time}",
+  "daily.refresh_in": "Resets in {time}",
   "daily.title": "Daily quests",
   "daily.claim": "Claim",
   "daily.claimed": "Claimed",

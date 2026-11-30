@@ -1,4 +1,6 @@
 {
+  "daily.refresh_in": "التجديد خلال {time}",
+  "daily.refresh_in": "التجديد خلال {time}",
   "daily.title": "المهام اليومية",
   "daily.claim": "استلام",
   "daily.claimed": "تم الاستلام",

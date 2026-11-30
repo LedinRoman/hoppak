@@ -1,4 +1,6 @@
 {
+  "daily.refresh_in": "Obnova za {time}",
+  "daily.refresh_in": "Obnova za {time}",
   "daily.title": "Denní úkoly",
   "daily.claim": "Vyzvednout",
   "daily.claimed": "Vyzvednuto",

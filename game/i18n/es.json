@@ -1,4 +1,6 @@
 {
+  "daily.refresh_in": "Se renuevan en {time}",
+  "daily.refresh_in": "Se renuevan en {time}",
   "daily.title": "Misiones diarias",
   "daily.claim": "Recoger",
   "daily.claimed": "Recogido",

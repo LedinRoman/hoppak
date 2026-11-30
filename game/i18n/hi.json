@@ -1,4 +1,6 @@
 {
+  "daily.refresh_in": "नए काम {time} में",
+  "daily.refresh_in": "नए काम {time} में",
   "daily.title": "दैनिक मिशन",
   "daily.claim": "इनाम लें",
   "daily.claimed": "मिल गया",

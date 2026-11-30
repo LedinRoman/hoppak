@@ -1,4 +1,5 @@
 {
+  "daily.refresh_in": "更新まで {time}",
   "daily.title": "デイリークエスト",
   "daily.claim": "受け取る",
   "daily.claimed": "受取済み",

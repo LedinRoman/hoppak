@@ -18,7 +18,7 @@ import { publishAccountKick } from '../account-kick-bus';
 import { randomUUID } from 'crypto';
 import { parseRunMode } from './run-mode';
 import { SocialService } from './social.service';
-import { dailyTasks, dailyRunEvents } from './daily-tasks';
+import { dailyTasks, dailyRunEvents, dailyProgressForRun } from './daily-tasks';
 import {
   ITEM_PRICES, MAP_IDS, RUN_HEIGHT_MAX, WALLET_COINS_MAX, SECOND_LIFE_KEY, SECOND_LIFE_PRICE,
   START_BOOST_KEY, START_BOOST_PRICE, START_BOOST_HEIGHT, COOLANT_KEY, COOLANT_PRICE, CONSUMABLE_KEYS, consumableStock,
@@ -434,7 +434,9 @@ export class ProfileService {
     rawMode?: unknown,
     rawActiveMs?: unknown,
     dailyEvents?: unknown,
-  ): Promise<{ awarded: number; profile: PublicProfile; limited?: string; duplicate?: boolean }> {
+    showDailyProgress?: unknown,
+    rawMatchId?: unknown,
+  ) {
     const repo = this.requireDb();
     const runId = sanitizeRunId(rawRunId);
     if (rawRunId !== undefined && rawRunId !== null && rawRunId !== '' && !runId) {
@@ -445,18 +447,21 @@ export class ProfileService {
       throw new HttpException({ ok: false, error: 'INVALID_MODE' }, HttpStatus.BAD_REQUEST);
     }
 
-    const execute = async (
-      em: EntityManager | null,
-    ): Promise<{ awarded: number; profile: PublicProfile; limited?: string; duplicate?: boolean }> => {
+    const matchId = typeof rawMatchId === 'string' &&
+      /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(rawMatchId) ? rawMatchId : undefined;
+    const execute = async (em: EntityManager | null) => {
       const playerRepo = em ? em.getRepository(Player) : repo;
       const runRepo = em ? em.getRepository(PlayerRun) : this.runs;
       const startRepo = em ? em.getRepository(RunStart) : this.starts;
       const susRepo = em ? em.getRepository(SuspiciousRun) : this.suspicious;
       const fresh = (await this.loadLocked(playerRepo, p.id)) || p;
+      const progressForRun = () => showDailyProgress === true && runId && em
+        ? dailyProgressForRun(em, fresh.id, runId, matchId) : undefined;
       if (runId && runRepo) {
         const dup = await runRepo.findOne({ where: { playerId: fresh.id, runId } });
         if (dup) {
-          return { awarded: dup.awarded, duplicate: true, limited: 'DUPLICATE', profile: this.toPublic(fresh) };
+          return { awarded: dup.awarded, duplicate: true, limited: 'DUPLICATE', profile: this.toPublic(fresh),
+            dailyProgress: dup.finishedAt ? await progressForRun() : undefined };
         }
       }
 
@@ -526,6 +531,7 @@ export class ProfileService {
         awarded,
         profile: this.toPublic(fresh),
         limited: grant.limited,
+        dailyProgress: await progressForRun(),
       };
     };
 

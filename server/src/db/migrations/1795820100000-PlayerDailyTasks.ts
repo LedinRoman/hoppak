@@ -1,36 +1,6 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class PlayerDailyTasks1795820100000 implements MigrationInterface {
-  async up(q: QueryRunner): Promise<void> {
-    await q.query(`
-      DO $$ BEGIN
-        IF EXISTS (SELECT FROM daily_task_catalog WHERE review_status <> 'proposed') THEN
-          RAISE EXCEPTION 'Catalog has individual review decisions; review before migrating';
-        END IF;
-      END $$;
-      DELETE FROM daily_task_catalog WHERE id BETWEEN 1869 AND 1876 AND objective = 'ability_uses';
-      UPDATE daily_task_catalog SET
-        difficulty = CASE WHEN target <= 45 THEN 'easy' WHEN target <= 80 THEN 'medium' ELSE 'hard' END,
-        reward_coins = CASE WHEN target <= 45 THEN 50 WHEN target <= 80 THEN 75 ELSE 100 END
-      WHERE objective = 'collect_coins';
-      ALTER TABLE daily_task_catalog DROP COLUMN review_status;
-
-      -- Keep the day's starting inventory if it changes. At most one row per player.
-      CREATE TABLE daily_start_inventory (
-        player_id uuid PRIMARY KEY REFERENCES player(id) ON DELETE CASCADE,
-        day date NOT NULL, purchases jsonb NOT NULL
-      );
-      CREATE FUNCTION freeze_daily_inventory() RETURNS trigger LANGUAGE plpgsql AS $$
-      BEGIN
-        INSERT INTO daily_start_inventory VALUES (OLD.id, (now() AT TIME ZONE 'Europe/Moscow')::date, OLD.purchases)
-        ON CONFLICT (player_id) DO UPDATE SET day = excluded.day, purchases = excluded.purchases
-        WHERE daily_start_inventory.day < excluded.day;
-        RETURN NEW;
-      END $$;
-      CREATE TRIGGER freeze_daily_inventory BEFORE UPDATE OF purchases ON player
-        FOR EACH ROW WHEN (OLD.purchases IS DISTINCT FROM NEW.purchases) EXECUTE FUNCTION freeze_daily_inventory();
-
-      CREATE VIEW player_daily_tasks AS
+export const originalDailyTaskAssignments = `
       WITH inventory AS (
         SELECT p.id, (now() AT TIME ZONE 'Europe/Moscow')::date AS day,
           coalesce(s.purchases, p.purchases) AS owned
@@ -65,7 +35,41 @@ export class PlayerDailyTasks1795820100000 implements MigrationInterface {
       )
       SELECT p.id AS player_id, p.day AS task_day, c.id AS task_id, c.title_ru, c.objective,
         c.scope, c.target, c.map_id, c.hero_id, c.mob_id, c.booster_key, c.difficulty, c.reward_coins
-      FROM players p JOIN decks d USING (day, kit) JOIN daily_task_catalog c ON c.id = d.task_id;
+      FROM players p JOIN decks d USING (day, kit) JOIN daily_task_catalog c ON c.id = d.task_id
+`;
+
+export class PlayerDailyTasks1795820100000 implements MigrationInterface {
+  async up(q: QueryRunner): Promise<void> {
+    await q.query(`
+      DO $$ BEGIN
+        IF EXISTS (SELECT FROM daily_task_catalog WHERE review_status <> 'proposed') THEN
+          RAISE EXCEPTION 'Catalog has individual review decisions; review before migrating';
+        END IF;
+      END $$;
+      DELETE FROM daily_task_catalog WHERE id BETWEEN 1869 AND 1876 AND objective = 'ability_uses';
+      UPDATE daily_task_catalog SET
+        difficulty = CASE WHEN target <= 45 THEN 'easy' WHEN target <= 80 THEN 'medium' ELSE 'hard' END,
+        reward_coins = CASE WHEN target <= 45 THEN 50 WHEN target <= 80 THEN 75 ELSE 100 END
+      WHERE objective = 'collect_coins';
+      ALTER TABLE daily_task_catalog DROP COLUMN review_status;
+
+      -- Keep the day's starting inventory if it changes. At most one row per player.
+      CREATE TABLE daily_start_inventory (
+        player_id uuid PRIMARY KEY REFERENCES player(id) ON DELETE CASCADE,
+        day date NOT NULL, purchases jsonb NOT NULL
+      );
+      CREATE FUNCTION freeze_daily_inventory() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        INSERT INTO daily_start_inventory VALUES (OLD.id, (now() AT TIME ZONE 'Europe/Moscow')::date, OLD.purchases)
+        ON CONFLICT (player_id) DO UPDATE SET day = excluded.day, purchases = excluded.purchases
+        WHERE daily_start_inventory.day < excluded.day;
+        RETURN NEW;
+      END $$;
+      CREATE TRIGGER freeze_daily_inventory BEFORE UPDATE OF purchases ON player
+        FOR EACH ROW WHEN (OLD.purchases IS DISTINCT FROM NEW.purchases) EXECUTE FUNCTION freeze_daily_inventory();
+
+      CREATE VIEW player_daily_tasks AS
+      ${originalDailyTaskAssignments};
     `);
   }
 

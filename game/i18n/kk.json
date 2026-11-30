@@ -1,4 +1,5 @@
 {
+  "daily.refresh_in": "Жаңаруға {time} қалды",
   "daily.title": "Күнделікті тапсырмалар",
   "daily.claim": "Алу",
   "daily.claimed": "Алынды",

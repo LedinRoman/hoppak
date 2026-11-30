@@ -291,7 +291,8 @@ var NET: any = (function () {
       if (d.resumed) { /* page reloaded mid-run: sit this round out, the room continues */
         send("ev", { e: "dead", m: 0, why: "left" }); N.sub = "room"; return;
       }
-      var bonuses = d.ranked ? null : N.roundBonuses; N.roundBonuses = null;
+      var bonuses = d.ranked ? N.rankedBonuses : N.roundBonuses;
+      N.rankedBonuses = N.roundBonuses = null;
       if (N.api) N.api.startNet(d, bonuses);
     } else if (ev === "snap") {
       N.stats.snaps++;
@@ -408,11 +409,12 @@ var NET: any = (function () {
     if (N.st === "reconnecting") N.st = N.ws ? "online" : "off";
   };
   N.inRoom = function () { return !!N.room; };
-  N.searchRanked = function () {
+  N.searchRanked = function (bonuses: Record<string, boolean>) {
     if (N.rankedSearching) return;
     if (N.room) N.leave();
     N.err = "";
     N.rankedSearching = true;
+    N.rankedBonuses = bonuses;
     N.rankedSeats = 1;
     N.rankedSince = now();
     N.connect(function (ok: boolean) {
@@ -426,6 +428,7 @@ var NET: any = (function () {
   N.cancelRanked = function () {
     if (!N.rankedSearching) return;
     N.rankedSearching = false;
+    N.rankedBonuses = null;
     send("ranked_cancel", {});
   };
   N.rankedTime = function () { return Math.max(0, Math.floor((now() - N.rankedSince) / 1000)); };

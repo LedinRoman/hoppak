@@ -1,4 +1,6 @@
 {
+  "daily.refresh_in": "Renouvellement dans {time}",
+  "daily.refresh_in": "Renouvellement dans {time}",
   "daily.title": "Quêtes du jour",
   "daily.claim": "Récupérer",
   "daily.claimed": "Récupéré",

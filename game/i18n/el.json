@@ -1,4 +1,6 @@
 {
+  "daily.refresh_in": "Ανανέωση σε {time}",
+  "daily.refresh_in": "Ανανέωση σε {time}",
   "daily.title": "Ημερήσιες αποστολές",
   "daily.claim": "Παραλαβή",
   "daily.claimed": "Ελήφθη",

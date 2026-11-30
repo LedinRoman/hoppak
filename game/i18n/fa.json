@@ -1,4 +1,6 @@
 {
+  "daily.refresh_in": "تازه‌سازی تا {time} دیگر",
+  "daily.refresh_in": "تازه‌سازی تا {time} دیگر",
   "daily.title": "مأموریت‌های روزانه",
   "daily.claim": "دریافت",
   "daily.claimed": "دریافت شد",
