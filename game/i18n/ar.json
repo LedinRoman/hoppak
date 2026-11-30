@@ -475,5 +475,8 @@
   "feedback.placeholder": "يسعدني سماع تعليقاتكم",
   "feedback.send": "إرسال",
   "feedback.sent": "شكرًا على ملاحظاتكم!",
-  "feedback.error": "تعذّر الإرسال. حاول مرة أخرى."
+  "feedback.error": "تعذّر الإرسال. حاول مرة أخرى.",
+  "shop.watch_ad": "شاهد إعلانًا",
+  "shop.ad_short": "إعلان",
+  "shop.ads_soon": "الإعلانات غير متاحة بعد"
 }

@@ -463,5 +463,8 @@
   "feedback.placeholder": "Örömmel olvasom a megjegyzéseidet",
   "feedback.send": "Küldés",
   "feedback.sent": "Köszönöm a visszajelzést!",
-  "feedback.error": "Nem sikerült elküldeni. Próbáld újra."
+  "feedback.error": "Nem sikerült elküldeni. Próbáld újra.",
+  "shop.watch_ad": "Hirdetés megnézése",
+  "shop.ad_short": "Hirdetés",
+  "shop.ads_soon": "A hirdetések hamarosan érkeznek"
 }

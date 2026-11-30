@@ -465,5 +465,8 @@
   "feedback.placeholder": "M-aș bucura să vă citesc comentariile",
   "feedback.send": "Trimite",
   "feedback.sent": "Mulțumesc pentru feedback!",
-  "feedback.error": "Mesajul nu a putut fi trimis. Încearcă din nou."
+  "feedback.error": "Mesajul nu a putut fi trimis. Încearcă din nou.",
+  "shop.watch_ad": "Urmărește o reclamă",
+  "shop.ad_short": "Reclamă",
+  "shop.ads_soon": "Reclame în curând"
 }

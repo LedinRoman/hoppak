@@ -462,5 +462,8 @@
   "feedback.placeholder": "Ik hoor graag je opmerkingen",
   "feedback.send": "Versturen",
   "feedback.sent": "Bedankt voor je feedback!",
-  "feedback.error": "Versturen mislukt. Probeer het opnieuw."
+  "feedback.error": "Versturen mislukt. Probeer het opnieuw.",
+  "shop.watch_ad": "Bekijk een advertentie",
+  "shop.ad_short": "Advertentie",
+  "shop.ads_soon": "Advertenties binnenkort"
 }

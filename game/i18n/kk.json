@@ -462,5 +462,8 @@
   "feedback.placeholder": "Пікірлеріңізді естуге қуаныштымын",
   "feedback.send": "Жіберу",
   "feedback.sent": "Пікіріңізге рақмет!",
-  "feedback.error": "Жіберілмеді. Қайта көріңіз."
+  "feedback.error": "Жіберілмеді. Қайта көріңіз.",
+  "shop.watch_ad": "Жарнама көру",
+  "shop.ad_short": "Жарнама",
+  "shop.ads_soon": "Жарнама әзірге қолжетімсіз"
 }

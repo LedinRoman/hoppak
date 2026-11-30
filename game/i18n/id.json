@@ -459,5 +459,8 @@
   "feedback.placeholder": "Saya senang mendengar komentar Anda",
   "feedback.send": "Kirim",
   "feedback.sent": "Terima kasih atas masukan Anda!",
-  "feedback.error": "Tidak dapat mengirim. Coba lagi."
+  "feedback.error": "Tidak dapat mengirim. Coba lagi.",
+  "shop.watch_ad": "Tonton iklan",
+  "shop.ad_short": "Iklan",
+  "shop.ads_soon": "Iklan segera hadir"
 }

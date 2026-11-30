@@ -466,5 +466,8 @@
   "feedback.placeholder": "Je serai ravi de lire vos commentaires",
   "feedback.send": "Envoyer",
   "feedback.sent": "Merci pour votre avis !",
-  "feedback.error": "L’envoi a échoué. Réessayez."
+  "feedback.error": "L’envoi a échoué. Réessayez.",
+  "shop.watch_ad": "Voir une pub",
+  "shop.ad_short": "Pub",
+  "shop.ads_soon": "Publicités bientôt disponibles"
 }

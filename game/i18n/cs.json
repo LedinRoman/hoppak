@@ -469,5 +469,8 @@
   "feedback.placeholder": "Rád si přečtu vaše připomínky",
   "feedback.send": "Odeslat",
   "feedback.sent": "Díky za zpětnou vazbu!",
-  "feedback.error": "Odeslání se nezdařilo. Zkuste to znovu."
+  "feedback.error": "Odeslání se nezdařilo. Zkuste to znovu.",
+  "shop.watch_ad": "Přehrát reklamu",
+  "shop.ad_short": "Reklama",
+  "shop.ads_soon": "Reklamy již brzy"
 }

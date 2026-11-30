@@ -463,5 +463,8 @@
   "feedback.placeholder": "خوشحال می‌شوم نظرتان را بشنوم",
   "feedback.send": "ارسال",
   "feedback.sent": "ممنون از بازخوردتان!",
-  "feedback.error": "ارسال نشد. دوباره تلاش کنید."
+  "feedback.error": "ارسال نشد. دوباره تلاش کنید.",
+  "shop.watch_ad": "دیدن تبلیغ",
+  "shop.ad_short": "تبلیغ",
+  "shop.ads_soon": "تبلیغات به‌زودی فعال می‌شود"
 }

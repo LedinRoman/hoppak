@@ -463,5 +463,8 @@
   "feedback.placeholder": "आपकी राय सुनकर मुझे खुशी होगी",
   "feedback.send": "भेजें",
   "feedback.sent": "आपकी प्रतिक्रिया के लिए धन्यवाद!",
-  "feedback.error": "भेजा नहीं जा सका। फिर कोशिश करें।"
+  "feedback.error": "भेजा नहीं जा सका। फिर कोशिश करें।",
+  "shop.watch_ad": "विज्ञापन देखें",
+  "shop.ad_short": "विज्ञापन",
+  "shop.ads_soon": "विज्ञापन जल्द आएँगे"
 }

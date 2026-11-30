@@ -462,5 +462,8 @@
   "feedback.placeholder": "Jeg vil gjerne høre hva du synes",
   "feedback.send": "Send",
   "feedback.sent": "Takk for tilbakemeldingen!",
-  "feedback.error": "Kunne ikke sende. Prøv igjen."
+  "feedback.error": "Kunne ikke sende. Prøv igjen.",
+  "shop.watch_ad": "Se en annonse",
+  "shop.ad_short": "Annonse",
+  "shop.ads_soon": "Annonser kommer snart"
 }

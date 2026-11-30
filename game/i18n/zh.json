@@ -459,5 +459,8 @@
   "feedback.placeholder": "很想听听你的意见",
   "feedback.send": "发送",
   "feedback.sent": "感谢你的反馈！",
-  "feedback.error": "发送失败，请重试。"
+  "feedback.error": "发送失败，请重试。",
+  "shop.watch_ad": "观看广告",
+  "shop.ad_short": "广告",
+  "shop.ads_soon": "广告暂未开放"
 }

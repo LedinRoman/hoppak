@@ -965,7 +965,7 @@ function localeFont(size: number) {
   return "600 " + size + "px Hoppak-" + localeFontFile() + ", system-ui, sans-serif";
 }
 function loadLocaleFont() {
-  if (!localizedTextEnabled() || typeof FontFace === "undefined" || !document.fonts) return;
+  if (typeof FontFace === "undefined" || !document.fonts) return;
   var family = localeFontFile();
   if (loadingLocaleFonts.has(family)) return;
   loadingLocaleFonts.add(family);

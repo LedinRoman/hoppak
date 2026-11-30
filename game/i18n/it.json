@@ -465,5 +465,8 @@
   "feedback.placeholder": "Mi farà piacere leggere i tuoi commenti",
   "feedback.send": "Invia",
   "feedback.sent": "Grazie per il tuo commento!",
-  "feedback.error": "Invio non riuscito. Riprova."
+  "feedback.error": "Invio non riuscito. Riprova.",
+  "shop.watch_ad": "Guarda una pubblicità",
+  "shop.ad_short": "Pubblicità",
+  "shop.ads_soon": "Pubblicità in arrivo"
 }

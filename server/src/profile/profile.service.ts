@@ -18,6 +18,7 @@ import { publishAccountKick } from '../account-kick-bus';
 import { randomUUID } from 'crypto';
 import { parseRunMode } from './run-mode';
 import { SocialService } from './social.service';
+import { registrationUtm } from './registration-utm';
 import { dailyTasks, dailyRunEvents, dailyProgressForRun } from './daily-tasks';
 import {
   ITEM_PRICES, MAP_IDS, RUN_HEIGHT_MAX, WALLET_COINS_MAX, SECOND_LIFE_KEY, SECOND_LIFE_PRICE,
@@ -130,10 +131,11 @@ export class ProfileService {
     return this.toPublic(p);
   }
 
-  async createGuest(): Promise<{ token: string; profile: PublicProfile }> {
+  async createGuest(utm?: unknown, startParam?: unknown): Promise<{ token: string; profile: PublicProfile }> {
     const repo = this.requireDb();
     const token = newGuestToken();
     const p = Player.make({ guestTokenHash: hashToken(token) });
+    p.registrationUtm = registrationUtm(utm, startParam);
     await repo.save(p);
     return { token, profile: this.toPublic(p) };
   }
@@ -645,14 +647,14 @@ export class ProfileService {
     return botToken;
   }
 
-  async authTelegram(guestToken: string | null, initData: unknown): Promise<TelegramAuthResult> {
+  async authTelegram(guestToken: string | null, initData: unknown, utm?: unknown): Promise<TelegramAuthResult> {
     const verified = parseAndVerifyInitData(initData, this.requireBotToken());
-    return this.completeTelegramAuth(guestToken, verified);
+    return this.completeTelegramAuth(guestToken, verified, utm);
   }
 
   async authTelegramWidget(guestToken: string | null, body: unknown): Promise<TelegramAuthResult> {
     const verified = parseAndVerifyWidgetData(body, this.requireBotToken());
-    return this.completeTelegramAuth(guestToken, verified);
+    return this.completeTelegramAuth(guestToken, verified, (body as Record<string, unknown>).utm);
   }
 
   /** Invalidate the current bearer/cookie value. Logout also drops previousTokenHash so the old value cannot finish a run. */
@@ -679,6 +681,7 @@ export class ProfileService {
   private async completeTelegramAuth(
     guestToken: string | null,
     verified: VerifiedTelegramInitData,
+    utm?: unknown,
   ): Promise<TelegramAuthResult> {
     const repo = this.requireDb();
     const { telegramId } = verified;
@@ -739,6 +742,7 @@ export class ProfileService {
         }
         guest.telegramId = telegramId;
         guest.telegramLinkedAt = new Date();
+        guest.registrationUtm ??= registrationUtm(utm, verified.startParam);
         this.updateTelegram(guest, verified);
         await playerRepo.save(guest);
         return { token: guestToken!, profile: this.publicOf(guest), linked: true, merged: false, login: 'linked' as const, playerId: guest.id, replacedSession: null };
@@ -746,6 +750,7 @@ export class ProfileService {
 
       const token = newGuestToken();
       const created = Player.make({ guestTokenHash: hashToken(token), telegramId });
+      created.registrationUtm = registrationUtm(utm, verified.startParam);
       this.updateTelegram(created, verified);
       await playerRepo.save(created);
       return { token, profile: this.publicOf(created), linked: true, merged: false, login: 'created' as const, playerId: created.id, replacedSession: null };

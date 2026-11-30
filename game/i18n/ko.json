@@ -459,5 +459,8 @@
   "feedback.placeholder": "여러분의 의견을 듣고 싶어요",
   "feedback.send": "보내기",
   "feedback.sent": "의견을 보내 주셔서 감사합니다!",
-  "feedback.error": "보내지 못했습니다. 다시 시도해 주세요."
+  "feedback.error": "보내지 못했습니다. 다시 시도해 주세요.",
+  "shop.watch_ad": "광고 보기",
+  "shop.ad_short": "광고",
+  "shop.ads_soon": "광고는 준비 중입니다"
 }

@@ -39,7 +39,7 @@ export class ProfileController {
   }
 
   @Post('profile/guest')
-  async guest(@Req() req: Request, @Headers('authorization') auth?: string) {
+  async guest(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { utm?: unknown; startParam?: unknown }) {
     const { bearer, cookie } = this.tokens(req, auth);
     if (bearer || cookie) {
       const { player, viaCookie } = await this.profiles.playerFromRequest(bearer, cookie);
@@ -48,7 +48,7 @@ export class ProfileController {
       if (viaCookie) return { ok: true, profile: this.profiles.toPublic(player), session: 'cookie' };
       return { ok: true, token: bearer || cookie, profile: this.profiles.toPublic(player) };
     }
-    const created = await this.profiles.createGuest();
+    const created = await this.profiles.createGuest(body?.utm, body?.startParam);
     await this.geo(created.profile.id, req);
     this.seen(created.profile.id);
     return { ok: true, ...created };
@@ -230,8 +230,8 @@ export class ProfileController {
   }
 
   @Post('auth/telegram')
-  async authTelegram(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { initData?: string }) {
-    const result = await this.profiles.authTelegram(accessToken(req, auth), body?.initData);
+  async authTelegram(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { initData?: string; utm?: unknown }) {
+    const result = await this.profiles.authTelegram(accessToken(req, auth), body?.initData, body?.utm);
     if (result.profile && result.profile.id) {
       await this.geo(result.profile.id, req);
       this.seen(result.profile.id);

@@ -466,5 +466,8 @@
   "feedback.placeholder": "Rado ću čuti vaše komentare",
   "feedback.send": "Pošalji",
   "feedback.sent": "Hvala na povratnim informacijama!",
-  "feedback.error": "Slanje nije uspjelo. Pokušajte ponovo."
+  "feedback.error": "Slanje nije uspjelo. Pokušajte ponovo.",
+  "shop.watch_ad": "Pogledaj oglas",
+  "shop.ad_short": "Oglas",
+  "shop.ads_soon": "Oglasi stižu uskoro"
 }

@@ -459,5 +459,8 @@
   "feedback.placeholder": "Saya gembira mendengar komen anda",
   "feedback.send": "Hantar",
   "feedback.sent": "Terima kasih atas maklum balas anda!",
-  "feedback.error": "Gagal dihantar. Cuba lagi."
+  "feedback.error": "Gagal dihantar. Cuba lagi.",
+  "shop.watch_ad": "Tonton iklan",
+  "shop.ad_short": "Iklan",
+  "shop.ads_soon": "Iklan belum tersedia"
 }

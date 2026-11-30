@@ -462,5 +462,8 @@
   "feedback.placeholder": "Izohlaringizni eshitishdan xursand boʻlaman",
   "feedback.send": "Yuborish",
   "feedback.sent": "Fikringiz uchun rahmat!",
-  "feedback.error": "Yuborib boʻlmadi. Qayta urinib koʻring."
+  "feedback.error": "Yuborib boʻlmadi. Qayta urinib koʻring.",
+  "shop.watch_ad": "Reklama koʻrish",
+  "shop.ad_short": "Reklama",
+  "shop.ads_soon": "Reklama hali mavjud emas"
 }

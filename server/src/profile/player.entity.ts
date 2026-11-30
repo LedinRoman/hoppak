@@ -29,6 +29,9 @@ export class Player {
   @Column({ name: 'created_at', type: 'timestamptz', default: () => 'now()', comment: 'timestamptz создания строки, по умолчанию now().' })
   createdAt: Date;
 
+  @Column({ name: 'registration_utm', type: 'jsonb', nullable: true })
+  registrationUtm: Record<string, string> | null;
+
   /** Set when this guest row was folded into an existing Telegram player. Its token is revoked. */
   @Column({ name: 'merged_into', type: 'uuid', nullable: true, comment: 'UUID игрока, в которого слили эту гостевую строку. Токен строки при слиянии отзывается.' })
   mergedInto: string | null;

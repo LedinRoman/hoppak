@@ -45,6 +45,10 @@ Create a guest profile, or return the existing one if a valid Bearer token is pr
   { "ok": true, "token": "<64-hex>", "profile": { ...PublicProfile } }
   ```
 
+#### Registration attribution
+
+The client sends the landing URL's `utm_*` tags on registration. The first tagged registration is stored in `player.registration_utm` as JSONB. New Telegram accounts also accept a signed Mini App `start_param`. For a Telegram campaign link, encode a UTF-8 query such as `utm_source=telegram&utm_campaign=launch` as unpadded base64url and use it as `startapp`. An untagged guest can receive attribution when first linked to Telegram. Subsequent logins and merges into an existing Telegram account preserve that account's attribution.
+
 ### `GET /api/profile`
 
 Fetch the current profile.

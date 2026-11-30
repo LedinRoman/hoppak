@@ -468,5 +468,8 @@
   "feedback.placeholder": "Rád si prečítam vaše komentáre",
   "feedback.send": "Odoslať",
   "feedback.sent": "Ďakujem za spätnú väzbu!",
-  "feedback.error": "Odoslanie zlyhalo. Skúste to znova."
+  "feedback.error": "Odoslanie zlyhalo. Skúste to znova.",
+  "shop.watch_ad": "Pozrieť reklamu",
+  "shop.ad_short": "Reklama",
+  "shop.ads_soon": "Reklamy už čoskoro"
 }

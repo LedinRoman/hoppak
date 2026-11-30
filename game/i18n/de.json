@@ -463,5 +463,8 @@
   "feedback.placeholder": "Ich freue mich auf deine Kommentare",
   "feedback.send": "Senden",
   "feedback.sent": "Danke für dein Feedback!",
-  "feedback.error": "Senden fehlgeschlagen. Versuch es erneut."
+  "feedback.error": "Senden fehlgeschlagen. Versuch es erneut.",
+  "shop.watch_ad": "Werbung ansehen",
+  "shop.ad_short": "Werbung",
+  "shop.ads_soon": "Werbung folgt bald"
 }

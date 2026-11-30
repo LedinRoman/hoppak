@@ -459,5 +459,8 @@
   "feedback.placeholder": "ご意見を聞かせていただけるとうれしいです",
   "feedback.send": "送信",
   "feedback.sent": "ご意見ありがとうございます！",
-  "feedback.error": "送信できませんでした。もう一度お試しください。"
+  "feedback.error": "送信できませんでした。もう一度お試しください。",
+  "shop.watch_ad": "広告を見る",
+  "shop.ad_short": "広告",
+  "shop.ads_soon": "広告は準備中です"
 }

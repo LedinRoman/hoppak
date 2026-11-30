@@ -466,5 +466,8 @@
   "feedback.placeholder": "Me encantará leer tus comentarios",
   "feedback.send": "Enviar",
   "feedback.sent": "¡Gracias por tus comentarios!",
-  "feedback.error": "No se pudo enviar. Inténtalo de nuevo."
+  "feedback.error": "No se pudo enviar. Inténtalo de nuevo.",
+  "shop.watch_ad": "Ver un anuncio",
+  "shop.ad_short": "Anuncio",
+  "shop.ads_soon": "Anuncios próximamente"
 }

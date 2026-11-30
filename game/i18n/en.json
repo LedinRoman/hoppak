@@ -463,5 +463,8 @@
   "feedback.placeholder": "I'd love to hear your comments",
   "feedback.send": "Send",
   "feedback.sent": "Thanks for your feedback!",
-  "feedback.error": "Could not send your feedback. Try again."
+  "feedback.error": "Could not send your feedback. Try again.",
+  "shop.watch_ad": "Watch an ad",
+  "shop.ad_short": "Ad",
+  "shop.ads_soon": "Ads coming soon"
 }

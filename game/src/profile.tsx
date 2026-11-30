@@ -15,6 +15,7 @@ var PROFILE: any = (function () {
   var CACHE_KEY = "hoppak_profile_cache";
   var ENCY_PENDING_PREFIX = "hoppak_ency_pending:";
   var LOCK_KEY = "hoppak_profile_locked";
+  var registrationLanding = readRegistrationLanding();
   var REQ_MS = 5000;
   var RUN_HEIGHT_MAX = 20000;
   var RUN_COINS_MAX = 15801;
@@ -158,6 +159,24 @@ var PROFILE: any = (function () {
     var origin = "";
     try { origin = String(window.location.origin || ""); } catch (_e) {}
     return origin + appBasePath().replace(/\/$/, "") + "/tg-auth";
+  }
+  function readRegistrationLanding() {
+    var utm: Record<string, string> = {};
+    var startParam = "";
+    try {
+      var source = new URLSearchParams(window.location.search);
+      var fragment = new URLSearchParams(window.location.hash.slice(1));
+      for (var params of [source, fragment]) {
+        params.forEach(function (value, name) {
+          var key = name.toLowerCase();
+          if (/^utm_[a-z0-9_.-]{1,60}$/.test(key) && !(key in utm) && value.trim() && Object.keys(utm).length < 32) {
+            utm[key] = Array.from(value.trim()).slice(0, 512).join("");
+          }
+        });
+        startParam ||= params.get("tgWebAppStartParam") || params.get("startapp") || "";
+      }
+    } catch (_e) {}
+    return { utm: utm, startParam: startParam.slice(0, 2048) };
   }
   function readWidgetAuthFromUrl(): any {
     if (!isPlainBrowser()) return null;
@@ -333,7 +352,7 @@ var PROFILE: any = (function () {
 
   function telegramAuth(initData: string, token: string) {
     var owner = P.profile && P.profile.id;
-    return req("POST", "/api/auth/telegram", { initData: initData }, token).then(function (res: any) {
+    return req("POST", "/api/auth/telegram", { initData: initData, utm: registrationLanding.utm }, token).then(function (res: any) {
       if (!res.ok || !res.data || !res.data.ok || !res.data.profile || !res.data.token) return null;
       setToken(res.data.token);
       lsSet(LOCK_KEY, "");
@@ -362,6 +381,12 @@ var PROFILE: any = (function () {
   function widgetAuth(token: string) {
     var payload = readWidgetAuthFromUrl();
     if (!payload) return Promise.resolve(null);
+    payload.utm = registrationLanding.utm;
+    try {
+      var original = window.sessionStorage.getItem("hoppak_tg_registration_utm");
+      if (original) payload.utm = { ...payload.utm, ...JSON.parse(original) };
+      window.sessionStorage.removeItem("hoppak_tg_registration_utm");
+    } catch (_e) {}
     return req("POST", "/api/auth/telegram-widget", payload, token || "").then(function (res: any) {
       cleanWidgetUrl();
       var adopted = adoptCookieSession(res);
@@ -686,7 +711,7 @@ var PROFILE: any = (function () {
     /* The save at the moment the request leaves. A newer save means this guest
        belongs to a wallet we already discarded, so its token must not come back. */
     var stamp = lsGet("hoppak_save");
-    return req("POST", "/api/profile/guest").then(function (res: any) {
+    return req("POST", "/api/profile/guest", registrationLanding).then(function (res: any) {
       if (!handleStatus(res)) return null;
       if (lsGet("hoppak_save") !== stamp) return null;
       if (res.data.token) setToken(res.data.token);
@@ -1274,7 +1299,10 @@ var PROFILE: any = (function () {
     if (P.tgWebStarting) return;
     P.tgWebStarting = true;
     try {
-      if ((window as any).sessionStorage) (window as any).sessionStorage.setItem("hoppak_tg_return", appBasePath());
+      if (window.sessionStorage) {
+        window.sessionStorage.setItem("hoppak_tg_return", appBasePath());
+        window.sessionStorage.setItem("hoppak_tg_registration_utm", JSON.stringify(registrationLanding.utm));
+      }
     } catch (_e) {}
     req("GET", "/api/auth/telegram-login").then(function (res: any) {
       if (!res.ok || !res.data || !res.data.botId) {
@@ -1298,6 +1326,7 @@ var PROFILE: any = (function () {
   P.logoutWeb = function () {
     if (!isPlainBrowser() || isLocked()) return Promise.resolve(null);
     return enqueue(function () {
+      registrationLanding = { utm: {}, startParam: "" };
       return req("POST", "/api/auth/logout").then(function () {
         setCookieSession(false);
         dropToken(getToken());

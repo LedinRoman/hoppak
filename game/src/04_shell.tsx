@@ -825,10 +825,16 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (suffix) drawText(ctx, suffix, left + width - suffixW + 4, y, color, TYPE.M, "left");
   }
   function drawBuy(id: string, x: number, y: number, w: number, h: number, price: number) {
+    var lack = save.coins < price;
+    if (lack && (phase === "shop" || phase === "items")) {
+      var adLabel = t('shop.watch_ad');
+      if (textWidth(adLabel, TYPE.M) > w - 10) adLabel = t('shop.ad_short');
+      btn("shop:ad", x, y, w, h, "#24384c", adLabel, TYPECOL.primary, TYPE.M, C.mint);
+      return;
+    }
     addHit(id, x, y, w, h);
     markBox(id, x, y, w, h);
     var on = pressId === id;
-    var lack = save.coins < price;
     var wait = !lack && confirmId === id && Date.now() < confirmAt;
     var fill = lack ? "#5a5668" : C.mint;
     if (on) fill = mixHex(fill, "#ffffff", 0.2);
@@ -1211,6 +1217,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       lobbyMap = om[mod(li + (id === "lmap:next" ? 1 : -1), om.length)]; return;
     }
     if (id === "shop" || id === "tab:shop") { showSet = false; showProf = false; phase = "items"; return; }
+    if (id === "shop:ad" && (phase === "shop" || phase === "items")) { say(t('shop.ads_soon')); return; }
     if (id.indexOf("items:") === 0 && phase === "items") {
       var parts = id.split(":"), item = SHOP_ITEMS.find(function (it) { return it.id === parts[1]; });
       if (!item || buyingItem) return;
@@ -2302,6 +2309,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     rect(g, x + 1, y + 4, 3, 2, C.cream);
     rect(g, x + 2, y + 4, 1, 2, INK);
   }
+  function menuLabel(label: string) {
+    var locale = gameLanguage();
+    if (label !== label.toLocaleUpperCase(locale)) return label;
+    return label.charAt(0) + label.slice(1).toLocaleLowerCase(locale);
+  }
   function drawGridCell(id: string, x: number, y: number, w: number, h: number, icon: string, label: string, dim?: boolean) {
     addHit(id, x, y, w, h);
     markBox(id, x, y, w, h);
@@ -2309,8 +2321,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (!drawNineSlice(ctx, cellKey, x, y, w, h, UI_SLICE.cell)) {
       box(ctx, x, y, w, h, dim ? "#12101c" : C.navy, dim ? "#5a4a72" : C.cream);
     }
-    /* Temporary menu layout (Roman is reworking the HUD). Keep icon/text/tab coords in these helpers so a new set of sprites can drop in without touching hero/platform/bg. 16×16 icon, 6 px gap to the label, 4 px cell padding. */
-    var pad = 4, gap = 6, iconS = 16;
+    var pad = 4, gap = 4, iconS = 16;
     var ix = x + pad, iy = y + Math.floor((h - iconS) / 2);
     var iconKey = "menu_icon_" + icon;
     if (dim) ctx.globalAlpha = 0.45;
@@ -2318,10 +2329,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (dim) ctx.globalAlpha = 1;
     var tx = ix + iconS + gap, tw = (x + w - pad) - tx;
     var col = dim ? TYPECOL.muted : TYPECOL.primary;
-    var lines = localizedTextEnabled() ? localizedLines(label, tw, tinyWidth, false) : tinyLines(label, tw);
-    var block = lines.length * 6 - 1;
-    var ly = y + Math.round((h - block) / 2);
-    for (var i = 0; i < lines.length; i++) drawTiny(ctx, lines[i], tx, ly + i * 6, col, "left", tw);
+    var size = 8.5, lineHeight = 10;
+    label = menuLabel(label);
+    var lines = localizedLines(label, tw, function (line) { return localizedWidth(line, size); }, false);
+    if (lines.length > 2) lines = [label];
+    var ly = y + (h - size * 0.86 - lineHeight * (lines.length - 1)) / 2;
+    for (var i = 0; i < lines.length; i++) drawLocalized(ctx, lines[i], tx, ly + i * lineHeight, col, size, "left", tw);
   }
   /* Visible height of the menu/shop hero at scale `sc` (1 art px = 0.5 game px for 64-px sheets). */
   function heroArtH(id: string, sc: number) {
@@ -2502,9 +2515,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       { id: "set", key: "settings", label: t('menu.options'), lock: false }
     ];
     var activeTab = showSet ? "set" : phase === "menu" && !showProf ? "tab:home" : "";
-    var localizedTabs = localizedTextEnabled();
     function tabTextColor(tab: typeof tabs[number]) {
-      return tab.lock ? "#6a6080" : tab.id === activeTab ? TYPECOL.primary : TYPECOL.muted;
+      return tab.lock ? "#a59ab9" : tab.id === activeTab ? TYPECOL.primary : "#d4cadf";
     }
     // Compose the strip on one pixel grid, including the side space of short portrait viewports.
     var fullWidth = isPhone && !phoneLand;
@@ -2544,7 +2556,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         var social = socialView();
         if (social && social.incoming.length) rect(g, tx + tw - 7, 3, 4, 4, C.gold);
       }
-      if (!localizedTabs) drawTiny(g, tb.label, tx + tw / 2, 26, tabTextColor(tb), "center");
       if (tb.lock) {
         var lockX = tx + tw - 8, lockY = 2;
         if (uiImgReady("menu_icon_lock")) drawUiPx(g, "menu_icon_lock", lockX, lockY, 1);
@@ -2554,11 +2565,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (menuTabLayer) ctx.drawImage(g.canvas, barX, L.tabY, barW, stripH);
     else ctx.restore();
     // Draw shaped text at the screen canvas scale, after the pixel-art strip.
-    if (localizedTabs) {
-      var tabW = barW / tabs.length;
-      for (var ti = 0; ti < tabs.length; ti++) {
-        drawTiny(ctx, tabs[ti].label, barX + (ti + 0.5) * tabW, L.tabY + 26, tabTextColor(tabs[ti]), "center", tabW - 3);
-      }
+    var tabW = barW / tabs.length;
+    for (var ti = 0; ti < tabs.length; ti++) {
+      drawLocalized(ctx, menuLabel(tabs[ti].label), barX + (ti + 0.5) * tabW, L.tabY + 24,
+        tabTextColor(tabs[ti]), 7.5, "center", tabW - 4);
     }
     if (showSet) {
       hits = [];

@@ -462,5 +462,8 @@
   "feedback.placeholder": "Jag vill gärna läsa dina kommentarer",
   "feedback.send": "Skicka",
   "feedback.sent": "Tack för din feedback!",
-  "feedback.error": "Det gick inte att skicka. Försök igen."
+  "feedback.error": "Det gick inte att skicka. Försök igen.",
+  "shop.watch_ad": "Titta på reklam",
+  "shop.ad_short": "Reklam",
+  "shop.ads_soon": "Reklam kommer snart"
 }

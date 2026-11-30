@@ -459,5 +459,8 @@
   "feedback.placeholder": "ยินดีรับฟังความคิดเห็นของคุณ",
   "feedback.send": "ส่ง",
   "feedback.sent": "ขอบคุณสำหรับความคิดเห็น!",
-  "feedback.error": "ส่งไม่สำเร็จ โปรดลองอีกครั้ง"
+  "feedback.error": "ส่งไม่สำเร็จ โปรดลองอีกครั้ง",
+  "shop.watch_ad": "ดูโฆษณา",
+  "shop.ad_short": "โฆษณา",
+  "shop.ads_soon": "ยังไม่มีโฆษณา"
 }

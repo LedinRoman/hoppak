@@ -463,5 +463,8 @@
   "feedback.placeholder": "Kuulen mielelläni kommenttisi",
   "feedback.send": "Lähetä",
   "feedback.sent": "Kiitos palautteestasi!",
-  "feedback.error": "Lähetys epäonnistui. Yritä uudelleen."
+  "feedback.error": "Lähetys epäonnistui. Yritä uudelleen.",
+  "shop.watch_ad": "Katso mainos",
+  "shop.ad_short": "Mainos",
+  "shop.ads_soon": "Mainokset tulossa pian"
 }

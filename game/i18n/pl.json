@@ -468,5 +468,8 @@
   "feedback.placeholder": "Chętnie poznam Twoje uwagi",
   "feedback.send": "Wyślij",
   "feedback.sent": "Dziękuję za opinię!",
-  "feedback.error": "Nie udało się wysłać. Spróbuj ponownie."
+  "feedback.error": "Nie udało się wysłać. Spróbuj ponownie.",
+  "shop.watch_ad": "Obejrzyj reklamę",
+  "shop.ad_short": "Reklama",
+  "shop.ads_soon": "Reklamy wkrótce"
 }
