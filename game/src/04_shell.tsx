@@ -1122,9 +1122,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     });
     if (modal) {
       var buttons = y + h - 23;
-      btn(finished ? "tutorial:play" : "tutorial:next", x + 7, buttons, 77, 17, C.mint,
+      btn(finished ? "tutorial:play" : "tutorial:next", x + 6, buttons, 68, 17, C.mint,
         finished ? words.play : tutorial.retry ? words.retry : words.start, TYPECOL.ink);
-      btn("tutorial:exit", x + 88, buttons, 57, 17, C.navy, finished ? words.menu : words.skip);
+      btn("tutorial:exit", x + 78, buttons, 68, 17, C.navy, finished ? words.menu : words.skip);
     } else {
       var target = tutorial.target;
       if (target && !tutorial.stompAt) {

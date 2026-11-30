@@ -4,7 +4,7 @@ type TutorialStep = typeof TUTORIAL_STEPS[number];
 const TUTORIAL_COPY = {
   ru: {
     title: "Обучение", intro: "Цель — подняться как можно выше. Герой сам отпрыгивает, когда приземляется на платформу. Управляй только движением в стороны.",
-    start: "Начать", skip: "Пропустить", cancel: "Выйти", retry: "Повторить шаг",
+    start: "Начать", skip: "Пропустить", cancel: "Выйти", retry: "Повторить",
     fallen: "Попробуй ещё раз. Если упасть ниже экрана, забег заканчивается. Здесь можно повторять сколько угодно.",
     right: ["Прыжок вправо", "Зажми правую половину экрана или стрелку →. Отпусти над подсвеченной платформой и приземлись на неё."],
     left: ["Прыжок влево", "Зажми левую половину экрана или стрелку ←. Перелети на подсвеченную платформу. Герой отскочит сам."],
@@ -18,7 +18,7 @@ const TUTORIAL_COPY = {
   },
   en: {
     title: "Tutorial", intro: "Climb as high as you can. Your hero bounces automatically when landing on a platform. You steer left and right.",
-    start: "Start", skip: "Skip", cancel: "Exit", retry: "Retry lesson",
+    start: "Start", skip: "Skip", cancel: "Exit", retry: "Retry",
     fallen: "Try again. Falling below the screen ends a run. You can retry as often as you like here.",
     right: ["Bounce right", "Hold the right side of the screen or the right arrow key. Release above the highlighted platform and land on it."],
     left: ["Bounce left", "Hold the left side of the screen or the left arrow key. Jump to the highlighted platform. Your hero bounces on landing."],
