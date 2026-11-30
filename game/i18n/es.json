@@ -1,4 +1,5 @@
 {
+  "league.refill_offer": "{n} boletos por {coins} monedas",
   "progression.title": "Carrera de saltador",
   "progression.level": "Nivel {n}",
   "progression.next_reward": "Próxima recompensa",

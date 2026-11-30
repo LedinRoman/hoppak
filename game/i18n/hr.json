@@ -1,4 +1,5 @@
 {
+  "league.refill_offer": "{n} ulaznice za {coins} novčića",
   "progression.title": "Karijera skakača",
   "progression.level": "Razina {n}",
   "progression.next_reward": "Sljedeća nagrada",

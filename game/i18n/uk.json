@@ -1,4 +1,5 @@
 {
+  "league.refill_offer": "{n} квитки за {coins} монет",
   "progression.title": "Кар’єра стрибуна",
   "progression.level": "Рівень {n}",
   "progression.next_reward": "Наступна нагорода",

@@ -1,4 +1,5 @@
 {
+  "league.refill_offer": "{n} билета за {coins} монет",
   "progression.title": "Карьера прыгуна",
   "progression.level": "Уровень {n}",
   "progression.next_reward": "Следующая награда",

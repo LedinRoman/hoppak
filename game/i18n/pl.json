@@ -1,4 +1,5 @@
 {
+  "league.refill_offer": "{n} bilety za {coins} monet",
   "progression.title": "Kariera skoczka",
   "progression.level": "Poziom {n}",
   "progression.next_reward": "Następna nagroda",

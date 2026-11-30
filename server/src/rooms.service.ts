@@ -5,7 +5,7 @@ import {
   STALE_MS, HERO_COUNT, MAPS, MAX_PLAYERS, NET_LW, Phase, PlayerInfo, RECONNECT_GRACE_MS, ROOM_IDLE_MS, SNAP_HZ, START_DELAY_MS, BREAK_RESTORE_MS,
 } from './protocol';
 import { setAccountKick } from './session-kick';
-import { RANKED_CUT_MS, RANKED_DURATION_MS, RANKED_SEATS, RANKED_START_DELAY_MS } from './ranked-rules';
+import { RANKED_CUT_MS, RANKED_DURATION_MS, RANKED_SEATS, RANKED_START_DELAY_MS, type RankedFinishEntry } from './ranked-rules';
 import type { RankedBot, RankedBotResult } from './ranked-bots';
 
 export type RankedEntrant = { ws: WebSocket & { sess: Sess }; id: string; session: string; name: string; kind: number };
@@ -40,6 +40,7 @@ export interface Player {
   /** Host client simulates this seat. No socket. */
   bot: boolean;
   rankedBotId?: number;
+  rankedFinish?: Pick<RankedFinishEntry, 'map' | 'cause' | 'durationMs'>;
   /** Profile id when the socket presented a bearer. Two seats of one account are not allowed. */
   accountId?: string;
   /** Hash of the bearer this socket logged in with. A newer login does not close itself. */
@@ -68,7 +69,7 @@ export interface Room {
     id: string; tier: number; cutAt: number; endsAt: number; dead: number[];
     timer?: NodeJS.Timeout; sim?: BotSimulator; simulated: number;
     results?: { round: number; ranking: RankingRow[]; ranked: true };
-    settle: (entries: { id: string; place: number }[], complete?: boolean, bots?: RankedBotResult[]) => Promise<Record<string, number>>;
+    settle: (entries: RankedFinishEntry[], complete?: boolean, bots?: RankedBotResult[]) => Promise<Record<string, number>>;
   };
 }
 
@@ -482,7 +483,7 @@ export class RoomsService implements OnModuleDestroy {
     this.pushRoom(r);
   }
 
-  private rankedDeath(r: Room, p: Player, why: string) {
+  private rankedDeath(r: Room, p: Player, why: string, disconnectedAt = 0) {
     if (p.dead || r.phase !== 'play') return;
     p.dead = true;
     const ranked = r.ranked!;
@@ -490,7 +491,12 @@ export class RoomsService implements OnModuleDestroy {
     const place = RANKED_SEATS - ranked.dead.length + 1;
     if (p.accountId) {
       const socket = p.ws;
-      void ranked.settle([{ id: p.accountId, place }], false).then(() => {
+      p.rankedFinish = {
+        map: r.map,
+        cause: disconnectedAt ? 'disconnect' : why,
+        durationMs: Math.max(0, Math.min(RANKED_DURATION_MS, (disconnectedAt || Date.now()) - r.startAt)),
+      };
+      void ranked.settle([{ id: p.accountId, place, ...p.rankedFinish }], false).then(() => {
         this.send(socket, 'ranked_rating', {});
       }).catch(error => this.log.error(error));
     }
@@ -529,7 +535,10 @@ export class RoomsService implements OnModuleDestroy {
     r.phase = 'results';
     r.touched = now;
     this.stopTimers(r);
-    const humans = ordered.flatMap((p, i) => p.accountId ? [{ id: p.accountId, place: i + 1 }] : []);
+    const humans = ordered.flatMap((p, i) => p.accountId ? [{
+      id: p.accountId, place: i + 1,
+      ...(p.rankedFinish ?? { map: r.map, cause: 'finish', durationMs: Math.max(0, Math.min(RANKED_DURATION_MS, now - r.startAt)) }),
+    }] : []);
     const bots = ordered.flatMap((p, i) => p.rankedBotId != null ? [{ id: p.rankedBotId, place: i + 1 }] : []);
     void ranked.settle(humans, true, bots).then(points => {
       const rows = ranking.map((row, i) => ({ ...row, points: points[ordered[i].accountId || ''] }));
@@ -559,7 +568,7 @@ export class RoomsService implements OnModuleDestroy {
   }
   private remove(r: Room, p: Player) {
     if (r.ranked) {
-      this.rankedDeath(r, p, 'left');
+      this.rankedDeath(r, p, 'left', p.offSince);
       this.byToken.delete(p.token);
       p.ws = null;
       this.pushRoom(r);

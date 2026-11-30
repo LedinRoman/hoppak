@@ -1,7 +1,7 @@
 import { HttpException, Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { setTimeout as delay } from 'node:timers/promises';
 import { RankedService } from './profile/ranked.service';
-import { RANKED_BOT_JOIN_MS, RANKED_SEARCH_MS, RANKED_SEATS } from './ranked-rules';
+import { RANKED_BOT_JOIN_MS, RANKED_SEARCH_MS, RANKED_SEATS, type RankedFinishEntry } from './ranked-rules';
 import type { RankedBotResult } from './ranked-bots';
 import { RankedEntrant, RoomsService } from './rooms.service';
 
@@ -68,7 +68,7 @@ export class RankedQueue implements OnModuleDestroy {
     return this.waiting.get(entry.id) === entry && entry.ws.readyState === 1 && !entry.ws.sess.room;
   }
 
-  private async settle(id: string, entries: { id: string; place: number }[], complete = true, bots?: RankedBotResult[]) {
+  private async settle(id: string, entries: RankedFinishEntry[], complete = true, bots?: RankedBotResult[]) {
     for (let attempt = 0; ; attempt++) {
       try { return await this.ranks.finish(id, entries, complete, bots); }
       catch (error) {

@@ -1,4 +1,5 @@
 {
+  "league.refill_offer": "{n} tiket seharga {coins} koin",
   "progression.title": "Karier Pelompat",
   "progression.level": "Level {n}",
   "progression.next_reward": "Hadiah berikutnya",

@@ -1,3 +1,5 @@
+export type RankedFinishEntry = { id: string; place: number; map?: string; cause?: string; durationMs?: number };
+
 export const RANKED_TIERS = ['wood', 'stone', 'copper', 'silver', 'gold', 'diamond'] as const;
 export const RANKED_MINIMUMS = [1000, 1150, 1350, 1600, 1900, 2250] as const;
 export const RANKED_POINT_STEP = 5;

@@ -1,4 +1,5 @@
 {
+  "league.refill_offer": "ตั๋ว {n} ใบ ราคา {coins} เหรียญ",
   "progression.title": "เส้นทางนักกระโดด",
   "progression.level": "เลเวล {n}",
   "progression.next_reward": "รางวัลถัดไป",

@@ -1,4 +1,5 @@
 {
+  "league.refill_offer": "코인 {coins}개로 티켓 {n}장",
   "progression.title": "점퍼 커리어",
   "progression.level": "레벨 {n}",
   "progression.next_reward": "다음 보상",

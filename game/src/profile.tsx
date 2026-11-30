@@ -1545,6 +1545,15 @@ var PROFILE: any = (function () {
   };
   P.leaderboard = function (map: string) { return profileFeature("/api/profile/leaderboard?map=" + encodeURIComponent(map)); };
   P.ranked = function () { return profileFeature("/api/profile/ranked", {}); };
+  P.refillRanked = function (day: string) {
+    const owner = profileId();
+    return enqueue(async function () {
+      if (!owner || owner !== profileId()) return { ok: false, data: null };
+      const res = await profileFeature("/api/profile/ranked/refill", { owner, day });
+      if (res.ok && res.data?.profile) applyProfile(res.data.profile);
+      return res;
+    });
+  };
   P.rankedMinimums = function () { return req("GET", "/api/profile/ranked/minimums"); };
   P.social = function (action?: string, body?: any) {
     return profileFeature("/api/profile/social" + (action ? "/" + action : ""), body);

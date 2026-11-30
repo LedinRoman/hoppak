@@ -1,4 +1,5 @@
 {
+  "league.refill_offer": "{n} billetter for {coins} mynter",
   "progression.title": "Hopperkarriere",
   "progression.level": "Nivå {n}",
   "progression.next_reward": "Neste belønning",

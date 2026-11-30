@@ -1,4 +1,5 @@
 {
+  "league.refill_offer": "{n} billetter for {coins} mønter",
   "progression.title": "Springerkarriere",
   "progression.level": "Niveau {n}",
   "progression.next_reward": "Næste belønning",

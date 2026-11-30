@@ -1,4 +1,5 @@
 {
+  "league.refill_offer": "{n} بلیت به قیمت {coins} سکه",
   "progression.title": "مسیر پرش‌گر",
   "progression.level": "سطح {n}",
   "progression.next_reward": "پاداش بعدی",

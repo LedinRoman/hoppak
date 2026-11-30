@@ -1,4 +1,5 @@
 {
+  "league.refill_offer": "{coins} jetona {n} bilet",
   "progression.title": "Atlayıcı Kariyeri",
   "progression.level": "Seviye {n}",
   "progression.next_reward": "Sıradaki ödül",

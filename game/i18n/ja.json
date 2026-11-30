@@ -1,4 +1,5 @@
 {
+  "league.refill_offer": "{coins}コインでチケット{n}枚",
   "progression.title": "ジャンパーのキャリア",
   "progression.level": "レベル{n}",
   "progression.next_reward": "次の報酬",

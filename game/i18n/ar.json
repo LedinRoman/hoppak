@@ -1,4 +1,5 @@
 {
+  "league.refill_offer": "{n} تذاكر مقابل {coins} عملة",
   "progression.title": "مسيرة القافز",
   "progression.level": "المستوى {n}",
   "progression.next_reward": "المكافأة التالية",

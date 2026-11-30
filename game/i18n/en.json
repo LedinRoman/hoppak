@@ -1,4 +1,5 @@
 {
+  "league.refill_offer": "{n} tickets for {coins} coins",
   "progression.title": "Jumper Career",
   "progression.level": "Level {n}",
   "progression.next_reward": "Next reward",

@@ -1,4 +1,5 @@
 {
+  "league.refill_offer": "{n} lippua, {coins} kolikkoa",
   "progression.title": "Hyppääjän ura",
   "progression.level": "Taso {n}",
   "progression.next_reward": "Seuraava palkinto",

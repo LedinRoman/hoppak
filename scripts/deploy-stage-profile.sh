@@ -27,7 +27,7 @@ latest=$(docker exec hs-postgres sh -ec '
     -c "SELECT name FROM migrations ORDER BY id DESC LIMIT 1"
 ')
 case "$latest" in
-  StartBoostAndConsumablePurchases1795720000000|Coolant1795730000000|FriendsAndRunStats1795740000000|RankedLeagues1795750000000|RankedPointLosses1795760000000|RankedGroupsOfHundred1795770000000|RankedRatingStep1795780000000|RankedLeagueBots1795790000000|RankedGroupOccupancy1795800000000|PlayerEncyclopedia1795810000000|DailyTaskCatalog1795820000000|PlayerDailyTasks1795820100000|GameTranslationLocales1795830000000|DailyTaskRewards1795840000000|ScopedDailyTaskAssignments1795850000000|HeroAbilityTranslations1795860000000|DailyTaskTranslations1795870000000|PlayerFeedback1795880000000|PlayerRegistrationUtm1795890000000|PlayerReferrals1795900000000|PlayerTutorial1795910000000|DailyTaskEligibility1795920000000|StartingBonusReservations1795930000000|ShopAdClicks1795940000000|ImproveGameTranslations1795950000000|PlayerProgression1795960000000) ;;
+  StartBoostAndConsumablePurchases1795720000000|Coolant1795730000000|FriendsAndRunStats1795740000000|RankedLeagues1795750000000|RankedPointLosses1795760000000|RankedGroupsOfHundred1795770000000|RankedRatingStep1795780000000|RankedLeagueBots1795790000000|RankedGroupOccupancy1795800000000|PlayerEncyclopedia1795810000000|DailyTaskCatalog1795820000000|PlayerDailyTasks1795820100000|GameTranslationLocales1795830000000|DailyTaskRewards1795840000000|ScopedDailyTaskAssignments1795850000000|HeroAbilityTranslations1795860000000|DailyTaskTranslations1795870000000|PlayerFeedback1795880000000|PlayerRegistrationUtm1795890000000|PlayerReferrals1795900000000|PlayerTutorial1795910000000|DailyTaskEligibility1795920000000|StartingBonusReservations1795930000000|ShopAdClicks1795940000000|ImproveGameTranslations1795950000000|PlayerProgression1795960000000|RankedRefillsAndTelemetry1795970000000) ;;
   *) echo "Unexpected staging migration: $latest" >&2; exit 1 ;;
 esac
 
@@ -75,6 +75,9 @@ SELECT member.player_id, badges.tier
 FROM activation CROSS JOIN ranked_player member
 CROSS JOIN LATERAL generate_series(0, member.tier) AS badges(tier)
 ON CONFLICT DO NOTHING;
+INSERT INTO game_settings (key, value, updated_by)
+VALUES ('ranked_ticket_refill', '{"enabled":true}', 'staging-deploy')
+ON CONFLICT (key) DO NOTHING;
 COMMIT;
 SELECT objective, count(*) AS variants FROM daily_task_catalog GROUP BY objective ORDER BY objective;
 SELECT count(*) AS tasks, min(id) AS first_id, max(id) AS last_id,

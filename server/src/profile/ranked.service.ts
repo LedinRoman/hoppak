@@ -10,7 +10,8 @@ import { leagueBots, moveLeagueBots, type LeagueBot } from './ranked-bot-leagues
 import {
   RANKED_BOARD_PLACES, RANKED_CYCLE_MS, RANKED_DEMOTION, RANKED_GROUP_CAP,
   RANKED_MINIMUMS, RANKED_POINT_STEP, RANKED_PROMOTION,
-  RANKED_SEATS, RANKED_TICKETS, RANKED_THRESHOLDS, RANKED_TIERS, rankedMovement, rankedPoints,
+  RANKED_SEATS, RANKED_TICKETS, RANKED_THRESHOLDS, RANKED_TIERS, RANKED_DURATION_MS,
+  rankedMovement, rankedPoints, type RankedFinishEntry,
 } from '../ranked-rules';
 
 type Member = {
@@ -28,7 +29,10 @@ type LeagueClock = {
   cycle: number; current: number; day: string; next_day: string;
   seed: number | null;
   progression: boolean;
+  ticketRefills: boolean;
 };
+const REFILL_COINS = 50;
+const REFILL_TICKETS = 3;
 const REQUIRED_MAPS = Object.fromEntries(MAP_IDS.slice(1).map(map => [`map:${map}`, 1]));
 const STANDINGS_ORDER = 'rating DESC, cycle_wins DESC, cycle_places::float / NULLIF(cycle_matches, 0) NULLS LAST, member.player_id';
 
@@ -89,10 +93,12 @@ export class RankedService {
     const [cycle] = await em.query(`SELECT number, (SELECT value FROM game_settings
       WHERE key IN ('ranked_bots', 'ranked_stage_bots') ORDER BY key LIMIT 1) AS value,
       EXISTS (SELECT FROM game_settings WHERE key = $1
-        AND value @> '{"enabled":true}'::jsonb AND updated_at <= statement_timestamp()) AS progression
+        AND value @> '{"enabled":true}'::jsonb AND updated_at <= statement_timestamp()) AS progression,
+      EXISTS (SELECT FROM game_settings WHERE key = 'ranked_ticket_refill'
+        AND value @> '{"enabled":true}'::jsonb) AS ticket_refills
       FROM ranked_cycle WHERE singleton`, [PROGRESSION_SETTING]);
     return {
-      ...time, cycle: cycle.number, progression: cycle.progression,
+      ...time, cycle: cycle.number, progression: cycle.progression, ticketRefills: cycle.ticket_refills,
       seed: Number.isSafeInteger(cycle.value?.seed) ? cycle.value.seed : null,
     };
   }
@@ -264,6 +270,37 @@ export class RankedService {
     return RANKED_TICKETS - (member.ticket_day === day ? member.tickets_used : 0);
   }
 
+  private async refillUsed(em: EntityManager, playerId: string, day: string): Promise<boolean> {
+    const [row] = await em.query(`SELECT EXISTS (
+      SELECT FROM ranked_ticket_refill refill JOIN player p ON p.id = refill.player_id
+      WHERE refill.ticket_day = $2 AND (p.id = $1 OR p.merged_into = $1)
+    ) AS used`, [playerId, day]);
+    return row.used;
+  }
+
+  refill(id: string, expectedDay: unknown) {
+    return this.transact(async em => {
+      const time = await this.prepare(em);
+      if (!time.ticketRefills) rankedError('RANKED_REFILL_UNAVAILABLE', HttpStatus.NOT_FOUND);
+      if (time.day !== expectedDay) rankedError('RANKED_REFILL_DAY_CHANGED');
+      const { member } = await this.member(em, id, time);
+      // Use the same player-row lock as the wallet and Telegram-merge transactions.
+      const [wallet] = await em.query('SELECT coins FROM player WHERE id = $1 AND merged_into IS NULL FOR NO KEY UPDATE', [id]);
+      if (!wallet) rankedError('RANKED_UNAVAILABLE');
+      const tickets = this.tickets(member, time.day);
+      if (await this.refillUsed(em, id, time.day)) return { tickets, alreadyRefilled: true };
+      if (time.current !== time.cycle) rankedError('RANKED_ROLLOVER');
+      if (member.active_match) rankedError('RANKED_ACTIVE');
+      if (tickets !== 0) rankedError('RANKED_REFILL_TICKETS_REMAIN');
+      if (wallet.coins < REFILL_COINS) rankedError('NOT_ENOUGH_COINS');
+      await em.query(`INSERT INTO ranked_ticket_refill (player_id, ticket_day, coins, tickets)
+        VALUES ($1, $2, $3, $4)`, [id, time.day, REFILL_COINS, REFILL_TICKETS]);
+      await em.query('UPDATE player SET coins = coins - $2 WHERE id = $1', [id, REFILL_COINS]);
+      await em.query('UPDATE ranked_player SET tickets_used = tickets_used - $2 WHERE player_id = $1', [id, REFILL_TICKETS]);
+      return { tickets: REFILL_TICKETS, alreadyRefilled: false };
+    });
+  }
+
   registerUnlocked(id: string, purchases: Record<string, number>) {
     if (!this.enabled || Object.keys(REQUIRED_MAPS).some(key => !purchases[key])) return Promise.resolve();
     return this.transact(async em => {
@@ -292,9 +329,12 @@ export class RankedService {
       const demotions = entries.filter(entry => entry.movement < 0).slice(-RANKED_BOARD_PLACES);
       const bottom = member.tier === 0 ? entries.slice(-RANKED_BOARD_PLACES) : undefined;
       const leaderCount = bottom || demotions.length ? RANKED_BOARD_PLACES : 10;
+      const tickets = this.tickets(member, time.day);
+      const refill = time.ticketRefills && !tickets && !member.active_match &&
+        !(await this.refillUsed(em, id, time.day)) ? { day: time.day, coins: REFILL_COINS, tickets: REFILL_TICKETS } : null;
       return {
         tier: RANKED_TIERS[member.tier], group: member.group_no, rating: member.rating,
-        tickets: this.tickets(member, time.day), ticketLimit: RANKED_TICKETS,
+        tickets, ticketLimit: RANKED_TICKETS, refill,
         ticketsResetAt: Date.parse(time.next_day + 'T00:00:00Z'), cycleEndsAt: (time.cycle + 1) * RANKED_CYCLE_MS,
         cycleUpdating: time.cycle !== time.current,
         minimums: RANKED_THRESHOLDS,
@@ -415,7 +455,7 @@ export class RankedService {
     });
   }
 
-  finish(matchId: string, entries: { id: string; place: number }[], complete = true, bots: RankedBotResult[] = []) {
+  finish(matchId: string, entries: RankedFinishEntry[], complete = true, bots: RankedBotResult[] = []) {
     return this.transact(async em => {
       await this.prepare(em);
       const [match] = await em.query('SELECT tier, closed_at, bot_ids FROM ranked_match WHERE id = $1', [matchId]);
@@ -438,8 +478,13 @@ export class RankedService {
         const settled = byId.get(entry.id)!.points;
         if (settled !== null) { result[entry.id] = settled; continue; }
         const points = rankedPoints(match.tier, entry.place);
-        await em.query('UPDATE ranked_match_player SET place = $3, points = $4 WHERE match_id = $1 AND player_id = $2',
-          [matchId, entry.id, entry.place, points]);
+        const map = (MAP_IDS as readonly string[]).includes(entry.map ?? '') ? entry.map : null;
+        const cause = typeof entry.cause === 'string' && /^[a-z0-9:_-]{1,32}$/.test(entry.cause) ? entry.cause : null;
+        const duration = Number.isInteger(entry.durationMs) && entry.durationMs! >= 0 && entry.durationMs! <= RANKED_DURATION_MS
+          ? entry.durationMs : null;
+        await em.query(`UPDATE ranked_match_player SET place = $3, points = $4, map_id = $5,
+          exit_cause = $6, active_duration_ms = $7 WHERE match_id = $1 AND player_id = $2`,
+        [matchId, entry.id, entry.place, points, map, cause, duration]);
         const [updated, count] = await em.query(`UPDATE ranked_player SET active_match = NULL, rating = rating + $2, cycle_matches = cycle_matches + 1,
           cycle_places = cycle_places + $3, cycle_wins = cycle_wins + CASE WHEN $3 = 1 THEN 1 ELSE 0 END
           WHERE player_id = $1 AND active_match = $4 RETURNING player_id`, [entry.id, points, entry.place, matchId]);

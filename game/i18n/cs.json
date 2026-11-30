@@ -1,4 +1,5 @@
 {
+  "league.refill_offer": "{n} lístky za {coins} mincí",
   "progression.title": "Kariéra skokana",
   "progression.level": "Úroveň {n}",
   "progression.next_reward": "Další odměna",

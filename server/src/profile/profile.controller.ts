@@ -141,6 +141,19 @@ export class ProfileController {
     return { ok: true, ranked: await this.rankedService.status(player.id) };
   }
 
+  @Post('profile/ranked/refill')
+  @Header('Cache-Control', 'no-store')
+  async refillRanked(@Req() req: Request, @Headers('authorization') auth?: string,
+    @Body() body?: { owner?: string; day?: string }) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    if (body?.owner !== player.id) throw new HttpException({ ok: false, error: 'PROFILE_CHANGED' }, HttpStatus.CONFLICT);
+    if (!this.rankedService) throw new HttpException({ ok: false, error: 'RANKED_UNAVAILABLE' }, HttpStatus.SERVICE_UNAVAILABLE);
+    const refill = await this.rankedService.refill(player.id, body.day);
+    const updated = await this.profiles.playerFromRequest(bearer, cookie);
+    return { ok: true, ...refill, profile: this.profiles.toPublic(updated.player) };
+  }
+
   /**
    * Client heartbeat (every ~25 s while the game is visible) and exit beacon (pagehide).
    * A rotated-out token gets 409 DEVICE_REPLACED here, so the first device learns about a takeover quickly.

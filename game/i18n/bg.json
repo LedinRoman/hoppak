@@ -1,4 +1,5 @@
 {
+  "league.refill_offer": "{n} билета за {coins} монети",
   "progression.title": "Кариера на скачача",
   "progression.level": "Ниво {n}",
   "progression.next_reward": "Следваща награда",

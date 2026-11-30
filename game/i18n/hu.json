@@ -1,4 +1,5 @@
 {
+  "league.refill_offer": "{n} jegy {coins} érméért",
   "progression.title": "Ugrókarrier",
   "progression.level": "{n}. szint",
   "progression.next_reward": "Következő jutalom",

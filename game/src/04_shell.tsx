@@ -99,6 +99,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var dailyClaimError: { key: string; until: number } | null = null;
   var leagueData: any = null, leagueOwner = "", leagueLoading = false, leagueError = "", leagueRefreshAt = 0;
   var leagueRows: any[] = [], leagueRefreshPending = false;
+  let leagueRefilling = false, leagueRefillMessage = "";
   var leagueScroll = 0, leagueScrollMax = 0, leagueListTop = 0, leagueListBottom = 0;
   var leagueDrag: { y: number; start: number; moved: boolean } | null = null;
   var leagueThresholds: Record<string, number> | null = null, leagueThresholdsLoading = false;
@@ -2283,9 +2284,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     return currentLeagueTheme() ? UI_IMGS["menu_league_" + leagueData.tier] : undefined;
   }
   function loadLeague() {
-    if (leagueLoading) return;
+    if (leagueLoading || leagueRefilling) return;
     var owner = profileOwner();
-    if (owner !== leagueOwner) { leagueData = null; leagueRows = []; leagueOwner = owner; }
+    if (owner !== leagueOwner) { leagueData = null; leagueRows = []; leagueOwner = owner; leagueRefillMessage = ""; }
     leagueLoading = true;
     leagueError = "";
     leagueRefreshAt = Date.now() + (leagueData?.cycleUpdating ? 3000 : 10000);
@@ -2307,10 +2308,33 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (refresh && phase === "league") loadLeague();
     });
   }
+  async function refillLeagueTickets() {
+    const offer = leagueData?.refill;
+    const owner = profileOwner();
+    if (!offer || owner !== leagueOwner || leagueLoading || leagueRefilling || save.coins < offer.coins) return;
+    leagueRefilling = true;
+    leagueRefillMessage = "";
+    try {
+      const res = await PROFILE.refillRanked(offer.day).catch(() => null);
+      if (owner !== profileOwner() || owner !== leagueOwner) return;
+      if (res?.ok && res.data) {
+        leagueData.tickets = res.data.tickets;
+        leagueData.refill = null;
+      } else {
+        leagueRefillMessage = res?.data?.error === "NOT_ENOUGH_COINS"
+          ? t("shop.need", { n: Math.max(0, offer.coins - save.coins) }) : t("league.unavailable");
+      }
+    } finally {
+      leagueRefilling = false;
+      if (phase === "league") loadLeague();
+    }
+  }
+
   function leagueTap(id: string) {
     if (id === "league:back") goMenu();
     else if (id === "league:cancel") { NET.cancelRanked(); loadLeague(); }
     else if (id === "league:retry") loadLeague();
+    else if (id === "league:refill") refillLeagueTickets();
     else if (id === "league:search" && leagueData && leagueData.tickets && !leagueError && !leagueCycleUpdating(leagueData, Date.now())) {
       chooseRunBonuses(t('league.play'), NET.searchRanked);
     }
@@ -2396,12 +2420,30 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       btn("league:cancel", x + 20, y + 34, 112, 22, C.navy, t('league.cancel'));
       return;
     }
-    if (data.tickets && !leagueError && !cycleUpdating) btn("league:search", x, y, 152, 25, C.mint, t('league.play'), INK);
-    else {
+    if (data.tickets && !leagueError && !cycleUpdating) {
+      btn("league:search", x, y, 152, 25, C.mint, t('league.play'), INK);
+    } else if (data.refill && !leagueError && !cycleUpdating) {
+      drawTiny(ctx, t("league.no_tickets"), LW / 2, y + 1, TYPECOL.primary, "center", 146);
+      y += 10;
+      const { tickets, coins } = data.refill;
+      const offer = t("league.refill_offer", { n: tickets, coins });
+      if (leagueRefilling || save.coins < coins) {
+        box(ctx, x, y, 152, 25, C.navy, C.cream);
+        drawText(ctx, leagueRefilling ? "…" : offer, LW / 2, y + 5, TYPECOL.muted, TYPE.M, "center", 142);
+        if (!leagueRefilling) drawTiny(ctx, t("shop.need", { n: coins - save.coins }), LW / 2, y + 15,
+          TYPECOL.muted, "center", 142);
+      } else {
+        btn("league:refill", x, y, 152, 25, C.gold, offer, TYPECOL.ink, TYPE.M, C.gold);
+      }
+    } else {
       box(ctx, x, y, 152, 25, C.navy, C.cream);
       drawText(ctx, cycleUpdating ? t('league.rollover') : (leagueError || t('league.no_tickets')), LW / 2, y + 9, TYPECOL.muted, TYPE.M, "center");
     }
     y += 29;
+    if (leagueRefillMessage) {
+      drawTiny(ctx, leagueRefillMessage, x + 5, y, TYPECOL.danger, "left", 142);
+      y += 9;
+    }
     if (NET.err && !(cycleUpdating && NET.err === t('league.rollover'))) {
       drawTiny(ctx, NET.err.slice(0, 34), x + 5, y, TYPECOL.danger, "left");
       y += 9;
@@ -2761,7 +2803,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }, id);
     return ok;
   }
-  function menuFrame(hasInvite: boolean) {
+  function menuFrame() {
     var top = menuTop();
     var bot = Math.round(insetBottomUiCss() / Math.max(0.01, cssScale || 1));
     /* ИГРАТЬ keeps the prod 34px button and at least 10px of air. Squeeze the logo and the grid, not these gaps. */
@@ -2783,20 +2825,16 @@ function startHoppak(canvas: HTMLCanvasElement): any {
        Telegram safe-area + content-safe-area insets on a phone used to leave platY - cellH
        <= tagBot, so demoHop's room was clamped to 0. Squeeze the logo/grid first, then
        shrink the hero to a smaller whole device-px size rather than killing the hop. */
-    var inviteSpace = hasInvite ? inviteNoticeHeight + 4 : 0;
-    function gap() { return L.platY - (L.tagBot + 2 + inviteSpace); }
+    function gap() { return L.platY - (L.tagBot + 2); }
     function need() { var f = heroFitHop(1000); return f.h + 26; }
     if (gap() < need()) { logoSc = TYPE.L; L = stack(); }
     if (gap() < need()) { gridGap = 2; pickH = 20; L = stack(); }
-    var inviteY = hasInvite ? Math.min(L.tagBot + 2, L.pickY - inviteNoticeHeight - 4) : null;
-    var previewTop = inviteY == null ? L.tagBot + 2 : inviteY + inviteSpace;
-    var previewFits = !hasInvite || L.platY - previewTop >= 16;
-    var g = Math.max(16, L.platY - previewTop);
-    var fit = heroFitHop(g);
+    var previewTop = L.tagBot + 2;
+    var fit = heroFitHop(Math.max(16, gap()));
     var hopRoom = fit.hop;
     return {
       top: top, bot: bot, logoY: L.logoY, logoSc: logoSc, tagY: L.tagY, tagBot: L.tagBot,
-      inviteY: inviteY, previewTop: previewTop, previewFits: previewFits,
+      previewTop: previewTop,
       platY: L.platY, heroTop: L.platY - fit.h - hopRoom, heroSc: fit.sc, heroK: fit.k, heroH: fit.h, hopRoom: hopRoom,
       pickY: L.pickY, pickH: pickH, playY: L.playY, playH: playH,
       gridY: L.gridY, gridH: gridH, gridGap: gridGap, tabY: L.tabY, tabH: tabH, playGap: playGap
@@ -2807,15 +2845,18 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     dimView(ctx, "rgba(18,14,44,0.06)");
     var x = colX();
     const invite = visibleInviteNotice();
-    var L = menuFrame(!!invite);
+    var L = menuFrame();
+    // Give the invite the title area on short screens so the hero keeps its full jump.
+    const inviteY = invite ? Math.max(L.top + CHIP + 3,
+      Math.min(L.tagBot + 2, Math.floor(L.heroTop) - inviteNoticeHeight - 3)) : null;
     var logoKey = (L.logoSc === TYPE.XL && uiImgReady("menu_logo_x2")) ? "menu_logo_x2" : (uiImgReady("menu_logo") ? "menu_logo" : "");
     var logoW = logoKey === "menu_logo_x2" ? 136 : logoKey === "menu_logo" ? 68 : bigWidth(t('menu.title'), L.logoSc);
     var logoH = logoKey === "menu_logo_x2" ? 30 : logoKey === "menu_logo" ? 15 : 7 * L.logoSc;
     var logoX = Math.round((LW - logoW) / 2);
     /* Anchor the logo above the existing tagline so hop room / hero / platform stay as they are. */
     var logoY = logoKey ? L.tagY - 3 - logoH : L.logoY;
-    const showLogo = L.inviteY == null || logoY + logoH <= L.inviteY;
-    const showTag = L.inviteY == null || L.tagBot <= L.inviteY;
+    const showLogo = inviteY == null || logoY + logoH <= inviteY || logoY >= inviteY + inviteNoticeHeight;
+    const showTag = inviteY == null || L.tagBot <= inviteY || L.tagY >= inviteY + inviteNoticeHeight;
     if (showLogo) {
       if (logoKey) drawUiPx(ctx, logoKey, logoX, logoY, 1);
       else drawBig(ctx, t('menu.title'), LW / 2, L.logoY, TITLE.face, L.logoSc, "center", TITLE.outline, TITLE.shadow);
@@ -2834,19 +2875,17 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var sub = M.goal && bestM < M.goal
       ? t('menu.map_progress', { name: M.name, n: bestM, goal: M.goal })
       : t('menu.map_best', { name: M.name, n: bestM });
-    if (L.previewFits) {
-      var platY = L.platY;
-      var mPlatW = menuPlatW(L.heroSc), mPlatX = Math.round(LW / 2 - mPlatW / 2), mPlatH = menuPlatBelow();
-      drawMenuPlat(mPlatX, platY, mPlatW);
-      var heroId = (CHARS[save.char] || CHARS[0]).id;
-      var mh = demoHop(lookNow(), L.hopRoom), hop = mh.hop, pose = mh.pose;
-      var heroY = platY - 16 * L.heroSc - hop;
-      drawJumper(ctx, jumperXForCenter(LW / 2, heroId, pose, L.heroSc), heroY, lookNow(), 1, pose, ui % 170 < 6, true, L.heroSc, true);
-      lastHop = { where: "menu", hop: hop, room: L.hopRoom, sc: L.heroSc, k: L.heroK, h: L.heroH, platY: platY, budget: platY - L.previewTop, platW: mPlatW };
-      markBox("hero", LW / 2 - 18, platY - hop - L.heroH, 36, L.heroH);
-      markBox("plat", mPlatX, platY, mPlatW, mPlatH);
-    }
-    if (invite && L.inviteY != null) drawInviteNotice(invite, L.inviteY);
+    var platY = L.platY;
+    var mPlatW = menuPlatW(L.heroSc), mPlatX = Math.round(LW / 2 - mPlatW / 2), mPlatH = menuPlatBelow();
+    drawMenuPlat(mPlatX, platY, mPlatW);
+    var heroId = (CHARS[save.char] || CHARS[0]).id;
+    var mh = demoHop(lookNow(), L.hopRoom), hop = mh.hop, pose = mh.pose;
+    var heroY = platY - 16 * L.heroSc - hop;
+    drawJumper(ctx, jumperXForCenter(LW / 2, heroId, pose, L.heroSc), heroY, lookNow(), 1, pose, ui % 170 < 6, true, L.heroSc, true);
+    lastHop = { where: "menu", hop: hop, room: L.hopRoom, sc: L.heroSc, k: L.heroK, h: L.heroH, platY: platY, budget: platY - L.previewTop, platW: mPlatW };
+    markBox("hero", LW / 2 - 18, platY - hop - L.heroH, 36, L.heroH);
+    markBox("plat", mPlatX, platY, mPlatW, mPlatH);
+    if (invite && inviteY != null) drawInviteNotice(invite, inviteY);
     var pickW = 120;
     var pickX = x + Math.round((152 - pickW) / 2);
     var pickSt = pressId === "hero:menu" ? "pressed" : "idle";
