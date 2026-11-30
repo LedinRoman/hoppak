@@ -1,4 +1,12 @@
 {
+  "progression.title": "مسيرة القافز",
+  "progression.level": "المستوى {n}",
+  "progression.next_reward": "المكافأة التالية",
+  "progression.max": "أعلى مستوى",
+  "progression.badges": "شارات الدوريات",
+  "progression.rewards": "مكافآت المستويات",
+  "progression.next_page": "الصفحة التالية",
+  "progression.prev_page": "الصفحة السابقة",
   "league.next_cut": "الإقصاء التالي",
   "league.match_end": "نهاية المباراة",
   "daily.refresh_in": "التجديد خلال {time}",

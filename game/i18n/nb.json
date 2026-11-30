@@ -1,4 +1,12 @@
 {
+  "progression.title": "Hopperkarriere",
+  "progression.level": "Nivå {n}",
+  "progression.next_reward": "Neste belønning",
+  "progression.max": "Maksnivå",
+  "progression.badges": "Ligamerker",
+  "progression.rewards": "Nivåbelønninger",
+  "progression.next_page": "Neste side",
+  "progression.prev_page": "Forrige side",
   "league.next_cut": "Neste utslagning",
   "league.match_end": "Kampslutt",
   "daily.refresh_in": "Nye oppdrag om {time}",

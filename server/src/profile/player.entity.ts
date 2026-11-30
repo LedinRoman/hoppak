@@ -79,6 +79,9 @@ export class Player {
   get previousTokenAt(): Date | null { return this.auth ? this.auth.previousTokenAt : null; }
   set previousTokenAt(v: Date | null) { if (v != null || this.auth) this.ensureAuth().previousTokenAt = v; }
 
+  get xpTotal(): number { return this.stats?.xpTotal ?? 0; }
+  set xpTotal(v: number) { this.ensureStats().xpTotal = v; }
+
   get best(): number { return this.stats ? this.stats.best : 0; }
   set best(v: number) { this.ensureStats().best = v; }
   get campaign(): { best: Record<string, number> } { return this.stats ? this.stats.campaign : { best: {} }; }

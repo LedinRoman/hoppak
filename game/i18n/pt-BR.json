@@ -1,4 +1,12 @@
 {
+  "progression.title": "Carreira de saltador",
+  "progression.level": "Nível {n}",
+  "progression.next_reward": "Próxima recompensa",
+  "progression.max": "Nível máximo",
+  "progression.badges": "Insígnias de liga",
+  "progression.rewards": "Recompensas de nível",
+  "progression.next_page": "Próxima página",
+  "progression.prev_page": "Página anterior",
   "league.next_cut": "Próxima eliminação",
   "league.match_end": "Fim da partida",
   "daily.refresh_in": "Renovam em {time}",

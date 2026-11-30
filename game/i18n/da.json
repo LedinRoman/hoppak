@@ -1,4 +1,12 @@
 {
+  "progression.title": "Springerkarriere",
+  "progression.level": "Niveau {n}",
+  "progression.next_reward": "Næste belønning",
+  "progression.max": "Maks. niveau",
+  "progression.badges": "Ligamærker",
+  "progression.rewards": "Niveaubelønninger",
+  "progression.next_page": "Næste side",
+  "progression.prev_page": "Forrige side",
   "league.next_cut": "Næste eliminering",
   "league.match_end": "Kampens slutning",
   "daily.refresh_in": "Nye opgaver om {time}",

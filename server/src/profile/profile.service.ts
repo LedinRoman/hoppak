@@ -1,4 +1,4 @@
-import { HttpException, HttpStatus, Injectable, Optional } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable, OnModuleInit, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository } from 'typeorm';
 import { Player } from './player.entity';
@@ -21,6 +21,10 @@ import { SocialService } from './social.service';
 import { registrationUtm } from './registration-utm';
 import { creditReferral, registrationReferrer } from './referral';
 import { dailyTasks, dailyRunEvents, dailyProgressForRun } from './daily-tasks';
+import {
+  DAILY_XP, LEVEL_REWARDS, grantXp, mergedXpTotal, progressionStartedAt,
+  progressionSummary, readProgression, runXp, runXpReceipt,
+} from './progression';
 import {
   ITEM_PRICES, MAP_IDS, RUN_HEIGHT_MAX, WALLET_COINS_MAX, SECOND_LIFE_KEY, SECOND_LIFE_PRICE,
   START_BOOST_KEY, START_BOOST_PRICE, START_BOOST_HEIGHT, COOLANT_KEY, COOLANT_PRICE, CONSUMABLE_KEYS, consumableStock,
@@ -57,6 +61,7 @@ export type PublicProfile = {
   createdAt: string;
   telegramId: string | null;
   displayName: string;
+  progression?: ReturnType<typeof progressionSummary>;
   /** How this profile is signed in. Client must use this, not Telegram.WebApp. */
   auth: 'telegram' | 'guest';
 };
@@ -74,7 +79,8 @@ export type TelegramAuthResult = {
 };
 
 @Injectable()
-export class ProfileService {
+export class ProfileService implements OnModuleInit {
+  private progressionStartsAt: number | null = null;
   private ruleCache: { at: number; rows: PlausRule[] } | null = null;
   private ruleLoad: Promise<PlausRule[]> | null = null;
   private fallbackLogged = false;
@@ -88,6 +94,15 @@ export class ProfileService {
     @Optional() @InjectRepository(SuspiciousRun) private readonly suspicious?: Repository<SuspiciousRun>,
     @Optional() private readonly social?: SocialService,
   ) {}
+
+  async onModuleInit() {
+    const manager = this.players?.manager;
+    if (manager?.connection?.isInitialized) this.progressionStartsAt = await progressionStartedAt(manager);
+  }
+
+  private progressionActive(at = Date.now()): boolean {
+    return this.progressionStartsAt !== null && at >= this.progressionStartsAt;
+  }
 
   enabled(): boolean {
     return !!this.players;
@@ -128,6 +143,7 @@ export class ProfileService {
       telegramId: p.telegramId ? String(p.telegramId) : null,
       displayName: displayName(p.tg?.firstName ?? null, p.tg?.username ?? null, p.id),
       auth: p.telegramId ? 'telegram' : 'guest',
+      ...(this.progressionActive() ? { progression: progressionSummary(p.xpTotal) } : {}),
     };
   }
 
@@ -166,15 +182,61 @@ export class ProfileService {
       const tasks = await dailyTasks(em, fresh.id);
       const task = tasks.find(t => t.id === taskId && t.day === day);
       if (!task || task.progress < task.target) throw new HttpException('DAILY_TASK_NOT_READY', 409);
+      let xpGained = 0;
       if (!task.claimed) {
         if (fresh.coins + task.reward_coins > WALLET_COINS_MAX) throw new HttpException('WALLET_FULL', 409);
         await em.query('INSERT INTO daily_task_claim(player_id,task_day,task_id,coins) VALUES($1,$2,$3,$4)',
           [fresh.id, task.day, task.id, task.reward_coins]);
         fresh.coins += task.reward_coins;
-        await em.getRepository(Player).update(fresh.id, { coins: fresh.coins });
+        if (this.progressionActive()) {
+          xpGained = await grantXp(em, fresh.id, 'daily', `${task.day}:${task.id}`, DAILY_XP);
+          fresh.xpTotal += xpGained;
+        }
+        if (xpGained) await em.getRepository(Player).save(fresh);
+        else await em.getRepository(Player).update(fresh.id, { coins: fresh.coins });
         task.claimed = true;
       }
-      return { ok: true, tasks, profile: this.toPublic(fresh) };
+      return { ok: true, tasks, profile: this.toPublic(fresh), xpGained };
+    });
+  }
+
+  private requireProgression() {
+    if (!this.progressionActive()) {
+      throw new HttpException({ ok: false, error: 'PROGRESSION_UNAVAILABLE' }, HttpStatus.NOT_FOUND);
+    }
+    return this.requireDb();
+  }
+
+  async progression(player: Player) {
+    const { manager } = this.requireProgression();
+    return { ok: true, progression: await readProgression(manager, player.id) };
+  }
+
+  claimLevel(player: Player, level: unknown) {
+    const { manager } = this.requireProgression();
+    const reward = LEVEL_REWARDS.find(row => row.level === level);
+    if (!reward) throw new HttpException({ ok: false, error: 'INVALID_LEVEL' }, HttpStatus.BAD_REQUEST);
+    return manager.transaction(async em => {
+      const repo = em.getRepository(Player);
+      const fresh = await this.loadLocked(repo, player.id);
+      if (!fresh || fresh.mergedInto) throw new HttpException('PROFILE_UNAVAILABLE', HttpStatus.CONFLICT);
+      const progression = await readProgression(em, fresh.id);
+      const status = progression.rewards[reward.level - 2].status;
+      if (status === 'claimed') {
+        return { ok: true, alreadyClaimed: true, progression, profile: this.toPublic(fresh) };
+      }
+      if (status === 'locked') throw new HttpException({ ok: false, error: 'LEVEL_LOCKED' }, HttpStatus.CONFLICT);
+      if (fresh.coins + reward.coins > WALLET_COINS_MAX) {
+        throw new HttpException({ ok: false, error: 'WALLET_FULL' }, HttpStatus.CONFLICT);
+      }
+      fresh.coins += reward.coins;
+      if (reward.item) {
+        fresh.purchases = { ...fresh.purchases, [reward.item]: consumableStock(fresh.purchases, reward.item) + 1 };
+      }
+      await em.query(`INSERT INTO player_level_claim (player_id, level, coins, item) VALUES ($1, $2, $3, $4)`,
+        [fresh.id, reward.level, reward.coins, reward.item]);
+      await repo.update(fresh.id, { coins: fresh.coins, purchases: fresh.purchases });
+      return { ok: true, progression: await readProgression(em, fresh.id), profile: this.toPublic(fresh) };
     });
   }
 
@@ -576,7 +638,9 @@ export class ProfileService {
         const dup = await runRepo.findOne({ where: { playerId: fresh.id, runId } });
         if (dup) {
           return { awarded: dup.awarded, duplicate: true, limited: 'DUPLICATE', profile: this.toPublic(fresh),
-            dailyProgress: dup.finishedAt ? await progressForRun() : undefined };
+            dailyProgress: dup.finishedAt ? await progressForRun() : undefined,
+            xpGained: dup.finishedAt && em && this.progressionActive(dup.finishedAt.getTime())
+              ? await runXpReceipt(em, fresh.id, runId) : 0 };
         }
       }
 
@@ -598,7 +662,7 @@ export class ProfileService {
             }
           }
         }
-        return { awarded: 0, profile: this.toPublic(fresh), limited: 'REJECTED' };
+        return { awarded: 0, profile: this.toPublic(fresh), limited: 'REJECTED', xpGained: 0 };
       }
 
       const climbed = Math.max(0, claimedH - validated.startHeightM);
@@ -636,6 +700,9 @@ export class ProfileService {
         }
       }
 
+      const xpGained = em && runId && runRepo && !fresh.mergedInto && this.progressionActive(finishedAt.getTime())
+        ? await grantXp(em, fresh.id, 'run', runId, runXp(climbed)) : 0;
+      if (xpGained) fresh.xpTotal += xpGained;
       fresh.coins = (fresh.coins || 0) + awarded;
       if (climbed > 0) fresh.best = Math.max(fresh.best || 0, h);
       const mapId = typeof rawMap === 'string' && (MAP_IDS as readonly string[]).indexOf(rawMap) >= 0 ? rawMap : '';
@@ -648,6 +715,7 @@ export class ProfileService {
         profile: this.toPublic(fresh),
         limited: grant.limited,
         dailyProgress: await progressForRun(),
+        xpGained,
       };
     };
 
@@ -833,6 +901,9 @@ export class ProfileService {
           this.closeGuest(guest, existingByTg.id);
           const nextToken = this.rotateSession(existingByTg);
           await playerRepo.save(guest);
+          if (this.progressionActive()) {
+            existingByTg.xpTotal = await mergedXpTotal(playerRepo.manager, existingByTg.id);
+          }
           await playerRepo.save(existingByTg);
           return {
             token: nextToken,

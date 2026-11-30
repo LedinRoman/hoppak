@@ -86,6 +86,24 @@ export class ProfileController {
     return this.profiles.claimDaily(player, body?.day, body?.id);
   }
 
+  @Get('profile/progression')
+  @Header('Cache-Control', 'no-store')
+  async progression(@Req() req: Request, @Headers('authorization') auth?: string) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    return this.profiles.progression(player);
+  }
+
+  @Post('profile/progression/claim')
+  async claimLevel(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { level?: number; owner?: string }) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    if (body?.owner !== undefined && body.owner !== player.id) {
+      throw new HttpException({ ok: false, error: 'PROFILE_CHANGED' }, HttpStatus.CONFLICT);
+    }
+    return this.profiles.claimLevel(player, body?.level);
+  }
+
   @Get('profile/stats')
   @Header('Cache-Control', 'no-store')
   async stats(@Req() req: Request, @Headers('authorization') auth?: string) {

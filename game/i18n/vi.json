@@ -1,4 +1,12 @@
 {
+  "progression.title": "Sự nghiệp vận động viên nhảy",
+  "progression.level": "Cấp {n}",
+  "progression.next_reward": "Phần thưởng tiếp theo",
+  "progression.max": "Cấp tối đa",
+  "progression.badges": "Huy hiệu giải đấu",
+  "progression.rewards": "Thưởng theo cấp",
+  "progression.next_page": "Trang tiếp theo",
+  "progression.prev_page": "Trang trước",
   "league.next_cut": "Lần loại tiếp theo",
   "league.match_end": "Kết thúc trận",
   "daily.refresh_in": "Làm mới sau {time}",

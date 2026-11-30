@@ -1,4 +1,12 @@
 {
+  "progression.title": "जंपर का करियर",
+  "progression.level": "स्तर {n}",
+  "progression.next_reward": "अगला इनाम",
+  "progression.max": "अधिकतम स्तर",
+  "progression.badges": "लीग बैज",
+  "progression.rewards": "स्तर के इनाम",
+  "progression.next_page": "अगला पेज",
+  "progression.prev_page": "पिछला पेज",
   "league.next_cut": "अगली छंटनी",
   "league.match_end": "मैच का अंत",
   "daily.refresh_in": "नए काम {time} में",

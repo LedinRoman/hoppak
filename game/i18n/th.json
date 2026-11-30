@@ -1,4 +1,12 @@
 {
+  "progression.title": "เส้นทางนักกระโดด",
+  "progression.level": "เลเวล {n}",
+  "progression.next_reward": "รางวัลถัดไป",
+  "progression.max": "เลเวลสูงสุด",
+  "progression.badges": "ตราลีก",
+  "progression.rewards": "รางวัลเลเวล",
+  "progression.next_page": "หน้าถัดไป",
+  "progression.prev_page": "หน้าก่อนหน้า",
   "league.next_cut": "คัดออกครั้งถัดไป",
   "league.match_end": "จบการแข่งขัน",
   "daily.refresh_in": "รีเซ็ตใน {time}",

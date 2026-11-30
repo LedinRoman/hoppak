@@ -1,4 +1,12 @@
 {
+  "progression.title": "Karijera skakača",
+  "progression.level": "Razina {n}",
+  "progression.next_reward": "Sljedeća nagrada",
+  "progression.max": "Maks. razina",
+  "progression.badges": "Ligaške značke",
+  "progression.rewards": "Nagrade za razine",
+  "progression.next_page": "Sljedeća stranica",
+  "progression.prev_page": "Prethodna stranica",
   "league.next_cut": "Do ispadanja",
   "league.match_end": "Do kraja meča",
   "daily.refresh_in": "Obnova za {time}",

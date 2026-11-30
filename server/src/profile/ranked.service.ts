@@ -4,6 +4,7 @@ import { randomUUID } from 'crypto';
 import { DataSource, EntityManager } from 'typeorm';
 import { MAP_IDS } from './limits';
 import { displayName } from './display-name';
+import { PROGRESSION_SETTING, awardLeagueBadges, readLeagueBadges } from './progression';
 import { pickRankedBots, type RankedBot, type RankedBotResult, rankedBotCount, rankedBotRoster } from '../ranked-bots';
 import { leagueBots, moveLeagueBots, type LeagueBot } from './ranked-bot-leagues';
 import {
@@ -23,7 +24,11 @@ type Member = {
 };
 
 type LeagueGroup = Pick<Member, 'tier' | 'group_no'> & { departed?: number };
-type LeagueClock = { cycle: number; current: number; day: string; next_day: string; seed: number | null };
+type LeagueClock = {
+  cycle: number; current: number; day: string; next_day: string;
+  seed: number | null;
+  progression: boolean;
+};
 const REQUIRED_MAPS = Object.fromEntries(MAP_IDS.slice(1).map(map => [`map:${map}`, 1]));
 const STANDINGS_ORDER = 'rating DESC, cycle_wins DESC, cycle_places::float / NULLIF(cycle_matches, 0) NULLS LAST, member.player_id';
 
@@ -82,9 +87,14 @@ export class RankedService {
       FROM (SELECT statement_timestamp() AS ts) AS clock`, [RANKED_CYCLE_MS]);
     await em.query('INSERT INTO ranked_cycle (number) VALUES ($1) ON CONFLICT DO NOTHING', [time.current]);
     const [cycle] = await em.query(`SELECT number, (SELECT value FROM game_settings
-      WHERE key IN ('ranked_bots', 'ranked_stage_bots') ORDER BY key LIMIT 1) AS value
-      FROM ranked_cycle WHERE singleton`);
-    return { ...time, cycle: cycle.number, seed: Number.isSafeInteger(cycle.value?.seed) ? cycle.value.seed : null };
+      WHERE key IN ('ranked_bots', 'ranked_stage_bots') ORDER BY key LIMIT 1) AS value,
+      EXISTS (SELECT FROM game_settings WHERE key = $1
+        AND value @> '{"enabled":true}'::jsonb AND updated_at <= statement_timestamp()) AS progression
+      FROM ranked_cycle WHERE singleton`, [PROGRESSION_SETTING]);
+    return {
+      ...time, cycle: cycle.number, progression: cycle.progression,
+      seed: Number.isSafeInteger(cycle.value?.seed) ? cycle.value.seed : null,
+    };
   }
 
   private async syncBotGroups(em: EntityManager, seed: number | null, groups: LeagueGroup[]) {
@@ -200,6 +210,7 @@ export class RankedService {
       await em.query(`UPDATE ranked_player member SET tier = move.tier, group_no = move.group_no
         FROM unnest($1::uuid[], $2::smallint[], $3::int[]) AS move(id, tier, group_no)
         WHERE member.player_id = move.id`, [ids, movers.map(row => row.tier), destinations]);
+      if (time.progression) await awardLeagueBadges(em, movers.filter(row => row.tier > row.origin.tier));
     }
     if (time.seed !== null && botMoves.length) {
       changed.push(...await moveLeagueBots(em, time.seed, botMoves, await this.counts(em)));
@@ -210,7 +221,7 @@ export class RankedService {
     return { ...time, cycle: time.current };
   }
 
-  private async member(em: EntityManager, id: string, { day, seed }: LeagueClock) {
+  private async member(em: EntityManager, id: string, { day, seed, progression }: LeagueClock) {
     const [account] = await em.query('SELECT purchases FROM player WHERE id = $1 AND merged_into IS NULL', [id]);
     if (!account || Object.keys(REQUIRED_MAPS).some(key => !account.purchases[key])) {
       rankedError('RANKED_CAMPAIGN', HttpStatus.FORBIDDEN);
@@ -240,6 +251,7 @@ export class RankedService {
       const group = this.takeGroup(await this.counts(em), 0);
       [existing] = await em.query(`INSERT INTO ranked_player (player_id, group_no, ticket_day)
         VALUES ($1, $2, $3) RETURNING *, to_char(ticket_day, 'YYYY-MM-DD') AS ticket_day`, [id, group, day]);
+      if (progression) await awardLeagueBadges(em, [{ id, tier: 0 }]);
       const vacancy = vacancies.find(row => row.tier === 0 && row.group_no === group && row.departed);
       if (vacancy?.departed) vacancy.departed--;
       vacancies.push(existing!);
@@ -293,6 +305,7 @@ export class RankedService {
         entries: entries.filter(entry => entry.place <= leaderCount || entry.movement > 0 || entry.me),
         demotions,
         bottom,
+        ...(time.progression ? { badges: await readLeagueBadges(em, id) } : {}),
       };
     });
   }
@@ -373,6 +386,7 @@ export class RankedService {
         await em.query(`INSERT INTO ranked_player (player_id, group_no, ticket_day)
           SELECT id, group_no, $3 FROM unnest($1::uuid[], $2::int[]) AS new_players(id, group_no)
           ON CONFLICT DO NOTHING`, [accounts.map(row => row.id), groups, time.day]);
+        if (time.progression) await awardLeagueBadges(em, accounts.map(({ id }) => ({ id, tier: 0 })));
         await this.syncBotGroups(em, time.seed, [...new Set(groups)].map(group_no => ({ tier: 0, group_no })));
       }
       const seed = time.seed;

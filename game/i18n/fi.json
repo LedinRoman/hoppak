@@ -1,4 +1,12 @@
 {
+  "progression.title": "Hyppääjän ura",
+  "progression.level": "Taso {n}",
+  "progression.next_reward": "Seuraava palkinto",
+  "progression.max": "Maksimitaso",
+  "progression.badges": "Liigamerkit",
+  "progression.rewards": "Tasopalkinnot",
+  "progression.next_page": "Seuraava sivu",
+  "progression.prev_page": "Edellinen sivu",
   "league.next_cut": "Seuraava pudotus",
   "league.match_end": "Ottelun loppu",
   "daily.refresh_in": "Uudet tehtävät {time} kuluttua",

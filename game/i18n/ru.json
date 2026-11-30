@@ -1,4 +1,12 @@
 {
+  "progression.title": "Карьера прыгуна",
+  "progression.level": "Уровень {n}",
+  "progression.next_reward": "Следующая награда",
+  "progression.max": "Макс. уровень",
+  "progression.badges": "Знаки лиг",
+  "progression.rewards": "Награды за уровни",
+  "progression.next_page": "Следующая страница",
+  "progression.prev_page": "Предыдущая страница",
   "league.next_cut": "ДО ВЫБЫВАНИЯ",
   "league.match_end": "ДО ФИНИША",
   "daily.refresh_in": "Обновление через {time}",

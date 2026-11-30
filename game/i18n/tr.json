@@ -1,4 +1,12 @@
 {
+  "progression.title": "Atlayıcı Kariyeri",
+  "progression.level": "Seviye {n}",
+  "progression.next_reward": "Sıradaki ödül",
+  "progression.max": "Maks. seviye",
+  "progression.badges": "Lig rozetleri",
+  "progression.rewards": "Seviye ödülleri",
+  "progression.next_page": "Sonraki sayfa",
+  "progression.prev_page": "Önceki sayfa",
   "league.next_cut": "Sonraki eleme",
   "league.match_end": "Maç sonu",
   "daily.refresh_in": "Yenilenmeye {time} kaldı",

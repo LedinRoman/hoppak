@@ -1,4 +1,12 @@
 {
+  "progression.title": "跳跃生涯",
+  "progression.level": "等级 {n}",
+  "progression.next_reward": "下一份奖励",
+  "progression.max": "最高等级",
+  "progression.badges": "联赛徽章",
+  "progression.rewards": "等级奖励",
+  "progression.next_page": "下一页",
+  "progression.prev_page": "上一页",
   "league.next_cut": "距下次淘汰",
   "league.match_end": "距比赛结束",
   "daily.refresh_in": "距离刷新 {time}",

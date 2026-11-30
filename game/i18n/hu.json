@@ -1,4 +1,12 @@
 {
+  "progression.title": "Ugrókarrier",
+  "progression.level": "{n}. szint",
+  "progression.next_reward": "Következő jutalom",
+  "progression.max": "Max. szint",
+  "progression.badges": "Ligajelvények",
+  "progression.rewards": "Szintjutalmak",
+  "progression.next_page": "Következő oldal",
+  "progression.prev_page": "Előző oldal",
   "league.next_cut": "Következő kiesés",
   "league.match_end": "A meccs vége",
   "daily.refresh_in": "Frissítés {time} múlva",

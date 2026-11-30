@@ -1,4 +1,12 @@
 {
+  "progression.title": "ジャンパーのキャリア",
+  "progression.level": "レベル{n}",
+  "progression.next_reward": "次の報酬",
+  "progression.max": "最高レベル",
+  "progression.badges": "リーグバッジ",
+  "progression.rewards": "レベル報酬",
+  "progression.next_page": "次のページ",
+  "progression.prev_page": "前のページ",
   "league.next_cut": "次の脱落まで",
   "league.match_end": "試合終了まで",
   "daily.refresh_in": "更新まで {time}",

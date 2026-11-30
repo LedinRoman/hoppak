@@ -1,4 +1,12 @@
 {
+  "progression.title": "Jumper Career",
+  "progression.level": "Level {n}",
+  "progression.next_reward": "Next reward",
+  "progression.max": "Max level",
+  "progression.badges": "League badges",
+  "progression.rewards": "Level rewards",
+  "progression.next_page": "Next page",
+  "progression.prev_page": "Previous page",
   "league.next_cut": "NEXT ELIMINATION",
   "league.match_end": "MATCH END",
   "daily.refresh_in": "Resets in {time}",

@@ -1,4 +1,12 @@
 {
+  "progression.title": "점퍼 커리어",
+  "progression.level": "레벨 {n}",
+  "progression.next_reward": "다음 보상",
+  "progression.max": "최고 레벨",
+  "progression.badges": "리그 배지",
+  "progression.rewards": "레벨 보상",
+  "progression.next_page": "다음 페이지",
+  "progression.prev_page": "이전 페이지",
   "league.next_cut": "다음 탈락까지",
   "league.match_end": "경기 종료까지",
   "daily.refresh_in": "갱신까지 {time}",

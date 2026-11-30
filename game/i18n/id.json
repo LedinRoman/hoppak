@@ -1,4 +1,12 @@
 {
+  "progression.title": "Karier Pelompat",
+  "progression.level": "Level {n}",
+  "progression.next_reward": "Hadiah berikutnya",
+  "progression.max": "Level maks.",
+  "progression.badges": "Lencana liga",
+  "progression.rewards": "Hadiah level",
+  "progression.next_page": "Halaman berikutnya",
+  "progression.prev_page": "Halaman sebelumnya",
   "league.next_cut": "Eliminasi berikutnya",
   "league.match_end": "Akhir pertandingan",
   "daily.refresh_in": "Diperbarui dalam {time}",

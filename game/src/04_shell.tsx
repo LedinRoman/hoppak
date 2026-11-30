@@ -81,6 +81,16 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var pauseLay: any[] = [];
   var showProf = false;
   var runStats: any = null, runStatsOwner = "";
+  type CareerReward = { level: number; atXp: number; coins: number; item: string | null };
+  type CareerProgress = { level: number; xp: number; maxLevel: number; nextReward: CareerReward | null;
+    xpInLevel: number; xpForNextLevel: number | null };
+  type Career = CareerProgress & {
+    rewards: (CareerReward & { status: "claimed" | "available" | "locked" })[];
+    badges: string[];
+  };
+  let career: Career | null = null, careerOwner = "", careerRequest = 0, careerLoading = false, careerPage = 0;
+  let careerClaiming: number | null = null, careerError = "", careerReturn = "menu", careerReturnProfile = false;
+  const careerPageSize = 5;
   var boardMap = 0, boardPage = 0, boardRequest = 0, boardLoading = false, boardOwner = "", boardData: any = null;
   var dailyRows: any[] = [], dailyBusy = false, dailyClaiming: string | null = null, dailyOwner = "", dailyRequest = 0, dailyExpires = 0;
   var dailyClaimError: { key: string; until: number } | null = null;
@@ -1308,6 +1318,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       else say(t('league.campaign_required'));
       return;
     }
+    if (id === "prof:progression" || id === "results:progression") { openCareer(); return; }
+    if (phase === "progression" && id.startsWith("progression:")) { careerTap(id); return; }
     if (id === "prof:leaderboard") { openLeaderboard(); return; }
     if (id === "tab:friends") { openFriends(); return; }
     if (id === "tab:home") { showSet = false; showProf = false; if (phase !== "menu") goMenu(); return; }
@@ -1315,7 +1327,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (openMaps().indexOf(lobbyMap) < 0) lobbyMap = save.bg;
       room = room || { round: 0 }; phase = "lobby"; return;
     }
-    if (id === "acct") { showSet = false; showProf = !showProf; if (showProf) updateRunStats(); return; }
+    if (id === "acct") { showSet = false; showProf = !showProf; if (showProf) { updateRunStats(); refreshCareer(); } return; }
     if (id === "set:language" && phase === "menu" && showSet) {
       languageOpen = true;
       languageCursor = Math.max(0, languageOptions.findIndex(option => option[0] === gameLanguage()));
@@ -1335,7 +1347,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       writeSave(save);
       return;
     }
-    if (id === "set:prof") { showSet = false; showProf = true; updateRunStats(); return; }
+    if (id === "set:prof") { showSet = false; showProf = true; updateRunStats(); refreshCareer(); return; }
     if (id === "prof:close" || id === "prof:out") { showProf = false; return; }
     if (id === "prof:login") {
       if (typeof PROFILE !== "undefined" && PROFILE && PROFILE.startTelegramWebLogin) PROFILE.startTelegramWebLogin();
@@ -1642,7 +1654,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (k === "Escape" && phase !== "menu" && phase !== "play") {
       const onlineBack = NET.sub === "code" ? "net:home" : NET.room ? "net:leave" : "net:back";
       const back: Record<string, string> = {
-        results: "menu", league: "league:back", leaderboard: "board:back", friends: "friend:back", net: onlineBack
+        results: "menu", league: "league:back", leaderboard: "board:back", friends: "friend:back", net: onlineBack,
+        progression: "progression:back"
       };
       activate(back[phase] || "back");
       e.preventDefault();
@@ -1759,6 +1772,180 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var sec = ("0" + s % 60).slice(-2);
     return hours ? hours + ":" + ("0" + mins).slice(-2) + ":" + sec : mins + ":" + sec;
   }
+  function profileCareer(): CareerProgress | null { return PROFILE.profile?.progression || null; }
+  function careerForOwner(): Career | null { return careerOwner === profileOwner() ? career : null; }
+  function careerFraction(progress: CareerProgress): number {
+    return progress.xpForNextLevel ? progress.xpInLevel / progress.xpForNextLevel : 1;
+  }
+  function careerXpLabel(progress: CareerProgress): string {
+    return progress.xpForNextLevel ? progress.xpInLevel + "/" + progress.xpForNextLevel + " XP" : t("progression.max");
+  }
+  function rewardItem(reward: CareerReward) { return SHOP_ITEMS.find(item => item.key === reward.item); }
+
+  async function refreshCareer(level?: number, selectPage = false) {
+    const owner = profileOwner();
+    if (!owner || !profileCareer() || (careerOwner === owner && careerClaiming !== null)) return;
+    const request = ++careerRequest;
+    if (careerOwner !== owner) { career = null; careerPage = 0; }
+    careerOwner = owner;
+    careerLoading = true;
+    careerClaiming = level ?? null;
+    careerError = "";
+    try {
+      const res = await PROFILE.progression(level).catch(() => null);
+      if (request !== careerRequest || owner !== profileOwner()) return;
+      if (res?.ok && res.data?.progression) {
+        const fresh: Career = res.data.progression;
+        career = fresh;
+        if (selectPage) {
+          const target = fresh.rewards.find(reward => reward.status === "available") || fresh.nextReward;
+          careerPage = Math.floor(((target?.level ?? fresh.maxLevel) - 2) / careerPageSize);
+        }
+      } else {
+        careerError = !level ? "shop.unavailable_short" :
+          res?.data?.error === "WALLET_FULL" ? "daily.wallet_full" : "daily.claim_failed";
+      }
+    } finally {
+      if (request === careerRequest) { careerLoading = false; careerClaiming = null; }
+    }
+  }
+
+  function openCareer() {
+    if (!profileCareer()) return;
+    careerReturn = phase;
+    careerReturnProfile = showProf;
+    showProf = false;
+    phase = "progression";
+    refreshCareer(undefined, true);
+  }
+
+  function careerTap(id: string) {
+    if (id === "progression:back") {
+      phase = careerReturn;
+      showProf = careerReturnProfile;
+      return;
+    }
+    if (id === "progression:retry") { refreshCareer(undefined, true); return; }
+    const model = careerForOwner();
+    if (!model) return;
+    if (id === "progression:prev") careerPage = Math.max(0, careerPage - 1);
+    if (id === "progression:next") {
+      careerPage = Math.min(Math.ceil(model.rewards.length / careerPageSize) - 1, careerPage + 1);
+    }
+    if (id.startsWith("progression:claim:")) {
+      const level = Number(id.slice("progression:claim:".length));
+      if (!careerLoading && model.rewards.some(reward => reward.level === level && reward.status === "available")) {
+        refreshCareer(level);
+      }
+    }
+  }
+
+  function drawBadge(x: number, y: number, tier: string, earned: boolean) {
+    const theme = leagueThemes[tier];
+    if (!theme) return;
+    box(ctx, x, y, 8, 8, earned ? theme.base : C.navy, earned ? theme.accent : TYPECOL.muted);
+    if (earned) {
+      rect(ctx, x + 2, y + 4, 2, 1, theme.accent);
+      rect(ctx, x + 3, y + 5, 1, 1, theme.accent);
+      rect(ctx, x + 4, y + 4, 1, 1, theme.accent);
+      rect(ctx, x + 5, y + 3, 1, 1, theme.accent);
+    }
+  }
+
+  function drawLeagueBadges(badges: string[], x: number, y: number): number {
+    box(ctx, x, y, 152, 39, C.navy, C.cream);
+    markBox("league:badges", x, y, 152, 39);
+    drawTiny(ctx, t("progression.badges"), x + 5, y + 4, TYPECOL.primary, "left", 114);
+    drawTiny(ctx, badges.length + "/6", x + 147, y + 4, TYPECOL.accent, "right");
+    Object.keys(leagueThemes).forEach((tier, i) => {
+      const bx = x + 5 + (i % 3) * 49, by = y + 14 + Math.floor(i / 3) * 12;
+      const earned = badges.includes(tier);
+      drawBadge(bx, by, tier, earned);
+      drawTiny(ctx, t("league." + tier), bx + 11, by + 1,
+        earned ? leagueThemes[tier].accent : TYPECOL.muted, "left", 36);
+    });
+    return y + 43;
+  }
+
+  function drawProfileCareer(progress: CareerProgress, x: number, y: number) {
+    const level = t("progression.level", { n: progress.level });
+    const model = careerForOwner();
+    const tier = model?.badges[model.badges.length - 1];
+    const label = t("progression.title") + " " + level + (tier ? " " + t("league." + tier) : "");
+    addHit("prof:progression", x, y, 136, 45, label);
+    markBox("prof:progression", x, y, 136, 45);
+    box(ctx, x, y, 136, 45, pressId === "prof:progression" ? "#332645" : "#211b36", C.gold);
+    drawText(ctx, level, x + 5, y + 4, TYPECOL.primary, TYPE.M, "left", 56);
+    drawText(ctx, careerXpLabel(progress), x + 131, y + 4, TYPECOL.accent, TYPE.M, "right", 71);
+    bar(x + 5, y + 15, 126, 2, careerFraction(progress), C.gold);
+    if (progress.nextReward) {
+      drawTiny(ctx, t("progression.next_reward"), x + 5, y + 22, TYPECOL.muted, "left", 79);
+      coinsLabel(x + 131, y + 21, progress.nextReward.coins, "right");
+      const item = rewardItem(progress.nextReward);
+      if (item) drawItemIcon64(item.stock, x + 82, y + 19, 10);
+    } else {
+      drawTiny(ctx, progress.xp + " XP", x + 5, y + 22, TYPECOL.muted, "left");
+    }
+    if (tier) drawBadge(x + 5, y + 32, tier, true);
+    drawTiny(ctx, tier ? t("league." + tier) : t("progression.title"), x + (tier ? 16 : 5), y + 33, TYPECOL.mint, "left", 112);
+    drawText(ctx, ">", x + 129, y + 32, TYPECOL.accent, TYPE.M, "right");
+  }
+
+  function drawCareer() {
+    drawBg(ctx, MENU_CAM(), ui, menuMap(), true);
+    dimView(ctx, "rgba(18,14,44,0.48)");
+    const x = colX();
+    let y = header(t("progression.title"), TYPE.M).bottom + 6;
+    const backY = Math.min(viewY1() - 24, LH - 34 - Math.round(insetBottomUiCss() / Math.max(.01, cssScale || 1)));
+    btn("progression:back", x + 26, backY, 100, 22, C.navy, t("common.back"));
+    const model = careerForOwner();
+    if (!model) {
+      drawText(ctx, careerLoading ? "…" : t("shop.unavailable_short"), LW / 2, y + 10, TYPECOL.muted, TYPE.M, "center");
+      if (!careerLoading) btn("progression:retry", x + 26, y + 28, 100, 22, C.navy, t("common.retry"));
+      return;
+    }
+    box(ctx, x, y, 152, 33, C.navy, C.gold);
+    drawText(ctx, t("progression.level", { n: model.level }), x + 6, y + 5, TYPECOL.primary, TYPE.M, "left", 80);
+    drawText(ctx, model.xp + " XP", x + 146, y + 5, TYPECOL.accent, TYPE.M, "right", 61);
+    bar(x + 6, y + 17, 140, 3, careerFraction(model), C.gold);
+    drawTiny(ctx, careerXpLabel(model), LW / 2, y + 23, TYPECOL.primary, "center", 140);
+    y += 39;
+    drawText(ctx, t("progression.rewards"), x + 2, y, TYPECOL.accent, TYPE.M, "left", 148);
+    y += 12;
+    const pages = Math.ceil(model.rewards.length / careerPageSize);
+    const rows = model.rewards.slice(careerPage * careerPageSize, (careerPage + 1) * careerPageSize);
+    const rowH = clamp(Math.floor((backY - 38 - y) / careerPageSize), 22, 28);
+    for (const reward of rows) {
+      const available = reward.status === "available";
+      const claimed = reward.status === "claimed";
+      const level = t("progression.level", { n: reward.level });
+      const item = rewardItem(reward);
+      box(ctx, x, y, 152, rowH - 2, C.navy, available ? C.mint : "#6d5a80");
+      markBox("progression:reward:" + reward.level, x, y, 152, rowH - 2);
+      drawTiny(ctx, level, x + 5, y + 3, claimed ? TYPECOL.muted : TYPECOL.primary, "left", 88);
+      coinsLabel(x + 35, y + 12, reward.coins, "right");
+      if (item) {
+        drawItemIcon64(item.stock, x + 39, y + 10, 11);
+        drawTiny(ctx, t(item.text + ".title"), x + 51, y + 12, TYPECOL.primary, "left", 44);
+      }
+      if (available && !careerLoading) {
+        const claim = t("daily.claim");
+        const controlLabel = claim + " " + level + (item ? " " + t(item.text + ".title") : "");
+        btn("progression:claim:" + reward.level, x + 97, y + 3, 50, rowH - 8, C.mint, claim, TYPECOL.ink, TYPE.M, C.mint, controlLabel);
+      } else {
+        const status = claimed ? t("daily.claimed") : careerClaiming === reward.level ? "…" :
+          available ? t("daily.claim") : reward.atXp + " XP";
+        drawTiny(ctx, status, x + 146, y + 7, claimed ? TYPECOL.mint : TYPECOL.muted, "right", 50);
+      }
+      y += rowH;
+    }
+    if (careerError) drawTiny(ctx, t(careerError), LW / 2, backY - 29, TYPECOL.danger, "center", 146);
+    const pageY = backY - 20;
+    if (careerPage) btn("progression:prev", x, pageY, 40, 16, C.navy, "<", undefined, TYPE.M, undefined, t("progression.prev_page"));
+    if (careerPage + 1 < pages) btn("progression:next", x + 112, pageY, 40, 16, C.navy, ">", undefined, TYPE.M, undefined, t("progression.next_page"));
+    drawText(ctx, (careerPage + 1) + "/" + pages, LW / 2, pageY + 4, TYPECOL.primary, TYPE.M, "center");
+  }
+
   function drawProfileCard() {
     hits = [];
     screenLay = [];
@@ -1768,7 +1955,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var linked = telegramLinked();
     var webLogin = !linked && webLoginAvailable();
     var webLogout = linked && webLogoutAvailable();
-    var h = (linked ? 162 : 174) + (webLogin || webLogout ? 22 : 0);
+    const progress = profileCareer();
+    var h = (linked ? 162 : 174) + (webLogin || webLogout ? 22 : 0) + (progress ? 42 : 0);
     var y = Math.min(Math.max(belowBand(), menuTop() + 28, 70), Math.max(belowBand(), viewY1() - h - 5));
     addHit("prof:card", x, y, 152, h);
     box(ctx, x, y, 152, h, C.navy, C.cream);
@@ -1808,6 +1996,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       drawText(ctx, measures[i][0], x + 13, rowY, TYPECOL.primary, TYPE.M, "left");
       drawText(ctx, measures[i][1], x + 139, rowY, i === 1 ? TYPECOL.accent : C.mint, TYPE.M, "right");
     }
+    if (progress) drawProfileCareer(progress, x + 8, sy + 40);
     btn("prof:leaderboard", x + 8, y + h - (webLogin || webLogout ? 60 : 40), 136, 16, C.navy, t('leaderboard.title'));
     if (webLogin) btn("prof:login", x + 8, y + h - 40, 136, 16, C.gold, t('profile.login_telegram'));
     if (webLogout) btn("prof:logout", x + 8, y + h - 40, 136, 16, C.navy, t('profile.logout'));
@@ -1839,6 +2028,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (res?.ok && Array.isArray(res.data?.tasks)) {
         dailyRows = res.data.tasks;
         dailyExpires = dailyRows.length ? Date.parse(dailyRows[0].day + "T00:00:00+03:00") + 86400000 : 0;
+        if (claim && res.data.xpGained > 0) say("+" + res.data.xpGained + " XP");
       } else if (claim) {
         dailyClaimError = {
           key: error === "WALLET_FULL" ? "daily.wallet_full" : "daily.claim_failed",
@@ -2140,6 +2330,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       drawTiny(ctx, NET.err.slice(0, 34), x + 5, y, TYPECOL.danger, "left");
       y += 9;
     }
+    if (Array.isArray(data.badges) && y + 61 <= backY) y = drawLeagueBadges(data.badges, x, y);
     var rows = leagueRows;
     var rowStep = clamp(Math.floor((backY - 5 - y) / Math.max(1, rows.length)), 12, 16);
     var rowsH = rows.length * rowStep;
@@ -4592,7 +4783,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     const progressRows = dailyProgress.map(task => typeLines(dailyTitle(task), "S", 140));
     const dailyHeight = dailyProgress.length ? 15 + progressRows.reduce((total, lines) => total + lines.length * 8 + 11, 0) : 0;
     var full = list.length * (squad ? Math.max(28, resStep) : resStep) + (whyCount ? 18 + whyExtra : 0) + (hasGoal ? (met ? 26 : 32) : 0) + (note ? 72 : 60) + (evN ? (13 + evN * 11 + 6) : 0) + 16 + (nh ? 26 : 0);
-    var limitY = btnY - (world.netRanked ? 21 : 4) - (dailyHeight ? dailyHeight + 4 : 0);
+    const careerHeight = world.careerProgress && world.careerXp > 0 ? 20 : 0;
+    var limitY = btnY - (world.netRanked ? 21 : 4) - (dailyHeight ? dailyHeight + 4 : 0)
+      - (careerHeight ? careerHeight + 4 : 0);
     var compact = full > limitY - y0;
     var y = y0;
     for (var i = 0; i < list.length; i++) {
@@ -4717,8 +4910,21 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         drawText(ctx, t('results.hero_progress', { name: hto(nh.i), n: nh.left }), LW / 2, y + 3, TYPECOL.primary, TYPE.M, "center");
       }
     }
-    if (dailyHeight) {
+    if (careerHeight) {
       y = Math.min(y, limitY) + 4;
+      const progress: CareerProgress = world.careerProgress;
+      const gained = "+" + world.careerXp + " XP";
+      const level = t("progression.level", { n: progress.level });
+      addHit("results:progression", x, y, 152, careerHeight, t("progression.title") + " " + gained + " " + level);
+      box(ctx, x, y, 152, careerHeight, C.navy, C.gold);
+      pushRes("results:progression", x, y, 152, careerHeight);
+      drawText(ctx, level, x + 6, y + 3, TYPECOL.primary, TYPE.M, "left", 78);
+      drawText(ctx, gained + " >", x + 146, y + 3, TYPECOL.accent, TYPE.M, "right", 63);
+      bar(x + 6, y + 14, 140, 2, careerFraction(progress), C.gold);
+      y += careerHeight;
+    }
+    if (dailyHeight) {
+      y = careerHeight ? y + 4 : Math.min(y, limitY) + 4;
       box(ctx, x, y, 152, dailyHeight, C.navy, C.mint);
       pushRes("daily:progress", x, y, 152, dailyHeight);
       drawText(ctx, t("daily.title"), LW / 2, y + 4, TYPECOL.mint, TYPE.M, "center", 140);
@@ -4764,7 +4970,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   const canvasControlTitles: Record<string, string> = {
     menu: "menu.title", camp: "campaign.title", shop: "menu.choose_hero", items: "shop.title",
     ency: "ency.title", friends: "menu.friends", league: "menu.leagues", leaderboard: "leaderboard.title",
-    daily: "daily.title", net: "menu.multiplayer", lobby: "menu.multiplayer", results: "results.title",
+    daily: "daily.title", progression: "progression.title", net: "menu.multiplayer", lobby: "menu.multiplayer", results: "results.title",
     settings: "settings.title", languages: "settings.title", profile: "profile.title", tutorial: "settings.tutorial",
     replaced: "kick.locked1"
   };
@@ -4857,6 +5063,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     else if (phase === "friends") drawFriends();
     else if (phase === "leaderboard") drawLeaderboard();
     else if (phase === "daily") drawDaily();
+    else if (phase === "progression") drawCareer();
     else if (phase === "league") drawLeague();
     else if (phase === "camp") drawCamp();
     else if (phase === "ency") drawEncy();
@@ -4864,6 +5071,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     else if (phase === "results") drawResults();
     else if (phase === "font") drawFontSheet();
     else if (phase === "net") { hits = []; NET.draw(netApi); drawFlash(); }
+    if (phase === "daily") drawFlash();
     if (phase !== "play") drawWallet();
     else { drawPlay(); if (tutorial) drawTutorial(); if (world && world.net) NET.overlay(netApi, world); }
     if (showProf && phase !== "play") drawProfileCard();

@@ -1,4 +1,12 @@
 {
+  "progression.title": "Carrière du sauteur",
+  "progression.level": "Niveau {n}",
+  "progression.next_reward": "Prochaine récompense",
+  "progression.max": "Niveau max.",
+  "progression.badges": "Insignes de ligue",
+  "progression.rewards": "Récompenses de niveau",
+  "progression.next_page": "Page suivante",
+  "progression.prev_page": "Page précédente",
   "league.next_cut": "Prochaine élimination",
   "league.match_end": "Fin de la partie",
   "daily.refresh_in": "Renouvellement dans {time}",

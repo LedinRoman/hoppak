@@ -1,4 +1,12 @@
 {
+  "progression.title": "Hopparkarriär",
+  "progression.level": "Nivå {n}",
+  "progression.next_reward": "Nästa belöning",
+  "progression.max": "Maxnivå",
+  "progression.badges": "Ligamärken",
+  "progression.rewards": "Nivåbelöningar",
+  "progression.next_page": "Nästa sida",
+  "progression.prev_page": "Föregående sida",
   "league.next_cut": "Nästa utslagning",
   "league.match_end": "Matchslut",
   "daily.refresh_in": "Nya uppdrag om {time}",

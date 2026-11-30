@@ -1,4 +1,12 @@
 {
+  "progression.title": "Kariera skoczka",
+  "progression.level": "Poziom {n}",
+  "progression.next_reward": "Następna nagroda",
+  "progression.max": "Maks. poziom",
+  "progression.badges": "Odznaki ligowe",
+  "progression.rewards": "Nagrody za poziomy",
+  "progression.next_page": "Następna strona",
+  "progression.prev_page": "Poprzednia strona",
   "league.next_cut": "Następna eliminacja",
   "league.match_end": "Koniec meczu",
   "daily.refresh_in": "Odnowienie za {time}",

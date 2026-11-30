@@ -1,4 +1,12 @@
 {
+  "progression.title": "Sakrovchi karyerasi",
+  "progression.level": "{n}-daraja",
+  "progression.next_reward": "Keyingi mukofot",
+  "progression.max": "Eng yuqori daraja",
+  "progression.badges": "Liga nishonlari",
+  "progression.rewards": "Daraja mukofotlari",
+  "progression.next_page": "Keyingi sahifa",
+  "progression.prev_page": "Oldingi sahifa",
   "league.next_cut": "Keyingi chiqishgacha",
   "league.match_end": "O‘yin yakuni",
   "daily.refresh_in": "Yangilanishga {time} qoldi",

@@ -1,4 +1,12 @@
 {
+  "progression.title": "Kariéra skokana",
+  "progression.level": "Úroveň {n}",
+  "progression.next_reward": "Ďalšia odmena",
+  "progression.max": "Max. úroveň",
+  "progression.badges": "Ligové odznaky",
+  "progression.rewards": "Odmeny za úrovne",
+  "progression.next_page": "Ďalšia strana",
+  "progression.prev_page": "Predchádzajúca strana",
   "league.next_cut": "Do vyradenia",
   "league.match_end": "Do konca",
   "daily.refresh_in": "Obnova o {time}",

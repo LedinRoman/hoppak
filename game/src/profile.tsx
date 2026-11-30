@@ -1085,6 +1085,10 @@ var PROFILE: any = (function () {
       if (!isLocked()) P.st = "ready";
       var done = worldOf(head);
       if (done && Array.isArray(res.data.dailyProgress)) done.dailyProgress = res.data.dailyProgress;
+      if (done && res.data.profile?.progression && res.data.xpGained > 0) {
+        done.careerXp = res.data.xpGained;
+        done.careerProgress = res.data.profile.progression;
+      }
       if (head && head.runId) delete runRefs[head.runId];
       applyProfile(res.data.profile, done, res.data.awarded, res.data.limited || "");
       if (curQ.length) return flushRunsStep(tok, authRetried);
@@ -1525,6 +1529,16 @@ var PROFILE: any = (function () {
     return enqueue(async function () {
       if (claim && owner !== profileId()) return { ok: false, data: null };
       var res = await profileFeature(claim ? "/api/profile/daily/claim" : "/api/profile/daily", claim);
+      if (res.ok && res.data?.profile) applyProfile(res.data.profile);
+      return res;
+    });
+  };
+  P.progression = function (level?: number) {
+    if (level === undefined) return profileFeature("/api/profile/progression");
+    const owner = profileId();
+    return enqueue(async function () {
+      if (!owner || owner !== profileId()) return { ok: false, data: null };
+      const res = await profileFeature("/api/profile/progression/claim", { level, owner });
       if (res.ok && res.data?.profile) applyProfile(res.data.profile);
       return res;
     });

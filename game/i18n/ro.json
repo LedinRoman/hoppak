@@ -1,4 +1,12 @@
 {
+  "progression.title": "Cariera săritorului",
+  "progression.level": "Nivelul {n}",
+  "progression.next_reward": "Următoarea recompensă",
+  "progression.max": "Nivel maxim",
+  "progression.badges": "Insigne de ligă",
+  "progression.rewards": "Recompense de nivel",
+  "progression.next_page": "Pagina următoare",
+  "progression.prev_page": "Pagina precedentă",
   "league.next_cut": "Următoarea eliminare",
   "league.match_end": "Finalul meciului",
   "daily.refresh_in": "Se reînnoiesc în {time}",

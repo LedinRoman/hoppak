@@ -1,4 +1,12 @@
 {
+  "progression.title": "Кар’єра стрибуна",
+  "progression.level": "Рівень {n}",
+  "progression.next_reward": "Наступна нагорода",
+  "progression.max": "Макс. рівень",
+  "progression.badges": "Знаки ліг",
+  "progression.rewards": "Нагороди за рівні",
+  "progression.next_page": "Наступна сторінка",
+  "progression.prev_page": "Попередня сторінка",
   "league.next_cut": "ДО ВИБУВАННЯ",
   "league.match_end": "ДО ФІНІШУ",
   "daily.refresh_in": "Оновлення через {time}",

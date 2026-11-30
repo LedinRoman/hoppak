@@ -1,4 +1,12 @@
 {
+  "progression.title": "Καριέρα άλτη",
+  "progression.level": "Επίπεδο {n}",
+  "progression.next_reward": "Επόμενη ανταμοιβή",
+  "progression.max": "Μέγ. επίπεδο",
+  "progression.badges": "Σήματα πρωταθλημάτων",
+  "progression.rewards": "Ανταμοιβές επιπέδων",
+  "progression.next_page": "Επόμενη σελίδα",
+  "progression.prev_page": "Προηγούμενη σελίδα",
   "league.next_cut": "Επόμενος αποκλεισμός",
   "league.match_end": "Λήξη αγώνα",
   "daily.refresh_in": "Ανανέωση σε {time}",

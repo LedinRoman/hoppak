@@ -1,4 +1,12 @@
 {
+  "progression.title": "Каријера скакача",
+  "progression.level": "Ниво {n}",
+  "progression.next_reward": "Следећа награда",
+  "progression.max": "Макс. ниво",
+  "progression.badges": "Значке лига",
+  "progression.rewards": "Награде за нивое",
+  "progression.next_page": "Следећа страна",
+  "progression.prev_page": "Претходна страна",
   "league.next_cut": "До испадања",
   "league.match_end": "До краја меча",
   "daily.refresh_in": "Обнова за {time}",

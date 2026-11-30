@@ -1,4 +1,12 @@
 {
+  "progression.title": "مسیر پرش‌گر",
+  "progression.level": "سطح {n}",
+  "progression.next_reward": "پاداش بعدی",
+  "progression.max": "بالاترین سطح",
+  "progression.badges": "نشان‌های لیگ",
+  "progression.rewards": "پاداش‌های سطح",
+  "progression.next_page": "صفحهٔ بعد",
+  "progression.prev_page": "صفحهٔ قبل",
   "league.next_cut": "تا حذف بعدی",
   "league.match_end": "تا پایان مسابقه",
   "daily.refresh_in": "تازه‌سازی تا {time} دیگر",

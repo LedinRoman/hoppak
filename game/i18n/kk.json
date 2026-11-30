@@ -1,4 +1,12 @@
 {
+  "progression.title": "Секіруші мансабы",
+  "progression.level": "{n}-деңгей",
+  "progression.next_reward": "Келесі сыйлық",
+  "progression.max": "Ең жоғары деңгей",
+  "progression.badges": "Лига белгілері",
+  "progression.rewards": "Деңгей сыйлықтары",
+  "progression.next_page": "Келесі бет",
+  "progression.prev_page": "Алдыңғы бет",
   "league.next_cut": "Келесі ойыншы шығатын уақыт",
   "league.match_end": "Матчтың аяқталуы",
   "daily.refresh_in": "Жаңаруға {time} қалды",

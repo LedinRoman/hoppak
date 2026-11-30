@@ -1,4 +1,12 @@
 {
+  "progression.title": "Springerkarriere",
+  "progression.level": "Stufe {n}",
+  "progression.next_reward": "Nächste Belohnung",
+  "progression.max": "Höchststufe",
+  "progression.badges": "Ligaabzeichen",
+  "progression.rewards": "Stufenbelohnungen",
+  "progression.next_page": "Nächste Seite",
+  "progression.prev_page": "Vorherige Seite",
   "league.next_cut": "Bis zum Ausscheiden",
   "league.match_end": "Bis zum Matchende",
   "daily.refresh_in": "Neue Aufgaben in {time}",

@@ -1,4 +1,12 @@
 {
+  "progression.title": "Kerjaya Pelompat",
+  "progression.level": "Tahap {n}",
+  "progression.next_reward": "Ganjaran seterusnya",
+  "progression.max": "Tahap maks.",
+  "progression.badges": "Lencana liga",
+  "progression.rewards": "Ganjaran tahap",
+  "progression.next_page": "Halaman seterusnya",
+  "progression.prev_page": "Halaman sebelumnya",
   "league.next_cut": "Penyingkiran seterusnya",
   "league.match_end": "Tamat perlawanan",
   "daily.refresh_in": "Diperbaharui dalam {time}",
