@@ -2848,11 +2848,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var x = colX();
     const invite = visibleInviteNotice();
     var L = menuFrame();
-    // Use the title area where possible, and a quick-action row when the hero needs that space.
+    const compactNoticeHeight = 21;
     const inviteTop = L.top + CHIP + 3;
     const roomAboveHero = Math.floor(L.heroTop) - inviteTop - 3;
     const topNoticeHeight = Math.min(inviteNoticeHeight, roomAboveHero);
-    const inviteY = invite && topNoticeHeight >= 21
+    const inviteY = invite && topNoticeHeight >= compactNoticeHeight
       ? Math.min(L.tagBot + 2, Math.floor(L.heroTop) - topNoticeHeight - 3) : null;
     var logoKey = (L.logoSc === TYPE.XL && uiImgReady("menu_logo_x2")) ? "menu_logo_x2" : (uiImgReady("menu_logo") ? "menu_logo" : "");
     var logoW = logoKey === "menu_logo_x2" ? 136 : logoKey === "menu_logo" ? 68 : bigWidth(t('menu.title'), L.logoSc);
@@ -2913,14 +2913,20 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var hgap = 4;
     var gw = 74;
     var gx2 = x + gw + hgap;
-    var gy2 = L.gridY + L.gridH + L.gridGap;
-    drawGridCell("camp", x, L.gridY, gw, L.gridH, "grid_map", t('menu.maps'));
-    drawGridCell("net:menu", gx2, L.gridY, gw, L.gridH, "grid_multiplayer", t('menu.multiplayer'));
-    if (invite && inviteY == null) drawInviteNotice(invite, gy2);
-    else {
-      drawGridCell("ency", x, gy2, gw, L.gridH, "grid_encyclopedia", t('menu.encyclopedia'));
-      drawGridCell("daily", gx2, gy2, gw, L.gridH, "grid_quests", t('daily.title'));
+    var gridY = L.gridY, gridH = L.gridH, gridGap = L.gridGap;
+    if (invite && inviteY == null) {
+      // Share the space below Play with the grid while leaving the hero and tabs in place.
+      gridGap = 3;
+      const noticeY = L.playY + L.playH + gridGap;
+      drawInviteNotice(invite, noticeY, false, compactNoticeHeight);
+      gridY = noticeY + compactNoticeHeight + gridGap;
+      gridH = Math.floor((L.tabY - gridY - 2 * gridGap) / 2);
     }
+    var gy2 = gridY + gridH + gridGap;
+    drawGridCell("camp", x, gridY, gw, gridH, "grid_map", t('menu.maps'));
+    drawGridCell("net:menu", gx2, gridY, gw, gridH, "grid_multiplayer", t('menu.multiplayer'));
+    drawGridCell("ency", x, gy2, gw, gridH, "grid_encyclopedia", t('menu.encyclopedia'));
+    drawGridCell("daily", gx2, gy2, gw, gridH, "grid_quests", t('daily.title'));
     var tabs = [
       { id: "tab:shop", key: "shop", label: t('shop.title'), lock: false },
       { id: "tab:leagues", key: "leagues", label: t('menu.leagues'), lock: !campaignComplete() },
