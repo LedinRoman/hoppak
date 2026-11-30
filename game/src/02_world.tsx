@@ -1120,7 +1120,7 @@ function hitWithAbilityShot(w: any, p: any, mo: any, kind: "shuriken" | "magic",
     dx = clamp(mod(targetX, LW), left, right) - x;
   } else dx = wrapDx(targetX - x);
   var distance = Math.hypot(dx, dy);
-  var duration = kind === "shuriken" ? clamp(Math.ceil(distance / 14), 6, 15) : clamp(Math.ceil(distance / 18), 3, 9);
+  var duration = kind === "shuriken" ? 2 * clamp(Math.ceil(distance / 14), 6, 15) : clamp(Math.ceil(distance / 18), 3, 9);
   var linger = kind === "shuriken" ? 5 : 0;
   w.abilityShots.push({ x, y, dx, dy, kind, duration, linger, tick: w.tick + delay });
   killMob(w, mo, p, true, true, kind === "shuriken" ? delay + duration : 0);
