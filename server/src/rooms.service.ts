@@ -317,7 +317,7 @@ export class RoomsService implements OnModuleDestroy {
     r.phase = 'play';
     r.round++;
     r.seed = randomInt(1, 0x7fffffff);
-    r.startAt = Date.now() + START_DELAY_MS;
+    r.startAt = Date.now() + (r.ranked ? 0 : START_DELAY_MS);
     for (const q of r.players) { q.dead = !!q.offSince; q.m = 0; q.st = null; q.stDirty = false; q.suspicious = 0; }
     r.touched = Date.now();
     if (r.ranked) {

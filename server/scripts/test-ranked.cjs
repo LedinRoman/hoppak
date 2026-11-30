@@ -125,6 +125,7 @@ function socket(account) {
   const views = await Promise.all(clients.map(client => client.wait('room')));
   for (const client of clients) await client.wait('ranked_queue', state => state.seats === 4);
   const starts = await Promise.all(clients.map(client => client.wait('start')));
+  assert.ok(starts.every(s => s.at <= Date.now()), 'full ranked matches are playable as soon as start arrives');
   assert.ok(starts.every(s => s.players.length === 4 && s.players.every(p => !p.bot) && s.ranked.endsAt - s.at === 120000));
   assert.deepEqual(new Set(views.map(view => view.code)).size, 1);
   assert.equal((await status(players[0])).tickets, 9);
