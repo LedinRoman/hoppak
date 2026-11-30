@@ -23,6 +23,9 @@ export class RunStart {
   @Column({ name: 'coolant_used', type: 'boolean', default: false })
   coolantUsed: boolean;
 
+  @Column({ name: 'starting_bonus_state', type: 'varchar', length: 10, nullable: true })
+  startingBonusState: 'reserved' | 'confirmed' | 'cancelled' | null;
+
   @Column({ name: 'started_at', type: 'timestamptz', default: () => 'now()', comment: 'timestamptz, когда сервер принял старт. Часы клиента не используются.' })
   startedAt: Date;
 }

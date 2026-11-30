@@ -14,12 +14,26 @@ export function dailyTasks(em: EntityManager, playerId: string, excludeRun?: str
   return em.query(`
     WITH tasks AS MATERIALIZED (
       SELECT * FROM daily_task_assignments($1)
+    ), accounts AS MATERIALIZED (
+      SELECT $1::uuid AS id UNION ALL SELECT id FROM player WHERE merged_into=$1
     ), bounds AS (
       SELECT DISTINCT task_day::timestamp AT TIME ZONE 'Europe/Moscow' AS since,
         (task_day+1)::timestamp AT TIME ZONE 'Europe/Moscow' AS until FROM tasks
     ), runs AS MATERIALIZED (
-      SELECT r.* FROM player_run r, bounds b WHERE player_id=$1 AND finished_at>=b.since AND finished_at<b.until
-        AND r.run_id IS DISTINCT FROM $2
+      SELECT DISTINCT ON (r.run_id) r.* FROM accounts a JOIN player_run r ON r.player_id=a.id, bounds b
+      WHERE r.finished_at>=b.since AND r.finished_at<b.until
+        AND (r.player_id<>$1 OR r.run_id IS DISTINCT FROM $2)
+      ORDER BY r.run_id, r.finished_at, r.player_id
+    ), boosters AS MATERIALIZED (
+      SELECT bool_or(s.second_life_used) AS second_life_used,
+        bool_or(s.start_height_m>0) AS start_boost_used, bool_or(s.coolant_used) AS coolant_used
+      FROM accounts a JOIN run_start s ON s.player_id=a.id, bounds b
+      WHERE s.started_at>=b.since AND s.started_at<b.until
+        AND (s.player_id<>$1 OR s.run_id IS DISTINCT FROM $2)
+      GROUP BY s.run_id
+    ), receipts AS (
+      SELECT DISTINCT c.task_day, c.task_id FROM accounts a JOIN daily_task_claim c ON c.player_id=a.id
+      JOIN tasks t ON t.task_day=c.task_day AND t.task_id=c.task_id
     )
     SELECT t.task_id AS id, t.task_day::text AS day, t.title_ru, t.objective, t.scope,
       t.map_id, t.hero_id, t.mob_id, t.booster_key, t.target, t.reward_coins, t.difficulty,
@@ -27,16 +41,16 @@ export function dailyTasks(em: EntityManager, playerId: string, excludeRun?: str
       least(t.target, CASE
         WHEN receipt.task_id IS NOT NULL THEN t.target
         WHEN t.objective = 'ranked_runs' THEN (
-          SELECT count(*) FROM ranked_match_player p JOIN ranked_match m ON m.id=p.match_id, bounds b
-          WHERE p.player_id=$1 AND p.place IS NOT NULL AND m.closed_at>=b.since AND m.closed_at<b.until
-            AND m.id IS DISTINCT FROM $3::uuid)
+          SELECT count(DISTINCT m.id) FROM accounts a JOIN ranked_match_player p ON p.player_id=a.id
+          JOIN ranked_match m ON m.id=p.match_id, bounds b
+          WHERE p.place IS NOT NULL AND m.closed_at>=b.since AND m.closed_at<b.until
+            AND (p.player_id<>$1 OR m.id IS DISTINCT FROM $3::uuid))
         WHEN t.objective = 'use_booster' THEN (
           SELECT coalesce(sum(
             CASE WHEN s.second_life_used AND (t.booster_key IS NULL OR t.booster_key='item:second-life') THEN 1 ELSE 0 END +
-            CASE WHEN s.start_height_m>0 AND (t.booster_key IS NULL OR t.booster_key='item:start-boost') THEN 1 ELSE 0 END +
+            CASE WHEN s.start_boost_used AND (t.booster_key IS NULL OR t.booster_key='item:start-boost') THEN 1 ELSE 0 END +
             CASE WHEN s.coolant_used AND (t.booster_key IS NULL OR t.booster_key='item:coolant') THEN 1 ELSE 0 END
-          ),0) FROM run_start s, bounds b WHERE s.player_id=$1 AND s.started_at>=b.since AND s.started_at<b.until
-            AND s.run_id IS DISTINCT FROM $2)
+          ),0) FROM boosters s)
         ELSE (SELECT coalesce(CASE WHEN t.scope='run' THEN max(amount) ELSE sum(amount) END,0)
           FROM (SELECT CASE t.objective
             WHEN 'height' THEN r.height_m WHEN 'hero_runs' THEN 1
@@ -48,7 +62,7 @@ export function dailyTasks(em: EntityManager, playerId: string, excludeRun?: str
             AND (t.hero_id IS NULL OR t.hero_id=(ARRAY['pilot','pirate','ninja','robot','mage','knight'])[1+r.hero])
           ) eligible)
         END)::int AS progress
-    FROM tasks t LEFT JOIN daily_task_claim receipt USING(player_id,task_day,task_id)
+    FROM tasks t LEFT JOIN receipts receipt USING(task_day,task_id)
     ORDER BY t.task_id
   `, [playerId, excludeRun ?? null, excludeMatch ?? null]);
 }

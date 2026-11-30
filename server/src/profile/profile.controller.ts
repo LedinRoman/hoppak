@@ -208,6 +208,27 @@ export class ProfileController {
     return { ok: true, ...(await this.profiles.useSecondLife(player, body?.runId)) };
   }
 
+  @Post('run/starting-bonuses')
+  async startingBonuses(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { runId?: string; keys?: string[] }) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    return { ok: true, ...(await this.profiles.reserveStartingBonuses(player, body?.runId, body?.keys)) };
+  }
+
+  @Post('run/confirm-starting-bonuses')
+  async confirmStartingBonuses(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { runId?: string }) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie, { allowPrevious: true });
+    return { ok: true, ...(await this.profiles.confirmStartingBonuses(player, body?.runId)) };
+  }
+
+  @Post('run/cancel-starting-bonuses')
+  async cancelStartingBonuses(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { runId?: string }) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie, { allowPrevious: true });
+    return { ok: true, ...(await this.profiles.cancelStartingBonuses(player, body?.runId)) };
+  }
+
   @Post('run/start-boost')
   async startBoost(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { runId?: string }) {
     const { bearer, cookie } = this.tokens(req, auth);

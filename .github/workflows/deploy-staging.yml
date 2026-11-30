@@ -93,6 +93,9 @@ jobs:
           code=$(curl -sS -m 20 -o /dev/null -w '%{http_code}' -X POST \
             "https://staging.76-13-250-251.sslip.io/api/profile/ranked")
           test "$code" = 401
+          code=$(curl -sS -m 20 -o /dev/null -w '%{http_code}' -X POST \
+            "https://staging.76-13-250-251.sslip.io/api/profile/shop/ad-clicks")
+          test "$code" = 401
           curl -fsS -m 20 "https://staging.76-13-250-251.sslip.io/api/profile/ranked/minimums" \
             | jq -e '.ok and (.minimums | length == 6)'
 

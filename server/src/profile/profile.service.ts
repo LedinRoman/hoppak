@@ -34,6 +34,8 @@ const ENCYCLOPEDIA_MOBS = new Set([
   'crab', 'ray', 'bob', 'puffer', 'whirl', 'alien', 'comet',
 ]);
 
+const STARTING_BONUS_KEYS = [START_BOOST_KEY, COOLANT_KEY] as const;
+
 function encyclopediaOf(player: Player) {
   return { mobs: Object.fromEntries(player.encyclopediaMobs.map(kind => [kind, 1])) };
 }
@@ -74,6 +76,7 @@ export type TelegramAuthResult = {
 @Injectable()
 export class ProfileService {
   private ruleCache: { at: number; rows: PlausRule[] } | null = null;
+  private ruleLoad: Promise<PlausRule[]> | null = null;
   private fallbackLogged = false;
 
   constructor(
@@ -366,30 +369,116 @@ export class ProfileService {
     return this.useRunConsumable(p, rawId, COOLANT_KEY);
   }
 
-  private async useRunConsumable(p: Player, rawId: unknown, key: typeof CONSUMABLE_KEYS[number]) {
+  private withLockedRunStart<T>(p: Player, rawId: unknown,
+    operation: (em: EntityManager, fresh: Player, start: RunStart | null, runId: string) => Promise<T>,
+  ): Promise<T> {
     const runId = sanitizeRunId(rawId);
     if (!runId) throw new HttpException({ ok: false, error: 'INVALID_RUN_ID' }, HttpStatus.BAD_REQUEST);
     return this.requireDb().manager.transaction(async (em) => {
       await this.armFinishTx(em);
-      const players = em.getRepository(Player);
-      const fresh = await this.loadLocked(players, p.id);
+      // A concurrent beginRun may be taking a KEY SHARE lock for the run_start foreign key.
+      const fresh = await this.loadLocked(em.getRepository(Player), p.id, true);
       if (!fresh || fresh.mergedInto) throw new HttpException({ ok: false, error: 'UNAUTHORIZED' }, HttpStatus.UNAUTHORIZED);
-      const starts = em.getRepository(RunStart);
+      const start = await em.getRepository(RunStart).findOne({ where: { playerId: fresh.id, runId } });
+      return operation(em, fresh, start, runId);
+    });
+  }
+
+  private startingBonuses(start: RunStart) {
+    return STARTING_BONUS_KEYS.filter(key => key === START_BOOST_KEY ? start.startHeightM > 0 : start.coolantUsed);
+  }
+
+  reserveStartingBonuses(p: Player, rawId: unknown, rawKeys: unknown) {
+    const keys = Array.isArray(rawKeys) ? STARTING_BONUS_KEYS.filter(key => rawKeys.includes(key)) : [];
+    if (!Array.isArray(rawKeys) || !keys.length || keys.length !== rawKeys.length) {
+      throw new HttpException({ ok: false, error: 'INVALID_STARTING_BONUSES' }, HttpStatus.BAD_REQUEST);
+    }
+    return this.withLockedRunStart(p, rawId, async (em, fresh, start, runId) => {
+      const result = (used: typeof keys = []) => ({
+        used, startHeightM: used.includes(START_BOOST_KEY) ? START_BOOST_HEIGHT : 0, profile: this.publicOf(fresh, p),
+      });
+      if (!start || start.startingBonusState === 'cancelled') return result();
+      const active = this.startingBonuses(start);
+      if (start.startingBonusState) {
+        if (active.length !== keys.length || !keys.every(key => active.includes(key))) {
+          throw new HttpException({ ok: false, error: 'STARTING_BONUSES_CHANGED' }, HttpStatus.BAD_REQUEST);
+        }
+        return result(active);
+      }
       const where = { playerId: fresh.id, runId };
-      const start = await starts.findOne({ where });
+      if (active.length || start.secondLifeUsed || keys.some(key => !consumableStock(fresh.purchases, key)) ||
+          await em.getRepository(PlayerRun).exists({ where })) return result();
+
+      const purchases = { ...fresh.purchases };
+      for (const key of keys) {
+        const count = consumableStock(purchases, key) - 1;
+        if (count > 0) purchases[key] = count;
+        else delete purchases[key];
+      }
+      fresh.purchases = purchases;
+      await em.getRepository(Player).save(fresh);
+      await em.getRepository(RunStart).update(where, {
+        startingBonusState: 'reserved',
+        startHeightM: keys.includes(START_BOOST_KEY) ? START_BOOST_HEIGHT : 0,
+        coolantUsed: keys.includes(COOLANT_KEY),
+      });
+      return result(keys);
+    });
+  }
+
+  confirmStartingBonuses(p: Player, rawId: unknown) {
+    return this.withLockedRunStart(p, rawId, async (em, fresh, start, runId) => {
+      const state = start?.startingBonusState;
+      if (state === 'reserved') {
+        await em.getRepository(RunStart).update({ playerId: fresh.id, runId }, { startingBonusState: 'confirmed' });
+      }
+      return { confirmed: state === 'reserved' || state === 'confirmed', profile: this.publicOf(fresh, p) };
+    });
+  }
+
+  cancelStartingBonuses(p: Player, rawId: unknown) {
+    return this.withLockedRunStart(p, rawId, async (em, fresh, start, runId) => {
+      const result = (cancelled: boolean) => ({ cancelled, profile: this.publicOf(fresh, p) });
+      const state = start?.startingBonusState;
+      if (state === 'cancelled') return result(true);
+      const keys = start ? this.startingBonuses(start) : [];
+      const where = { playerId: fresh.id, runId };
+      if (state === 'confirmed' || (state !== 'reserved' && (keys.length || start?.secondLifeUsed)) ||
+          await em.getRepository(PlayerRun).exists({ where })) return result(false);
+
+      const starts = em.getRepository(RunStart);
+      // Keep a tombstone even if the original run/start request has yet to arrive.
+      if (!start) {
+        await starts.createQueryBuilder().insert().values({ ...where, map: 'city', startingBonusState: 'cancelled' }).orIgnore().execute();
+      }
+      if (keys.length) {
+        const purchases = { ...fresh.purchases };
+        for (const key of keys) purchases[key] = consumableStock(purchases, key) + 1;
+        fresh.purchases = purchases;
+        await em.getRepository(Player).save(fresh);
+      }
+      await starts.update(where, { startingBonusState: 'cancelled', startHeightM: 0, coolantUsed: false });
+      return result(true);
+    });
+  }
+
+  private async useRunConsumable(p: Player, rawId: unknown, key: typeof CONSUMABLE_KEYS[number]) {
+    return this.withLockedRunStart(p, rawId, async (em, fresh, start, runId) => {
+      const result = (used: boolean) => ({ used, profile: this.publicOf(fresh, p) });
       const stock = consumableStock(fresh.purchases, key);
       const field = key === START_BOOST_KEY ? 'startHeightM' : key === COOLANT_KEY ? 'coolantUsed' : 'secondLifeUsed';
-      if (start?.[field]) return { used: true, profile: this.publicOf(fresh, p) };
-      if (!start || !stock || await em.getRepository(PlayerRun).exists({ where })) {
-        return { used: false, profile: this.publicOf(fresh, p) };
-      }
+      if (!start || start.startingBonusState === 'cancelled' || start.startingBonusState === 'reserved') return result(false);
+      if (start[field]) return result(true);
+      const where = { playerId: fresh.id, runId };
+      if ((start.startingBonusState && key !== SECOND_LIFE_KEY) || !stock ||
+          await em.getRepository(PlayerRun).exists({ where })) return result(false);
       const purchases = { ...fresh.purchases };
       if (stock > 1) purchases[key] = stock - 1;
       else delete purchases[key];
       fresh.purchases = purchases;
-      await players.save(fresh);
-      await starts.update(where, { [field]: key === START_BOOST_KEY ? START_BOOST_HEIGHT : true });
-      return { used: true, profile: this.publicOf(fresh, p) };
+      await em.getRepository(Player).save(fresh);
+      await em.getRepository(RunStart).update(where, { [field]: key === START_BOOST_KEY ? START_BOOST_HEIGHT : true });
+      return result(true);
     });
   }
 
@@ -473,6 +562,8 @@ export class ProfileService {
 
     const matchId = typeof rawMatchId === 'string' &&
       /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(rawMatchId) ? rawMatchId : undefined;
+    // Refresh the shared rules before taking a transaction connection from the same pool.
+    const rules = runId ? await this.loadRules() : [];
     const execute = async (em: EntityManager | null) => {
       const playerRepo = em ? em.getRepository(Player) : repo;
       const runRepo = em ? em.getRepository(PlayerRun) : this.runs;
@@ -495,7 +586,7 @@ export class ProfileService {
       const mapIdEarly = typeof rawMap === 'string' && (MAP_IDS as readonly string[]).indexOf(rawMap) >= 0 ? rawMap : 'city';
       const finishedAt = new Date();
       const validated = await this.checkRunPlausibility(
-        susRepo, startRepo, fresh.id, runId || '', mapIdEarly, claimedH, claimedC, claimedB, rawHero, rawVer, finishedAt,
+        susRepo, startRepo, fresh.id, runId || '', mapIdEarly, claimedH, claimedC, claimedB, rawHero, rawVer, finishedAt, rules,
       );
       if (validated === null) {
         if (runId && runRepo) {
@@ -516,6 +607,7 @@ export class ProfileService {
       const h = clamp(claimedH, 0, RUN_HEIGHT_MAX);
 
       if (runId && runRepo) {
+        await startRepo?.update({ playerId: fresh.id, runId, startingBonusState: 'reserved' }, { startingBonusState: 'confirmed' });
         const rec = runRepo.create({
           playerId: fresh.id,
           runId,
@@ -572,10 +664,11 @@ export class ProfileService {
    * Row lock on the core player row (all writers take it first), then a plain load with the 1:1 rows.
    * FOR UPDATE cannot sit on the nullable side of the eager LEFT JOINs, so the lock is a separate statement.
    */
-  private async loadLocked(playerRepo: Repository<Player>, id: string): Promise<Player | null> {
+  private async loadLocked(playerRepo: Repository<Player>, id: string, allowKeyShare = false): Promise<Player | null> {
     const mgr: any = playerRepo.manager;
     if (mgr && typeof mgr.transaction === 'function' && typeof mgr.query === 'function') {
-      await mgr.query(`SELECT 1 FROM "player" WHERE "id" = $1 FOR UPDATE`, [id]);
+      const lock = allowKeyShare ? 'FOR NO KEY UPDATE' : 'FOR UPDATE';
+      await mgr.query(`SELECT 1 FROM "player" WHERE "id" = $1 ${lock}`, [id]);
     }
     return playerRepo.findOne({ where: { id }, relations: { tg: true, auth: true, stats: true } });
   }
@@ -862,6 +955,10 @@ export class ProfileService {
   private async loadRules(): Promise<PlausRule[]> {
     const now = Date.now();
     if (this.ruleCache && now - this.ruleCache.at < 60_000) return this.ruleCache.rows;
+    return this.ruleLoad ??= this.readRules(now).finally(() => { this.ruleLoad = null; });
+  }
+
+  private async readRules(now: number): Promise<PlausRule[]> {
     if (!this.rules) {
       if (!this.fallbackLogged) { this.fallbackLogged = true; console.error('rules_plausibility missing, conservative fallback'); }
       return plausBuckets();
@@ -899,7 +996,7 @@ export class ProfileService {
     susRepo: Repository<SuspiciousRun> | undefined,
     startRepo: Repository<RunStart> | undefined,
     playerId: string, runId: string, map: string,
-    height: number, coins: number, bonusCoins: number, rawHero: unknown, rawVer: unknown, finishedAt: Date,
+    height: number, coins: number, bonusCoins: number, rawHero: unknown, rawVer: unknown, finishedAt: Date, rules: PlausRule[],
   ): Promise<{ duration: number; startHeightM: number } | null> {
     const treasures = Math.ceil(Math.max(0, bonusCoins) / 25);
     const hero = Math.max(0, Math.min(5, Math.floor(Number(rawHero) || 0)));
@@ -945,12 +1042,12 @@ export class ProfileService {
     }
     if (!start?.startedAt) return reject('NO_RUN_START', 0);
     const duration = Math.max(0, (finishedAt.getTime() - new Date(start.startedAt).getTime()) / 1000);
+    if (start.startingBonusState === 'cancelled') return reject('STARTING_BONUSES_CANCELLED', duration);
     const startHeightM = start.startHeightM || 0;
     if (startHeightM && (map !== start.map || height < startHeightM)) {
       return reject('INVALID_BOOSTED_RUN', duration);
     }
-    const rows = await this.loadRules();
-    const rule = bucketFor(rows, map, duration) || bucketFor(plausBuckets(), map, duration);
+    const rule = bucketFor(rules, map, duration) || bucketFor(plausBuckets(), map, duration);
     if (!rule) return reject('NO_RUN_START', duration);
     const reasons: string[] = [];
     if (height - startHeightM > rule.maxHeightM) reasons.push('height');

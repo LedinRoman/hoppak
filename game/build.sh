@@ -80,7 +80,7 @@ space = {
     for kind, (fw, fh, ox, oy) in space_frames.items()
 }
 parts.append("Object.assign(MOB_SPRITES, " + json.dumps(space, separators=(",", ":")) + ");")
-parts.extend(Path(f"src/{name}.tsx").read_text(encoding="utf-8") for name in ("net", "profile", "04_tutorial", "04_feedback", "04_shell"))
+parts.extend(Path(f"src/{name}.tsx").read_text(encoding="utf-8") for name in ("net", "profile", "04_tutorial", "04_feedback", "04_accessibility", "04_shell"))
 Path("hoppak.page.tsx").write_text("\n".join(parts), encoding="utf-8")
 I18N
 python3 - << 'PY'

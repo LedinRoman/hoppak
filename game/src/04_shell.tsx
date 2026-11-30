@@ -36,7 +36,19 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var simHold = false; /* test hook: sim frozen (no overlay), stepped with simTicks */
   var acc = 0, uiAcc = 0, UI_STEP = 1 / 60, lastT = -1, raf = 0, running = true, driving = false, ui = 0;
   var androidCanvas = false, androidDprLimit = 2, androidLateFrames = 0;
-  var hits: any[] = [];
+  var hits: CanvasHit[] = [];
+  const canvasControls = createCanvasControls(canvas, (id, value) => {
+    audioUnlock();
+    if (value == null) activate(id);
+    else setSlider(id, volGeom.x + volGeom.w * value / 100);
+  }, id => {
+    if (!languageOpen || !id.startsWith("language:option:")) return;
+    languageCursor = Number(id.slice("language:option:".length));
+    const top = languageCursor * languageRowH;
+    const lower = Math.min(languageScrollMax, Math.max(0, top + 2 * languageRowH - languageListH));
+    const upper = Math.max(0, top - languageRowH);
+    languageScroll = clamp(languageScroll, lower, upper);
+  });
   var SCALE = 1, pScale = 1, pScaleY = 1, cssScale = 1, isWide = false, isPhone = false, phoneLand = false, lastBackdropMap = "";
   var cinemaOn = false, cinemaBtn: any = null;
   var fieldLocked = false, landPause = false, manualPause = false, lastFill = false;
@@ -71,6 +83,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var runStats: any = null, runStatsOwner = "";
   var boardMap = 0, boardPage = 0, boardRequest = 0, boardLoading = false, boardOwner = "", boardData: any = null;
   var dailyRows: any[] = [], dailyBusy = false, dailyClaiming: number | null = null, dailyOwner = "", dailyRequest = 0, dailyExpires = 0;
+  var dailyClaimError: { key: string; until: number } | null = null;
   var leagueData: any = null, leagueOwner = "", leagueLoading = false, leagueError = "", leagueRefreshAt = 0;
   var leagueRows: any[] = [], leagueRefreshPending = false;
   var leagueScroll = 0, leagueScrollMax = 0, leagueListTop = 0, leagueListBottom = 0;
@@ -89,6 +102,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var socialModel: any = null, socialOwner = "", socialLoading = false, socialReload = false, socialMissing = false, socialBusy = false;
   var inviteOwner = "", closedInvites = new Set<string>();
   var inviteNotice: { id: string; name: string; playUntil: number } | null = null;
+  const inviteNoticeHeight = 25;
   var socialPane = "friends", socialPage = 0, socialReturn = "menu";
   /* Tab/grid/portrait files live in game/ui/{tab,grid,portrait}. Replacing an icon is replacing that file. */
   var photoSlot: any = { url: "", cv: null, fail: false };
@@ -231,7 +245,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var x = anchor.x, w = anchor.w;
     var top = y + 2, end = top + languageListH;
     hits = [];
-    addHit("language:close", 0, 0, LW, LH);
+    addHit("language:close", -FIELD_OX / pScale, -FIELD_OY / pScaleY, canvas.width / pScale, canvas.height / pScaleY);
     addHit("language:panel", x, y, w, height);
     markBox("language:panel", x, y, w, height);
     box(ctx, x, y, w, height, C.navy, C.cream);
@@ -250,7 +264,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       drawLocalized(ctx, label, x + 7, rowY + 6, selected ? TYPECOL.ink : TYPECOL.primary, 10, "left", w - 18);
       var id = "language:option:" + i;
       var hitY = Math.max(top, rowY), hitH = Math.min(end, rowY + languageRowH) - hitY;
-      addHit(id, x + 2, hitY, w - 7, hitH);
+      addHit(id, x + 2, hitY, w - 7, hitH, label);
       markBox(id, x + 2, hitY, w - 7, hitH);
     }
     ctx.restore();
@@ -465,6 +479,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
   }
   function startResumeCountdown() {
+    if (phoneLand) return;
     landPause = false;
     manualPause = false;
     paused = true;
@@ -518,13 +533,15 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   function mapOpened(M: any) { return M.id === "jungle" ? t('map.jungle.opened') : t('map.opened', { name: M.name }); }
   function say(s: string) { flash = s; flashT = 90; flashPh = phase; }
-  function addHit(id: string, x: number, y: number, w: number, h: number) { hits.push({ id: id, x: x, y: y, w: w, h: h }); }
+  function addHit(id: string, x: number, y: number, w: number, h: number, label?: string, value?: number) {
+    hits.push({ id, x, y, w, h, label, value });
+  }
   function hitAt(x: number, y: number) {
     for (var i = hits.length - 1; i >= 0; i--) { var h = hits[i]; if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) return h.id; }
     return null;
   }
-  function btn(id: string, x: number, y: number, w: number, h: number, fill: string, label: string, tcol?: string, sc?: number, border?: string) {
-    addHit(id, x, y, w, h);
+  function btn(id: string, x: number, y: number, w: number, h: number, fill: string, label: string, tcol?: string, sc?: number, border?: string, controlLabel = label) {
+    addHit(id, x, y, w, h, controlLabel);
     markBox(id, x, y, w, h);
     var on = pressId === id;
     var fill2 = on ? mixHex(fill, "#ffffff", 0.2) : fill;
@@ -800,7 +817,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var hitW = Math.min(coinX - 2, nickX + Math.max(0, nickW));
     var logoTop = phase === "menu" && menuLay && menuLay.logo ? menuLay.logo.y : belowBand();
     var hitH = Math.max(24, Math.min(minSide, logoTop - top));
-    addHit("acct", 0, top, Math.max(hitH, hitW), hitH);
+    addHit("acct", 0, top, Math.max(hitH, hitW), hitH, showSet ? undefined : t('profile.title'));
     menuLay.chip = { x: 3, y: rowY, w: CHIP, h: CHIP };
     menuLay.hit = { x: 0, y: top, w: Math.max(hitH, hitW), h: hitH };
   }
@@ -835,15 +852,15 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       drawAdButton(id, x, y, w, h);
       return;
     }
-    addHit(id, x, y, w, h);
-    markBox(id, x, y, w, h);
     var on = pressId === id;
     var wait = !lack && confirmId === id && Date.now() < confirmAt;
+    var lab = lack ? (w < 100 ? 'shop.need_short' : 'shop.need') : wait ? 'shop.confirm' : 'shop.buy';
+    addHit(id, x, y, w, h, t(lab, { n: lack ? price - save.coins : price }).replace(/●/g, "").trim());
+    markBox(id, x, y, w, h);
     var fill = lack ? "#5a5668" : C.mint;
     if (on) fill = mixHex(fill, "#ffffff", 0.2);
     box(ctx, x, y, w, h, fill, lack ? "#8a8498" : C.cream);
     if (on) rect(ctx, x + 1, y + h - 2, w - 2, 1, "rgba(0,0,0,0.35)");
-    var lab = lack ? (w < 100 ? 'shop.need_short' : 'shop.need') : wait ? 'shop.confirm' : 'shop.buy';
     drawPrice(x + w / 2, y + Math.round((h - 7 * TYPE.M) / 2) + (on ? 1 : 0),
               lack ? price - save.coins : price, lack ? TYPECOL.muted : TYPECOL.ink, "center", lab, w - 6);
   }
@@ -936,17 +953,21 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     run.startBonusesRetry = false;
     run.startBonusesPending = true;
     var items: ShopItem[] = run.startingItems;
-    Promise.all(items.map(function (item) {
-      return PROFILE.useStartingBonus(run, hero, item.key).catch(function () { return null; });
-    })).then(function (used) {
+    PROFILE.useStartingBonuses(run, hero, items.map(item => item.key)).catch(function () { return null; }).then(function (used: boolean | null) {
       run.startBonusesPending = false;
       if (world !== run || phase !== "play" || run.paid) return;
-      run.startingItems = items.filter(function (_item, i) { return used[i] === null; });
-      run.startBonusesRetry = run.startingItems.length > 0;
-      items.forEach(function (item, i) {
-        if (used[i] === true) applyStartingBonus(run, item);
-      });
+      if (used !== true) {
+        run.startBonusesRetry = used === null || !!run.startingBonusIntent;
+        return;
+      }
+      PROFILE.settleStartingBonuses(run, true);
+      for (var item of items) applyStartingBonus(run, item);
     });
+  }
+  function cancelPendingStartingBonuses(run: any) {
+    if (!run || (!run.startBonusesPending && !run.startBonusesRetry)) return false;
+    PROFILE.settleStartingBonuses(run, false);
+    return true;
   }
   function runCoinsCollected(w: any) { return (w.runCoins || 0) + (w.bonusCoins || 0); }
   function abBar() {
@@ -967,6 +988,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   function startRun(seed?: number, mapId?: string, bonuses?: RunBonuses, netInfo?: any, training = false) {
     if (sessionNote) return;
+    cancelPendingStartingBonuses(world);
     /* Menus may be taller than 346 on tall phones; the field is always FIELD_W×346 before the world exists. */
     phase = "play"; fieldLocked = false; resize();
     var s = seed != null ? seed : ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
@@ -1008,6 +1030,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function payout() {
     if (!world || world.paid || world.training) return;
     world.paid = true;
+    if (cancelPendingStartingBonuses(world)) return;
     var me = world.players[0];
     var mtr = metersOf(me);
     var runC = world.runCoins || 0;
@@ -1062,7 +1085,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function goMenu() {
     NET.cancelRanked();
     /* Same payout as a finished run: map record, profile best, and the usual coins. No second pay once world.paid. */
-    if (phase === "play" && world && !world.netRanked && !world.paid && !world.startBonusesPending && !world.startBonusesRetry) payout();
+    if (phase === "play" && world && !cancelPendingStartingBonuses(world) && !world.netRanked) payout();
     bonusPicker = null; tutorial = null;
     phase = "menu"; world = null; showSet = false; showProf = false; campCard = -1; encyCard = -1; paused = false; landPause = false; manualPause = false; fieldLocked = false; resize();
     offerTutorial();
@@ -1116,14 +1139,15 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   function drawTutorial() {
     if (!tutorial || paused) return;
-    var words = tutorialCopy(), count = TUTORIAL_STEPS.length, step = TUTORIAL_STEPS[tutorial.lesson];
+    var count = TUTORIAL_STEPS.length, step = TUTORIAL_STEPS[tutorial.lesson];
     var intro = tutorial.lesson < 0, finished = tutorial.lesson === count;
     var modal = intro || finished || tutorial.retry;
-    var title = intro ? words.title : finished ? words.done : words[step][0];
-    var body = intro ? words.intro : finished ? words.finish : tutorial.retry ? words.fallen : words[step][1];
-    if (!modal && step === "ability") body += " " + words[save.abilityGesture === "doubleTap" ? "doubleTap" : "swipe"];
+    var title = intro ? t('settings.tutorial') : finished ? t('tutorial.ready') : t('tutorial.' + step + '.title');
+    var body = intro ? t('tutorial.intro') : finished ? t('tutorial.finish') : tutorial.retry ? t('tutorial.fallen') : t('tutorial.' + step + '.body');
+    if (!modal && step === "ability") body += " " + (save.abilityGesture === "doubleTap" ? t('tutorial.double_tap') : t('tutorial.swipe'));
     var lines = typeLines(body, "M", 132);
-    var x = colX(), h = 29 + lines.length * 10 + (modal ? 27 : 0);
+    var lineHeight = localizedTextEnabled() ? 11 : 10;
+    var x = colX(), h = 29 + lines.length * lineHeight + (modal ? 27 : 0);
     var y = modal ? Math.round((Math.max(hudY(24), viewY0()) + viewY1() - h) / 2) : hudY(29);
     if (modal) {
       hits = [];
@@ -1131,15 +1155,17 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     box(ctx, x, y, 152, h, C.navy, C.gold);
     if (!intro && !finished) drawTiny(ctx, (tutorial.lesson + 1) + "/" + count, x + 145, y + 6, C.gold, "right");
-    drawText(ctx, title, x + 8, y + (intro || finished ? 9 : 15), TYPECOL.accent, TYPE.M, "left", 136);
+    var align = gameDirection() === "rtl" ? "right" : "left";
+    var textX = align === "right" ? x + 144 : x + 8;
+    drawText(ctx, title, textX, y + (intro || finished ? 9 : 15), TYPECOL.accent, TYPE.M, align, 136);
     lines.forEach(function (line, i) {
-      drawText(ctx, line, x + 8, y + 26 + i * 10, TYPECOL.primary, TYPE.M, "left", 136);
+      drawText(ctx, line, textX, y + 26 + i * lineHeight, TYPECOL.primary, TYPE.M, align, 136);
     });
     if (modal) {
       var buttons = y + h - 23;
       btn(finished ? "tutorial:play" : "tutorial:next", x + 6, buttons, 68, 17, C.mint,
-        finished ? words.play : tutorial.retry ? words.retry : words.start, TYPECOL.ink);
-      btn("tutorial:exit", x + 78, buttons, 68, 17, C.navy, finished ? words.menu : words.skip);
+        finished ? t('menu.play_label') : tutorial.retry ? t('tutorial.retry') : t('tutorial.start'), TYPECOL.ink);
+      btn("tutorial:exit", x + 78, buttons, 68, 17, C.navy, finished ? t('common.menu') : t('tutorial.skip'));
     } else {
       var target = tutorial.target;
       if (target && !tutorial.stompAt) {
@@ -1150,7 +1176,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
           rect(ctx, target.x, markerY + 4, 1, 2, C.gold);
         }
       }
-      btn("tutorial:exit", x + 99, Math.floor(viewY1() - 24), 53, 17, C.navy, words.cancel);
+      btn("tutorial:exit", x + 99, Math.floor(viewY1() - 24), 53, 17, C.navy, t('tutorial.exit'));
     }
   }
 
@@ -1167,11 +1193,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
 
   function openGameDialog(dialog: HTMLDialogElement) {
     if (activeDialog?.open) return;
+    const opener = document.activeElement;
     activeDialog = dialog;
     dialog.addEventListener("close", function () {
       dialog.remove();
       if (activeDialog === dialog) activeDialog = null;
-      if (running) canvas.focus();
+      if (running) (opener instanceof HTMLElement && opener.isConnected ? opener : canvas).focus({ preventScroll: true });
     }, { once: true });
     document.body.append(dialog);
     dialog.showModal();
@@ -1234,7 +1261,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       lobbyMap = om[mod(li + (id === "lmap:next" ? 1 : -1), om.length)]; return;
     }
     if (id === "shop" || id === "tab:shop") { showSet = false; showProf = false; phase = "items"; return; }
-    if (id.startsWith("shop:ad:") && (phase === "shop" || phase === "items")) { say(t('shop.ads_soon')); return; }
+    if (id.startsWith("shop:ad:") && (phase === "shop" || phase === "items")) {
+      var offer = id.slice("shop:ad:".length);
+      if (offer === "hero:act") offer = "hero:" + CHARS[shopHero].id;
+      else offer = offer.replace(/^items:/, "item:");
+      PROFILE.recordShopAdClick(offer);
+      say(t('shop.ads_soon'));
+      return;
+    }
     if (id.indexOf("items:") === 0 && phase === "items") {
       var parts = id.split(":"), item = SHOP_ITEMS.find(function (it) { return it.id === parts[1]; });
       if (!item || buyingItem) return;
@@ -1397,9 +1431,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   function volRow(id: string, x: number, y: number, w: number, label: string, vol: number, on: boolean) {
     drawText(ctx, label, x, y, on ? TYPECOL.primary : TYPECOL.muted, TYPE.M, "left");
-    btn(id + ":mute", x + w - 36, y - 2, 36, 12, on ? C.mint : "#1a1430", on ? t('common.on') : t('common.off'), on ? TYPECOL.ink : TYPECOL.primary);
+    var state = on ? t('common.on') : t('common.off');
+    btn(id + ":mute", x + w - 36, y - 2, 36, 12, on ? C.mint : "#1a1430", state, on ? TYPECOL.ink : TYPECOL.primary,
+      undefined, undefined, label + " " + state);
     var bx = x, bw = w, by = y + 12;
-    addHit(id, bx, by, bw, 8);
+    addHit(id, bx, by, bw, 8, label, Math.round((on ? vol : 0) * 100));
     volGeom = { x: bx, w: bw };
     rect(ctx, bx, by, bw, 5, "#120c28");
     var fw = Math.max(0, Math.round(bw * (on ? vol : 0)));
@@ -1409,6 +1445,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   function onPtrDown(e: any) {
     e.preventDefault();
+    canvasControls.blur();
     audioUnlock();
     try { canvas.focus(); } catch (_e) {}
     try { if (e.pointerId != null) (e.currentTarget || ptrRoot).setPointerCapture(e.pointerId); } catch (_e) {}
@@ -1562,6 +1599,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
           languageCursor = clamp(languageCursor + (k === "ArrowDown" ? 1 : -1), 0, languageOptions.length - 1);
           var row = languageCursor * languageRowH;
           languageScroll = clamp(languageScroll, Math.max(0, row + languageRowH - languageListH), row);
+          requestAnimationFrame(() => { if (languageOpen) canvasControls.focus("language:option:" + languageCursor); });
         }
       }
       return;
@@ -1601,8 +1639,15 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     if (phase === "play" && (k === " " || k === "ArrowUp" || k === "w" || k === "W" || k === "ц" || k === "Ц" || k === "Shift")) { requestAbility(); e.preventDefault(); return; }
     if (k === "Escape" && phase === "play") { activate("pause"); return; }
-    if (k === "Escape" && phase === "league") { activate("league:back"); e.preventDefault(); return; }
-    if (k === "Escape" && phase !== "menu" && phase !== "play") activate(phase === "results" ? "menu" : "back");
+    if (k === "Escape" && phase !== "menu" && phase !== "play") {
+      const onlineBack = NET.sub === "code" ? "net:home" : NET.room ? "net:leave" : "net:back";
+      const back: Record<string, string> = {
+        results: "menu", league: "league:back", leaderboard: "board:back", friends: "friend:back", net: onlineBack
+      };
+      activate(back[phase] || "back");
+      e.preventDefault();
+      return;
+    }
     if (phase === "shop" && (k === "ArrowLeft" || k === "ArrowRight")) activate(k === "ArrowLeft" ? "hero:prev" : "hero:next");
     if ((k === "Enter" || k === " ") && phase === "menu") activate("start");
     if ((k === "Enter" || k === " ") && phase === "results") activate("rematch");
@@ -1659,7 +1704,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     drawText(ctx, t('kick.locked1'), LW / 2, y + 8, TYPECOL.accent, TYPE.M, "center");
     drawText(ctx, t('kick.locked2'), LW / 2, y + 19, TYPECOL.accent, TYPE.M, "center");
     drawText(ctx, accountName(true), LW / 2, y + 34, TYPECOL.primary, TYPE.M, "center");
-    btn("session:takeover", x + 8, y + 50, w - 16, 28, C.navy, "");
+    btn("session:takeover", x + 8, y + 50, w - 16, 28, C.navy, "", undefined, undefined, undefined,
+      t('kick.takeover1') + " " + t('kick.takeover2'));
     drawText(ctx, t('kick.takeover1'), LW / 2, y + 55, TYPECOL.primary, TYPE.M, "center");
     drawText(ctx, t('kick.takeover2'), LW / 2, y + 66, TYPECOL.primary, TYPE.M, "center");
     drawFlash();
@@ -1775,14 +1821,27 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   async function refreshDaily(claim?: { day: string; id: number }) {
     const request = ++dailyRequest, owner = profileOwner();
-    dailyOwner = owner; dailyBusy = true; dailyClaiming = claim?.id ?? null; dailyExpires = 0;
+    const isCurrent = () => request === dailyRequest && phase === "daily" && owner === profileOwner();
+    dailyOwner = owner; dailyBusy = true; dailyClaiming = claim?.id ?? null;
+    dailyClaimError = null;
+    if (!claim) dailyExpires = 0;
     try {
-      const res = await PROFILE.dailyTasks(claim);
-      if (request !== dailyRequest || phase !== "daily" || owner !== profileOwner()) return;
-      dailyRows = res.ok && Array.isArray(res.data?.tasks) ? res.data.tasks : [];
-      if (dailyRows.length) dailyExpires = Date.parse(dailyRows[0].day + "T00:00:00+03:00") + 86400000;
-    } catch (_e) {
-      if (request === dailyRequest) dailyRows = [];
+      let res = await PROFILE.dailyTasks(claim).catch(() => null);
+      if (!isCurrent()) return;
+      const error = res?.data?.error || res?.data?.message;
+      if (claim && !res?.ok && error === "DAILY_TASK_NOT_READY") {
+        res = await PROFILE.dailyTasks().catch(() => null);
+        if (!isCurrent()) return;
+      }
+      if (res?.ok && Array.isArray(res.data?.tasks)) {
+        dailyRows = res.data.tasks;
+        dailyExpires = dailyRows.length ? Date.parse(dailyRows[0].day + "T00:00:00+03:00") + 86400000 : 0;
+      } else if (claim) {
+        dailyClaimError = {
+          key: error === "WALLET_FULL" ? "daily.wallet_full" : "daily.claim_failed",
+          until: Date.now() + 6500
+        };
+      } else dailyRows = [];
     } finally {
       if (request === dailyRequest) { dailyBusy = false; dailyClaiming = null; }
     }
@@ -1815,11 +1874,17 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     const backY = Math.min(viewY1() - 24, LH - 34 - Math.round(insetBottomUiCss() / Math.max(.01, cssScale || 1)));
     btn("back", x + 26, backY, 100, 22, C.navy, t("common.back"));
     const now = Date.now();
-    if (dailyOwner !== profileOwner() || (dailyExpires && now >= dailyExpires)) {
+    if (dailyOwner !== profileOwner() || (!dailyBusy && dailyExpires && now >= dailyExpires)) {
       dailyRows = []; refreshDaily();
     }
-    drawText(ctx, t("daily.refresh_in", { time: dailyTimeLeft(now) }),
-      LW / 2, y, TYPECOL.accent, TYPE.M, "center", width - 8);
+    if (dailyClaimError && now < dailyClaimError.until) {
+      const lines = typeLines(t(dailyClaimError.key), "S", width - 8);
+      markBox("daily:claim-error", x, y, width, 14);
+      lines.forEach((line, i) => drawTiny(ctx, line, LW / 2, y + i * 7, TYPECOL.danger, "center"));
+    } else {
+      drawText(ctx, t("daily.refresh_in", { time: dailyTimeLeft(now) }),
+        LW / 2, y, TYPECOL.accent, TYPE.M, "center", width - 8);
+    }
     y += 14;
     if (!dailyRows.length) {
       drawText(ctx, dailyBusy ? "…" : t("shop.unavailable_short"), LW / 2, y + 10, TYPECOL.muted, TYPE.M, "center");
@@ -2237,6 +2302,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     drawBg(ctx, MENU_CAM(), ui, menuMap(), true);
     dimView(ctx, "rgba(18,14,44,0.32)");
     var x = colX(), head = header(t('menu.friends'), TYPE.L), y = head.bottom + 4;
+    const invite = visibleInviteNotice();
+    if (invite) {
+      drawInviteNotice(invite, y);
+      y += inviteNoticeHeight + 4;
+    }
     var backY = Math.min(viewY1() - 24, LH - 34 - Math.round(insetBottomUiCss() / Math.max(0.01, cssScale || 1)));
     var data = socialView(), busy = socialBusy || socialLoading;
     btn("friend:back", x + 26, backY, 100, 22, C.navy, t('common.back'));
@@ -2273,8 +2343,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var status = kind === "friend" ? (row.online ? "online" : "offline") : "row_" + kind;
       drawTiny(ctx, t('social.' + status), x + 5, y + 15, row.online ? TYPECOL.mint : TYPECOL.muted, "left");
       var action = kind === "incoming" ? "accept" : "invite";
-      if (kind === "incoming" || row.online) btn("friend:" + action + ":" + row.id, x + 88, y + 4, 43, 16, C.mint, t('social.' + action), INK);
-      btn("friend:remove:" + row.id, x + 134, y + 4, 14, 16, C.navy, "X");
+      if (kind === "incoming" || row.online) btn("friend:" + action + ":" + row.id, x + 88, y + 4, 43, 16, C.mint,
+        t('social.' + action), INK, undefined, undefined, t('social.' + action) + " " + row.name);
+      btn("friend:remove:" + row.id, x + 134, y + 4, 14, 16, C.navy, "X", undefined, undefined, undefined,
+        t('social.remove_confirm') + " " + row.name);
     }
     if (pages > 1) {
       var navY = backY - 20;
@@ -2284,22 +2356,24 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     drawFlash();
   }
-  function drawInviteNotice() {
-    if (!inviteNotice || inviteOwner !== profileOwner()) return;
-    var playing = phase === "play";
-    if (playing && inviteNotice.playUntil <= Date.now()) return;
-    var x = colX(), y = playing ? hudY(25) : contentTop() - 2;
-    if (playing && world && world.net && (NET.st === "reconnecting" || !world.players[0].alive)) y = Math.max(y, 49);
+  function visibleInviteNotice() {
+    if (inviteOwner !== profileOwner() || showSet || showProf || tutorial || sessionNote || bonusPicker || phoneLand || NET.rankedSearching) return null;
+    return inviteNotice;
+  }
+  function drawInviteNotice(invite: NonNullable<typeof inviteNotice>, y: number, playing = false) {
+    var x = colX();
     var width = playing ? 118 : 152;
     x += Math.round((152 - width) / 2);
-    box(ctx, x, y, width, 25, C.navy, C.gold);
-    drawText(ctx, glyphsOf(inviteNotice.name, 13), x + 5, y + 4, TYPECOL.primary, TYPE.M, "left");
+    box(ctx, x, y, width, inviteNoticeHeight, C.navy, C.gold);
+    drawText(ctx, glyphsOf(invite.name, 13), x + 5, y + 4, TYPECOL.primary, TYPE.M, "left");
     drawTiny(ctx, t('social.row_invite'), x + 5, y + 15, TYPECOL.accent, "left");
-    markBox("invite:notice", x, y, width, 25);
+    markBox("invite:notice", x, y, width, inviteNoticeHeight);
     if (playing) return;
-    addHit("invite:notice", x, y, width, 25);
-    btn("invite:join", x + 88, y + 4, 43, 17, socialBusy ? C.navy : C.mint, t('social.join'), socialBusy ? TYPECOL.muted : INK);
-    btn("invite:close", x + 134, y + 4, 14, 17, C.navy, "X");
+    addHit("invite:notice", x, y, width, inviteNoticeHeight);
+    btn("invite:join", x + 88, y + 4, 43, 17, socialBusy ? C.navy : C.mint, t('social.join'), socialBusy ? TYPECOL.muted : INK,
+      undefined, undefined, t('social.join') + " " + invite.name);
+    btn("invite:close", x + 134, y + 4, 14, 17, C.navy, "X", undefined, undefined, undefined,
+      t('common.close') + " " + t('social.row_invite'));
   }
   function uiImgReady(key: string) {
     var im = UI_IMGS[key];
@@ -2325,7 +2399,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     return label.charAt(0) + label.slice(1).toLocaleLowerCase(locale);
   }
   function drawGridCell(id: string, x: number, y: number, w: number, h: number, icon: string, label: string, dim?: boolean) {
-    addHit(id, x, y, w, h);
+    addHit(id, x, y, w, h, label);
     markBox(id, x, y, w, h);
     var cellKey = dim ? "menu_cell_dim" : "menu_cell_idle";
     if (!drawNineSlice(ctx, cellKey, x, y, w, h, UI_SLICE.cell)) {
@@ -2417,7 +2491,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }, id);
     return ok;
   }
-  function menuFrame() {
+  function menuFrame(hasInvite: boolean) {
     var top = menuTop();
     var bot = Math.round(insetBottomUiCss() / Math.max(0.01, cssScale || 1));
     /* ИГРАТЬ keeps the prod 34px button and at least 10px of air. Squeeze the logo and the grid, not these gaps. */
@@ -2439,15 +2513,20 @@ function startHoppak(canvas: HTMLCanvasElement): any {
        Telegram safe-area + content-safe-area insets on a phone used to leave platY - cellH
        <= tagBot, so demoHop's room was clamped to 0. Squeeze the logo/grid first, then
        shrink the hero to a smaller whole device-px size rather than killing the hop. */
-    function gap() { return L.platY - (L.tagBot + 2); }
+    var inviteSpace = hasInvite ? inviteNoticeHeight + 4 : 0;
+    function gap() { return L.platY - (L.tagBot + 2 + inviteSpace); }
     function need() { var f = heroFitHop(1000); return f.h + 26; }
     if (gap() < need()) { logoSc = TYPE.L; L = stack(); }
     if (gap() < need()) { gridGap = 2; pickH = 20; L = stack(); }
-    var g = Math.max(16, gap());
+    var inviteY = hasInvite ? Math.min(L.tagBot + 2, L.pickY - inviteNoticeHeight - 4) : null;
+    var previewTop = inviteY == null ? L.tagBot + 2 : inviteY + inviteSpace;
+    var previewFits = !hasInvite || L.platY - previewTop >= 16;
+    var g = Math.max(16, L.platY - previewTop);
     var fit = heroFitHop(g);
     var hopRoom = fit.hop;
     return {
       top: top, bot: bot, logoY: L.logoY, logoSc: logoSc, tagY: L.tagY, tagBot: L.tagBot,
+      inviteY: inviteY, previewTop: previewTop, previewFits: previewFits,
       platY: L.platY, heroTop: L.platY - fit.h - hopRoom, heroSc: fit.sc, heroK: fit.k, heroH: fit.h, hopRoom: hopRoom,
       pickY: L.pickY, pickH: pickH, playY: L.playY, playH: playH,
       gridY: L.gridY, gridH: gridH, gridGap: gridGap, tabY: L.tabY, tabH: tabH, playGap: playGap
@@ -2457,21 +2536,26 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     drawBg(ctx, MENU_CAM(), ui, save.bg, true, 12);
     dimView(ctx, "rgba(18,14,44,0.06)");
     var x = colX();
-    var L = menuFrame();
+    const invite = visibleInviteNotice();
+    var L = menuFrame(!!invite);
     var logoKey = (L.logoSc === TYPE.XL && uiImgReady("menu_logo_x2")) ? "menu_logo_x2" : (uiImgReady("menu_logo") ? "menu_logo" : "");
     var logoW = logoKey === "menu_logo_x2" ? 136 : logoKey === "menu_logo" ? 68 : bigWidth(t('menu.title'), L.logoSc);
     var logoH = logoKey === "menu_logo_x2" ? 30 : logoKey === "menu_logo" ? 15 : 7 * L.logoSc;
     var logoX = Math.round((LW - logoW) / 2);
     /* Anchor the logo above the existing tagline so hop room / hero / platform stay as they are. */
     var logoY = logoKey ? L.tagY - 3 - logoH : L.logoY;
-    if (logoKey) drawUiPx(ctx, logoKey, logoX, logoY, 1);
-    else drawBig(ctx, t('menu.title'), LW / 2, L.logoY, TITLE.face, L.logoSc, "center", TITLE.outline, TITLE.shadow);
-    drawTextO(ctx, t('menu.tagline'), LW / 2, L.tagY, TYPECOL.primary, "center");
+    const showLogo = L.inviteY == null || logoY + logoH <= L.inviteY;
+    const showTag = L.inviteY == null || L.tagBot <= L.inviteY;
+    if (showLogo) {
+      if (logoKey) drawUiPx(ctx, logoKey, logoX, logoY, 1);
+      else drawBig(ctx, t('menu.title'), LW / 2, L.logoY, TITLE.face, L.logoSc, "center", TITLE.outline, TITLE.shadow);
+    }
+    if (showTag) drawTextO(ctx, t('menu.tagline'), LW / 2, L.tagY, TYPECOL.primary, "center");
     menuLay = {
       chip: { x: 3, y: 1 + L.top, w: CHIP, h: CHIP },
       coins: { x: 0, y: 1 + L.top, w: 0, h: CHIP },
-      logo: { x: logoX, y: logoY, w: logoW, h: logoH },
-      tag: { x: Math.round(LW / 2 - textWidth(t('menu.tagline'), TYPE.M) / 2) - 1, y: L.tagY - 1, w: textWidth(t('menu.tagline'), TYPE.M) + 2, h: 9 },
+      logo: { x: logoX, y: logoY, w: logoW, h: showLogo ? logoH : 0 },
+      tag: { x: Math.round(LW / 2 - textWidth(t('menu.tagline'), TYPE.M) / 2) - 1, y: L.tagY - 1, w: textWidth(t('menu.tagline'), TYPE.M) + 2, h: showTag ? 9 : 0 },
       logoSc: L.logoSc,
       safeTop: L.top,
       safeBottom: L.bot
@@ -2480,20 +2564,23 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var sub = M.goal && bestM < M.goal
       ? t('menu.map_progress', { name: M.name, n: bestM, goal: M.goal })
       : t('menu.map_best', { name: M.name, n: bestM });
-    var platY = L.platY;
-    var mPlatW = menuPlatW(L.heroSc), mPlatX = Math.round(LW / 2 - mPlatW / 2), mPlatH = menuPlatBelow();
-    drawMenuPlat(mPlatX, platY, mPlatW);
-    var heroId = (CHARS[save.char] || CHARS[0]).id;
-    var mh = demoHop(lookNow(), L.hopRoom), hop = mh.hop, pose = mh.pose;
-    var heroY = platY - 16 * L.heroSc - hop;
-    drawJumper(ctx, jumperXForCenter(LW / 2, heroId, pose, L.heroSc), heroY, lookNow(), 1, pose, ui % 170 < 6, true, L.heroSc, true);
-    lastHop = { where: "menu", hop: hop, room: L.hopRoom, sc: L.heroSc, k: L.heroK, h: L.heroH, platY: platY, budget: platY - (L.tagBot + 2), platW: mPlatW };
-    markBox("hero", LW / 2 - 18, platY - hop - L.heroH, 36, L.heroH);
-    markBox("plat", mPlatX, platY, mPlatW, mPlatH);
+    if (L.previewFits) {
+      var platY = L.platY;
+      var mPlatW = menuPlatW(L.heroSc), mPlatX = Math.round(LW / 2 - mPlatW / 2), mPlatH = menuPlatBelow();
+      drawMenuPlat(mPlatX, platY, mPlatW);
+      var heroId = (CHARS[save.char] || CHARS[0]).id;
+      var mh = demoHop(lookNow(), L.hopRoom), hop = mh.hop, pose = mh.pose;
+      var heroY = platY - 16 * L.heroSc - hop;
+      drawJumper(ctx, jumperXForCenter(LW / 2, heroId, pose, L.heroSc), heroY, lookNow(), 1, pose, ui % 170 < 6, true, L.heroSc, true);
+      lastHop = { where: "menu", hop: hop, room: L.hopRoom, sc: L.heroSc, k: L.heroK, h: L.heroH, platY: platY, budget: platY - L.previewTop, platW: mPlatW };
+      markBox("hero", LW / 2 - 18, platY - hop - L.heroH, 36, L.heroH);
+      markBox("plat", mPlatX, platY, mPlatW, mPlatH);
+    }
+    if (invite && L.inviteY != null) drawInviteNotice(invite, L.inviteY);
     var pickW = 120;
     var pickX = x + Math.round((152 - pickW) / 2);
     var pickSt = pressId === "hero:menu" ? "pressed" : "idle";
-    addHit("hero:menu", pickX, L.pickY, pickW, L.pickH);
+    addHit("hero:menu", pickX, L.pickY, pickW, L.pickH, t('menu.choose_hero'));
     markBox("hero:menu", pickX, L.pickY, pickW, L.pickH);
     if (!drawNineSlice(ctx, "menu_btn_sec_" + pickSt, pickX, L.pickY, pickW, L.pickH, UI_SLICE.btn_sec)) {
       btn("hero:menu", pickX, L.pickY, pickW, L.pickH, "#1a1430", "", TYPECOL.primary, TYPE.M, C.gold);
@@ -2501,7 +2588,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     /* Glyph is 7 px; floor so leftover pad sits below and the label is not stuck to the bottom edge. */
     drawText(ctx, t('menu.choose_hero'), pickX + pickW / 2, L.pickY + Math.floor((L.pickH - 7) / 2) + (pickSt === "pressed" ? 1 : 0), TYPECOL.primary, TYPE.M, "center", pickW - 6);
     var playSt = pressId === "start" ? "pressed" : "idle";
-    addHit("start", x, L.playY, 152, L.playH);
+    addHit("start", x, L.playY, 152, L.playH, t('menu.play_label'));
     markBox("start", x, L.playY, 152, L.playH);
     if (!drawNineSlice(ctx, "menu_btn_play_" + playSt, x, L.playY, 152, L.playH, UI_SLICE.btn_play)) {
       box(ctx, x, L.playY, 152, L.playH, C.mint, C.cream);
@@ -2552,7 +2639,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var tx = ti * tw;
       var hitX = barX + tx * tabScale, hitW = tw * tabScale;
       var on = tb.id === activeTab;
-      addHit(tb.id, hitX, L.tabY, hitW, L.tabH);
+      addHit(tb.id, hitX, L.tabY, hitW, L.tabH, tb.label);
       markBox(tb.id === "set" ? "tab:settings" : tb.id, hitX, L.tabY, hitW, L.tabH);
       var tabKey = tb.lock ? "menu_tab_locked" : (on ? "menu_tab_active" : "menu_tab_normal");
       if (!drawNineSlice(g, tabKey, tx, 0, tw, L.tabH, UI_SLICE.tab)) {
@@ -2592,8 +2679,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       btn("vib", x + 8, py0 + 46, 136, 20, vibOn ? C.mint : "#1a1430", t('settings.vibration', { state: vibOn ? t('common.on') : t('common.off') }), vibOn ? TYPECOL.ink : TYPECOL.primary);
       var languageY = py0 + 70;
       languagePickerBounds = { x: x + 8, y: languageY, w: 136, h: 20 };
-      btn("set:language", x + 8, languageY, 136, 20, C.navy, "", undefined, undefined, languageOpen ? C.gold : C.cream);
-      drawTiny(ctx, t('settings.language', { mode: gameLanguageLabel() }), x + 15, languageY + 7, TYPECOL.primary, "left", 110);
+      var languageLabel = t('settings.language', { mode: gameLanguageLabel() });
+      btn("set:language", x + 8, languageY, 136, 20, C.navy, "", undefined, undefined, languageOpen ? C.gold : C.cream, languageLabel);
+      drawText(ctx, languageLabel, x + 15, languageY + 6, TYPECOL.primary, TYPE.M, "left", 110);
       rect(ctx, x + 132, languageY + 8, 5, 1, TYPECOL.primary);
       rect(ctx, x + 133, languageY + 9, 3, 1, TYPECOL.primary);
       rect(ctx, x + 134, languageY + 10, 1, 1, TYPECOL.primary);
@@ -2606,7 +2694,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var optionY = py0 + 178;
       btn("set:feedback", x + 8, optionY, 136, 20, C.navy, t('feedback.title'));
       btn("set", x + 26, optionY + 24, 100, 16, C.navy, t('common.close'));
-      uiText(ctx, buildVersionText(), LW / 2, optionY + 46, TYPECOL.muted, "S", "center");
+      uiText(ctx, buildVersionText(), LW / 2, optionY + 44, TYPECOL.muted, "M", "center");
     }
     drawFlash();
   }
@@ -2712,7 +2800,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     for (var i = 0; i < SHOP_ITEMS.length; i++) {
       var item = SHOP_ITEMS[i], stock = shopItemStock(item), checked = stock > 0 && !!picker.selection[item.id];
       var rowY = y + 29 + i * 30, id = "bonus:toggle:" + item.id;
-      if (stock) { addHit(id, x + 7, rowY, 138, 26); markBox(id, x + 7, rowY, 138, 26); }
+      if (stock) { addHit(id, x + 7, rowY, 138, 26, t(item.text + ".title")); markBox(id, x + 7, rowY, 138, 26); }
       box(ctx, x + 7, rowY, 138, 26, checked ? "#1a403f" : "#221c38", checked ? C.mint : "#685b79");
       drawItemIcon64(item.stock, x + 9, rowY + 3, 20);
       drawText(ctx, t(item.text + ".title"), x + 32, rowY + 4, stock ? TYPECOL.primary : TYPECOL.muted, TYPE.M, "left");
@@ -2735,32 +2823,37 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var bottomInset = Math.round(insetBottomUiCss() / Math.max(0.01, cssScale || 1));
     var backY = LH - 34 - bottomInset;
     var descriptions = SHOP_ITEMS.map(function (item) { return typeLines(t(item.text + ".shop_description"), "M", 140); });
-    var fullHeight = descriptions.reduce(function (h, lines) { return h + 69 + lines.length * 9; }, 5 * (SHOP_ITEMS.length - 1));
-    var compact = fullHeight > backY - y - 4;
-    var row = compact ? 18 : 20, lineStep = compact ? 8 : 9;
+    var lineCount = descriptions.reduce((total, lines) => total + lines.length, 0);
+    var gaps = 5 * (SHOP_ITEMS.length - 1), available = backY - y - 4;
+    var compact = 69 * SHOP_ITEMS.length + 9 * lineCount + gaps > available;
+    var dense = compact && 45 * SHOP_ITEMS.length + 8 * lineCount + gaps > available;
+    var row = dense ? 16 : compact ? 18 : 20, lineStep = compact ? 8 : 9;
+    var titleBand = dense ? 20 : 23, cardPad = dense ? 3 : 4, cardGap = dense ? 3 : 5;
     for (var i = 0; i < SHOP_ITEMS.length; i++) {
       var item = SHOP_ITEMS[i], id = "items:" + item.id;
       var description = descriptions[i], price = shopItemPrice(item), count = shopItemStock(item);
       var pending = usesProfileWallet() && PROFILE.pendingConsumable(item.key);
       var quantity = String(pending ? pending.quantity : shopItemQuantity(item, price));
-      var quantityY = y + 23 + description.length * lineStep;
+      var quantityY = y + titleBand + description.length * lineStep;
       var buttonY = compact ? quantityY : quantityY + row + 2;
       var quantityX = x + (compact ? 6 : 77), controlW = compact ? 16 : 18;
       var countW = compact ? Math.max(20, tinyWidth(quantity) + 4) : 32;
       var countX = quantityX + controlW + countW / 2, plusX = quantityX + controlW + countW;
       var buyX = compact ? plusX + controlW + 4 : x + 6, buyW = x + 146 - buyX;
-      var h = buttonY + row + 4 - y;
+      var h = buttonY + row + cardPad - y;
       box(ctx, x, y, 152, h, C.navy, C.cream);
-      drawItemIcon64(item.stock, x + 5, y + 2, 20);
-      var title = t(item.text + ".title");
-      drawText(ctx, title, x + 28, y + 8, TYPECOL.accent, TYPE.M, "left");
-      for (var n = 0; n < description.length; n++) drawText(ctx, description[n], x + 6, y + 22 + n * lineStep, TYPECOL.primary, TYPE.M, "left");
-      var stock = t('shop.stock', { n: count }), textY = quantityY + Math.floor((row - 7) / 2);
-      if (compact) {
-        if (tinyWidth(stock) > 114 - textWidth(title, TYPE.M)) stock = String(count);
-        drawTiny(ctx, stock, x + 146, y + 9, TYPECOL.mint, "right");
-      } else if (textWidth(stock, TYPE.M) > 69) drawTiny(ctx, stock, x + 6, textY + 1, TYPECOL.mint, "left");
-      else drawText(ctx, stock, x + 6, textY, TYPECOL.mint, TYPE.M, "left");
+      drawItemIcon64(item.stock, x + 5, y + 2, titleBand - 3);
+      var title = t(item.text + ".title"), stock = t('shop.stock', { n: count });
+      var stockTextWidth = Math.max(1, textWidth(stock, TYPE.M));
+      var stockWidth = Math.min(compact ? 53 : 69, stockTextWidth);
+      var titleWidth = compact ? 114 - stockWidth : 118;
+      var titleSize = TYPE.M * Math.min(1, titleWidth / Math.max(1, textWidth(title, TYPE.M)));
+      drawText(ctx, title, x + 28, y + 8 + Math.round(3 * (TYPE.M - titleSize)), TYPECOL.accent, titleSize, "left", titleWidth);
+      for (var n = 0; n < description.length; n++) drawText(ctx, description[n], x + 6, y + titleBand - 1 + n * lineStep, TYPECOL.primary, TYPE.M, "left");
+      var textY = quantityY + Math.floor((row - 7) / 2);
+      var stockSize = TYPE.M * stockWidth / stockTextWidth;
+      var stockY = (compact ? y + 8 : textY) + Math.round(3 * (TYPE.M - stockSize));
+      drawText(ctx, stock, x + (compact ? 146 : 6), stockY, TYPECOL.mint, stockSize, compact ? "right" : "left", stockWidth);
       var listedPrice = price || item.price;
       if (!pending && !buyingItem && save.coins < listedPrice) {
         drawPrice(x + 49, buttonY + Math.floor((row - 7) / 2), listedPrice, TYPECOL.accent, "right");
@@ -2782,7 +2875,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         box(ctx, buyX, buttonY, buyW, row, "#342b4b", "#685b79");
         drawText(ctx, label, buyX + buyW / 2, buttonY + Math.floor((row - 7) / 2), TYPECOL.muted, TYPE.M, "center");
       }
-      y += h + 5;
+      y += h + cardGap;
     }
     btn("back", x + 26, backY, 100, 22, C.navy, t('common.back'));
     drawFlash();
@@ -2805,7 +2898,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var col = k % cols, row = Math.floor(k / cols);
       var bx = sx + col * (pw + gap), by = heroY + row * (pw + gap);
       var H = CHARS[k], own = heroOwned(k), sel = k === shopHero, on = save.char === k;
-      addHit("hero:" + k, bx, by, pw, pw);
+      addHit("hero:" + k, bx, by, pw, pw, CHARS[k].name);
       box(ctx, bx, by, pw, pw, sel ? "#2a2050" : C.navy, sel ? C.gold : own ? C.cream : "#5a4a72");
       ctx.imageSmoothingEnabled = false;
       drawPortrait(ctx, k, bx + 1, by + 1, 1, !own);
@@ -2953,7 +3046,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     for (var i = 0; i < MAPS.length; i++) {
       var M = MAPS[i], y = top + i * rh, open = mapOpen(i), can = !open && mapGoalMet(i), locked = !open && !can;
       var bd = save.bg === M.id ? C.gold : open ? C.cream : can ? C.mint : "#4a3a6a";
-      addHit("camp:" + i, x, y, 152, rh - 3);
+      var mapLabel = open ? M.name : t(locked && !mapOpen(i - 1) ? 'map.unlock_previous' : 'map.goal_prev', { n: MAPS[i - 1]?.goal || 0 });
+      addHit("camp:" + i, x, y, 152, rh - 3, mapLabel);
       markBox("map" + i, x, y, 152, rh - 3);
       box(ctx, x, y, 152, rh - 3, open ? (save.bg === M.id ? "#2a2050" : C.navy) : "#120c1c", bd);
       if (open) {
@@ -3227,7 +3321,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     ctx.restore();
   }
   function encyBtn(id: string, x: number, y: number, w: number, h: number, label: string) {
-    addHit(id, x, y, w, h);
+    addHit(id, x, y, w, h, label);
     markBox(id, x, y, w, h);
     var on = pressId === id;
     box(ctx, x, y, w, h, on ? mixHex(C.navy, "#ffffff", 0.2) : C.navy, C.cream);
@@ -3288,7 +3382,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function drawEncyCard(it: any, i: number, x: number, y: number, w: number, h: number, nameBand: number) {
     var open = !!it.open;
     var hid = "ency:card:" + i;
-    addHit(hid, x, y, w, h);
+    addHit(hid, x, y, w, h, encyItemName(it));
     markBox(hid, x, y, w, h);
     box(ctx, x, y, w, h, open ? C.navy : "#120c1c", open ? C.cream : "#4a3a6a");
     var artH = Math.max(20, h - nameBand);
@@ -3467,10 +3561,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var ty = contentTop();
     var title = t('ency.title');
     var tw = hudWidth(title, "M") + 12;
-    var th = HUD_M.height + 6;
+    var titlePad = localizedTextEnabled() ? 6 : 3;
+    var th = HUD_M.height + 2 * titlePad;
     var hx = Math.round(LW / 2 - tw / 2);
     box(ctx, hx, ty, tw, th, C.navy, C.cream);
-    hudText(ctx, title, LW / 2, ty + 3, HUDCOL.main, "M", "center");
+    hudText(ctx, title, LW / 2, ty + titlePad, HUDCOL.main, "M", "center");
     markBox("header", hx, ty, tw, th);
     var tabs = [
       { id: "heroes", label: t('ency.heroes') },
@@ -3479,20 +3574,31 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       { id: "bonuses", label: t('ency.bonuses') },
       { id: "leagues", label: t('menu.leagues') }
     ];
-    var gap = 2, tabY = ty + th + 4, tabH = HUD_S.height + 4;
-    var tabStep = (152 + gap) / tabs.length;
+    var gap = 2, tabY = ty + th + 4;
+    var fullRow = tabs.every(tab => tinyWidth(tab.label) <= Math.floor((152 + gap) / tabs.length) - gap - 4);
+    var tabH = fullRow ? HUD_S.height + 4 : 17;
     for (var ti = 0; ti < tabs.length; ti++) {
       var tb = tabs[ti];
-      var tx = x + Math.round(ti * tabStep), tabW = x + Math.round((ti + 1) * tabStep) - tx - gap;
+      var lastRow = !fullRow && ti >= 3;
+      var slot = lastRow ? ti - 3 : ti;
+      var step = (152 + gap) / (fullRow ? tabs.length : lastRow ? 2 : 3);
+      var tx = x + Math.round(slot * step), tabW = x + Math.round((slot + 1) * step) - tx - gap;
+      var rowY = tabY + (lastRow ? tabH + gap : 0);
       var on = encyTab === tb.id;
       var hid = "ency:tab:" + tb.id;
-      addHit(hid, tx, tabY, tabW, tabH);
-      markBox(hid, tx, tabY, tabW, tabH);
-      box(ctx, tx, tabY, tabW, tabH, on ? "#2a2050" : "#1a1430", on ? C.gold : C.cream);
-      drawTiny(ctx, tb.label, tx + tabW / 2, tabY + Math.floor((tabH - 5) / 2), on ? HUDCOL.accent : HUDCOL.main, "center");
+      var textColor = on ? HUDCOL.accent : HUDCOL.main;
+      if (!fullRow) {
+        var size = TYPE.M * Math.min(1, (tabW - 6) / Math.max(1, textWidth(tb.label, TYPE.M)));
+        btn(hid, tx, rowY, tabW, tabH, on ? "#2a2050" : "#1a1430", tb.label, textColor, size, on ? C.gold : C.cream);
+      } else {
+        addHit(hid, tx, rowY, tabW, tabH, tb.label);
+        markBox(hid, tx, rowY, tabW, tabH);
+        box(ctx, tx, rowY, tabW, tabH, on ? "#2a2050" : "#1a1430", on ? C.gold : C.cream);
+        drawTiny(ctx, tb.label, tx + tabW / 2, rowY + Math.floor((tabH - 5) / 2), textColor, "center");
+      }
     }
     var items = encyTab === "leagues" ? [] : encyItems();
-    var top = tabY + tabH + 4;
+    var top = tabY + (fullRow ? tabH : 2 * tabH + gap) + 4;
     var hint = encyHintMode();
     if (encyCard < 0 && encyTab !== "bonuses" && encyTab !== "leagues") {
       if (hint === "G") {
@@ -4004,7 +4110,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       }
       volRow("vol", px + 8, py, 136, t('settings.volume'), masterVol, audioOn);
       py += 28;
-      if (resumeCd > 0) btn("menu", px + 10, py, 132, 22, C.navy, t('common.menu'));
+      if (resumeCd > 0 || land) btn("menu", px + 10, py, 132, 22, C.navy, t('common.menu'));
       else {
         btn("resume", px + 10, py, 132, 22, C.mint, t('play.resume'), TYPECOL.ink);
         btn("menu", px + 10, py + 26, 132, 22, C.navy, t('common.menu'));
@@ -4651,6 +4757,32 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     btn("back", colX() + 26, LH - 28, 100, 20, C.navy, t('common.back'));
   }
 
+  const canvasControlTitles: Record<string, string> = {
+    menu: "menu.title", camp: "campaign.title", shop: "menu.choose_hero", items: "shop.title",
+    ency: "ency.title", friends: "menu.friends", league: "menu.leagues", leaderboard: "leaderboard.title",
+    daily: "daily.title", net: "menu.multiplayer", lobby: "menu.multiplayer", results: "results.title",
+    settings: "settings.title", languages: "settings.title", profile: "profile.title", tutorial: "settings.tutorial",
+    replaced: "kick.locked1"
+  };
+  function syncCanvasControls() {
+    // A native modal dialog handles focus and makes the canvas controls inert until it closes.
+    if (activeDialog?.open) return;
+    let view = phase;
+    if (sessionNote) view = "replaced";
+    else if (bonusPicker) view = "bonuses";
+    else if (tutorialModal()) view = "tutorial";
+    else if (showProf) view = "profile";
+    else if (languageOpen) view = "languages";
+    else if (showSet) view = "settings";
+    else if (phase === "play" && paused) view = "paused";
+    const label = bonusPicker?.label || t(canvasControlTitles[view] || "menu.title");
+    const active = view === "play" ? [] : hits;
+    const section = view === "net" ? view + ":" + NET.sub : view;
+    const modal = view !== phase;
+    if (cinemaBtn && cinemaBtn.inert !== modal) cinemaBtn.inert = modal;
+    canvasControls.sync(section, label, modal, active, pScale, pScaleY, FIELD_OX, FIELD_OY);
+  }
+
   function frame(now: number) {
     if (!running) return;
     if (lastT < 0) lastT = now;
@@ -4731,7 +4863,13 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (phase !== "play") drawWallet();
     else { drawPlay(); if (tutorial) drawTutorial(); if (world && world.net) NET.overlay(netApi, world); }
     if (showProf && phase !== "play") drawProfileCard();
-    if (!tutorial && !sessionNote && !bonusPicker && !phoneLand && !NET.rankedSearching) drawInviteNotice();
+    if (phase === "play") {
+      const invite = visibleInviteNotice();
+      if (invite && invite.playUntil > Date.now()) {
+        const spectating = world && world.net && (NET.st === "reconnecting" || !world.players[0].alive);
+        drawInviteNotice(invite, spectating ? Math.max(hudY(25), 49) : hudY(25), true);
+      }
+    }
     if (sessionNote) drawSessionNote();
     else if (bonusPicker) drawBonusPicker(bonusPicker);
     else if (phoneLand && phase !== "play") {
@@ -4741,6 +4879,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       hits = [];
     }
     drawLanguagePicker();
+    syncCanvasControls();
     if (PHONE_INT && FIELD_OY > 0 && !(phase === "league" && currentLeagueTheme())) {
       var lb = mixHex(skyAt(menuMap(), 0)[0], INK, LETTERBOX_MIX);
       ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = lb;
@@ -4788,6 +4927,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     say: function (s: string) { say(s); },
     sessionReplaced: onSessionReplaced,
     sessionOk: onSessionOk,
+    accountChanging: function () {
+      var wasReady = initialProfileReady;
+      initialProfileReady = false;
+      if (activeDialog?.open) activeDialog.close();
+      NET.leave();
+      goMenu();
+      initialProfileReady = wasReady;
+    },
     apply: function (prof: any, wRef?: any, awarded?: number, effectiveCoins?: number, limited?: string) {
       if (!prof) return;
       if (typeof effectiveCoins === "number" && effectiveCoins >= 0) save.coins = effectiveCoins;
@@ -5034,6 +5181,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     destroy: function () {
       running = false;
       activeDialog?.remove();
+      canvasControls.destroy();
       clearInterval(socialPoll);
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", resize);

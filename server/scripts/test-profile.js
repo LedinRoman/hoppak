@@ -916,6 +916,42 @@ async function testMigrationSql() {
 }
 
 
+async function testConcurrentPlausibilityRuleRefresh() {
+  const { playerRepo, runRepo, geoRepo, startRepo, rulesRepo, suspiciousRepo } = makeMemoryRepos();
+  const transaction = playerRepo.manager.transaction.bind(playerRepo.manager);
+  let activeTransactions = 0;
+  playerRepo.manager.transaction = async callback => {
+    activeTransactions++;
+    try { return await transaction(callback); }
+    finally { activeTransactions--; }
+  };
+  const transactionsAtRuleRead = [];
+  rulesRepo.find = async () => {
+    transactionsAtRuleRead.push(activeTransactions);
+    await new Promise(resolve => setImmediate(resolve));
+    return plausBuckets();
+  };
+  const profiles = new ProfileService(playerRepo, runRepo, geoRepo, startRepo, rulesRepo, suspiciousRepo);
+  const players = await Promise.all(Array.from({ length: 10 }, async () => {
+    const { token } = await profiles.createGuest();
+    return profiles.requireByToken(token);
+  }));
+  async function finishWave(runId) {
+    const results = await Promise.all(players.map(async player => {
+      await profiles.beginRun(player, runId, 'city', 0);
+      return profiles.finishRun(player, 100, 0, 0, runId, 'city', 0);
+    }));
+    assert.ok(results.every(result => result.awarded === 4));
+  }
+  await finishWave('cold-cache');
+  await finishWave('warm-cache');
+  assert.deepStrictEqual(transactionsAtRuleRead, [0]);
+  profiles.ruleCache.at -= 60_000;
+  await finishWave('expired-cache');
+  assert.deepStrictEqual(transactionsAtRuleRead, [0, 0]);
+  console.log('PASS concurrent run finishes share rules outside the transaction on cold cache and refresh');
+}
+
 async function testPlausibilityAndSession() {
   process.env.TELEGRAM_BOT_TOKEN = TEST_BOT_TOKEN;
   assert.strictEqual(countryOfIp('10.1.2.3'), null);
@@ -1838,6 +1874,7 @@ async function testStartBoostAndBulkPurchases() {
   await testTelegramLoginCases();
   await testAwardSeries();
   await testMigrationSql();
+  await testConcurrentPlausibilityRuleRefresh();
   await testPlausibilityAndSession();
   await testTwoDevices();
   await testMapPurchase();
