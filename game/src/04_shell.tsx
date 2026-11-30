@@ -12,7 +12,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var tutorialState = storageGet(tutorialKey);
   var tutorialFirstVisit = tutorialState === "pending" ||
     (!tutorialState && storageGet("hoppak_save") == null && storageGet("hoppak_char") == null);
-  var tutorial: { lesson: number; retry: boolean; used: boolean; target: ReturnType<typeof setUpTutorialLesson> } | null = null;
+  var tutorial: { lesson: number; retry: boolean; used: boolean; stompAt: number; target: ReturnType<typeof setUpTutorialLesson> } | null = null;
   var save = loadSave();
   if (typeof PROFILE !== "undefined" && PROFILE.apiOrigin()) save.coins = PROFILE.cachedCoins();
   var mode = "solo";
@@ -1060,7 +1060,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function showTutorialLesson(lesson: number) {
     mode = "solo";
     startRun(325, "city", undefined, undefined, true);
-    tutorial = { lesson, retry: false, used: false, target: setUpTutorialLesson(world, TUTORIAL_STEPS[lesson]) };
+    var step = TUTORIAL_STEPS[lesson];
+    tutorial = { lesson, retry: false, used: false, stompAt: 0, target: setUpTutorialLesson(world, step) };
+    if (step) world.players[0].vy = JUMP_V;
   }
   function offerTutorial() {
     if (!stagingBuild() || !tutorialFirstVisit || !running || phase !== "menu" || showSet || showProf ||
@@ -1087,10 +1089,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function updateTutorial() {
     if (!tutorial) return;
     var p = world.players[0], step = TUTORIAL_STEPS[tutorial.lesson], target = tutorial.target?.target;
-    if (!p.alive) { tutorial.retry = true; return; }
+    if (!p.alive || (step === "stomp" && !target.alive && !p.kills)) { tutorial.retry = true; return; }
+    if (step === "stomp" && p.kills && !tutorial.stompAt) tutorial.stompAt = world.tick;
     if (step === "ability" && p.dashT > 0) tutorial.used = true;
     var done = step === "coin" ? target.taken :
-      step === "stomp" ? !target.alive :
+      step === "stomp" ? tutorial.stompAt > 0 && world.tick - tutorial.stompAt >= 24 :
       step === "ability" ? tutorial.used && p.dashT === 0 :
       p.baseY === target.y;
     if (done) showTutorialLesson(tutorial.lesson + 1);
@@ -1101,7 +1104,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var intro = tutorial.lesson < 0, finished = tutorial.lesson === count;
     var modal = intro || finished || tutorial.retry;
     var title = intro ? words.title : finished ? words.done : words[step][0];
-    var body = intro ? words.intro : finished ? words.finish : tutorial.retry ? words.fallen : words[step][1];
+    var body = intro ? words.intro : finished ? words.finish : tutorial.retry ? words.fallen :
+      tutorial.stompAt ? words.stomped : words[step][1];
     if (!modal && step === "ability") body += " " + words[save.abilityGesture === "doubleTap" ? "doubleTap" : "swipe"];
     var lines = typeLines(body, "M", 132);
     var x = colX(), h = 29 + lines.length * 10 + (modal ? 27 : 0);
@@ -1123,7 +1127,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       btn("tutorial:exit", x + 88, buttons, 57, 17, C.navy, finished ? words.menu : words.skip);
     } else {
       var target = tutorial.target;
-      if (target) {
+      if (target && !tutorial.stompAt) {
         var markerY = Math.round(target.y - world.cameraY - VIEW_SHIFT) - 9;
         if (markerY > y + h + 2 && markerY < viewY1() - 12) {
           rect(ctx, target.x - 4, markerY, 9, 2, C.gold);

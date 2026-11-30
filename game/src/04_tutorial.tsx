@@ -10,8 +10,9 @@ const TUTORIAL_COPY = {
     left: ["Прыжок влево", "Зажми левую половину экрана или стрелку ←. Перелети на подсвеченную платформу. Герой отскочит сам."],
     coin: ["Собери монету", "Пролети через монету справа. Монеты из обычных забегов можно тратить на героев и бонусы в магазине."],
     stomp: ["Прыгни на моба", "Поднимись над слизнем справа и приземлись ему на голову. Удар сбоку опасен. Если не выходит, дождись вершины прыжка."],
-    ability: ["Примени способность", "Рывок Капитана заряжается со временем. Когда кольцо вверху светится, нажми его, используй жест или нажми пробел."],
-    swipe: "Твой жест — свайп вверх.", doubleTap: "Твой жест — быстрый двойной тап.",
+    stomped: "Отлично! Прыжок сверху засчитан.",
+    ability: ["Примени способность", "Рывок Капитана заряжается со временем."],
+    swipe: "Когда кольцо светится, проведи вверх ↑ или нажми пробел.", doubleTap: "Когда кольцо светится, быстро тапни дважды или нажми пробел.",
     done: "Можно в забег", finish: "Высота вверху — результат забега. Достигни 2000 м в Городе, чтобы открыть путь к следующей карте. В Справочнике есть описание героев, мобов и платформ.",
     play: "Играть", menu: "Меню",
   },
@@ -23,8 +24,9 @@ const TUTORIAL_COPY = {
     left: ["Bounce left", "Hold the left side of the screen or the left arrow key. Jump to the highlighted platform. Your hero bounces on landing."],
     coin: ["Collect a coin", "Fly through the coin on the right. Spend coins from regular runs on heroes and boosts in the shop."],
     stomp: ["Stomp a monster", "Get above the slime on the right and land on its head. Hitting it from the side is dangerous. Try steering at the top of your jump."],
-    ability: ["Use your ability", "The Captain's dash recharges over time. When the ring at the top glows, tap it, use your gesture, or press Space."],
-    swipe: "Your gesture is an upward swipe.", doubleTap: "Your gesture is a quick double tap.",
+    stomped: "Nice! You stomped the slime.",
+    ability: ["Use your ability", "The Captain's dash recharges over time."],
+    swipe: "When the ring glows, swipe up ↑ or press Space.", doubleTap: "When the ring glows, double tap or press Space.",
     done: "Ready to jump", finish: "The height at the top is your run score. Reach 2,000 m in the City to work toward opening the next map. Check the Guide for heroes, monsters and platforms.",
     play: "Play", menu: "Menu",
   },
@@ -50,9 +52,10 @@ function setUpTutorialLesson(w: any, step: TutorialStep | undefined) {
   }
   if (step === "stomp") {
     const x = mid + 32;
-    const target = mkMob("blob", x, -40, 0, { vx: 0, minX: x, maxX: x });
+    const home = mkPlat(mid + 20, -32, 50, "normal", 1);
+    const target = mkMob("blob", x, home.y - MOBS.blob.h, 0, { home });
     w.monsters.push(target);
-    w.platforms.push(mkPlat(mid + 20, 0, 50, "normal", 1));
+    w.platforms.push(home);
     return { target, x: x + target.w / 2, y: target.y };
   }
   if (step === "ability") w.platforms.push(mkPlat(mid - 23, -105, 46, "normal", 1));

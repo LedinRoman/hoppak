@@ -686,6 +686,7 @@ function writeSave(s: any) {
 var audioCtx: any = null, sfxOn = true, vibOn = true, sfxVol = 0.8, musicOn = true, musicVol = 0.55;
 var masterVol = 0.8, audioOn = true;
 var audioUnlocked = false, audioExt = "";
+var AUDIO_OUTPUT_GAIN = 0.8;
 /* Relative loudness. Jump and the results tick fire constantly, so they stay quieter than a coin. */
 var SFX_GAIN: any = { jump: 0.32, coin: 0.7, bonus: 0.75, shield: 0.7, death: 0.8, warn: 0.5, deny: 0.48, tick: 0.22, hit: 0.6 };
 /* Track id -> files. Add a row here, then a row in MUSIC_CUES, to bring in another loop. */
@@ -721,14 +722,14 @@ function ensureMaster() {
   if (!ctx) return null;
   if (!masterGain) {
     masterGain = ctx.createGain();
-    masterGain.gain.value = audioOn ? masterVol : 0;
+    masterGain.gain.value = audioOn ? masterVol * AUDIO_OUTPUT_GAIN : 0;
     masterGain.connect(ctx.destination);
   }
   return masterGain;
 }
 function applyMaster() {
   var g = ensureMaster();
-  if (g) g.gain.value = audioOn ? masterVol : 0;
+  if (g) g.gain.value = audioOn ? masterVol * AUDIO_OUTPUT_GAIN : 0;
 }
 function ensureMusicGain() {
   var m = ensureMaster();
@@ -820,6 +821,7 @@ function hopSfx(kind: string) {
   /* A fresh buffer source per play. iOS will not reliably rewind one HTMLAudioElement. */
   var now = ctx.currentTime, i;
   for (i = sfxLive.length - 1; i >= 0; i--) if (sfxLive[i].until <= now) sfxLive.splice(i, 1);
+  if (kind === "jump" && sfxLive.some(function (sound) { return sound.kind === "jump"; })) return;
   if (sfxLive.length >= SFX_CAP) {
     if (kind !== "jump") return;
     var idx = 0;
