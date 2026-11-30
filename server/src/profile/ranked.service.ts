@@ -7,7 +7,7 @@ import { displayName } from './display-name';
 import { pickRankedBots, type RankedBot, type RankedBotResult, rankedBotRoster } from '../ranked-bots';
 import { leagueBots, moveLeagueBots, storedLeagueBots, type LeagueBot } from './ranked-bot-leagues';
 import {
-  RANKED_BOARD_PLACES, RANKED_CYCLE_MS, RANKED_GROUP_CAP,
+  RANKED_BOARD_PLACES, RANKED_CYCLE_MS, RANKED_GROUP_CAP, RANKED_PROMOTION,
   RANKED_SEATS, RANKED_TICKETS, RANKED_THRESHOLDS, RANKED_TIERS, rankedMovement, rankedPoints,
 } from '../ranked-rules';
 
@@ -255,7 +255,11 @@ export class RankedService {
         ticketsResetAt: Date.parse(time.next_day + 'T00:00:00Z'), cycleEndsAt: (time.cycle + 1) * RANKED_CYCLE_MS,
         cycleUpdating: time.cycle !== time.current,
         minimums: RANKED_THRESHOLDS,
-        entries: entries.filter(entry => entry.place <= leaderCount || entry.me),
+        promotion: member.tier + 1 < RANKED_TIERS.length ? {
+          tier: RANKED_TIERS[member.tier + 1],
+          places: Math.floor(entries.length * RANKED_PROMOTION[member.tier]),
+        } : null,
+        entries: entries.filter(entry => entry.place <= leaderCount || entry.movement > 0 || entry.me),
         demotions,
         bottom,
       };

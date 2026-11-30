@@ -827,7 +827,7 @@ function useShield(w: any, p: any) {
 function hurt(w: any, p: any, why: string, mo: any) {
   if (!p.alive || invuln(p)) return;
   if (useShield(w, p)) {
-    if (mo && mo.b !== "pull") killMob(w, mo, p, true);
+    if (mo && mo.b !== "pull") killMob(w, mo, p, true, p.shieldFromAbility);
     if (why === "hole" || why === "whirl") {
       if (p.bubbleLiftT > 0) popBubbleLift(w, p);
       p.vy = JUMP_V * 1.1;
@@ -850,7 +850,7 @@ function shedPlayerFrost(w: any, p: any) {
 }
 function grabPlayer(w: any, p: any, mo: any) {
   if (!p.alive || invuln(p) || mo.cool > 0) return;
-  if (useShield(w, p)) { killMob(w, mo, p, true); return; }
+  if (useShield(w, p)) { killMob(w, mo, p, true, p.shieldFromAbility); return; }
   p.grabT = 45; p.grabMob = mo; mo.cool = 160;
   if (p.id === 0) toast(w, t('play.snake_caught'));
 }
@@ -969,11 +969,16 @@ function defeatMob(w: any, mo: any) {
     spawnParts(w, cx, cy, 4, pal[2], 2.8, 0.12, 1);
   } else spawnParts(w, cx, cy, 12, pal[0], 2.6, 0.15);
 }
-function killMob(w: any, mo: any, p: any, noBounce?: boolean) {
+function killMob(w: any, mo: any, p: any, noBounce?: boolean, abilityKill = false) {
   if (!isTargetableMob(mo)) return;
   defeatMob(w, mo);
   if (!noBounce) { p.vy = STOMP_V; p.y = mo.y - PH; }
   p.kills++;
+  if (p.id === 0) {
+    if (!w.dailyEvents) w.dailyEvents = { mobs: {}, abilityKills: 0 };
+    w.dailyEvents.mobs[mo.kind] = (w.dailyEvents.mobs[mo.kind] || 0) + 1;
+    if (abilityKill) w.dailyEvents.abilityKills++;
+  }
   if (!(p.dashT > 0)) addCharge(p, "kills", 1);
   if (p.id === 0) { w.shake = 5; hopSfx("hit"); }
 }
@@ -1161,7 +1166,7 @@ function useAbility(w: any, p: any) {
   }
   else if (H.ab === "wall") { p.wallT = 300; p.wall = 0; spawnParts(w, p.x + 6, p.y + 8, 10, "#d82a2a", 2, 0, 1); }
   else if (H.ab === "dash") { p.vy = Math.min(p.vy, -6.6); p.vx = clamp(p.vx + p.face * 1.6, -MAX_VX * 1.3, MAX_VX * 1.3); p.dashT = 14; p.grabT = 0; spawnParts(w, p.x + 6, p.y + PH, 12, "#7ad8ff", 2.4, 0.08, 2); }
-  else if (H.ab === "dome" || H.ab === "shield") { giveBonus(w, p, "shield"); }
+  else if (H.ab === "dome" || H.ab === "shield") { giveBonus(w, p, "shield", true); }
   else if (H.ab === "pound") { p.poundT = 1; p.vy = 7.5; p.grabT = 0; spawnParts(w, p.x + 6, p.y, 8, "#ffd046", 2, -0.05, 1); }
   p.abCharge = Math.max(0, p.abCharge - H.need);
   /* The robot makes a short cast pose while the shared shield effect appears. */
@@ -1177,12 +1182,12 @@ function botWantsAb(w: any, p: any) {
   if (ab === "dome" || ab === "shield") return w.tick % 200 === p.id * 41;
   return p.vy > 1.2 && p.y > p.camY + LH * 0.7;
 }
-function giveBonus(w: any, p: any, kind: string) {
+function giveBonus(w: any, p: any, kind: string, fromAbility = false) {
   var B: any = null;
   for (var i = 0; i < BONUSES.length; i++) if (BONUSES[i].id === kind) B = BONUSES[i];
   if (!B) return false;
   if (B.id === "bigcoin") w.bonusCoins += BIGCOIN;
-  else if (B.id === "shield") p.shieldT = B.t;
+  else if (B.id === "shield") { p.shieldT = B.t; p.shieldFromAbility = fromAbility; }
   else if (B.id === "magnet") p.magnetT = Math.max(p.magnetT, B.t);
   else if (B.id === "rocket") { p.rocketT = B.t; p.grabT = 0; p.poundT = 0; p.invT = Math.max(p.invT, B.t + 40); }
   toast(w, B.id === "bigcoin" ? t('pickup.treasure', { n: BIGCOIN }) : t('pickup.collected', { name: B.name }));
@@ -1474,7 +1479,7 @@ function tickWorld(w: any, inputs: any) {
       /* Mobs and shots move during the cast. Pick and clear the landing at arrival. */
       p.teleN = 0;
       var destination = mageTarget(w, p), landing = destination.pl;
-      for (var mo of destination.mobs) killMob(w, mo, p, true);
+      for (var mo of destination.mobs) killMob(w, mo, p, true, true);
       for (var shot of destination.shots) {
         shot.life = 0;
         spawnParts(w, shot.x, shot.y, 4, "#e8c8ff", 1.6, 0, 1);
@@ -1505,7 +1510,7 @@ function tickWorld(w: any, inputs: any) {
       if (hdx) p.face = hdx > 0 ? 1 : -1;
       if (p.hookT >= p.hookN) {
         p.hookN = 0; p.hookMob = p.hookPl = null;
-        if (hookMob) { killMob(w, hookMob, p); p.hookFx = 5; }
+        if (hookMob) { killMob(w, hookMob, p, false, true); p.hookFx = 5; }
         else landOn(w, p, hookPl);
         p.vx *= 0.3;
       }
@@ -1629,7 +1634,7 @@ function tickWorld(w: any, inputs: any) {
         if (m2.kind === "monkey") monkeyContact = m2;
         if (p.poundT > 0) {
           p.poundT = 0;
-          killMob(w, m2, p, true);
+          killMob(w, m2, p, true, true);
           p.y = bb[1] - PH;
           p.vy = KNIGHT_RAM_V;
           p.ramFx = 20;
@@ -1638,7 +1643,7 @@ function tickWorld(w: any, inputs: any) {
         var mid = bb[1] + bb[3] / 2;
         var fromAbove = p.vy > 0 && ((p.y + PH <= mid) || (p.prevY + PH <= mid) || p.y + PH - bb[1] < 9 || p.prevY + PH <= bb[1] + 5);
         if (m2.kind === "trash" && !fromAbove) { bumpOffMob(w, p, m2); continue; }
-        if (p.rocketT > 0 || p.dashT > 0 || p.domeT > 0) { killMob(w, m2, p, true); continue; }
+        if (p.rocketT > 0 || p.dashT > 0 || p.domeT > 0) { killMob(w, m2, p, true, p.dashT > 0 || p.domeT > 0); continue; }
         if (mobFrozen) { if (p.vy > 0 && p.prevY + PH <= bb[1] + 5) killMob(w, m2, p); continue; }
         var stompable = !(m2.b === "puff" && m2.big) && !(m2.b === "heat" && m2.st === "attack");
         var stomped = false;

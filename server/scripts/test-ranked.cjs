@@ -115,6 +115,7 @@ function socket(account) {
   assert.ok(populated.entries[RANKED_BOARD_PLACES].me && populated.entries[RANKED_BOARD_PLACES].place > RANKED_BOARD_PLACES);
   assert.deepEqual(populated.demotions, []);
   const woodSize = rankedBotCount(seed, 0, 1, 1) + 1;
+  assert.deepEqual(populated.promotion, { tier: 'stone', places: Math.floor(woodSize * 0.2) });
   assert.deepEqual(populated.bottom.map(entry => entry.place), Array.from({ length: 5 }, (_, i) => woodSize - 4 + i));
   assert.deepEqual((await status(players[0])).entries, populated.entries);
 
@@ -122,6 +123,7 @@ function socket(account) {
   await Promise.all(clients.map(client => client.wait('hello')));
   clients.forEach(client => client.join());
   const views = await Promise.all(clients.map(client => client.wait('room')));
+  for (const client of clients) await client.wait('ranked_queue', state => state.seats === 4);
   const starts = await Promise.all(clients.map(client => client.wait('start')));
   assert.ok(starts.every(s => s.players.length === 4 && s.players.every(p => !p.bot) && s.ranked.endsAt - s.at === 120000));
   assert.deepEqual(new Set(views.map(view => view.code)).size, 1);
@@ -180,7 +182,8 @@ function socket(account) {
   await Promise.all(pair.map(client => client.wait('ranked_queue', state => state.waiting)));
   const mixed = await Promise.all(pair.map(client => client.wait('room', () => true, 16500)));
   const waited = Date.now() - began;
-  assert.ok(waited >= 14700 && waited < 15500, 'match search ' + waited + ' ms');
+  assert.ok(waited >= 7900 && waited < 10000, 'match search ' + waited + ' ms');
+  for (const client of pair) await client.wait('ranked_queue', state => state.seats === 4);
   assert.ok(mixed.every(view => view.players.length === 4 && view.players.filter(p => p.bot).length === 2));
   const roster = rankedBotRoster(seed, 0, 1).slice(0, rankedBotCount(seed, 0, 1, 6));
   assert.ok(mixed[0].players.filter(p => p.bot).every(p => roster.some(bot => bot.name === p.name && bot.kind === p.kind)));

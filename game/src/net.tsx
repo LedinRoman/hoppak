@@ -270,7 +270,10 @@ var NET: any = (function () {
       else { N.st = "online"; N.linkTry = 0; var f = N.onOpen; N.onOpen = null; if (f) f(true); }
       if (d.s && !N.rtt) N.off = d.s - now();
     } else if (ev === "ranked_queue") {
-      if (N.rankedSearching) N.rankedSearching = !!d.waiting;
+      if (N.rankedSearching) {
+        N.rankedSearching = !!d.waiting;
+        if (Number.isInteger(d.seats) && d.seats >= 1 && d.seats <= 4) N.rankedSeats = d.seats;
+      }
     } else if (ev === "ranked_rating") {
       if (N.api && N.api.refreshLeague) N.api.refreshLeague();
     } else if (ev === "room") {
@@ -410,6 +413,7 @@ var NET: any = (function () {
     if (N.room) N.leave();
     N.err = "";
     N.rankedSearching = true;
+    N.rankedSeats = 1;
     N.rankedSince = now();
     N.connect(function (ok: boolean) {
       if (!N.rankedSearching) return;
@@ -424,7 +428,7 @@ var NET: any = (function () {
     N.rankedSearching = false;
     send("ranked_cancel", {});
   };
-  N.rankedTime = function () { return Math.max(0, Math.min(15, Math.floor((now() - N.rankedSince) / 1000))); };
+  N.rankedTime = function () { return Math.max(0, Math.floor((now() - N.rankedSince) / 1000)); };
   N.isHost = function () { return !!N.room && N.room.host === N.you; };
   function hasOpponent(room: any) {
     return room && room.players.some(function (p: any) { return p.pid !== room.host && (p.bot || p.on); });

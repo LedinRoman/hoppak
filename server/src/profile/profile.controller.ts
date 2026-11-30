@@ -63,6 +63,21 @@ export class ProfileController {
     return this.withSession(player, viaCookie);
   }
 
+  @Get('profile/daily')
+  @Header('Cache-Control', 'no-store')
+  async daily(@Req() req: Request, @Headers('authorization') auth?: string) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    return { ok: true, tasks: await this.profiles.dailyTasks(player) };
+  }
+
+  @Post('profile/daily/claim')
+  async claimDaily(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { day?: string; id?: number }) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    return this.profiles.claimDaily(player, body?.day, body?.id);
+  }
+
   @Get('profile/stats')
   @Header('Cache-Control', 'no-store')
   async stats(@Req() req: Request, @Headers('authorization') auth?: string) {
@@ -195,13 +210,13 @@ export class ProfileController {
   async finish(
     @Req() req: Request,
     @Headers('authorization') auth?: string,
-    @Body() body?: { height?: number; runCoins?: number; bonusCoins?: number; runId?: string; map?: string; hero?: number; ver?: string; cause?: string; mode?: string; activeMs?: number },
+    @Body() body?: { height?: number; runCoins?: number; bonusCoins?: number; runId?: string; map?: string; hero?: number; ver?: string; cause?: string; mode?: string; activeMs?: number; dailyEvents?: unknown },
   ) {
     const { bearer, cookie } = this.tokens(req, auth);
     const { player } = await this.profiles.playerFromRequest(bearer, cookie, { allowPrevious: true });
     const result = await this.profiles.finishRun(
       player, body?.height, body?.runCoins, body?.bonusCoins, body?.runId, body?.map, body?.hero, body?.ver,
-      body?.cause, body?.mode, body?.activeMs,
+      body?.cause, body?.mode, body?.activeMs, body?.dailyEvents,
     );
     return { ok: true, awarded: result.awarded, profile: result.profile, limited: result.limited, duplicate: result.duplicate };
   }

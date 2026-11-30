@@ -902,6 +902,7 @@ var PROFILE: any = (function () {
     if (head.cause) body.cause = head.cause;
     if (head.hero != null) body.hero = head.hero;
     if (typeof head.activeMs === "number") body.activeMs = head.activeMs;
+    if (head.dailyEvents) body.dailyEvents = head.dailyEvents;
 
     var start = isLocked() ? Promise.resolve("locked") : ensureStart(head, tok);
     return start.then(function (started: string) {
@@ -1160,6 +1161,7 @@ var PROFILE: any = (function () {
       ver: (meta && meta.ver) || "",
       cause: (meta && meta.cause) || "",
       activeMs: worldRef && Number.isFinite(worldRef.activeTicks) ? Math.round(worldRef.activeTicks * STEP * 1000) : undefined,
+      dailyEvents: worldRef && worldRef.dailyEvents,
       estAward: pre,
       createdAt: Date.now()
     };
@@ -1208,6 +1210,13 @@ var PROFILE: any = (function () {
     });
   }
   P.runStats = function () { return enqueue(function () { return profileFeature("/api/profile/stats"); }); };
+  P.dailyTasks = function (claim?: {id: number; day: string}) {
+    return enqueue(async function () {
+      var res = await profileFeature(claim ? "/api/profile/daily/claim" : "/api/profile/daily", claim);
+      if (res.ok && res.data?.profile) applyProfile(res.data.profile);
+      return res;
+    });
+  };
   P.leaderboard = function (map: string) { return profileFeature("/api/profile/leaderboard?map=" + encodeURIComponent(map)); };
   P.ranked = function () { return profileFeature("/api/profile/ranked", {}); };
   P.rankedMinimums = function () { return req("GET", "/api/profile/ranked/minimums"); };
