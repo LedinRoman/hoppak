@@ -354,6 +354,8 @@
   "social.invite_friend": "Inviter en ven",
   "social.your_code": "Min kode",
   "social.copy": "Kopiering",
+  "social.referral": "Invitationslink",
+  "social.referral_reward": "Du får {n} mønter, når en ven tilmelder sig første gang i Telegram via dit link.",
   "social.add": "Tilføj en ven",
   "social.requests": "Anmodninger",
   "social.no_friends": "Ingen venner endnu",

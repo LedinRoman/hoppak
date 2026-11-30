@@ -354,6 +354,8 @@
   "social.invite_friend": "INVITE A FRIEND",
   "social.your_code": "MY CODE",
   "social.copy": "COPY",
+  "social.referral": "Referral link",
+  "social.referral_reward": "Earn {n} coins when a friend uses your link to join Hoppak in Telegram for the first time.",
   "social.add": "ADD A FRIEND",
   "social.requests": "REQUESTS",
   "social.no_friends": "NO FRIENDS YET",

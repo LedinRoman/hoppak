@@ -9,6 +9,7 @@ room_image=${3:-}
 [[ -z $room_image || $room_image == "hopper-game:${image#hopper-profile:}" ]]
 [[ $version != 0.93 || -n $room_image ]]
 [[ $version != 0.94 || -n $room_image ]]
+[[ $version != 0.95 || -n $room_image ]]
 cd /srv/hopper
 compose=(docker compose -p hopper -f docker-compose.yml)
 [[ $(docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}}' hopper-postgres) == pg_prod ]]
@@ -36,11 +37,14 @@ latest=$(latest_migration)
 target=Coolant1795730000000
 if [[ $version == 0.93 ]]; then target=FriendsAndRunStats1795740000000; fi
 if [[ $version == 0.94 ]]; then target=DailyTaskTranslations1795870000000; fi
+if [[ $version == 0.95 ]]; then target=PlayerReferrals1795900000000; fi
 case "$latest" in
   "$target") ;;
   CampaignEpochAndMapAvailable1795700000000|SecondLife1795710000000|StartBoostAndConsumablePurchases1795720000000|Coolant1795730000000) ;;
   FriendsAndRunStats1795740000000|RankedLeagues1795750000000|RankedPointLosses1795760000000|RankedGroupsOfHundred1795770000000|RankedRatingStep1795780000000|RankedLeagueBots1795790000000|RankedGroupOccupancy1795800000000|PlayerEncyclopedia1795810000000|DailyTaskCatalog1795820000000|PlayerDailyTasks1795820100000|GameTranslationLocales1795830000000|DailyTaskRewards1795840000000|ScopedDailyTaskAssignments1795850000000|HeroAbilityTranslations1795860000000)
-    [[ $version == 0.94 ]] ;;
+    [[ $version == 0.94 || $version == 0.95 ]] ;;
+  DailyTaskTranslations1795870000000|PlayerFeedback1795880000000|PlayerRegistrationUtm1795890000000)
+    [[ $version == 0.95 ]] ;;
   *) echo "Unexpected production migration: $latest" >&2; exit 1 ;;
 esac
 
@@ -101,7 +105,7 @@ if room_image:
         sys.exit("Expected at most one image for the production game service")
     if count == 0:
         body = f"{' ' * child}image: {room_image}\n" + body
-    if version == "0.94":
+    if version in ("0.94", "0.95"):
         with os.fdopen(3) as current_config:
             services = json.load(current_config)["services"]
         prefix = " " * child
@@ -173,12 +177,12 @@ for service, image in [("profile_prod", sys.argv[1]), ("game", sys.argv[2])]:
     if config.get("image") != image:
         sys.exit("Unexpected image for production " + service)
     database = config.get("environment", {}).get("DATABASE_URL")
-    if service == "game" and not database and sys.argv[3] != "0.94":
+    if service == "game" and not database and sys.argv[3] not in ("0.94", "0.95"):
         continue
     url = urlparse(database or "")
     if url.hostname != "pg_prod" or url.path != "/hoppak":
         sys.exit("Unexpected database for production " + service)
-if sys.argv[3] == "0.94":
+if sys.argv[3] in ("0.94", "0.95"):
     shared = set(services["game"].get("networks") or {"default": None})
     for service in ("profile_prod", "pg_prod"):
         shared.intersection_update(services[service].get("networks") or {"default": None})
@@ -207,12 +211,13 @@ probe() {
     const tests = [call("/api/health", 200)];
     if (process.env.HOP_ROLE === "profile") {
       for (const item of ["second-life", "start-boost", "coolant"]) tests.push(call("/api/run/" + item, 401, "POST"));
-      if (["0.93", "0.94"].includes(process.env.HOP_RELEASE)) {
+      if (["0.93", "0.94", "0.95"].includes(process.env.HOP_RELEASE)) {
         for (const path of ["stats", "social", "social/invites"]) tests.push(call("/api/profile/" + path, 401));
       }
-      if (process.env.HOP_RELEASE === "0.94") tests.push(call("/api/profile/daily", 401));
+      if (["0.94", "0.95"].includes(process.env.HOP_RELEASE)) tests.push(call("/api/profile/daily", 401));
+      if (process.env.HOP_RELEASE === "0.95") tests.push(call("/api/profile/feedback", 401, "POST"));
     }
-    if (process.env.HOP_RELEASE === "0.94") tests.push(call("/api/profile/ranked/minimums", 200));
+    if (["0.94", "0.95"].includes(process.env.HOP_RELEASE)) tests.push(call("/api/profile/ranked/minimums", 200));
     Promise.all(tests).then(results => process.exit(results.every(Boolean) ? 0 : 1)).catch(() => process.exit(1));
   ' </dev/null
 }
@@ -229,7 +234,7 @@ for line in sys.stdin:
 ' || true
 }
 
-if [[ $version == 0.94 ]]; then
+if [[ $version == 0.94 || $version == 0.95 ]]; then
   for service in "${services[@]}"; do
     role=game
     [[ $service != profile_prod ]] || role=profile

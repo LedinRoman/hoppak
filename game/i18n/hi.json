@@ -354,6 +354,8 @@
   "social.invite_friend": "एक दोस्त को आमंत्रित करें",
   "social.your_code": "मेरे कोड",
   "social.copy": "कॉपी",
+  "social.referral": "आमंत्रण लिंक",
+  "social.referral_reward": "जब कोई दोस्त तुम्हारे लिंक से Telegram में पहली बार रजिस्टर करता है, तो तुम्हें {n} सिक्के मिलते हैं।",
   "social.add": "एक दोस्त जोड़ें",
   "social.requests": "अनुरोध",
   "social.no_friends": "कोई दोस्त नहीं",

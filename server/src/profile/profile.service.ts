@@ -19,6 +19,7 @@ import { randomUUID } from 'crypto';
 import { parseRunMode } from './run-mode';
 import { SocialService } from './social.service';
 import { registrationUtm } from './registration-utm';
+import { creditReferral, registrationReferrer } from './referral';
 import { dailyTasks, dailyRunEvents, dailyProgressForRun } from './daily-tasks';
 import {
   ITEM_PRICES, MAP_IDS, RUN_HEIGHT_MAX, WALLET_COINS_MAX, SECOND_LIFE_KEY, SECOND_LIFE_PRICE,
@@ -136,6 +137,7 @@ export class ProfileService {
     const token = newGuestToken();
     const p = Player.make({ guestTokenHash: hashToken(token) });
     p.registrationUtm = registrationUtm(utm, startParam);
+    p.registrationReferrer = registrationReferrer(startParam);
     await repo.save(p);
     return { token, profile: this.toPublic(p) };
   }
@@ -686,18 +688,26 @@ export class ProfileService {
     const repo = this.requireDb();
     const { telegramId } = verified;
     const tokenHash = guestToken ? hashToken(guestToken) : null;
+    // Only the launch parameter verified by Telegram can authorise a reward.
+    const referrerId = registrationReferrer(verified.startParam);
 
     const execute = async (playerRepo: Repository<Player>) => {
+      if (playerRepo.manager.queryRunner?.isTransactionActive) {
+        await playerRepo.manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', ['telegram-auth:' + telegramId]);
+      }
       const foundTg = await playerRepo.findOne({ where: { tg: { telegramId } } });
       const foundGuest = tokenHash
         ? await playerRepo.findOne({ where: { auth: { tokenHash } } })
         : null;
-      if (this.social && foundTg && foundGuest && foundTg.id !== foundGuest.id && !foundGuest.telegramId && !foundGuest.mergedInto) {
+      const mayAward = !foundTg && referrerId && (!foundGuest || foundGuest.registrationReferrer === referrerId);
+      const mayMerge = foundTg && foundGuest && foundTg.id !== foundGuest.id && !foundGuest.telegramId && !foundGuest.mergedInto;
+      if (this.social && (mayAward || mayMerge)) {
         await this.social.lock(playerRepo.manager);
       }
+      const inviter = mayAward ? await playerRepo.findOne({ where: { id: referrerId }, loadEagerRelations: false }) : null;
       const locked = await this.lockByIds(
         playerRepo,
-        [foundTg && foundTg.id, foundGuest && foundGuest.id].filter(Boolean) as string[],
+        [foundTg?.id, foundGuest?.id, inviter?.id, inviter?.mergedInto].filter(Boolean) as string[],
       );
       const existingByTg = (foundTg && locked.get(foundTg.id)) || foundTg || null;
       const candidate = foundGuest && locked.get(foundGuest.id);
@@ -745,6 +755,7 @@ export class ProfileService {
         guest.registrationUtm ??= registrationUtm(utm, verified.startParam);
         this.updateTelegram(guest, verified);
         await playerRepo.save(guest);
+        if (inviter) await creditReferral(playerRepo.manager, inviter.id, guest.id);
         return { token: guestToken!, profile: this.publicOf(guest), linked: true, merged: false, login: 'linked' as const, playerId: guest.id, replacedSession: null };
       }
 
@@ -753,6 +764,7 @@ export class ProfileService {
       created.registrationUtm = registrationUtm(utm, verified.startParam);
       this.updateTelegram(created, verified);
       await playerRepo.save(created);
+      if (inviter && !foundGuest) await creditReferral(playerRepo.manager, inviter.id, created.id);
       return { token, profile: this.publicOf(created), linked: true, merged: false, login: 'created' as const, playerId: created.id, replacedSession: null };
     };
 

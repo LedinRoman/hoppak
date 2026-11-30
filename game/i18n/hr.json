@@ -355,6 +355,8 @@
   "social.invite_friend": "Pozovite prijatelja",
   "social.your_code": "Moj kod",
   "social.copy": "kopiranje",
+  "social.referral": "Poveznica za poziv",
+  "social.referral_reward": "Dobivaš {n} novčića kada se prijatelj prvi put registrira u Telegramu putem tvoje poveznice.",
   "social.add": "Dodajte prijatelja",
   "social.requests": "Zahtjev",
   "social.no_friends": "Nema prijatelja još",

@@ -352,6 +352,8 @@
   "social.invite_friend": "mời bạn",
   "social.your_code": "Mã của tôi",
   "social.copy": "Bản sao",
+  "social.referral": "Liên kết mời bạn",
+  "social.referral_reward": "Bạn nhận {n} xu khi một người bạn đăng ký lần đầu trong Telegram qua liên kết của bạn.",
   "social.add": "thêm một người bạn",
   "social.requests": "yêu cầu",
   "social.no_friends": "Không có bạn bè",

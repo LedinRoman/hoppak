@@ -355,6 +355,8 @@
   "social.invite_friend": "Запрошуємо друзів",
   "social.your_code": "Моє кодове",
   "social.copy": "Копіювати",
+  "social.referral": "Реферальне посилання",
+  "social.referral_reward": "Отримаєш {n} монет за кожного друга, який уперше зайде в Хоппак через Telegram за твоїм посиланням.",
   "social.add": "Додати друзів",
   "social.requests": "Заявки",
   "social.no_friends": "Друзів ще немає",

@@ -352,6 +352,8 @@
   "social.invite_friend": "친구를 초대해",
   "social.your_code": "내 코드",
   "social.copy": "복사본",
+  "social.referral": "초대 링크",
+  "social.referral_reward": "친구가 내 링크로 텔레그램에서 처음 가입하면 코인 {n}개를 받아요.",
   "social.add": "친구를 추가하십시오",
   "social.requests": "요청",
   "social.no_friends": "아직 친구가 없어",

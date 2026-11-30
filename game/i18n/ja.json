@@ -352,6 +352,8 @@
   "social.invite_friend": "友人を招待",
   "social.your_code": "コード",
   "social.copy": "コピー",
+  "social.referral": "招待リンク",
+  "social.referral_reward": "友達があなたのリンクからTelegramで初めて登録すると、コインが{n}枚もらえます。",
   "social.add": "友達を追加",
   "social.requests": "要求",
   "social.no_friends": "まだ友達なし",

@@ -353,6 +353,8 @@
   "social.invite_friend": "Inviter en venn",
   "social.your_code": "Min kode",
   "social.copy": "Kopierer",
+  "social.referral": "Invitasjonslenke",
+  "social.referral_reward": "Du får {n} mynter når en venn registrerer seg for første gang i Telegram via lenken din.",
   "social.add": "Legg til en venn",
   "social.requests": "Kravene",
   "social.no_friends": "Ingen venner ennå",

@@ -355,6 +355,8 @@
   "social.invite_friend": "ПОЗВАТЬ ДРУГА",
   "social.your_code": "МОЙ КОД",
   "social.copy": "КОПИРОВАТЬ",
+  "social.referral": "Реферальная ссылка",
+  "social.referral_reward": "Получишь {n} монет за каждого друга, который впервые зайдёт в Хоппак через Telegram по твоей ссылке.",
   "social.add": "ДОБАВИТЬ ДРУГА",
   "social.requests": "ЗАЯВКИ",
   "social.no_friends": "ПОКА НЕТ ДРУЗЕЙ",

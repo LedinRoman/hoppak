@@ -354,6 +354,8 @@
   "social.invite_friend": "Kutsukaa ystävä",
   "social.your_code": "Koodiin",
   "social.copy": "Kopioi",
+  "social.referral": "Kutsulinkki",
+  "social.referral_reward": "Saat {n} kolikkoa, kun kaveri rekisteröityy ensimmäistä kertaa Telegramissa linkkisi kautta.",
   "social.add": "Lisää ystävä",
   "social.requests": "Pyyntöjä",
   "social.no_friends": "Ei ystäviä vielä",

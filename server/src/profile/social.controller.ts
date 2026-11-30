@@ -2,6 +2,7 @@ import { Body, Controller, Get, Header, Headers, Post, Req } from '@nestjs/commo
 import type { Request } from 'express';
 import { bearerToken, cookieToken } from './auth';
 import { ProfileService } from './profile.service';
+import { referralLink, REFERRAL_REWARD } from './referral';
 import { SocialService } from './social.service';
 
 @Controller('api/profile/social')
@@ -16,7 +17,10 @@ export class SocialController {
   @Get()
   @Header('Cache-Control', 'no-store')
   async list(@Req() req: Request, @Headers('authorization') auth?: string) {
-    return { ok: true, social: await this.social.list(await this.player(req, auth)) };
+    const player = await this.player(req, auth);
+    const social = await this.social.list(player);
+    const referral = { url: referralLink(player.id), coins: REFERRAL_REWARD, enabled: !!player.telegramId };
+    return { ok: true, social: { ...social, referral } };
   }
 
   @Get('invites')

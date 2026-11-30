@@ -353,6 +353,8 @@
   "social.invite_friend": "Bir arkadaş davet",
   "social.your_code": "Kodu benim",
   "social.copy": "kopyası",
+  "social.referral": "Davet bağlantısı",
+  "social.referral_reward": "Bir arkadaşın bağlantın üzerinden Telegram'da ilk kez kaydolduğunda {n} jeton kazanırsın.",
   "social.add": "Bir arkadaş ekle",
   "social.requests": "İstekler",
   "social.no_friends": "Arkadaşlar henüz yok",

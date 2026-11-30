@@ -1,3 +1,11 @@
+export function registrationStartParams(startParam: unknown): URLSearchParams {
+  if (typeof startParam !== 'string' || startParam.length > 2048) return new URLSearchParams();
+  const query = /^[a-z0-9_-]+={0,2}$/i.test(startParam)
+    ? Buffer.from(startParam, 'base64url').toString('utf8')
+    : startParam;
+  return new URLSearchParams(query);
+}
+
 export function registrationUtm(utm: unknown, startParam?: unknown): Record<string, string> | null {
   const tags: Record<string, string> = {};
   const add = (name: string, raw: unknown) => {
@@ -10,12 +18,6 @@ export function registrationUtm(utm: unknown, startParam?: unknown): Record<stri
   if (utm && typeof utm === 'object' && !Array.isArray(utm)) {
     for (const [key, value] of Object.entries(utm)) add(key, value);
   }
-  if (typeof startParam === 'string' && startParam.length <= 2048) {
-    let query = startParam;
-    if (/^[a-z0-9_-]+={0,2}$/i.test(query)) {
-      query = Buffer.from(query, 'base64url').toString('utf8');
-    }
-    for (const [key, value] of new URLSearchParams(query)) add(key, value);
-  }
+  for (const [key, value] of registrationStartParams(startParam)) add(key, value);
   return Object.keys(tags).length ? tags : null;
 }

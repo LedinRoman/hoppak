@@ -358,6 +358,8 @@
   "social.invite_friend": "دعوة صديق",
   "social.your_code": "الرمز الخاص بي",
   "social.copy": "نسخة",
+  "social.referral": "رابط الإحالة",
+  "social.referral_reward": "تحصل على {n} عملة عندما يسجل صديق لأول مرة عبر رابطك في تيليغرام.",
   "social.add": "أضف صديق",
   "social.requests": "طلبات",
   "social.no_friends": "لا أصدقاء بعد",

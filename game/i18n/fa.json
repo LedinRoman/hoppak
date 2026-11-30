@@ -354,6 +354,8 @@
   "social.invite_friend": "دعوت یک دوست",
   "social.your_code": "کد من",
   "social.copy": "کپی",
+  "social.referral": "پیوند دعوت",
+  "social.referral_reward": "وقتی دوستی برای اولین بار از طریق پیوندت در تلگرام ثبت‌نام کند، {n} سکه می‌گیری.",
   "social.add": "اضافه کردن یک دوست",
   "social.requests": "درخواست ها",
   "social.no_friends": "هنوز دوستان ندارم",

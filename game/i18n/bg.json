@@ -354,6 +354,8 @@
   "social.invite_friend": "Покана приятел",
   "social.your_code": "Моят код",
   "social.copy": "Копиране",
+  "social.referral": "Линк за покана",
+  "social.referral_reward": "Получаваш {n} монети, когато приятел се регистрира за първи път в Telegram през твоя линк.",
   "social.add": "Добавете приятел",
   "social.requests": "Искания",
   "social.no_friends": "Няма приятели още",

@@ -355,6 +355,8 @@
   "social.invite_friend": "Inviter un ami",
   "social.your_code": "Mon code",
   "social.copy": "Copie",
+  "social.referral": "Lien de parrainage",
+  "social.referral_reward": "Tu gagnes {n} pièces quand un ami s’inscrit pour la première fois dans Telegram via ton lien.",
   "social.add": "Ajoutez un ami",
   "social.requests": "Les demandes",
   "social.no_friends": "Pas d'amis encore",

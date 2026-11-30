@@ -352,6 +352,8 @@
   "social.invite_friend": "ขอให้เพื่อน",
   "social.your_code": "รหัสของฉัน",
   "social.copy": "คอมโพสิต",
+  "social.referral": "ลิงก์เชิญเพื่อน",
+  "social.referral_reward": "รับ {n} เหรียญเมื่อเพื่อนสมัครครั้งแรกใน Telegram ผ่านลิงก์ของคุณ",
   "social.add": "เพิ่มเพื่อน",
   "social.requests": "คําขอ",
   "social.no_friends": "ไม่ใช่เพื่อน",

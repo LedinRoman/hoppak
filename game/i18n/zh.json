@@ -352,6 +352,8 @@
   "social.invite_friend": "邀请朋友",
   "social.your_code": "我的代码",
   "social.copy": "复制",
+  "social.referral": "邀请链接",
+  "social.referral_reward": "每有一位好友通过你的链接在 Telegram 首次注册，你就能获得 {n} 枚金币。",
   "social.add": "添加一个朋友",
   "social.requests": "请求",
   "social.no_friends": "没有朋友",

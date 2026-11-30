@@ -354,6 +354,8 @@
   "social.invite_friend": "Позивајте пријатеља",
   "social.your_code": "Мој код",
   "social.copy": "Копија",
+  "social.referral": "Линк за позив",
+  "social.referral_reward": "Добијаш {n} новчића када се пријатељ први пут региструје у Телеграму преко твог линка.",
   "social.add": "Додајте пријатеља",
   "social.requests": "Захтеви",
   "social.no_friends": "Нема пријатеља још",

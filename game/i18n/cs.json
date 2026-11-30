@@ -356,6 +356,8 @@
   "social.invite_friend": "Pozveme přítele",
   "social.your_code": "Můj kód",
   "social.copy": "Kopírování",
+  "social.referral": "Odkaz k pozvání",
+  "social.referral_reward": "Získáš {n} mincí, když se kamarád poprvé zaregistruje v Telegramu přes tvůj odkaz.",
   "social.add": "Přidat přítele",
   "social.requests": "Žádosti",
   "social.no_friends": "Přátelé ještě ne",

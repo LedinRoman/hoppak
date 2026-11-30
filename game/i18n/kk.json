@@ -353,6 +353,8 @@
   "social.invite_friend": "Ауыздылықтары",
   "social.your_code": "Менің кодексі",
   "social.copy": "Жүктесі",
+  "social.referral": "Шақыру сілтемесі",
+  "social.referral_reward": "Досың сілтемең арқылы Telegram-да алғаш рет тіркелсе, {n} монета аласың.",
   "social.add": "Ауыз іші",
   "social.requests": "Жақсы",
   "social.no_friends": "Ауызды қабығы",

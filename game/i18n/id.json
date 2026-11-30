@@ -352,6 +352,8 @@
   "social.invite_friend": "Mengundang teman",
   "social.your_code": "Kod saya",
   "social.copy": "Kopi",
+  "social.referral": "Tautan undangan",
+  "social.referral_reward": "Kamu mendapat {n} koin saat teman pertama kali mendaftar di Telegram lewat tautanmu.",
   "social.add": "Tambahkan teman",
   "social.requests": "Permintaan",
   "social.no_friends": "Tidak ada teman lagi",

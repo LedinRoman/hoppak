@@ -353,6 +353,8 @@
   "social.invite_friend": "bjuda in en vän",
   "social.your_code": "Min kod",
   "social.copy": "Kopiera",
+  "social.referral": "Inbjudningslänk",
+  "social.referral_reward": "Du får {n} mynt när en vän registrerar sig för första gången i Telegram via din länk.",
   "social.add": "Lägg till en vän",
   "social.requests": "Begäran",
   "social.no_friends": "Inga vänner än",

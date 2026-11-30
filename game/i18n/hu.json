@@ -354,6 +354,8 @@
   "social.invite_friend": "Meghívja a barátját",
   "social.your_code": "Az én kódom",
   "social.copy": "másolat",
+  "social.referral": "Meghívólink",
+  "social.referral_reward": "{n} érmét kapsz, ha egy barátod először regisztrál a Telegramban a linkeden keresztül.",
   "social.add": "Add hozzá egy barátot",
   "social.requests": "Kérések",
   "social.no_friends": "Még nincs barát",

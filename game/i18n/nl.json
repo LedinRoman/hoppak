@@ -353,6 +353,8 @@
   "social.invite_friend": "Een vriend uitnodigen",
   "social.your_code": "Mijn code",
   "social.copy": "Kopieer",
+  "social.referral": "Uitnodigingslink",
+  "social.referral_reward": "Je krijgt {n} munten als een vriend zich voor het eerst via jouw link in Telegram registreert.",
   "social.add": "Voeg een vriend toe",
   "social.requests": "verzoeken",
   "social.no_friends": "Geen vrienden nog",

@@ -53,7 +53,7 @@ jobs:
           set -euo pipefail
           [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+$ ]]
           [[ -z "$REPLACE_CURRENT_SHA" || "$REPLACE_CURRENT_SHA" =~ ^[a-f0-9]{7,12}$ ]]
-          if [[ "$RELEASE_VERSION" == 0.93 || "$RELEASE_VERSION" == 0.94 || "$DEPLOY_ROOMS" == true ]]; then
+          if [[ "$RELEASE_VERSION" == 0.93 || "$RELEASE_VERSION" == 0.94 || "$RELEASE_VERSION" == 0.95 || "$DEPLOY_ROOMS" == true ]]; then
             [[ "$DEPLOY_PROFILE" == true && "$DEPLOY_ROOMS" == true ]]
           fi
           RELEASE_SHA=$(git rev-parse --short=7 HEAD)
@@ -107,7 +107,7 @@ jobs:
               test "$code" = 401
             done
             if [[ "$RELEASE_VERSION" == 0.93 ]]; then node scripts/verify-stage-093.cjs --prod; fi
-            if [[ "$RELEASE_VERSION" == 0.94 ]]; then
+            if [[ "$RELEASE_VERSION" == 0.94 || "$RELEASE_VERSION" == 0.95 ]]; then
               curl -fsS -m 20 "$PROD_ORIGIN/api/profile/ranked/minimums" | jq -e '.ok and (.minimums | length == 6)'
             fi
           fi

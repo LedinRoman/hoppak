@@ -354,6 +354,8 @@
   "social.invite_friend": "προσκαλεί φίλο",
   "social.your_code": "Ο Κώδικας",
   "social.copy": "αντιγραφή",
+  "social.referral": "Σύνδεσμος πρόσκλησης",
+  "social.referral_reward": "Παίρνεις {n} νομίσματα όταν ένας φίλος εγγραφεί για πρώτη φορά στο Telegram μέσω του συνδέσμου σου.",
   "social.add": "Προσθέστε έναν φίλο",
   "social.requests": "Αίτηση",
   "social.no_friends": "Δεν υπάρχουν φίλοι ακόμα",

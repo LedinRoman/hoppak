@@ -354,6 +354,8 @@
   "social.invite_friend": "Einladen Sie einen Freund",
   "social.your_code": "Mein Code",
   "social.copy": "Kopieren",
+  "social.referral": "Einladungslink",
+  "social.referral_reward": "Du bekommst {n} Münzen, wenn sich jemand über deinen Link zum ersten Mal in Telegram registriert.",
   "social.add": "Ein Freund hinzufügen",
   "social.requests": "Anfragen",
   "social.no_friends": "Keine Freunde noch",

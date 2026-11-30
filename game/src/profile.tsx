@@ -173,7 +173,8 @@ var PROFILE: any = (function () {
             utm[key] = Array.from(value.trim()).slice(0, 512).join("");
           }
         });
-        startParam ||= params.get("tgWebAppStartParam") || params.get("startapp") || "";
+        var initData = new URLSearchParams(params.get("tgWebAppData") || "");
+        startParam ||= params.get("tgWebAppStartParam") || initData.get("start_param") || params.get("startapp") || "";
       }
     } catch (_e) {}
     return { utm: utm, startParam: startParam.slice(0, 2048) };
@@ -711,7 +712,8 @@ var PROFILE: any = (function () {
     /* The save at the moment the request leaves. A newer save means this guest
        belongs to a wallet we already discarded, so its token must not come back. */
     var stamp = lsGet("hoppak_save");
-    return req("POST", "/api/profile/guest", registrationLanding).then(function (res: any) {
+    var startParam = registrationLanding.startParam || new URLSearchParams(readInitData()).get("start_param") || "";
+    return req("POST", "/api/profile/guest", { ...registrationLanding, startParam }).then(function (res: any) {
       if (!handleStatus(res)) return null;
       if (lsGet("hoppak_save") !== stamp) return null;
       if (res.data.token) setToken(res.data.token);

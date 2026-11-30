@@ -353,6 +353,8 @@
   "social.invite_friend": "Bir dostga qaytadi",
   "social.your_code": "Kodim",
   "social.copy": "Kopi",
+  "social.referral": "Taklif havolasi",
+  "social.referral_reward": "Do‘sting havolang orqali Telegram’da birinchi marta ro‘yxatdan o‘tsa, {n} tanga olasan.",
   "social.add": "Bir dost qo‘yadi",
   "social.requests": "Yatlar",
   "social.no_friends": "Noqlarga dostlar",

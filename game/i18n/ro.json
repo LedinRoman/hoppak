@@ -354,6 +354,8 @@
   "social.invite_friend": "Invitați un prieten",
   "social.your_code": "Codul meu",
   "social.copy": "Copie",
+  "social.referral": "Link de invitație",
+  "social.referral_reward": "Primești {n} monede când un prieten se înregistrează pentru prima oară în Telegram prin linkul tău.",
   "social.add": "Adăugați un prieten",
   "social.requests": "Cereri",
   "social.no_friends": "Nu mai sunt prieteni",

@@ -53,7 +53,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var encyScrollMax = 0;
   var encyDrag: any = null;
   var showSet = false;
-  var feedbackDialog: HTMLDialogElement | null = null;
+  var activeDialog: HTMLDialogElement | null = null;
   var languageOptions = Object.entries(GAME_I18N_LANGUAGES);
   var languageRowH = 22;
   var languageListH = 132;
@@ -1072,7 +1072,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (step) world.players[0].vy = JUMP_V;
   }
   function offerTutorial() {
-    if (!stagingBuild() || !tutorialFirstVisit || !running || phase !== "menu" || showSet || showProf ||
+    if (!tutorialFirstVisit || !running || phase !== "menu" || showSet || showProf ||
         sessionNote || NET.st === "reconnecting" || NET.room || save.best > 0 || Object.keys(save.owned).length) return;
     storageSet(tutorialKey, "pending");
     tutorialFirstVisit = false;
@@ -1082,7 +1082,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     return tutorial && (tutorial.retry || tutorial.lesson < 0 || tutorial.lesson >= TUTORIAL_STEPS.length);
   }
   function tutorialAction(id: string) {
-    if (id === "tutorial:open" && stagingBuild() && phase === "menu" && showSet) {
+    if (id === "tutorial:open" && phase === "menu" && showSet) {
       showSet = false;
       showTutorialLesson(-1);
     } else if (tutorial && id === "tutorial:next" && tutorialModal()) {
@@ -1157,6 +1157,18 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     });
   }
 
+  function openGameDialog(dialog: HTMLDialogElement) {
+    if (activeDialog?.open) return;
+    activeDialog = dialog;
+    dialog.addEventListener("close", function () {
+      dialog.remove();
+      if (activeDialog === dialog) activeDialog = null;
+      if (running) canvas.focus();
+    }, { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+
   function activate(id: string | null) {
     if (!id) return;
     if (sessionNote) {
@@ -1165,16 +1177,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     if (id.startsWith("tutorial:")) { tutorialAction(id); return; }
     if (id === "set:feedback" && phase === "menu" && showSet) {
-      if (feedbackDialog?.open) return;
-      feedbackDialog = createFeedbackDialog();
-      var dialog = feedbackDialog;
-      dialog.addEventListener("close", function () {
-        dialog.remove();
-        if (feedbackDialog === dialog) feedbackDialog = null;
-        if (running) canvas.focus();
-      }, { once: true });
-      document.body.append(dialog);
-      dialog.showModal();
+      openGameDialog(createFeedbackDialog());
       return;
     }
     if (bonusPicker) {
@@ -1359,9 +1362,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (typeof PROFILE !== "undefined" && PROFILE) PROFILE.buy("map:" + M.id, M.price);
     });
   }
-  function stagingBuild(): boolean {
-    try { return typeof HOP_STAGING !== "undefined" && !!HOP_STAGING; } catch (_e) { return false; }
-  }
   function remoteAlpha(): number { return REMOTE_ALPHA; }
   function toggleTilt() {
     if (!tiltAvail || tiltDenied) { say(t('settings.tilt_unavailable')); return; }
@@ -1542,7 +1542,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     pressId = null;
   }
   function onKey(e: any, down: boolean) {
-    if (feedbackDialog?.open) return;
+    if (activeDialog?.open) return;
     var k = e.key;
     if (sessionNote) {
       if (down && !e.repeat && (k === "Enter" || k === " ")) activate("session:takeover");
@@ -2215,6 +2215,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         socialPane = "requests"; socialPage = 0;
         runSocial("request", { code: code }, 'social.requested');
       }
+    } else if (action === "referral" && data.referral) {
+      openGameDialog(createReferralDialog(data.referral));
     } else if (action === "copy") {
       var showCode = function () { if (window.prompt) window.prompt(t('social.your_code'), data.code); };
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -2246,6 +2248,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     btn("friend:copy", x + 76, y + 5, 70, 17, C.navy, t('social.copy'));
     btn("friend:add", x, y + 31, 152, 19, C.mint, t('social.add'), INK);
     y += 54;
+    if (data.referral) {
+      btn("friend:referral", x, y, 152, 19, C.navy, t('social.referral'));
+      y += 23;
+    }
     var friends = socialPane === "friends", requests = data.incoming.length;
     btn("friend:friends", x, y, 74, 19, friends ? "#2a2050" : C.navy, data.friends.length + "/" + data.limit, friends ? TYPECOL.accent : TYPECOL.primary);
     var requestLabel = t('social.requests') + (requests ? " " + requests : "");
@@ -2575,10 +2581,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       screenLay = [];
       dimView(ctx, "rgba(8,6,20,0.62)");
       var py0 = contentTop();
-      var tutorialOption = stagingBuild();
-      var setH = tutorialOption ? 262 : 238;
-      box(ctx, x, py0, 152, setH, C.navy, C.cream);
-      markBox("settings", x, py0, 152, setH);
+      box(ctx, x, py0, 152, 262, C.navy, C.cream);
+      markBox("settings", x, py0, 152, 262);
       drawText(ctx, t('settings.title'), LW / 2, py0 + 6, TYPECOL.accent, TYPE.M, "center");
       btn("tilt", x + 8, py0 + 20, 136, 20, tiltOn ? C.mint : "#1a1430", t('settings.tilt', { state: tiltOn ? t('common.on') : t('common.off') }), tiltOn ? TYPECOL.ink : TYPECOL.primary);
       volRow("vol", x + 8, py0 + 44, 136, t('settings.volume'), masterVol, audioOn);
@@ -2595,11 +2599,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       btn("set:gesture:swipe", x + 8, py0 + 130, 67, 20, swipeOn ? C.mint : C.navy, t('settings.swipe_up'), swipeOn ? TYPECOL.ink : TYPECOL.primary);
       btn("set:gesture:doubleTap", x + 77, py0 + 130, 67, 20, swipeOn ? C.navy : C.mint, t('settings.double_tap'), swipeOn ? TYPECOL.primary : TYPECOL.ink);
       btn("set:prof", x + 8, py0 + 154, 136, 20, "#1a1430", t('profile.title'), TYPECOL.primary);
-      var optionY = py0 + 178;
-      if (tutorialOption) {
-        btn("tutorial:open", x + 8, optionY, 136, 20, C.navy, t('settings.tutorial'));
-        optionY += 24;
-      }
+      btn("tutorial:open", x + 8, py0 + 178, 136, 20, C.navy, t('settings.tutorial'));
+      var optionY = py0 + 202;
       btn("set:feedback", x + 8, optionY, 136, 20, C.navy, t('feedback.title'));
       btn("set", x + 26, optionY + 24, 100, 16, C.navy, t('common.close'));
       uiText(ctx, buildVersionText(), LW / 2, optionY + 46, TYPECOL.muted, "S", "center");
@@ -4974,7 +4975,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var onCtx = function (e: any) { e.preventDefault(); };
   var onKD = function (e: any) { onKey(e, true); };
   var onKU = function (e: any) { onKey(e, false); };
-  var noScroll = function (e: any) { if (!feedbackDialog?.contains(e.target)) e.preventDefault(); };
+  var noScroll = function (e: any) { if (!activeDialog?.contains(e.target)) e.preventDefault(); };
   function onListWheel(e: any) {
     if (languageOpen) {
       e.preventDefault();
@@ -5023,7 +5024,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   return {
     destroy: function () {
       running = false;
-      feedbackDialog?.remove();
+      activeDialog?.remove();
       clearInterval(socialPoll);
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", resize);
