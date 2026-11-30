@@ -335,7 +335,7 @@ function spawnMob(w: any, row: any[], y: number, gap: number, m: number, d: numb
       minX: hs.x, maxX: hs.x + hs.w - M2.w
     });
     placeSnakeHead(mo);
-    w.monsters.push(mo);
+    addWorldMob(w, mo);
     return true;
   }
   if (M2.plat) {
@@ -349,7 +349,7 @@ function spawnMob(w: any, row: any[], y: number, gap: number, m: number, d: numb
         tx = r() < 0.5 ? tp.x + 1 : tp.x + tp.w - M2.w - 1;
         tx = clamp(tx, tp.x, tp.x + tp.w - M2.w);
       } else tx = tp.x + randInt(r, 1, Math.max(1, tp.w - M2.w - 1));
-      w.monsters.push(mkMob(kind, tx, tp.y - M2.h, d, {
+      addWorldMob(w, mkMob(kind, tx, tp.y - M2.h, d, {
         home: tp, minX: tp.x, maxX: tp.x + tp.w - M2.w, vx: 0,
         jT: randInt(r, 30, 100), shootT: randInt(r, 50, 150), dir: 1, t: randInt(r, 0, 100)
       }));
@@ -360,7 +360,7 @@ function spawnMob(w: any, row: any[], y: number, gap: number, m: number, d: numb
     var pl = homes[Math.floor(r() * homes.length)];
     var px = pl.x + randInt(r, 1, Math.max(1, pl.w - M2.w - 1));
     var wsp = (M2.sp || 0) * (0.85 + d * 0.6);
-    w.monsters.push(mkMob(kind, px, pl.y - M2.h, d, {
+    addWorldMob(w, mkMob(kind, px, pl.y - M2.h, d, {
       home: pl, minX: pl.x, maxX: pl.x + pl.w - M2.w, vx: r() < 0.5 ? -wsp : wsp,
       jT: randInt(r, 30, 100), shootT: randInt(r, 50, 150), dir: r() < 0.5 ? -1 : 1, t: randInt(r, 0, 100)
     }));
@@ -393,14 +393,33 @@ function spawnMob(w: any, row: any[], y: number, gap: number, m: number, d: numb
     w.lastWindY = my;
   }
   if (M2.b === "comet") { ex.cT = randInt(r, 20, 90); }
-  w.monsters.push(mkMob(kind, mx, my, d, ex));
+  addWorldMob(w, mkMob(kind, mx, my, d, ex));
   return true;
+}
+function addPickup(w: any, kind: "coin" | "item", pickup: any) {
+  if (kind === "coin") pickup.seq = w.coinSeq++;
+  else pickup.seq = w.itemSeq++;
+  if (w.netPicks?.[kind].delete(pickup.seq)) return;
+  (kind === "coin" ? w.coins : w.items).push(pickup);
+}
+function applyPickupEvent(w: any, kind: "coin" | "item", index: number, seq?: number) {
+  var list = kind === "coin" ? w.coins : w.items;
+  if (seq != null && seq >= (kind === "coin" ? w.coinSeq : w.itemSeq)) {
+    var pending = w.netPicks || (w.netPicks = { coin: new Set(), item: new Set() });
+    if (pending[kind].size < 128) pending[kind].add(seq);
+    return;
+  }
+  var pickup = seq == null ? list[index] : list.find(function (p: any) { return p.seq === seq; });
+  if (!pickup || pickup.taken) return;
+  pickup.taken = true;
+  if (kind === "item") pickup.popT = 8;
+  spawnParts(w, pickup.x + 3, pickup.y + 3, 6, kind === "coin" ? "#ffe07a" : "#ffd046", 1.8, 0, 1);
 }
 function placeSingleCoin(w: any, row: any[], y: number, rng: () => number) {
   var platforms = row.filter(function (p: any) { return isPerm(p.type); });
   if (!platforms.length) return;
   var pl = platforms[Math.floor(rng() * platforms.length)];
-  w.coins.push({ x: Math.round(pl.x + pl.w / 2 - 3), y: y - 13, taken: false });
+  addPickup(w, "coin", { x: Math.round(pl.x + pl.w / 2 - 3), y: y - 13, taken: false });
 }
 function genRow(w: any) {
   var r = w.rng, y = w.nextY, m = -y / PX_PER_M, d = difficulty(m);
@@ -510,7 +529,7 @@ function genRow(w: any) {
     for (bi = 0; bi < options.length; bi++) tw += options[bi].wt;
     var bp = r() * tw, bk = options[0].id;
     for (bi = 0; bi < options.length; bi++) { bp -= options[bi].wt; if (bp <= 0) { bk = options[bi].id; break; } }
-    w.items.push({ kind: bk, x: randInt(r, 10, LW - 20), y: bonusY, taken: false });
+    addPickup(w, "item", { kind: bk, x: randInt(r, 10, LW - 20), y: bonusY, taken: false });
     w.nextBonusM = m + randInt(r, 200, 300);
     bonus = true;
   }
@@ -520,7 +539,7 @@ function genRow(w: any) {
       placeSingleCoin(w, row, y, r);
     } else if (lateCoins && gap >= 30 && r() < 0.22) {
       var cx = randInt(r, 6, LW - 30);
-      for (var q = 0; q < 3; q++) w.coins.push({ x: cx + q * 9, y: Math.round(y - gap / 2 - 3), taken: false });
+      for (var q = 0; q < 3; q++) addPickup(w, "coin", { x: cx + q * 9, y: Math.round(y - gap / 2 - 3), taken: false });
     } else if (!isMove && w.coinRng() < (lateCoins ? 0.17 : 0.075)) {
       // Extra singles use a separate seed so platform, mob, bonus and triple placement stay identical.
       placeSingleCoin(w, row, y, w.coinRng);
@@ -576,7 +595,7 @@ function createWorld(seed: number, mode: string, humanKind: number, humanLook: a
   var w: any = {
     seed: seed >>> 0, rng: mulberry32(seed >>> 0), coinRng: mulberry32(seed ^ 0x8428ac37), mode: mode, map: mapInfo(mapId || "city").id,
     platforms: [], monsters: [], bullets: [], coins: [], items: [], particles: [], abilityShots: [],
-    nextY: -24, rowN: 1, platSeq: 0, netBreaks: {}, lastKind: "", lastMobRow: {}, lastWindY: null, cameraY: -LH + 70, tick: 0, shake: 0,
+    nextY: -24, rowN: 1, platSeq: 0, coinSeq: 0, itemSeq: 0, netBreaks: {}, lastKind: "", lastMobRow: {}, lastWindY: null, cameraY: -LH + 70, tick: 0, shake: 0,
     reachFrom: [{ x: 8, w: LW - 16 }], reachGap: 24,
     phase: "play", players: [], finishWait: 0, activeTicks: 0, runCoins: 0, bonusCoins: 0, paid: false, freezeMobT: 0, toast: "", toastT: 0, nextBonusM: 0, fallWarn: 0, liftWarn: 0, warnSfxT: 0
   };
@@ -886,7 +905,7 @@ function hasLandablePlat(w: any, p: any) {
   var feet = p.y + PH, reach = 28;
   for (var i = 0; i < w.platforms.length; i++) {
     var q = w.platforms[i];
-    if (q.broken) continue;
+    if (q.broken || (q.owner != null && q.owner !== p.id)) continue;
     if (p.poundT > 0 && (q.type === "break" || q.type === "cloud")) continue;
     if (q.y + 3 >= (p.prevY + PH) - 2 && q.y <= feet + reach && overlapsX(p.x + LAND_PAD_X, PW - LAND_PAD_X * 2, q.x, q.w)) return true;
   }
@@ -967,7 +986,7 @@ function landAfterFall(w: any, p: any) {
   var feet = p.y + PH, prevFeet = p.prevY + PH;
   for (var i = 0; i < w.platforms.length; i++) {
     var q = w.platforms[i];
-    if (q.broken || q.y > p.camY + LH) continue;
+    if (q.broken || q.y > p.camY + LH || (q.owner != null && q.owner !== p.id)) continue;
     if (prevFeet > q.y + 3 || feet < q.y || !overlapsX(p.x + LAND_PAD_X, PW - LAND_PAD_X * 2, q.x, q.w)) continue;
     if (p.poundT > 0 && (q.type === "break" || q.type === "cloud")) {
       q.broken = true; q.breakT = 14;
@@ -983,8 +1002,30 @@ function landAfterFall(w: any, p: any) {
 function isTargetableMob(mo: any) {
   return mo.alive && mo.b !== "wind" && mo.b !== "pull";
 }
-function defeatMob(w: any, mo: any) {
+function mobNetId(mo: any) {
+  return mo.kind + ":" + Math.round(mo.baseX) + ":" + Math.round(mo.baseY);
+}
+function addWorldMob(w: any, mo: any) {
+  if (w.netMobDeaths?.delete(mobNetId(mo))) {
+    mo.alive = false;
+    mo.netSent = true;
+  }
+  w.monsters.push(mo);
+}
+function applyMobEvent(w: any, id: string) {
+  var mob = w.monsters.find(function (m: any) { return mobNetId(m) === id; });
+  if (mob && mob.alive) {
+    defeatMob(w, mob);
+    mob.netSent = true;
+  } else if (!mob && w.netRanked) {
+    var pending = w.netMobDeaths || (w.netMobDeaths = new Set());
+    if (pending.size < 128) pending.add(id);
+  }
+}
+function defeatMob(w: any, mo: any, visualDelay = 0) {
   mo.alive = false;
+  if (visualDelay > 0) { mo.deathFxAt = w.tick + visualDelay; return; }
+  mo.deathFxAt = 0;
   /* Trash gets a longer death so the lid-pop / fall can play (16 ticks). Others stay at 10. */
   mo.squish = mo.kind === "trash" ? 16 : 10;
   var pal = MOBPAL[mo.kind] || ["#ffd070"];
@@ -995,9 +1036,9 @@ function defeatMob(w: any, mo: any) {
     spawnParts(w, cx, cy, 4, pal[2], 2.8, 0.12, 1);
   } else spawnParts(w, cx, cy, 12, pal[0], 2.6, 0.15);
 }
-function killMob(w: any, mo: any, p: any, noBounce?: boolean, abilityKill = false) {
+function killMob(w: any, mo: any, p: any, noBounce?: boolean, abilityKill = false, visualDelay = 0) {
   if (!isTargetableMob(mo)) return;
-  defeatMob(w, mo);
+  defeatMob(w, mo, visualDelay);
   if (!noBounce) { p.vy = STOMP_V; p.y = mo.y - PH; }
   p.kills++;
   if (p.id === 0) {
@@ -1068,12 +1109,14 @@ function abilityTargets(w: any, p: any, cam: number) {
   var bottom = cam + (p.isBot ? LH : viewY1());
   return w.monsters.filter((mo: any) => isTargetableMob(mo) && mobInView(mo, top, bottom));
 }
-function hitWithAbilityShot(w: any, p: any, mo: any, kind: "shuriken" | "magic") {
+function hitWithAbilityShot(w: any, p: any, mo: any, kind: "shuriken" | "magic", delay = 0) {
   var x = p.x + PW / 2, y = p.y + PH / 2;
   var dx = wrapDx(mo.x + mo.w / 2 - x), dy = mo.y + mo.h / 2 - y;
-  var duration = clamp(Math.ceil(Math.hypot(dx, dy) / 18), 3, 9);
-  w.abilityShots.push({ x, y, dx, dy, kind, duration, tick: w.tick });
-  killMob(w, mo, p, true, true);
+  var distance = Math.hypot(dx, dy);
+  var duration = kind === "shuriken" ? clamp(Math.ceil(distance / 14), 6, 15) : clamp(Math.ceil(distance / 18), 3, 9);
+  var linger = kind === "shuriken" ? 5 : 0;
+  w.abilityShots.push({ x, y, dx, dy, kind, duration, linger, tick: w.tick + delay });
+  killMob(w, mo, p, true, true, kind === "shuriken" ? delay + duration : 0);
 }
 function mageArrivalShot(w: any, p: any) {
   var cam = Math.min(p.camY, p.y - LH * 0.42);
@@ -1102,7 +1145,7 @@ function hookTarget(w: any, p: any) {
   if (best) return { mob: best, pl: null };
   for (i = 0; i < w.platforms.length; i++) {
     var pl = w.platforms[i];
-    if (pl.broken || pl.y < top || pl.y >= bot) continue;
+    if (pl.broken || pl.y < top || pl.y >= bot || (pl.owner != null && pl.owner !== p.id)) continue;
     var dist = Math.abs(wrapDx(pl.x + pl.w / 2 - cx));
     if (!best || pl.y < best.y || (pl.y === best.y && dist < bd)) { bd = dist; best = pl; }
   }
@@ -1191,6 +1234,7 @@ function createMageLanding(w: any, p: any) {
   }
   best.pl.seq = -1;
   best.pl.lifeT = 100;
+  if (w.netRanked) best.pl.owner = p.id;
   w.platforms.push(best.pl);
   spawnParts(w, best.pl.x + width / 2, best.pl.y, 14, "#c890ff", 2.4, 0.05, 2);
   return best;
@@ -1216,7 +1260,8 @@ function useAbility(w: any, p: any) {
   else if (H.ab === "wall") {
     p.wallT = 300; p.wall = 0;
     spawnParts(w, p.x + 6, p.y + 8, 10, "#d82a2a", 2, 0, 1);
-    for (var mo of abilityTargets(w, p, p.camY + (p.isBot ? 0 : VIEW_SHIFT))) hitWithAbilityShot(w, p, mo, "shuriken");
+    var targets = abilityTargets(w, p, p.camY + (p.isBot ? 0 : VIEW_SHIFT));
+    targets.forEach(function (mo, i) { hitWithAbilityShot(w, p, mo, "shuriken", i % 3); });
   }
   else if (H.ab === "dash") { p.vy = Math.min(p.vy, -6.6); p.vx = clamp(p.vx + p.face * 1.6, -MAX_VX * 1.3, MAX_VX * 1.3); p.dashT = 14; p.grabT = 0; spawnParts(w, p.x + 6, p.y + PH, 12, "#7ad8ff", 2.4, 0.08, 2); }
   else if (H.ab === "dome" || H.ab === "shield") { giveBonus(w, p, "shield", true); }
@@ -1253,7 +1298,7 @@ function pickItem(w: any, p: any, it: any) {
   giveBonus(w, p, it.kind);
 }
 function collectPickups(w: any, p: any, pad = 0) {
-  if (p.isBot) return;
+  if (p.isBot && !w.netRanked) return;
   var cx = p.x + PW / 2, cy = p.y + PH / 2;
   var x = p.x - pad, top = p.y - pad, bottom = p.y + PH + pad, width = PW + pad * 2;
   var rewardLimit = w.startHeightM ? -w.startHeightM * PX_PER_M : Infinity;
@@ -1273,6 +1318,7 @@ function collectPickups(w: any, p: any, pad = 0) {
       coin.netTell = w.net ? 1 : 0;
       coin.idx = i;
       w.runCoins += 1;
+      if (w.pickupEvents) w.pickupEvents.push({ e: "coin", seq: coin.seq, pid: p.id });
       addCharge(p, "coins", 1);
       spawnParts(w, coin.x + 3, coin.y + 3, 6, "#ffe07a", 1.8, 0, 1);
       hopSfx("coin");
@@ -1284,6 +1330,7 @@ function collectPickups(w: any, p: any, pad = 0) {
       item.idx = j;
       pickItem(w, p, item);
       if (w.net) item.netTell = 1;
+      if (w.pickupEvents) w.pickupEvents.push({ e: "item", seq: item.seq, pid: p.id });
     }
   }
 }
@@ -1354,7 +1401,7 @@ function tickWorld(w: any, inputs: any) {
   w.tick++;
   for (var shotIndex = w.abilityShots.length - 1; shotIndex >= 0; shotIndex--) {
     var abilityShot = w.abilityShots[shotIndex];
-    if (w.tick - abilityShot.tick > abilityShot.duration) w.abilityShots.splice(shotIndex, 1);
+    if (w.tick - abilityShot.tick > abilityShot.duration + abilityShot.linger) w.abilityShots.splice(shotIndex, 1);
   }
   if (w.players[0].alive && !(w.tick < w.secondLifeLaunch)) w.activeTicks++;
   if (w.shake > 0) w.shake--;
@@ -1378,7 +1425,7 @@ function tickWorld(w: any, inputs: any) {
   }
   /* Spectating (own hero is down): other runners — bots and remote players — visibly pick up coins they touch.
      Visual only: no runCoins, no charge, no netTell, so the player's award and the economy are unchanged. */
-  if (w.players[0] && !w.players[0].alive) {
+  if (!w.netRanked && w.players[0] && !w.players[0].alive) {
     for (var sp = 1; sp < w.players.length; sp++) {
       var sq = w.players[sp];
       if (!sq.alive) continue;
@@ -1402,7 +1449,11 @@ function tickWorld(w: any, inputs: any) {
     else if (mo.fx < 0) mo.fx++;
     if (mo.warnT > 0) mo.warnT--; else mo.warn = 0;
     if (mo.cool > 0) mo.cool -= sf;
-    if (!mo.alive) { if (mo.squish > 0) mo.squish--; continue; }
+    if (!mo.alive) {
+      if (mo.deathFxAt && w.tick >= mo.deathFxAt) defeatMob(w, mo);
+      else if (mo.squish > 0) mo.squish--;
+      continue;
+    }
     if (mobFrozen) { mo.t -= sf; continue; }
     var b = mo.b, MM = MOBS[mo.kind];
     if (b === "snake" || (MM && MM.plat) || mo.home || mo.falling) {

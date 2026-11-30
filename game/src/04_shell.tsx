@@ -3719,6 +3719,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       for (i = 0; i < w.monsters.length; i++) {
         var mo = w.monsters[i];
         if (mo.b === "wind" && mo !== wind) continue;
+        if (mo.deathFxAt) mo = { ...mo, alive: true };
         var mw = (MOBS[mo.kind] && MOBS[mo.kind].w) || 12;
         withWrapX(mo.x, mw, function (xx: number) {
           var ox = mo.x; mo.x = xx; drawMob(ctx, mo, cam, w.map, w.freezeMobT > 0); mo.x = ox;

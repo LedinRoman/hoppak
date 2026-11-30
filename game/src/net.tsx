@@ -291,7 +291,7 @@ var NET: any = (function () {
         if (w0.netRanked && d.ranked) w0.netRanked.nextCutAt = d.ranked.nextCutAt;
         return;
       }
-      if (d.resumed) { /* page reloaded mid-run: sit this round out, the room continues */
+      if (d.resumed && (!d.ranked || serverNow() >= d.at)) { /* page reloaded mid-run: sit this round out */
         send("ev", { e: "dead", m: 0, why: "left" }); N.sub = "room"; return;
       }
       var bonuses = d.ranked ? N.rankedBonuses : N.roundBonuses;
@@ -516,7 +516,6 @@ var NET: any = (function () {
 
   /* ---------- world integration ---------- */
   function lookOf(k: number) { return makeLook(k, "base", "none"); }
-  function mobId(mo: any) { return mo.kind + ":" + Math.round(mo.baseX) + ":" + Math.round(mo.baseY); }
   /** Called by the shell right after createWorld(seed, "solo", ...) for an online start. */
   N.attachWorld = function (w: any, info: any) {
     w.net = true; w.mode = "squad"; w.netRound = info.round; w.netAt = info.at; w.netDead = false;
@@ -624,15 +623,15 @@ var NET: any = (function () {
       }
       for (var ci = 0; ci < w.coins.length; ci++) {
         var cn0 = w.coins[ci];
-        if (cn0.netTell) { cn0.netTell = 0; send("ev", { e: "coin", i: cn0.idx != null ? cn0.idx : ci }); }
+        if (cn0.netTell) { cn0.netTell = 0; send("ev", { e: "coin", i: cn0.idx != null ? cn0.idx : ci, seq: cn0.seq }); }
       }
       for (var ii = 0; ii < w.items.length; ii++) {
         var it0 = w.items[ii];
-        if (it0.netTell) { it0.netTell = 0; send("ev", { e: "item", i: it0.idx != null ? it0.idx : ii }); }
+        if (it0.netTell) { it0.netTell = 0; send("ev", { e: "item", i: it0.idx != null ? it0.idx : ii, seq: it0.seq }); }
       }
       for (var k = 0; k < w.monsters.length; k++) {
         var mo = w.monsters[k];
-        if (!mo.alive && !mo.netSent) { mo.netSent = true; if (!mo.netRemote) send("ev", { e: "mob", id: mobId(mo) }); }
+        if (!mo.alive && !mo.netSent) { mo.netSent = true; send("ev", { e: "mob", id: mobNetId(mo) }); }
       }
     }
     var rt = serverNow() - NET_DELAY_MS;
@@ -648,10 +647,7 @@ var NET: any = (function () {
     while (N.events.length) {
       var e = N.events.shift(), rp = byPid(w, e.pid);
       if (e.e === "mob") {
-        for (var j = 0; j < w.monsters.length; j++) {
-          var m2 = w.monsters[j];
-          if (m2.alive && mobId(m2) === e.id) { m2.alive = false; m2.squish = 10; m2.netRemote = true; m2.netSent = true; spawnParts(w, m2.x + m2.w / 2, m2.y + 4, 10, "#ffd070", 2.4, 0.15); }
-        }
+        applyMobEvent(w, e.id);
       } else if (e.e === "dead" && rp) {
         if (rp.alive) { rp.alive = false; rp.why = e.why || "fall"; spawnParts(w, rp.x + 6, rp.y + 8, 10, rp.look.hood, 2.6, 0.1); }
         rp.maxH = Math.max(rp.maxH, (e.m || 0) * PX_PER_M);
@@ -668,13 +664,7 @@ var NET: any = (function () {
         }
       }       else if (e.e === "left" && rp) { rp.alive = false; rp.why = "left"; }
       else if (e.e === "brk" || e.e === "rst") applyPlatformEvent(w, e.id, e.e);
-      else if (e.e === "coin") {
-        var ci2 = e.i | 0, cn2 = w.coins[ci2];
-        if (cn2 && !cn2.taken) { cn2.taken = true; spawnParts(w, cn2.x + 3, cn2.y + 3, 6, "#ffe07a", 1.8, 0, 1); }
-      } else if (e.e === "item") {
-        var ii2 = e.i | 0, it2 = w.items[ii2];
-        if (it2 && !it2.taken) { it2.taken = true; it2.popT = 8; spawnParts(w, it2.x + 4, it2.y + 4, 6, "#ffd046", 1.6, 0, 1); }
-      }
+      else if (e.e === "coin" || e.e === "item") applyPickupEvent(w, e.e, e.i | 0, e.seq);
     }
     /* After death, follow the watched player: their camera, and the events above (coins, mobs, platforms). */
     if (!me0.alive && !w.secondLifePending) {
@@ -699,6 +689,7 @@ var NET: any = (function () {
   /** Countdown / connection overlay on top of the play screen. */
   N.overlay = function (api: any, w: any) {
     var ctx = api.ctx;
+    const left = w.netAt - serverNow();
     if (w.netRanked && w.tick > 0) {
       const time = serverNow(), end = w.netRanked.endsAt;
       const deadline = w.netRanked.nextCutAt ?? end;
@@ -723,11 +714,12 @@ var NET: any = (function () {
         drawTiny(ctx, text, LW / 2, y + 3, C.cream, "center", width - 8);
       }
     }
-    if (w.tick === 0 && w.netAt && !w.startBonusesPending && !w.startBonusesRetry) {
-      var left = Math.max(0, w.netAt - serverNow());
-      var n = Math.ceil(left / 500);
-      box(ctx, LW / 2 - 30, LH / 2 - 24, 60, 40, C.navy, C.gold);
-      drawText(ctx, n > 0 ? String(n) : t('play.go'), LW / 2, LH / 2 - 14, C.gold, n > 0 ? 3 : 1, "center");
+    const ready = !w.startBonusesPending && !w.startBonusesRetry;
+    if (w.netRanked ? left > 0 || (left > -380 && ready) : w.tick === 0 && ready) {
+      const n = Math.max(0, Math.min(3, Math.ceil(left / (w.netRanked ? 1000 : 500))));
+      const y = w.netRanked ? Math.round((viewY0() + viewY1()) / 2) : LH / 2;
+      box(ctx, LW / 2 - 30, y - 24, 60, 40, C.navy, C.gold);
+      drawText(ctx, n > 0 ? String(n) : t('play.go'), LW / 2, y - 14, C.gold, n > 0 ? 3 : 1, "center");
     }
     if (N.st === "reconnecting") {
       box(ctx, LW / 2 - 60, 24, 120, 13, "#4a1020", C.red);

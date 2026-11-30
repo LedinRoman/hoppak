@@ -1103,19 +1103,49 @@ function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean
   }
   if (frozen) { ctx.globalAlpha = 0.45; rect(ctx, x - 1, y - 1, m.w + 2, m.h + 2, "#c8f8ff"); ctx.globalAlpha = 1; }
 }
+var SHURIKEN_FRAMES = [
+  ["...dd..", "...dld.", "d..dsd.", "ddslddd", ".dsddld", ".dld...", "..dd..."],
+  ["dd...dd", "dld.ddd", ".dsdsd.", "..dld..", ".dsdsd.", "ddd.dld", "dd...dd"],
+  ["..dd...", ".dld...", ".dsddld", "ddslddd", "d..dsd.", "...dld.", "...dd.."],
+  ["dd...dd", "ddd.dld", ".dsdsd.", "..dld..", ".dsdsd.", "dld.ddd", "dd...dd"],
+];
+var SHURIKEN_COLORS: Record<string, string> = { d: "#191426", s: "#7893aa", l: "#fff1df" };
+function drawShuriken(ctx: Ctx, shot: any, cam: number, age: number, progress: number, x: number, y: number) {
+  if (age >= shot.duration) {
+    const spread = age - shot.duration + 2;
+    const color = spread <= 3 ? "#fff0c5" : "#e77960";
+    rect(ctx, x - spread, y - 1, 2, 1, color);
+    rect(ctx, x + spread - 1, y + 1, 2, 1, color);
+    rect(ctx, x + 1, y - spread, 1, 2, color);
+    rect(ctx, x - 1, y + spread - 1, 1, 2, color);
+    if (spread <= 3) rect(ctx, x - 1, y - 1, 3, 3, "#fff1df");
+    return;
+  }
+  for (let i = 3; i > 0; i--) {
+    const trail = progress - i / shot.duration;
+    if (trail < 0) continue;
+    rect(ctx, mod(Math.round(shot.x + shot.dx * trail), LW), Math.round(shot.y + shot.dy * trail - cam),
+      i === 1 ? 2 : 1, 1, i === 1 ? "#ecc5b5" : "#a85063");
+  }
+  const sprite = SHURIKEN_FRAMES[age % SHURIKEN_FRAMES.length];
+  for (let row = 0; row < sprite.length; row++) {
+    for (let col = 0; col < sprite[row].length; col++) {
+      const color = SHURIKEN_COLORS[sprite[row][col]];
+      if (color) rect(ctx, mod(x + col - 3, LW), y + row - 3, 1, 1, color);
+    }
+  }
+}
 function drawAbilityShot(ctx: Ctx, shot: any, cam: number, tick: number) {
   var age = tick - shot.tick, t = clamp(age / shot.duration, 0, 1);
+  if (age < 0) return;
   var x = mod(Math.round(shot.x + shot.dx * t), LW), y = Math.round(shot.y + shot.dy * t - cam);
-  if (y < viewY0() - 4 || y > viewY1() + 4) return;
-  var magic = shot.kind === "magic", color = magic ? "#d987ff" : "#91d1ef";
+  if (y < viewY0() - 7 || y > viewY1() + 7) return;
+  if (shot.kind === "shuriken") { drawShuriken(ctx, shot, cam, age, t, x, y); return; }
+  var color = "#d987ff";
   var tail = Math.max(0, t - 0.12);
   rect(ctx, mod(Math.round(shot.x + shot.dx * tail), LW), Math.round(shot.y + shot.dy * tail - cam), 2, 2, color);
-  if (magic || age % 2 === 0) {
-    rect(ctx, x - 2, y, 5, 1, color);
-    rect(ctx, x, y - 2, 1, 5, color);
-  } else {
-    rect(ctx, x - 1, y - 1, 3, 3, color);
-  }
+  rect(ctx, x - 2, y, 5, 1, color);
+  rect(ctx, x, y - 2, 1, 5, color);
   rect(ctx, x, y, 1, 1, "#fff4ff");
 }
 function drawBullet(ctx: Ctx, b: any, cam: number) {

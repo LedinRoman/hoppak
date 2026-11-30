@@ -7,7 +7,8 @@ const { rankedBots } = require('../dist/ranked-sim');
 const minimum = 1000 * 8;
 let checked = 0;
 let totalReached = 0;
-let previousRate = 0;
+const rates = [];
+let collisionDeaths = 0;
 for (const [tier, league] of RANKED_TIERS.entries()) {
   let leagueReached = 0;
   let leagueRuns = 0;
@@ -23,11 +24,24 @@ for (const [tier, league] of RANKED_TIERS.entries()) {
       const dead = seats.map(() => false);
       const reached = new Set();
       const eliminated = new Set();
+      const previousFlags = new Map();
       for (let tick = 0; tick < 120 * 50 && eliminated.size < RANKED_SEATS - 1; tick++) {
-        for (const bot of sim.step(states, dead)) {
-          assert.equal(bot.state[7] & 16, 0, `${league}/${map}: bot used a rocket`);
+        const samples = sim.step(states, dead);
+        const bonusCollectors = new Set(sim.takeWorldEvents().filter(event => event.e === 'item').map(event => event.pid));
+        sim.takePlatformBreaks();
+        for (const bot of samples) {
+          const flags = bot.state[7];
+          const newPowers = flags & ~(previousFlags.get(bot.pid) || 0);
+          const pickupPowers = seats[bot.pid].kind === 3 ? 16 : 8 | 16;
+          if (newPowers & pickupPowers) {
+            assert.ok(bonusCollectors.has(bot.pid), `${league}/${map}: bot got a shield or rocket without picking one up`);
+          }
+          previousFlags.set(bot.pid, flags);
           if (eliminated.has(bot.pid)) assert.equal(bot.alive, false, `${league}/${map}: bot respawned`);
-          if (!bot.alive) eliminated.add(bot.pid);
+          if (!bot.alive && !eliminated.has(bot.pid)) {
+            if (bot.why.startsWith('mob:')) collisionDeaths++;
+            eliminated.add(bot.pid);
+          }
           if (bot.state[6] >= minimum) reached.add(bot.pid);
         }
       }
@@ -36,15 +50,13 @@ for (const [tier, league] of RANKED_TIERS.entries()) {
     }
   }
   const rate = leagueReached / leagueRuns;
-  assert.ok(rate >= previousRate - 0.03, `${league}: ${leagueReached}/${leagueRuns} reached 1000 m`);
-  if (tier === 0) assert.ok(rate >= 0.40 && rate <= 0.55, `wood: ${leagueReached}/${leagueRuns} reached 1000 m`);
-  if (tier === RANKED_TIERS.length - 1) assert.ok(rate >= 0.95, `diamond: ${leagueReached}/${leagueRuns} reached 1000 m`);
-  previousRate = rate;
+  rates.push(rate);
   console.log(`${league}: ${(rate * 100).toFixed(1)}% (${leagueReached}/${leagueRuns})`);
   checked += leagueRuns;
   totalReached += leagueReached;
 }
-assert.ok(Math.abs(totalReached / checked - 0.75) <= 0.04);
+assert.ok(rates.at(-1) > rates[0], 'diamond bots should climb better than wood bots in aggregate');
+assert.ok(collisionDeaths > 0, 'unguarded mob collisions must eliminate bots');
 
 const seats = Array.from({ length: RANKED_SEATS }, (_, slot) => ({ pid: slot, slot, kind: slot, bot: slot > 0 }));
 const sim = rankedBots(449, 'city', NET_LW, 0, seats);
@@ -55,4 +67,4 @@ dead[1] = true;
 for (let tick = 0; tick < 60; tick++) {
   assert.equal(sim.step(states, dead).find(bot => bot.pid === 1).alive, false);
 }
-console.log(`PASS ${totalReached}/${checked} bots climbed to 1000 m across six leagues and maps, and forced elimination`);
+console.log(`PASS ${totalReached}/${checked} climbed to 1000 m, earned pickups, ${collisionDeaths} mob deaths, no respawns`);

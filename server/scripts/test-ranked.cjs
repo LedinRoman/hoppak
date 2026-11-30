@@ -9,7 +9,7 @@ const { AppModule } = require('../dist/app.module');
 const { RoomsService } = require('../dist/rooms.service');
 const { RankedService } = require('../dist/profile/ranked.service');
 const { rankedBotRoster, rankedBotCount } = require('../dist/ranked-bots');
-const { RANKED_BOARD_PLACES, RANKED_CUT_MS, RANKED_GROUP_CAP, RANKED_MINIMUMS, RANKED_POINT_STEP, RANKED_THRESHOLDS, rankedPoints } = require('../dist/ranked-rules');
+const { RANKED_BOARD_PLACES, RANKED_CUT_MS, RANKED_GROUP_CAP, RANKED_MINIMUMS, RANKED_POINT_STEP, RANKED_START_DELAY_MS, RANKED_THRESHOLDS, rankedPoints } = require('../dist/ranked-rules');
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const sockets = [];
@@ -126,7 +126,9 @@ function socket(account) {
   const views = await Promise.all(clients.map(client => client.wait('room')));
   for (const client of clients) await client.wait('ranked_queue', state => state.seats === 4);
   const starts = await Promise.all(clients.map(client => client.wait('start')));
-  assert.ok(starts.every(s => s.at <= Date.now()), 'full ranked matches are playable as soon as start arrives');
+  const start = starts[0].at;
+  assert.ok(starts.every(s => s.at === start));
+  assert.ok(start - Date.now() > RANKED_START_DELAY_MS - 1000, 'the start packet schedules a countdown');
   assert.ok(starts.every(s => s.players.length === 4 && s.players.every(p => !p.bot) && s.ranked.endsAt - s.at === 120000));
   assert.ok(starts.every(s => s.ranked.nextCutAt - s.at === 2 * RANKED_CUT_MS));
   assert.deepEqual(new Set(views.map(view => view.code)).size, 1);
@@ -135,12 +137,17 @@ function socket(account) {
   await stranger.wait('hello');
   stranger.send('join', { code: views[0].code, g: '1.0.4' });
   assert.equal((await stranger.wait('err')).code, 'NOT_FOUND');
-  await delay(Math.max(0, starts[0].at - Date.now() + 100));
   const room = rooms.rooms.get(views[0].code);
+  clients[0].send('st', { x: 40, y: -100, a: 1 });
+  clients[0].send('ev', { e: 'brk', k: 'break', id: 10 });
+  clients[0].send('ev', { e: 'dead', why: 'fall' });
+  await delay(200);
+  assert.ok(room.players.every(p => p.st === null && !p.dead));
+  assert.equal(room.broken.size, 0);
+  await delay(Math.max(0, start - Date.now() + 100));
   // Height for ranking comes from positions. The client-supplied record is ignored.
   clients.forEach((client, i) => client.send('st', { x: 50 + i, y: -400 + i * 40, a: 1, m: i * 999999 }));
   await clients[0].wait('snap', s => s.s.length === 4);
-  const start = starts[0].at;
   rooms.stepRanked(room, start + RANKED_CUT_MS);
   assert.deepEqual(room.ranked.dead, []);
   clients[3].send('ev', { e: 'dead', why: 'fall', m: 999999 });
@@ -194,9 +201,13 @@ function socket(account) {
   assert.ok(mixed.every(view => view.players.length === 4 && view.players.filter(p => p.bot).length === 2));
   const roster = rankedBotRoster(seed, 0, 1).slice(0, rankedBotCount(seed, 0, 1, 6));
   assert.ok(mixed[0].players.filter(p => p.bot).every(p => roster.some(bot => bot.name === p.name && bot.kind === p.kind)));
+  const mixStart = await pair[0].wait('start');
+  const active = rooms.rooms.get(mixed[0].code);
+  assert.ok(mixStart.at > Date.now());
+  rooms.stepRanked(active, mixStart.at - 20);
+  assert.equal(active.ranked.simulated, 0);
   const snap = await pair[0].wait('snap', packet => packet.s.some(row => mixed[0].players.some(p => p.pid === row[0] && p.bot) && row[7] > 30));
   assert.ok(snap.s.length);
-  const active = rooms.rooms.get(mixed[0].code);
   const botSeats = active.players.filter(p => p.rankedBotId != null);
   const botIds = botSeats.map(p => p.rankedBotId);
   const botScores = () => pool.query('SELECT id, rating FROM ranked_bot WHERE id = ANY($1::int[]) ORDER BY id', [botIds]).then(r => r.rows);

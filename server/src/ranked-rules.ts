@@ -5,6 +5,7 @@ export const RANKED_TICKETS = 10;
 export const RANKED_GROUP_CAP = 100;
 export const RANKED_CYCLE_MS = 3 * 24 * 60 * 60_000;
 export const RANKED_BOT_JOIN_MS = 4_000;
+export const RANKED_START_DELAY_MS = 3_000;
 export const RANKED_DURATION_MS = 120_000;
 export const RANKED_CUT_MS = 30_000;
 export const RANKED_SEATS = 4;
