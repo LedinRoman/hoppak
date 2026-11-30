@@ -119,3 +119,13 @@ jobs:
             python3 \"\$incoming/scripts/publish-prod-client.py\" --root /srv/hopper --payload \"\$incoming\" \\
               --version '$RELEASE_VERSION' --sha '$RELEASE_SHA' --origin '$PROD_ORIGIN' \
               --replace-current-sha '$REPLACE_CURRENT_SHA'" < "$RUNNER_TEMP/hoppak-prod-client.tgz"
+          if [[ "$DEPLOY_PROFILE" == true && -f deploy/monitoring/install.sh ]]; then
+            ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" 'set -eu
+              systemctl is-active --quiet hoppak-monitor.timer
+              for attempt in $(seq 1 7); do
+                systemctl start hoppak-monitor.service
+                if python3 /usr/local/lib/hoppak-monitor/monitor.py verify --require-http 2>/dev/null; then exit 0; fi
+                sleep 6
+              done
+              python3 /usr/local/lib/hoppak-monitor/monitor.py verify --require-http'
+          fi

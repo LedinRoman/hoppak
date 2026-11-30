@@ -103,6 +103,21 @@ jobs:
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_profile && inputs.deploy_rooms }}
         run: node scripts/verify-stage-093.cjs
 
+      - name: Install host monitoring
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_profile }}
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          set -euo pipefail
+          tar -C deploy/monitoring -cf - install.sh monitor.py hoppak-monitor.service hoppak-monitor.timer |
+            ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile=~/.ssh/known_hosts "$DEPLOY_USER@$DEPLOY_HOST" 'set -eu
+                incoming=$(mktemp -d /tmp/hoppak-monitor.XXXXXX)
+                trap "rm -rf \"$incoming\"" EXIT
+                tar -xf - -C "$incoming"
+                bash "$incoming/install.sh"'
+
       - name: Publish /stage/ on the VPS
         run: |
           STAMP=$(date -u +%Y%m%dT%H%M%SZ)
