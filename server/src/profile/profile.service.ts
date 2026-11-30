@@ -50,6 +50,7 @@ export type PublicProfile = {
   /** Server campaign-reset epoch. Client overwrites local mapBest when this is newer. */
   campaignEpoch: number;
   encyclopedia: ReturnType<typeof encyclopediaOf>;
+  needsTutorial: boolean;
   migratedAt: string | null;
   createdAt: string;
   telegramId: string | null;
@@ -118,6 +119,7 @@ export class ProfileService {
       campaign: mergeCampaign(p.campaign, emptyCampaign()),
       campaignEpoch: Math.max(0, Math.floor(Number(p.campaignEpoch) || 0)),
       encyclopedia: encyclopediaOf(p),
+      needsTutorial: !p.tutorialResolvedAt,
       migratedAt: p.migratedAt ? p.migratedAt.toISOString() : null,
       createdAt: p.createdAt ? p.createdAt.toISOString() : new Date().toISOString(),
       telegramId: p.telegramId ? String(p.telegramId) : null,
@@ -144,6 +146,14 @@ export class ProfileService {
 
   dailyTasks(player: Player) {
     return dailyTasks(this.requireDb().manager, player.id);
+  }
+
+  async resolveTutorial(player: Player, owner: unknown): Promise<void> {
+    if (player.id !== owner) throw new HttpException('PROFILE_CHANGED', HttpStatus.CONFLICT);
+    await this.requireDb().query(`
+      UPDATE player SET tutorial_resolved_at = now()
+      WHERE id = $1 AND tutorial_resolved_at IS NULL AND merged_into IS NULL
+    `, [player.id]);
   }
 
   claimDaily(player: Player, day: unknown, taskId: unknown) {
@@ -582,6 +592,7 @@ export class ProfileService {
   }
 
   private applyMerge(target: Player, guest: Player): number {
+    target.tutorialResolvedAt ??= guest.tutorialResolvedAt;
     const balance = target.coins || 0;
     const incoming = Math.min(Math.max(0, guest.coins || 0), Math.max(0, WALLET_COINS_MAX - balance));
     target.coins = balance + incoming;

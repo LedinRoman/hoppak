@@ -71,6 +71,14 @@ export class ProfileController {
     return { ok: true, tasks: await this.profiles.dailyTasks(player) };
   }
 
+  @Post('profile/tutorial/resolve')
+  async resolveTutorial(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { owner?: string }) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    await this.profiles.resolveTutorial(player, body?.owner);
+    return { ok: true };
+  }
+
   @Post('profile/daily/claim')
   async claimDaily(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { day?: string; id?: number }) {
     const { bearer, cookie } = this.tokens(req, auth);

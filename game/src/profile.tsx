@@ -14,6 +14,9 @@ var PROFILE: any = (function () {
   var ORDERS_KEY = "hoppak_consumable_orders";
   var CACHE_KEY = "hoppak_profile_cache";
   var ENCY_PENDING_PREFIX = "hoppak_ency_pending:";
+  var TUTORIAL_PENDING_PREFIX = "hoppak_tutorial_resolve:";
+  var tutorialResolvedHere = new Set<string>();
+  var tutorialSaving = new Set<string>();
   var LOCK_KEY = "hoppak_profile_locked";
   var registrationLanding = readRegistrationLanding();
   var REQ_MS = 5000;
@@ -576,6 +579,7 @@ var PROFILE: any = (function () {
     if (!hasSession()) return;
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
     flushEncy();
+    flushTutorialResolution();
     req("POST", "/api/profile/seen", { v: "0.6rc", p: tgPlatform() }, tok);
   };
   P.exit = function () {
@@ -632,6 +636,8 @@ var PROFILE: any = (function () {
     var effectiveCoins = Math.max(0, (prof.coins || 0) - pendingSpend()) + queuedEst();
     if (P.api && P.api.apply) P.api.apply(prof, wRef, awarded, effectiveCoins, limited);
     flushEncy();
+    if (prof.needsTutorial === false) lsSet(TUTORIAL_PENDING_PREFIX + prof.id, "");
+    else flushTutorialResolution();
   }
 
   function handleStatus(res: any): boolean {
@@ -1239,6 +1245,36 @@ var PROFILE: any = (function () {
       if (isLocked() || !P.profile || owner !== P.profile.id) return { ok: false, data: null };
       return res;
     });
+  }
+
+  P.tutorialPending = function () {
+    var profile = P.profile;
+    if (typeof profile?.needsTutorial !== "boolean") return null;
+    return profile.needsTutorial && !tutorialResolvedHere.has(profile.id) &&
+      !lsGet(TUTORIAL_PENDING_PREFIX + profile.id);
+  };
+
+  P.resolveTutorial = function () {
+    var profile = P.profile;
+    if (!profile?.needsTutorial) return;
+    tutorialResolvedHere.add(profile.id);
+    lsSet(TUTORIAL_PENDING_PREFIX + profile.id, "1");
+    flushTutorialResolution();
+  };
+
+  function flushTutorialResolution() {
+    var profile = P.profile;
+    if (!profile?.needsTutorial || !P.live || !hasSession() || isLocked()) return;
+    var owner = profile.id;
+    var key = TUTORIAL_PENDING_PREFIX + owner;
+    if (tutorialSaving.has(owner) || (!tutorialResolvedHere.has(owner) && !lsGet(key))) return;
+    tutorialSaving.add(owner);
+    profileFeature("/api/profile/tutorial/resolve", { owner: owner }).then(function (res: any) {
+      if (!res.ok || !res.data?.ok) return;
+      lsSet(key, "");
+      P.profile.needsTutorial = false;
+      writeJson(CACHE_KEY, P.profile);
+    }).finally(function () { tutorialSaving.delete(owner); });
   }
   P.runStats = function () { return enqueue(function () { return profileFeature("/api/profile/stats"); }); };
   var feedbackDraft: { message: string; requestId: string } | null = null;

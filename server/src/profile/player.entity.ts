@@ -35,6 +35,9 @@ export class Player {
   @Column({ name: 'registration_referrer', type: 'uuid', nullable: true })
   registrationReferrer: string | null;
 
+  @Column({ name: 'tutorial_resolved_at', type: 'timestamptz', nullable: true })
+  tutorialResolvedAt: Date | null;
+
   /** Set when this guest row was folded into an existing Telegram player. Its token is revoked. */
   @Column({ name: 'merged_into', type: 'uuid', nullable: true, comment: 'UUID игрока, в которого слили эту гостевую строку. Токен строки при слиянии отзывается.' })
   mergedInto: string | null;

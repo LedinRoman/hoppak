@@ -12,6 +12,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var tutorialState = storageGet(tutorialKey);
   var tutorialFirstVisit = tutorialState === "pending" ||
     (!tutorialState && storageGet("hoppak_save") == null && storageGet("hoppak_char") == null);
+  var initialProfileReady = typeof PROFILE === "undefined" || !PROFILE.apiOrigin();
+  var playAfterProfile = false;
   var tutorial: { lesson: number; retry: boolean; used: boolean; stompAt: number; target: ReturnType<typeof setUpTutorialLesson> } | null = null;
   var save = loadSave();
   if (typeof PROFILE !== "undefined" && PROFILE.apiOrigin()) save.coins = PROFILE.cachedCoins();
@@ -824,12 +826,15 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     drawText(ctx, num, left + prefixW + coin + 2, y, color, TYPE.M, "left");
     if (suffix) drawText(ctx, suffix, left + width - suffixW + 4, y, color, TYPE.M, "left");
   }
+  function drawAdButton(id: string, x: number, y: number, w: number, h: number) {
+    var label = t('shop.watch_ad');
+    if (textWidth(label, TYPE.M) > w - 10) label = t('shop.ad_short');
+    btn("shop:ad:" + id, x, y, w, h, "#24384c", label, TYPECOL.primary, TYPE.M, C.mint);
+  }
   function drawBuy(id: string, x: number, y: number, w: number, h: number, price: number) {
     var lack = save.coins < price;
     if (lack && (phase === "shop" || phase === "items")) {
-      var adLabel = t('shop.watch_ad');
-      if (textWidth(adLabel, TYPE.M) > w - 10) adLabel = t('shop.ad_short');
-      btn("shop:ad", x, y, w, h, "#24384c", adLabel, TYPECOL.primary, TYPE.M, C.mint);
+      drawAdButton(id, x, y, w, h);
       return;
     }
     addHit(id, x, y, w, h);
@@ -1062,6 +1067,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (phase === "play" && world && !world.netRanked && !world.paid && !world.startBonusesPending && !world.startBonusesRetry) payout();
     bonusPicker = null; tutorial = null;
     phase = "menu"; world = null; showSet = false; showProf = false; campCard = -1; encyCard = -1; paused = false; landPause = false; manualPause = false; fieldLocked = false; resize();
+    offerTutorial();
   }
 
   function showTutorialLesson(lesson: number) {
@@ -1072,11 +1078,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (step) world.players[0].vy = JUMP_V;
   }
   function offerTutorial() {
-    if (!tutorialFirstVisit || !running || phase !== "menu" || showSet || showProf ||
-        sessionNote || NET.st === "reconnecting" || NET.room || save.best > 0 || Object.keys(save.owned).length) return;
+    if (!initialProfileReady || !running || phase !== "menu" || showSet || showProf ||
+        sessionNote || NET.st === "reconnecting" || NET.room) return false;
+    var pending = typeof PROFILE !== "undefined" ? PROFILE.tutorialPending() : null;
+    if (!(pending ?? (tutorialFirstVisit && save.best === 0 && !Object.keys(save.owned).length))) return false;
     storageSet(tutorialKey, "pending");
     tutorialFirstVisit = false;
     showTutorialLesson(-1);
+    return true;
   }
   function tutorialModal() {
     return tutorial && (tutorial.retry || tutorial.lesson < 0 || tutorial.lesson >= TUTORIAL_STEPS.length);
@@ -1089,6 +1098,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       showTutorialLesson(tutorial.retry ? tutorial.lesson : 0);
     } else if (tutorial && (id === "tutorial:exit" || id === "tutorial:play")) {
       storageSet(tutorialKey, tutorial.lesson === TUTORIAL_STEPS.length ? "completed" : "skipped");
+      if (typeof PROFILE !== "undefined") PROFILE.resolveTutorial();
       tutorialFirstVisit = false;
       goMenu();
       if (id === "tutorial:play") activate("start");
@@ -1201,6 +1211,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (id === "rematch" && world && world.netRanked) { NET.leave(); goMenu(); openLeague(); return; }
     if (world && world.netRound && (id === "rematch" || id === "menu")) { if (id === "menu") { NET.leave(); goMenu(); } else NET.tap("net:rematch", netApi); return; }
     if (id === "start") {
+      if (!initialProfileReady) {
+        playAfterProfile = true;
+        say(t('net.connecting'));
+        return;
+      }
+      if (offerTutorial()) return;
       chooseRunBonuses(t('menu.play_label'), function (bonuses) { mode = "solo"; startRun(undefined, undefined, bonuses); });
       return;
     }
@@ -1220,7 +1236,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       lobbyMap = om[mod(li + (id === "lmap:next" ? 1 : -1), om.length)]; return;
     }
     if (id === "shop" || id === "tab:shop") { showSet = false; showProf = false; phase = "items"; return; }
-    if (id === "shop:ad" && (phase === "shop" || phase === "items")) { say(t('shop.ads_soon')); return; }
+    if (id.startsWith("shop:ad:") && (phase === "shop" || phase === "items")) { say(t('shop.ads_soon')); return; }
     if (id.indexOf("items:") === 0 && phase === "items") {
       var parts = id.split(":"), item = SHOP_ITEMS.find(function (it) { return it.id === parts[1]; });
       if (!item || buyingItem) return;
@@ -2758,7 +2774,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         drawTiny(ctx, stock, x + 146, y + 9, TYPECOL.mint, "right");
       } else if (textWidth(stock, TYPE.M) > 69) drawTiny(ctx, stock, x + 6, textY + 1, TYPECOL.mint, "left");
       else drawText(ctx, stock, x + 6, textY, TYPECOL.mint, TYPE.M, "left");
-      if (price && !buyingItem) {
+      var listedPrice = price || item.price;
+      if (!pending && !buyingItem && save.coins < listedPrice) {
+        drawPrice(x + 49, buttonY + Math.floor((row - 7) / 2), listedPrice, TYPECOL.accent, "right");
+        drawAdButton(id, x + 55, buttonY, 91, row);
+      } else if (price && !buyingItem) {
         if (!pending) {
           btn(id + ":less", quantityX, quantityY, controlW, row, C.navy, "-", Number(quantity) > 1 ? TYPECOL.primary : TYPECOL.muted);
           btn(id + ":more", plusX, quantityY, controlW, row, C.navy, "+",
@@ -4830,12 +4850,15 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
   };
   if (typeof PROFILE !== "undefined" && PROFILE) {
-    PROFILE.init(profileApi).then(function () {
+    var profileReady = function () {
+      initialProfileReady = true;
       if (running && !sessionNote) NET.tryResume(netApi);
-      offerTutorial();
+      if (!offerTutorial() && playAfterProfile && running && phase === "menu" && !showSet && !showProf && !NET.room) activate("start");
+      playAfterProfile = false;
       if (running && showProf) updateRunStats();
       if (running && (phase === "menu" || phase === "friends")) refreshFriends();
-    });
+    };
+    PROFILE.init(profileApi).then(profileReady, profileReady);
   } else { NET.tryResume(netApi); offerTutorial(); }
   function onVis() {
     acc = 0; uiAcc = 0; lastT = -1;
