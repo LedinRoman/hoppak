@@ -2672,19 +2672,21 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (inviteOwner !== profileOwner() || showSet || showProf || tutorial || sessionNote || bonusPicker || phoneLand || NET.rankedSearching) return null;
     return inviteNotice;
   }
-  function drawInviteNotice(invite: NonNullable<typeof inviteNotice>, y: number, playing = false) {
+  function drawInviteNotice(invite: NonNullable<typeof inviteNotice>, y: number, playing = false, height = inviteNoticeHeight) {
     var x = colX();
     var width = playing ? 118 : 152;
     x += Math.round((152 - width) / 2);
-    box(ctx, x, y, width, inviteNoticeHeight, C.navy, C.gold);
-    drawText(ctx, glyphsOf(invite.name, 13), x + 5, y + 4, TYPECOL.primary, TYPE.M, "left");
-    drawTiny(ctx, t('social.row_invite'), x + 5, y + 15, TYPECOL.accent, "left");
-    markBox("invite:notice", x, y, width, inviteNoticeHeight);
+    const compact = height < inviteNoticeHeight;
+    box(ctx, x, y, width, height, C.navy, C.gold);
+    drawText(ctx, glyphsOf(invite.name, 13), x + 5, y + (compact ? 7 : 4), TYPECOL.primary, TYPE.M, "left");
+    if (!compact) drawTiny(ctx, t('social.row_invite'), x + 5, y + 15, TYPECOL.accent, "left");
+    markBox("invite:notice", x, y, width, height);
     if (playing) return;
-    addHit("invite:notice", x, y, width, inviteNoticeHeight);
-    btn("invite:join", x + 88, y + 4, 43, 17, socialBusy ? C.navy : C.mint, t('social.join'), socialBusy ? TYPECOL.muted : INK,
+    addHit("invite:notice", x, y, width, height);
+    const actionY = y + Math.floor((height - 17) / 2);
+    btn("invite:join", x + 88, actionY, 43, 17, socialBusy ? C.navy : C.mint, t('social.join'), socialBusy ? TYPECOL.muted : INK,
       undefined, undefined, t('social.join') + " " + invite.name);
-    btn("invite:close", x + 134, y + 4, 14, 17, C.navy, "X", undefined, undefined, undefined,
+    btn("invite:close", x + 134, actionY, 14, 17, C.navy, "X", undefined, undefined, undefined,
       t('common.close') + " " + t('social.row_invite'));
   }
   function uiImgReady(key: string) {
@@ -2846,17 +2848,20 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var x = colX();
     const invite = visibleInviteNotice();
     var L = menuFrame();
-    // Give the invite the title area on short screens so the hero keeps its full jump.
-    const inviteY = invite ? Math.max(L.top + CHIP + 3,
-      Math.min(L.tagBot + 2, Math.floor(L.heroTop) - inviteNoticeHeight - 3)) : null;
+    // Use the title area where possible, and a quick-action row when the hero needs that space.
+    const inviteTop = L.top + CHIP + 3;
+    const roomAboveHero = Math.floor(L.heroTop) - inviteTop - 3;
+    const topNoticeHeight = Math.min(inviteNoticeHeight, roomAboveHero);
+    const inviteY = invite && topNoticeHeight >= 21
+      ? Math.min(L.tagBot + 2, Math.floor(L.heroTop) - topNoticeHeight - 3) : null;
     var logoKey = (L.logoSc === TYPE.XL && uiImgReady("menu_logo_x2")) ? "menu_logo_x2" : (uiImgReady("menu_logo") ? "menu_logo" : "");
     var logoW = logoKey === "menu_logo_x2" ? 136 : logoKey === "menu_logo" ? 68 : bigWidth(t('menu.title'), L.logoSc);
     var logoH = logoKey === "menu_logo_x2" ? 30 : logoKey === "menu_logo" ? 15 : 7 * L.logoSc;
     var logoX = Math.round((LW - logoW) / 2);
     /* Anchor the logo above the existing tagline so hop room / hero / platform stay as they are. */
     var logoY = logoKey ? L.tagY - 3 - logoH : L.logoY;
-    const showLogo = inviteY == null || logoY + logoH <= inviteY || logoY >= inviteY + inviteNoticeHeight;
-    const showTag = inviteY == null || L.tagBot <= inviteY || L.tagY >= inviteY + inviteNoticeHeight;
+    const showLogo = inviteY == null || logoY + logoH <= inviteY || logoY >= inviteY + topNoticeHeight;
+    const showTag = inviteY == null || L.tagBot <= inviteY || L.tagY >= inviteY + topNoticeHeight;
     if (showLogo) {
       if (logoKey) drawUiPx(ctx, logoKey, logoX, logoY, 1);
       else drawBig(ctx, t('menu.title'), LW / 2, L.logoY, TITLE.face, L.logoSc, "center", TITLE.outline, TITLE.shadow);
@@ -2885,7 +2890,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     lastHop = { where: "menu", hop: hop, room: L.hopRoom, sc: L.heroSc, k: L.heroK, h: L.heroH, platY: platY, budget: platY - L.previewTop, platW: mPlatW };
     markBox("hero", LW / 2 - 18, platY - hop - L.heroH, 36, L.heroH);
     markBox("plat", mPlatX, platY, mPlatW, mPlatH);
-    if (invite && inviteY != null) drawInviteNotice(invite, inviteY);
+    if (invite && inviteY != null) drawInviteNotice(invite, inviteY, false, topNoticeHeight);
     var pickW = 120;
     var pickX = x + Math.round((152 - pickW) / 2);
     var pickSt = pressId === "hero:menu" ? "pressed" : "idle";
@@ -2911,8 +2916,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var gy2 = L.gridY + L.gridH + L.gridGap;
     drawGridCell("camp", x, L.gridY, gw, L.gridH, "grid_map", t('menu.maps'));
     drawGridCell("net:menu", gx2, L.gridY, gw, L.gridH, "grid_multiplayer", t('menu.multiplayer'));
-    drawGridCell("ency", x, gy2, gw, L.gridH, "grid_encyclopedia", t('menu.encyclopedia'));
-    drawGridCell("daily", gx2, gy2, gw, L.gridH, "grid_quests", t('daily.title'));
+    if (invite && inviteY == null) drawInviteNotice(invite, gy2);
+    else {
+      drawGridCell("ency", x, gy2, gw, L.gridH, "grid_encyclopedia", t('menu.encyclopedia'));
+      drawGridCell("daily", gx2, gy2, gw, L.gridH, "grid_quests", t('daily.title'));
+    }
     var tabs = [
       { id: "tab:shop", key: "shop", label: t('shop.title'), lock: false },
       { id: "tab:leagues", key: "leagues", label: t('menu.leagues'), lock: !campaignComplete() },
