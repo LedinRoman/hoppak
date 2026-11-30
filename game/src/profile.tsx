@@ -382,9 +382,7 @@ var PROFILE: any = (function () {
     return res.data;
   }
 
-  function widgetAuth(token: string) {
-    var payload = readWidgetAuthFromUrl();
-    if (!payload) return Promise.resolve(null);
+  function widgetAuth(token: string, payload: any) {
     payload.utm = registrationLanding.utm;
     try {
       var original = window.sessionStorage.getItem("hoppak_tg_registration_utm");
@@ -543,6 +541,7 @@ var PROFILE: any = (function () {
       return waitTelegramSdk().then(function () {
         var initData = readInitData();
         if (!initData) {
+          if (isPlainBrowser()) return P.startTelegramWebLogin();
           if (P.api && P.api.say) P.api.say(t('kick.open_telegram'));
           return null;
         }
@@ -1068,11 +1067,19 @@ var PROFILE: any = (function () {
       });
     }
     return enqueue(function () {
-      if (getToken() && lsGet(LOCK_KEY)) noteReplaced(getToken());
-      if (isLocked()) return flushAll(false);
+      if (hasSession() && lsGet(LOCK_KEY)) noteReplaced(getToken());
+      var widget = readWidgetAuthFromUrl();
+      /* The signed callback can establish a fresh session after the old cookie was rotated. */
+      function recoverLockedSession() {
+        if (!widget) return flushAll(false);
+        return widgetAuth(getToken(), widget).then(function (auth: any) {
+          return auth ? syncMigrate(getToken(), auth.profile) : null;
+        });
+      }
+      if (isLocked()) return recoverLockedSession();
       var deferMigration = !!readInitData();
       return ensureProfile(deferMigration).then(function (prof: any) {
-        if (isLocked()) return flushAll(false);
+        if (isLocked()) return recoverLockedSession();
         if (!prof) {
           var cached = readJson(CACHE_KEY, null);
           if (cached) P.profile = cached;
@@ -1083,7 +1090,7 @@ var PROFILE: any = (function () {
         }
         if (!P.live) applyProfile(prof);
         return flushAll(false).then(function () {
-          if (isLocked()) return null;
+          if (isLocked()) return widget ? recoverLockedSession() : null;
           var afterAuth = function (auth: any) {
             var tok = getToken();
             /* Use the signed-in profile (auth.profile). syncMigrate is a no-op when
@@ -1091,8 +1098,8 @@ var PROFILE: any = (function () {
                pre-login campaign snapshot. Needed so first-time bind still migrates. */
             return syncMigrate(tok, (auth && auth.profile) || P.profile || prof);
           };
-          if (isPlainBrowser() && readWidgetAuthFromUrl()) {
-            return widgetAuth(getToken()).then(afterAuth);
+          if (widget) {
+            return widgetAuth(getToken(), widget).then(afterAuth);
           }
           if (prof.telegramId || hasCookieSession()) return syncMigrate(getToken(), P.profile || prof);
           return tryTelegramAuth(getToken()).then(afterAuth);
@@ -1333,8 +1340,7 @@ var PROFILE: any = (function () {
   P.isPlainBrowser = isPlainBrowser;
   P.hasCookieSession = hasCookieSession;
   P.startTelegramWebLogin = function () {
-    if (!isPlainBrowser() || isLocked()) return;
-    if (P.tgWebStarting) return;
+    if (!isPlainBrowser() || P.tgWebStarting) return Promise.resolve(null);
     P.tgWebStarting = true;
     try {
       if (window.sessionStorage) {
@@ -1342,7 +1348,7 @@ var PROFILE: any = (function () {
         window.sessionStorage.setItem("hoppak_tg_registration_utm", JSON.stringify(registrationLanding.utm));
       }
     } catch (_e) {}
-    req("GET", "/api/auth/telegram-login").then(function (res: any) {
+    return req("GET", "/api/auth/telegram-login").then(function (res: any) {
       if (!res.ok || !res.data || !res.data.botId) {
         P.tgWebStarting = false;
         if (P.api && P.api.say) P.api.say(t('profile.login_unavailable'));

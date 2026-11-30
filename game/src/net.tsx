@@ -162,49 +162,70 @@ var NET: any = (function () {
   }
   function openSocket(u: string) {
     var ws: any;
-    try { ws = new WebSocket(u); } catch (_e) { failLink(); return; }
+    try { ws = new WebSocket(u); } catch (_e) {
+      if (N.st !== "reconnecting") failLink();
+      return;
+    }
     N.ws = ws;
     var opened = false;
     var to = lateSafe(function () { if (!opened) { try { ws.close(); } catch (_e) {} } }, 5000);
     ws.onopen = function () {
       opened = true; to.cancel();
+      if (N.ws !== ws) return;
       /* Stay in connecting until hello confirms the protocol version.
          Old site builds at /v/<ver>/ share the same /ws; a mismatch must not crash. */
       if (N.helloTimer) N.helloTimer.cancel();
       N.helloTimer = lateSafe(function () {
         N.helloTimer = 0;
-        if (N.ws === ws && N.st !== "online" && N.st !== "unsupported") rejectVersion();
+        if (N.ws !== ws) return;
+        if (N.st === "reconnecting") ws.close();
+        else if (N.st !== "online" && N.st !== "unsupported") rejectVersion();
       }, 2000);
     };
-    ws.onmessage = function (e: any) { N.stats.recv++; var m: any; try { m = JSON.parse(e.data); } catch (_e2) { return; } onMsg(m.event, m.data || {}); };
+    ws.onmessage = function (e: any) {
+      if (N.ws !== ws) return;
+      N.stats.recv++;
+      var m: any;
+      try { m = JSON.parse(e.data); } catch (_e2) { return; }
+      onMsg(m.event, m.data || {});
+    };
     ws.onclose = function () {
       to.cancel();
-      if (N.helloTimer) { N.helloTimer.cancel(); N.helloTimer = 0; }
       if (N.ws !== ws) return;
+      if (N.helloTimer) { N.helloTimer.cancel(); N.helloTimer = 0; }
       N.ws = null;
       if (N.st === "unsupported") return;
-      if (!opened && N.st !== "reconnecting") { if (!retryLink()) failLink(); return; }
-      if (N.room) startReconnect();
-      else {
-        if (N.rankedSearching) { N.rankedSearching = false; N.err = t('league.unavailable'); }
-        if (N.st !== "error") N.st = "off";
-      }
+      if (N.st === "reconnecting" || N.room) { startReconnect(); return; }
+      if (!opened) { if (!retryLink()) failLink(); return; }
+      if (N.rankedSearching) { N.rankedSearching = false; N.err = t('league.unavailable'); }
+      if (N.st !== "error") N.st = "off";
     };
     ws.onerror = function () {};
   }
   N.connect = function (cb?: any) {
-    if (N.ws && N.ws.readyState === 1) { if (cb) cb(true); return; }
+    if (N.ws && N.ws.readyState === 1 && N.st === "online") { if (cb) cb(true); return; }
     var u = url();
-    if (!u || typeof WebSocket === "undefined") { failLink(cb); return; }
-    if (N.ws && N.ws.readyState === 0) { N.onOpen = cb || N.onOpen; return; }
+    if (!u || typeof WebSocket === "undefined") {
+      if (N.st === "reconnecting") {
+        N.onOpen = cb || N.onOpen;
+        giveUp(t('err.connection_lost'));
+      } else failLink(cb);
+      return;
+    }
+    if (N.ws && N.ws.readyState <= 1) { N.onOpen = cb || N.onOpen; return; }
     if (N.probing) { N.onOpen = cb || N.onOpen; return; }
     N.st = N.st === "reconnecting" ? "reconnecting" : "connecting";
-    N.onOpen = cb || null;
-    N.probing = true;
+    N.onOpen = cb || (N.st === "reconnecting" ? N.onOpen : null);
+    var probe = {};
+    N.probing = probe;
     probeHealth(toHealth(u), function (ok: boolean) {
+      if (N.probing !== probe) return;
       N.probing = false;
       if (N.st !== "connecting" && N.st !== "reconnecting") return;
-      if (!ok) { if (!retryLink()) failLink(); return; }
+      if (!ok) {
+        if (N.st !== "reconnecting" && !retryLink()) failLink();
+        return;
+      }
       openSocket(u);
     });
   };
@@ -221,27 +242,39 @@ var NET: any = (function () {
   function startReconnect() {
     if (N.st !== "reconnecting") { N.st = "reconnecting"; N.reconUntil = now() + NET_GRACE_MS; }
     if (N.reconTimer) return;
+    var remaining = N.reconUntil - now();
+    if (remaining <= 0) { giveUp(t('err.connection_lost')); return; }
     N.reconTimer = setTimeout(function () {
       N.reconTimer = 0;
       if (N.st !== "reconnecting") return;
-      if (now() > N.reconUntil) { giveUp(t('err.connection_lost')); return; }
-      N.connect();
-      setTimeout(function () { if (N.st === "reconnecting" && !N.ws) startReconnect(); }, 1200);
-    }, 800);
+      if (now() < N.reconUntil && !N.ws && !N.probing) N.connect();
+      if (N.st === "reconnecting") startReconnect();
+    }, Math.min(800, remaining));
   }
-  function rejectVersion() {
+  function stopReconnect() {
+    if (N.reconTimer) { clearTimeout(N.reconTimer); N.reconTimer = 0; }
+  }
+  function closeConnection() {
+    N.probing = false;
     if (N.helloTimer) { N.helloTimer.cancel(); N.helloTimer = 0; }
-    N.st = "unsupported";
-    N.err = t('err.unsupported');
-    N.room = null;
     var ws = N.ws;
     N.ws = null;
     try { if (ws) ws.close(); } catch (_e) {}
+  }
+  function rejectVersion() {
+    N.st = "unsupported";
+    N.err = t('err.unsupported');
+    N.room = null;
+    stopReconnect();
+    closeConnection();
     var f = N.onOpen; N.onOpen = null; if (f) f(false);
     if (N.api && N.api.phase() === "net") N.sub = "home";
   }
   function giveUp(msg: string) {
     N.st = "error"; N.err = msg; N.room = null; N.token = ""; store("hoppak.net.token", null);
+    stopReconnect();
+    closeConnection();
+    var f = N.onOpen; N.onOpen = null; if (f) f(false);
     var w = N.api && N.api.world();
     if (w && w.net && w.phase === "play") {
       w.net = false; w.netLost = true;
@@ -267,7 +300,7 @@ var NET: any = (function () {
       ping();
       var tok = N.token || load("hoppak.net.token");
       if (N.st === "reconnecting" && tok) send("resume", { token: tok });
-      else { N.st = "online"; N.linkTry = 0; var f = N.onOpen; N.onOpen = null; if (f) f(true); }
+      else { stopReconnect(); N.st = "online"; N.linkTry = 0; var f = N.onOpen; N.onOpen = null; if (f) f(true); }
       if (d.s && !N.rtt) N.off = d.s - now();
     } else if (ev === "ranked_queue") {
       if (N.rankedSearching) {
@@ -281,7 +314,7 @@ var NET: any = (function () {
       N.room = d; N.you = d.you; N.token = d.token; store("hoppak.net.token", d.token); N.st = "online";
       if (d.ranked) N.rankedSearching = false;
       sessionFor(d.code);
-      if (wasRecon) { var f = N.onOpen; N.onOpen = null; if (f) f(true); }
+      if (wasRecon) { stopReconnect(); N.linkTry = 0; var f = N.onOpen; N.onOpen = null; if (f) f(true); }
       if (N.api && N.api.phase() === "net" && N.sub !== "room") N.sub = "room";
       if (waitingRoom && waitingRoom.matches(d)) finishRoomRequest(d);
     } else if (ev === "start") {
@@ -408,8 +441,12 @@ var NET: any = (function () {
     finishRoomRequest(null);
     if (N.room) send("leave", {});
     N.room = null; N.token = ""; N.startInfo = null; N.results = null; N.roundBonuses = null; N.session = emptySession(""); store("hoppak.net.token", null);
-    if (N.reconTimer) { clearTimeout(N.reconTimer); N.reconTimer = 0; }
-    if (N.st === "reconnecting") N.st = N.ws ? "online" : "off";
+    stopReconnect();
+    if (N.st === "reconnecting") {
+      N.st = "off";
+      closeConnection();
+      var f = N.onOpen; N.onOpen = null; if (f) f(false);
+    }
   };
   N.inRoom = function () { return !!N.room; };
   N.searchRanked = function (bonuses: Record<string, boolean>) {
@@ -970,7 +1007,7 @@ var NET: any = (function () {
   N.tryResume = function (api: any) {
     N.api = api;
     if (!load("hoppak.net.token")) return;
-    N.st = "reconnecting"; N.reconUntil = now() + NET_GRACE_MS;
+    startReconnect();
     N.connect();
   };
   return N;

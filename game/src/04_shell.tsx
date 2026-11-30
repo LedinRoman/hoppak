@@ -1566,6 +1566,13 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       }
       return;
     }
+    if (phase === "menu" && (showSet || showProf)) {
+      if (down && k === "Escape") {
+        activate(showSet ? "set" : "prof:close");
+        e.preventDefault();
+      }
+      return;
+    }
     if ((k === "f" || k === "F" || k === "а" || k === "А") && !typingTarget(e)) {
       if (down && cinemaAllowed()) { toggleCinema(); e.preventDefault(); }
       return;
@@ -1594,6 +1601,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     if (phase === "play" && (k === " " || k === "ArrowUp" || k === "w" || k === "W" || k === "ц" || k === "Ц" || k === "Shift")) { requestAbility(); e.preventDefault(); return; }
     if (k === "Escape" && phase === "play") { activate("pause"); return; }
+    if (k === "Escape" && phase === "league") { activate("league:back"); e.preventDefault(); return; }
     if (k === "Escape" && phase !== "menu" && phase !== "play") activate(phase === "results" ? "menu" : "back");
     if (phase === "shop" && (k === "ArrowLeft" || k === "ArrowRight")) activate(k === "ArrowLeft" ? "hero:prev" : "hero:next");
     if ((k === "Enter" || k === " ") && phase === "menu") activate("start");
@@ -1953,6 +1961,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (owner !== profileOwner()) return;
       if (res.ok && res.data && res.data.ranked) {
         leagueData = res.data.ranked;
+        if (currentLeagueTheme()) loadLeagueArt(leagueData.tier);
         if (!leagueCycleUpdating(leagueData, Date.now()) && NET.err === t('league.rollover')) NET.err = "";
         var byPlace = new Map<number, any>();
         for (var entry of [...leagueData.entries, ...(leagueData.bottom || leagueData.demotions || [])]) byPlace.set(entry.place, entry);
