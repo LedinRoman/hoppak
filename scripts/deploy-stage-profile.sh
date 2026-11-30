@@ -27,7 +27,7 @@ latest=$(docker exec hs-postgres sh -ec '
     -c "SELECT name FROM migrations ORDER BY id DESC LIMIT 1"
 ')
 case "$latest" in
-  StartBoostAndConsumablePurchases1795720000000|Coolant1795730000000|FriendsAndRunStats1795740000000|RankedLeagues1795750000000|RankedPointLosses1795760000000|RankedGroupsOfHundred1795770000000|RankedRatingStep1795780000000|RankedLeagueBots1795790000000|RankedGroupOccupancy1795800000000|PlayerEncyclopedia1795810000000) ;;
+  StartBoostAndConsumablePurchases1795720000000|Coolant1795730000000|FriendsAndRunStats1795740000000|RankedLeagues1795750000000|RankedPointLosses1795760000000|RankedGroupsOfHundred1795770000000|RankedRatingStep1795780000000|RankedLeagueBots1795790000000|RankedGroupOccupancy1795800000000|PlayerEncyclopedia1795810000000|DailyTaskCatalog1795820000000) ;;
   *) echo "Unexpected staging migration: $latest" >&2; exit 1 ;;
 esac
 
@@ -63,6 +63,10 @@ docker exec -i hs-postgres sh -ec '
 INSERT INTO game_settings (key, value, updated_by)
 VALUES ('ranked_stage_bots', jsonb_build_object('seed', floor(random() * 2147483647)::int), 'staging-deploy')
 ON CONFLICT (key) DO NOTHING;
+SELECT objective, count(*) AS variants FROM daily_task_catalog GROUP BY objective ORDER BY objective;
+SELECT count(*) AS tasks, min(id) AS first_id, max(id) AS last_id,
+  md5(string_agg(row_to_json(task)::text, E'\n' ORDER BY id)) AS catalog_checksum
+FROM daily_task_catalog task;
 SQL
 mv "$next" docker-compose.yml
 

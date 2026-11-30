@@ -35,11 +35,11 @@ latest_migration() { docker exec hopper-postgres sh -ec '
 latest=$(latest_migration)
 target=Coolant1795730000000
 if [[ $version == 0.93 ]]; then target=FriendsAndRunStats1795740000000; fi
-if [[ $version == 0.94 ]]; then target=PlayerEncyclopedia1795810000000; fi
+if [[ $version == 0.94 ]]; then target=DailyTaskCatalog1795820000000; fi
 case "$latest" in
   "$target") ;;
   CampaignEpochAndMapAvailable1795700000000|SecondLife1795710000000|StartBoostAndConsumablePurchases1795720000000|Coolant1795730000000) ;;
-  FriendsAndRunStats1795740000000|RankedLeagues1795750000000|RankedPointLosses1795760000000|RankedGroupsOfHundred1795770000000|RankedRatingStep1795780000000|RankedLeagueBots1795790000000|RankedGroupOccupancy1795800000000)
+  FriendsAndRunStats1795740000000|RankedLeagues1795750000000|RankedPointLosses1795760000000|RankedGroupsOfHundred1795770000000|RankedRatingStep1795780000000|RankedLeagueBots1795790000000|RankedGroupOccupancy1795800000000|PlayerEncyclopedia1795810000000)
     [[ $version == 0.94 ]] ;;
   *) echo "Unexpected production migration: $latest" >&2; exit 1 ;;
 esac
