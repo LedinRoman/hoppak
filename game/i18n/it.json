@@ -457,5 +457,7 @@
   "ency.blurb.map.lava": "Le piattaforme calde ti gonfiano, poi si rompe. trovare un nuovo posto per atterrare.",
   "ency.blurb.map.aqua": "Ride una bolla in alto e guidi le strade laterali. quando si spinge, si salta.",
   "ency.blurb.map.space": "I pad anti-gravità riducono brevemente la gravità dopo un salto.",
-  "ency.page_count": "{from}–{to} / {total}"
+  "ency.page_count": "{from}–{to} / {total}",
+  "hero.ninja.shurikens": "Lancia shuriken a tutti i nemici sullo schermo. Si aggrappa alle pareti per 6 s. La ricarica di 8 s parte quando le pareti spariscono.",
+  "hero.mage.magic_arrow": "Si teletrasporta su una piattaforma sicura 40–50 m più in alto. Una freccia magica colpisce il nemico più vicino. Si ricarica con sei monete."
 }

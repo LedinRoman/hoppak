@@ -451,5 +451,7 @@
   "ency.blurb.map.lava": "ホットプラットフォームはあなたを吹き飛ばし、その後、クラムブル。新しい場所を見つけるために着陸する。",
   "ency.blurb.map.aqua": "バブルを乗り上げて、サイドウォッチを振り回す。それが吹き飛ばすとき、あなたはジャンプします。",
   "ency.blurb.map.space": "抗重力パッドは、ジャンプ後に重力を短く減らす。",
-  "ency.page_count": "{from}–{to} / {total}"
+  "ency.page_count": "{from}–{to} / {total}",
+  "hero.ninja.shurikens": "画面内の敵すべてに手裏剣を投げる。壁に6秒間つかまれる。壁が消えてから8秒で再使用できる。",
+  "hero.mage.magic_arrow": "40〜50 m上の安全な足場に転移し、最も近い敵に魔法の矢を放つ。コイン6枚でチャージ。"
 }

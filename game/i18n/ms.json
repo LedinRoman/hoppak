@@ -451,5 +451,7 @@
   "ency.blurb.map.lava": "Platform panas menggelegak anda, kemudian merosot. mencari tempat baru untuk mendarat.",
   "ency.blurb.map.aqua": "Berjalan bubble ke atas dan mengarahkan laluan samping. apabila ia pop, anda melompat.",
   "ency.blurb.map.space": "Pad anti-graviti mengurangkan graviti selepas melompat.",
-  "ency.page_count": "{from}–{to} / {total}"
+  "ency.page_count": "{from}–{to} / {total}",
+  "hero.ninja.shurikens": "Baling shuriken ke semua musuh pada skrin. Berpaut pada dinding selama 6 saat. Masa isi semula 8 saat bermula apabila dinding hilang.",
+  "hero.mage.magic_arrow": "Teleport ke pelantar selamat 40–50 m di atas. Anak panah ajaib mengenai musuh terdekat. Cas dengan enam syiling."
 }

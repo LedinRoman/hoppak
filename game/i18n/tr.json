@@ -454,5 +454,7 @@
   "ency.blurb.map.lava": "Sıcak platformlar sizi yukarı çıkaracak, sonra çürümeye başlayacak. yeni bir yer bulmak için.",
   "ency.blurb.map.aqua": "Bir kabarcık yukarı çıkın ve yan yolları yönlendirin. ne zaman çarpıyorsa, atlayacaksınız.",
   "ency.blurb.map.space": "Gravitasyon karşıtı çubuklar, bir atlama sonrasında ağırlığı kısa sürede azaltır.",
-  "ency.page_count": "{from}–{to} / {total}"
+  "ency.page_count": "{from}–{to} / {total}",
+  "hero.ninja.shurikens": "Ekrandaki tüm düşmanlara şuriken fırlatır. Duvarlara 6 sn tutunur. Duvarlar kaybolunca 8 sn bekleme başlar.",
+  "hero.mage.magic_arrow": "40–50 m yukarıdaki güvenli platforma ışınlanır. Sihirli ok en yakın düşmanı vurur. Altı jetonla dolar."
 }

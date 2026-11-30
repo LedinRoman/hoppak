@@ -457,5 +457,7 @@
   "ency.blurb.map.lava": "Platforme fierbinți te ridică, apoi se prăbușesc. găsi un nou loc pentru a ateriza.",
   "ency.blurb.map.aqua": "Ridicați o bubă și călcați drumurile laterale. când se învârte, sunteți sărit.",
   "ency.blurb.map.space": "Pădurea anti-gravitate reduce gravitația după o saltare.",
-  "ency.page_count": "{from}–{to} / {total}"
+  "ency.page_count": "{from}–{to} / {total}",
+  "hero.ninja.shurikens": "Aruncă shurikenuri în toți inamicii de pe ecran. Se prinde de pereți 6 s. Reîncărcarea de 8 s începe când pereții dispar.",
+  "hero.mage.magic_arrow": "Se teleportează pe o platformă sigură cu 40–50 m mai sus. O săgeată magică lovește inamicul cel mai apropiat. Se încarcă cu șase monede."
 }

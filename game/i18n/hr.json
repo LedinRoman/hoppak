@@ -458,5 +458,7 @@
   "ency.blurb.map.lava": "Vruće platforme vas bune, a zatim krumlje. pronađite novo mjesto za slijetanje.",
   "ency.blurb.map.aqua": "Vozi bubble i vodi bočne staze. kada se popne, skok.",
   "ency.blurb.map.space": "Anti-gravitativni padovi kratko smanjuju gravitaciju nakon skoka.",
-  "ency.page_count": "{from}–{to} / {total}"
+  "ency.page_count": "{from}–{to} / {total}",
+  "hero.ninja.shurikens": "Baca shurikene na sve neprijatelje na zaslonu. Drži se za zidove 6 s. Hlađenje od 8 s počinje kad zidovi nestanu.",
+  "hero.mage.magic_arrow": "Teleportira se na sigurnu platformu 40–50 m više. Čarobna strijela pogađa najbližeg neprijatelja. Puni se sa šest novčića."
 }

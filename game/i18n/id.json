@@ -451,5 +451,7 @@
   "ency.blurb.map.lava": "Platform panas mengangkat Anda, kemudian merusak. menemukan tempat baru untuk mendarat.",
   "ency.blurb.map.aqua": "Berjalan bubble dan mengarahkan sisi. ketika ia pop, Anda melompat.",
   "ency.blurb.map.space": "Anti-gravity pads secara singkat mengurangi gravitas setelah melompat.",
-  "ency.page_count": "{from}–{to} / {total}"
+  "ency.page_count": "{from}–{to} / {total}",
+  "hero.ninja.shurikens": "Lempar shuriken ke semua musuh di layar. Menempel di dinding 6 dtk. Jeda 8 dtk mulai setelah dinding hilang.",
+  "hero.mage.magic_arrow": "Teleport ke platform aman 40–50 m di atas. Panah ajaib mengenai musuh terdekat. Isi dengan enam koin."
 }

@@ -461,5 +461,7 @@
   "ency.blurb.map.lava": "Hot platformy vás vyzvednou, pak se rozpadnou. najít nové místo k přistání.",
   "ency.blurb.map.aqua": "Jezděte bublinou nahoru a vyrazte na boční cesty. když se rozsvítí, skočíte.",
   "ency.blurb.map.space": "Anti-gravitativní pady krátce snižují gravitaci po skoku.",
-  "ency.page_count": "{from}–{to} / {total}"
+  "ency.page_count": "{from}–{to} / {total}",
+  "hero.ninja.shurikens": "Hází šurikeny na všechny nepřátele na obrazovce. Drží se stěn 6 s. Osmisekundové dobíjení začne po zmizení stěn.",
+  "hero.mage.magic_arrow": "Přesune se na bezpečnou plošinu o 40–50 m výš. Magický šíp zasáhne nejbližšího nepřítele. Nabíjí se šesti mincemi."
 }

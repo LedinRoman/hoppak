@@ -451,5 +451,7 @@
   "ency.blurb.map.lava": "热平台吹你,然后崩溃。找到一个新的地点登陆。",
   "ency.blurb.map.aqua": "骑一个泡沫,并沿着侧路;当它跳动时,你跳。",
   "ency.blurb.map.space": "抗重力板在跳跃后短暂减少重力。",
-  "ency.page_count": "{from}–{to} / {total}"
+  "ency.page_count": "{from}–{to} / {total}",
+  "hero.ninja.shurikens": "向屏幕上的所有敌人投掷手里剑。可攀墙6秒。墙消失后开始8秒冷却。",
+  "hero.mage.magic_arrow": "传送到上方40–50米的安全平台。魔法箭击中最近的敌人。收集六枚金币充能。"
 }

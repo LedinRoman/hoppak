@@ -451,5 +451,7 @@
   "ency.blurb.map.lava": "Các nền tảng nóng sẽ bùng nổ bạn lên, sau đó sụp đổ. tìm một nơi mới để hạ cánh.",
   "ency.blurb.map.aqua": "Đi một bong bóng lên và hướng các đường bên. khi nó bốc, bạn nhảy.",
   "ency.blurb.map.space": "Các gạch chống trọng lực giảm thiểu trọng lượng sau khi nhảy.",
-  "ency.page_count": "{from}–{to} / {total}"
+  "ency.page_count": "{from}–{to} / {total}",
+  "hero.ninja.shurikens": "Ném phi tiêu vào mọi kẻ địch trên màn hình. Bám tường 6 giây. Hồi chiêu 8 giây sau khi tường biến mất.",
+  "hero.mage.magic_arrow": "Dịch chuyển lên bệ an toàn cao hơn 40–50 m. Mũi tên phép đánh kẻ địch gần nhất. Nạp bằng sáu xu."
 }

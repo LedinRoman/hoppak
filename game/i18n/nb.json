@@ -454,5 +454,7 @@
   "ency.blurb.map.lava": "Hot plattformer bunker deg opp, og deretter krumler. finne et nytt sted å landes.",
   "ency.blurb.map.aqua": "Ride en bublé opp og steer sidesteder. når det popper, du hopper.",
   "ency.blurb.map.space": "Graviditetspadene reduserer kortvarig gravitasjon etter et hop.",
-  "ency.page_count": "{from}–{to} / {total}"
+  "ency.page_count": "{from}–{to} / {total}",
+  "hero.ninja.shurikens": "Kaster shuriken mot alle fiender på skjermen. Henger på vegger i 6 s. De 8 s med nedkjøling starter når veggene forsvinner.",
+  "hero.mage.magic_arrow": "Teleporterer 40–50 m opp til en trygg plattform. En magisk pil treffer nærmeste fiende. Lades med seks mynter."
 }

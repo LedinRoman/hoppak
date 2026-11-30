@@ -455,5 +455,7 @@
   "ency.blurb.map.lava": "A forró platformok felemelik, majd összeomlik. találjon új helyet a földre.",
   "ency.blurb.map.aqua": "Ugráljon egy buborékra és vezesse a oldalútokat. amikor felugrik, ugrálsz.",
   "ency.blurb.map.space": "A gravitációs ellenálló padok röviden csökkentik a gravitációt egy ugrás után.",
-  "ency.page_count": "{from}–{to} / {total}"
+  "ency.page_count": "{from}–{to} / {total}",
+  "hero.ninja.shurikens": "Surikeneket dob a képernyőn látható összes ellenségre. 6 mp-ig kapaszkodik a falakba. A 8 mp-es töltés a falak eltűnésekor indul.",
+  "hero.mage.magic_arrow": "40–50 m-rel feljebb teleportál egy biztonságos platformra. Varázsnyila a legközelebbi ellenséget találja el. Hat érme tölti fel."
 }

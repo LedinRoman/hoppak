@@ -458,5 +458,7 @@
   "ency.blurb.map.lava": "Les plateformes chaudes vous bounce, puis crumble. trouver un nouvel endroit pour atterrir.",
   "ency.blurb.map.aqua": "Ride une bête et tourne les voies latérales. quand elle pop, vous sautez.",
   "ency.blurb.map.space": "Les pattes anti-gravité réduisent brièvement la gravité après un saut.",
-  "ency.page_count": "{from}–{to} / {total}"
+  "ency.page_count": "{from}–{to} / {total}",
+  "hero.ninja.shurikens": "Lance des shurikens sur tous les ennemis à l’écran. S’accroche aux murs 6 s. La recharge de 8 s commence quand les murs disparaissent.",
+  "hero.mage.magic_arrow": "Se téléporte sur une plateforme sûre 40–50 m plus haut. Une flèche magique atteint l’ennemi le plus proche. Se charge avec six pièces."
 }

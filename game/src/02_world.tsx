@@ -551,7 +551,7 @@ function stampRunMode(w: any) {
 function createWorld(seed: number, mode: string, humanKind: number, humanLook: any, mapId?: string) {
   var w: any = {
     seed: seed >>> 0, rng: mulberry32(seed >>> 0), coinRng: mulberry32(seed ^ 0x8428ac37), mode: mode, map: mapInfo(mapId || "city").id,
-    platforms: [], monsters: [], bullets: [], coins: [], items: [], particles: [],
+    platforms: [], monsters: [], bullets: [], coins: [], items: [], particles: [], abilityShots: [],
     nextY: -24, rowN: 1, platSeq: 0, netBreaks: {}, lastKind: "", lastMobRow: {}, lastWindY: null, cameraY: -LH + 70, tick: 0, shake: 0,
     reachFrom: [{ x: 8, w: LW - 16 }], reachGap: 24,
     phase: "play", players: [], finishWait: 0, activeTicks: 0, runCoins: 0, bonusCoins: 0, paid: false, freezeMobT: 0, toast: "", toastT: 0, nextBonusM: 0, fallWarn: 0, liftWarn: 0, warnSfxT: 0
@@ -1036,7 +1036,30 @@ function abChargeCap(H: any) { return H.need * abCharges(H); }
 function abReady(p: any) { return p.abCharge >= CHARS[p.kind].need; }
 function addCharge(p: any, kind: string, n: number) {
   var H = CHARS[p.kind];
+  if (H.ab === "wall" && p.wallT > 0) return;
   if (H.charge === kind) p.abCharge = Math.min(abChargeCap(H), p.abCharge + n * (p.coolant ? 2 : 1));
+}
+function abilityTargets(w: any, p: any, cam: number) {
+  var top = cam + (p.isBot ? 0 : viewY0());
+  var bottom = cam + (p.isBot ? LH : viewY1());
+  return w.monsters.filter((mo: any) => isTargetableMob(mo) && mobInView(mo, top, bottom));
+}
+function hitWithAbilityShot(w: any, p: any, mo: any, kind: "shuriken" | "magic") {
+  var x = p.x + PW / 2, y = p.y + PH / 2;
+  var dx = wrapDx(mo.x + mo.w / 2 - x), dy = mo.y + mo.h / 2 - y;
+  var duration = clamp(Math.ceil(Math.hypot(dx, dy) / 18), 3, 9);
+  w.abilityShots.push({ x, y, dx, dy, kind, duration, tick: w.tick });
+  killMob(w, mo, p, true, true);
+}
+function mageArrivalShot(w: any, p: any) {
+  var cam = Math.min(p.camY, p.y - LH * 0.42);
+  var nearest: any = null, minDistance = Infinity;
+  for (var mo of abilityTargets(w, p, cam)) {
+    var dx = wrapDx(mo.x + mo.w / 2 - p.x - PW / 2), dy = mo.y + mo.h / 2 - p.y - PH / 2;
+    var distance = dx * dx + dy * dy;
+    if (distance < minDistance) { nearest = mo; minDistance = distance; }
+  }
+  if (nearest) hitWithAbilityShot(w, p, nearest, "magic");
 }
 /* Pirate hook: take the highest visible mob above the hero, then try platforms. */
 function hookTarget(w: any, p: any) {
@@ -1166,7 +1189,11 @@ function useAbility(w: any, p: any) {
     spawnParts(w, p.x + 6, p.y + 8, 14, "#c890ff", 2.4, 0, 2);
     p.teleT = 0; p.teleN = 10;
   }
-  else if (H.ab === "wall") { p.wallT = 300; p.wall = 0; spawnParts(w, p.x + 6, p.y + 8, 10, "#d82a2a", 2, 0, 1); }
+  else if (H.ab === "wall") {
+    p.wallT = 300; p.wall = 0;
+    spawnParts(w, p.x + 6, p.y + 8, 10, "#d82a2a", 2, 0, 1);
+    for (var mo of abilityTargets(w, p, p.camY + (p.isBot ? 0 : VIEW_SHIFT))) hitWithAbilityShot(w, p, mo, "shuriken");
+  }
   else if (H.ab === "dash") { p.vy = Math.min(p.vy, -6.6); p.vx = clamp(p.vx + p.face * 1.6, -MAX_VX * 1.3, MAX_VX * 1.3); p.dashT = 14; p.grabT = 0; spawnParts(w, p.x + 6, p.y + PH, 12, "#7ad8ff", 2.4, 0.08, 2); }
   else if (H.ab === "dome" || H.ab === "shield") { giveBonus(w, p, "shield", true); }
   else if (H.ab === "pound") { p.poundT = 1; p.vy = 7.5; p.grabT = 0; spawnParts(w, p.x + 6, p.y, 8, "#ffd046", 2, -0.05, 1); }
@@ -1301,6 +1328,10 @@ function heatRingHits(mo: any, x: number, y: number, w: number, h: number) {
 function tickWorld(w: any, inputs: any) {
   if (w.secondLifePending || w.startBonusesPending || w.startBonusesRetry) return;
   w.tick++;
+  for (var shotIndex = w.abilityShots.length - 1; shotIndex >= 0; shotIndex--) {
+    var abilityShot = w.abilityShots[shotIndex];
+    if (w.tick - abilityShot.tick > abilityShot.duration) w.abilityShots.splice(shotIndex, 1);
+  }
   if (w.players[0].alive && !(w.tick < w.secondLifeLaunch)) w.activeTicks++;
   if (w.shake > 0) w.shake--;
   if (w.toastT > 0) w.toastT--;
@@ -1492,6 +1523,7 @@ function tickWorld(w: any, inputs: any) {
       p.poundT = 0; p.teleFx = 18; p.invT = Math.max(p.invT, 20);
       landOn(w, p, landing);
       p.maxH = Math.max(p.maxH, -landing.y);
+      mageArrivalShot(w, p);
       spawnParts(w, p.x + 6, p.y + 8, 16, "#e8c8ff", 2.6, 0, 2);
       continue;
     }

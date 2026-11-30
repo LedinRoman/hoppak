@@ -454,5 +454,7 @@
   "ency.blurb.map.lava": "Hot plattformar bunker dig upp, sedan krumlar. hitta en ny plats att landas.",
   "ency.blurb.map.aqua": "Rida en bubbla upp och stega sidvägar. när den poppar, du hoppar.",
   "ency.blurb.map.space": "Gravitationsskyddet minskar gravitation efter en hoppa.",
-  "ency.page_count": "{from}–{to} / {total}"
+  "ency.page_count": "{from}–{to} / {total}",
+  "hero.ninja.shurikens": "Kastar shuriken på alla fiender på skärmen. Hänger på väggar i 6 s. Återhämtningen på 8 s börjar när väggarna försvinner.",
+  "hero.mage.magic_arrow": "Teleporterar 40–50 m upp till en säker plattform. En magisk pil träffar närmaste fiende. Laddas med sex mynt."
 }

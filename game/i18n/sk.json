@@ -460,5 +460,7 @@
   "ency.blurb.map.lava": "Hot platforiem vás bounce, potom krútiť. nájsť nové miesto na pristátie.",
   "ency.blurb.map.aqua": "Ride bubble up a steer bočné cesty. keď to pops, skákať.",
   "ency.blurb.map.space": "Anti-gravitné pady krátko znižujú gravitaciu po skoku.",
-  "ency.page_count": "{from}–{to} / {total}"
+  "ency.page_count": "{from}–{to} / {total}",
+  "hero.ninja.shurikens": "Hádže šurikeny na všetkých nepriateľov na obrazovke. Drží sa stien 6 s. Nabíjanie 8 s sa začne po zmiznutí stien.",
+  "hero.mage.magic_arrow": "Teleportuje sa na bezpečnú plošinu 40–50 m vyššie. Magický šíp zasiahne najbližšieho nepriateľa. Nabíja sa šiestimi mincami."
 }

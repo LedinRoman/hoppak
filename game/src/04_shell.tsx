@@ -3733,6 +3733,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       });
     }
     if (flight && flight.tick < START_BOOST_FLIGHT_TICKS) drawStartBoostStreaks(cam, -me0.vy);
+    for (var abilityShot of w.abilityShots) drawAbilityShot(ctx, abilityShot, cam, w.tick);
     for (i = 0; i < w.particles.length; i++) {
       var pt = w.particles[i];
       if (pt.y + pt.s < viewTop || pt.y > viewEnd + 1) continue;

@@ -451,5 +451,7 @@
   "ency.blurb.map.lava": "뜨거운 플랫폼은 당신을 끌고, 그 다음에 붕괴. 착륙 할 새로운 장소를 찾으십시오.",
   "ency.blurb.map.aqua": "버블을 타고 옆길을 걷다.그것이 팝을 할 때, 당신은 점프합니다.",
   "ency.blurb.map.space": "무게 방지 패드는 점프 후 중력을 짧게 줄입니다.",
-  "ency.page_count": "{from}–{to} / {total}"
+  "ency.page_count": "{from}–{to} / {total}",
+  "hero.ninja.shurikens": "화면의 모든 적에게 수리검을 던집니다. 6초 동안 벽을 붙잡습니다. 벽이 사라진 뒤 8초의 재사용 대기시간이 시작됩니다.",
+  "hero.mage.magic_arrow": "40–50 m 위의 안전한 발판으로 순간이동합니다. 마법 화살로 가장 가까운 적을 공격합니다. 코인 6개로 충전합니다."
 }

@@ -454,5 +454,7 @@
   "ency.blurb.map.lava": "Hot platforms bounce je op, dan crumble. vind een nieuwe plek om te landen.",
   "ency.blurb.map.aqua": "Ride een bubbel op en steer de zijwegen. wanneer het popt, springt u.",
   "ency.blurb.map.space": "Anti-gravity pads kort verminderen de zwaartekracht na een sprong.",
-  "ency.page_count": "{from}–{to} / {total}"
+  "ency.page_count": "{from}–{to} / {total}",
+  "hero.ninja.shurikens": "Gooit shuriken naar alle vijanden op het scherm. Houdt zich 6 s vast aan muren. De afkoeltijd van 8 s begint als de muren verdwijnen.",
+  "hero.mage.magic_arrow": "Teleporteert 40–50 m omhoog naar een veilig platform. Een magische pijl raakt de dichtstbijzijnde vijand. Laadt op met zes munten."
 }

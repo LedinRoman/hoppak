@@ -1103,6 +1103,21 @@ function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean
   }
   if (frozen) { ctx.globalAlpha = 0.45; rect(ctx, x - 1, y - 1, m.w + 2, m.h + 2, "#c8f8ff"); ctx.globalAlpha = 1; }
 }
+function drawAbilityShot(ctx: Ctx, shot: any, cam: number, tick: number) {
+  var age = tick - shot.tick, t = clamp(age / shot.duration, 0, 1);
+  var x = mod(Math.round(shot.x + shot.dx * t), LW), y = Math.round(shot.y + shot.dy * t - cam);
+  if (y < viewY0() - 4 || y > viewY1() + 4) return;
+  var magic = shot.kind === "magic", color = magic ? "#d987ff" : "#91d1ef";
+  var tail = Math.max(0, t - 0.12);
+  rect(ctx, mod(Math.round(shot.x + shot.dx * tail), LW), Math.round(shot.y + shot.dy * tail - cam), 2, 2, color);
+  if (magic || age % 2 === 0) {
+    rect(ctx, x - 2, y, 5, 1, color);
+    rect(ctx, x, y - 2, 1, 5, color);
+  } else {
+    rect(ctx, x - 1, y - 1, 3, 3, color);
+  }
+  rect(ctx, x, y, 1, 1, "#fff4ff");
+}
 function drawBullet(ctx: Ctx, b: any, cam: number) {
   var y = Math.round(b.y - cam), x = Math.round(b.x);
   if (y < -8 || y > LH + 8 || b.life <= 0) return;
