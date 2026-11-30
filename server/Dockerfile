@@ -22,6 +22,7 @@ ENV NODE_ENV=production PORT=8787
 COPY --from=server /app/package.json ./
 COPY --from=server /app/node_modules ./node_modules
 COPY --from=server /app/dist ./dist
+COPY game/i18n/*.json /game/i18n/
 # Migrations (needs DATABASE_URL): npm run migration:run
 #   or: node ./node_modules/typeorm/cli.js -d dist/db/data-source.js migration:run
 EXPOSE 8787
@@ -30,3 +31,4 @@ CMD ["node", "dist/main.js"]
 
 FROM profile
 COPY --from=client /repo/game/index.html /repo/game/hoppak.js ./public/
+COPY --from=client /repo/game/ui/fonts ./public/ui/fonts/

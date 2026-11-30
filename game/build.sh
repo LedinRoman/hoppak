@@ -31,10 +31,12 @@ def png_uri(path):
 
 core = Path("src/01_core.tsx").read_text(encoding="utf-8")
 header, core = core.split("\n", 1)
-catalog = {lang: json.loads(Path(f"i18n/{lang}.json").read_text(encoding="utf-8")) for lang in ("ru", "en")}
-parts = [header, "var GAME_I18N_BUILTIN = " + json.dumps(catalog, ensure_ascii=False) + ";",
-         Path("src/00_i18n.tsx").read_text(encoding="utf-8").replace(
-             "declare const GAME_I18N_BUILTIN: Record<GameLanguage, GameDictionary>;\n", ""), core]
+languages = json.loads(Path("i18n/locales.json").read_text(encoding="utf-8"))
+catalog = {lang: json.loads(Path(f"i18n/{lang}.json").read_text(encoding="utf-8")) for lang in languages}
+localization = Path("src/00_i18n.tsx").read_text(encoding="utf-8")
+parts = [header, "var GAME_I18N_LANGUAGES = " + json.dumps(languages, ensure_ascii=False) + ";",
+         "var GAME_I18N_BUILTIN = " + json.dumps(catalog, ensure_ascii=False) + ";",
+         "\n".join(line for line in localization.splitlines() if not line.startswith("declare const GAME_I18N_")), core]
 art_dir = Path("art64")
 hero_ids = ("pilot", "pirate", "ninja", "robot", "mage", "knight")
 heroes = {name: png_uri(art_dir / "heroes" / f"{name}.png") for name in hero_ids}
@@ -183,6 +185,8 @@ PY
   if [ -d ui/map_thumbs ]; then cp -R ui/map_thumbs/. site/ui/map_thumbs/; fi
   if [ -d ui/map_detail ]; then cp -R ui/map_detail/. site/ui/map_detail/; fi
   if [ -d ui/ency ]; then cp -R ui/ency/. site/ui/ency/; fi
+  mkdir -p site/ui/fonts
+  cp -R ui/fonts/. site/ui/fonts/
   node --check site/hoppak.js && echo "site js ok $(wc -c < site/hoppak.js) bytes"
   # confirm the origin string is baked in
   grep -o "${SITE_ORIGIN}" site/hoppak.js | head -1 | sed "s/^/baked: /"

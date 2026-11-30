@@ -48,6 +48,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var encyScrollMax = 0;
   var encyDrag: any = null;
   var showSet = false;
+  var languagePicker: HTMLSelectElement | null = null;
+  var languagePickerGeometry = "";
+  var languagePickerBounds: { x: number; y: number; w: number; h: number } | null = null;
   var menuLay: any = null;
   var screenLay: any[] = [];
   var resultLay: any[] = [];
@@ -183,13 +186,57 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     g.fillRect(13, 17, 5, 1); g.fillRect(17, 13, 1, 5);
   }
   function updateDesktopLanguage() {
-    try { document.documentElement.lang = gameLanguage(); } catch (_e) {}
+    document.documentElement.lang = gameLanguage();
+    loadLocaleFont();
     var hintEl = document.getElementById("desk-hint");
     if (hintEl) {
       var deskHasAb = !!(CHARS[save.char] && CHARS[save.char].ab);
       hintEl.textContent = deskHasAb ? t('play.desktop_ability_hint') : t('play.desktop_hint');
     }
     if (cinemaBtn) cinemaBtn.setAttribute("aria-label", t('settings.cinema'));
+  }
+  function refreshGameTranslations() {
+    if (typeof PROFILE === "undefined" || !PROFILE || !PROFILE.apiOrigin) return;
+    loadGameTranslations(PROFILE.apiOrigin(), function () { if (running) { updateDesktopLanguage(); resize(); } });
+  }
+  function syncLanguagePicker() {
+    var bounds = languagePickerBounds;
+    if (!bounds || sessionNote || bonusPicker || phoneLand || !wrap) {
+      if (languagePicker && !languagePicker.hidden) languagePicker.hidden = true;
+      languagePickerGeometry = "";
+      return;
+    }
+    if (!languagePicker) {
+      var select = document.createElement("select");
+      select.id = "hoppak-language";
+      select.style.cssText = "position:fixed;z-index:1;opacity:0;font-size:16px;cursor:pointer;touch-action:manipulation";
+      for (var [locale, label] of Object.entries(GAME_I18N_LANGUAGES)) {
+        var option = new Option(label, locale);
+        option.lang = locale;
+        option.dir = gameDirection(locale);
+        select.add(option);
+      }
+      select.addEventListener("change", function () {
+        setGameLanguage(select.value);
+        updateDesktopLanguage();
+        resize();
+        refreshGameTranslations();
+      });
+      wrap.appendChild(select);
+      languagePicker = select;
+    }
+    var geometry = [bounds.x, bounds.y, bounds.w, bounds.h, gameLanguage()].join(":");
+    if (languagePickerGeometry === geometry) return;
+    languagePickerGeometry = geometry;
+    var rect = canvas.getBoundingClientRect(), sx = rect.width / canvas.width, sy = rect.height / canvas.height;
+    Object.assign(languagePicker.style, {
+      left: rect.left + (FIELD_OX + bounds.x * pScale) * sx + "px",
+      top: rect.top + (FIELD_OY + bounds.y * pScaleY) * sy + "px",
+      width: bounds.w * pScale * sx + "px", height: bounds.h * pScaleY * sy + "px",
+    });
+    languagePicker.value = gameLanguage();
+    languagePicker.setAttribute("aria-label", t('settings.language', { mode: gameLanguageLabel() }));
+    languagePicker.hidden = false;
   }
   function ensureCinemaBtn() {
     var show = cinemaAllowed() && isWide;
@@ -244,6 +291,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function toggleCinema() { if (cinemaOn) exitCinema(); else enterCinema(); }
   function androidNetPlay() { return androidCanvas && phase === "play" && world && world.net; }
   function resize() {
+    languagePickerGeometry = "";
     var vs = viewSize();
     var cssW = Math.max(1, vs.w), cssH = Math.max(1, vs.h);
     var dpr = Math.max(1, window.devicePixelRatio || 1);
@@ -462,7 +510,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     box(ctx, x, y, w, h, fill2, border || C.cream);
     if (on) rect(ctx, x + 1, y + h - 2, w - 2, 1, "rgba(0,0,0,0.35)");
     var s = sc == null ? TYPE.M : sc;
-    drawText(ctx, label, x + w / 2, y + Math.round((h - 7 * s) / 2) + (on ? 1 : 0), tcol || TYPECOL.primary, s, "center");
+    drawText(ctx, label, x + w / 2, y + Math.round((h - 7 * s) / 2) + (on ? 1 : 0), tcol || TYPECOL.primary, s, "center", w - 6);
   }
   function telegramLinked(): boolean {
     try {
@@ -1074,7 +1122,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       room = room || { round: 0 }; phase = "lobby"; return;
     }
     if (id === "acct") { showSet = false; showProf = !showProf; if (showProf) updateRunStats(); return; }
-    if (id === "set:language") { toggleGameLanguage(); try { document.documentElement.lang = gameLanguage(); } catch (_e) {} updateDesktopLanguage(); resize(); return; }
+    if (id === "set:language") { languagePicker?.focus(); return; }
     if (id === "set:gesture:swipe" || id === "set:gesture:doubleTap") {
       save.abilityGesture = id === "set:gesture:swipe" ? "swipe" : "doubleTap";
       save.abilityGestureChosen = true;
@@ -1208,6 +1256,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     rect(ctx, bx + Math.min(bw - 1, fw), by - 1, 1, 7, C.gold);
   }
   function onPtrDown(e: any) {
+    if (e.target === languagePicker) return;
     e.preventDefault();
     audioUnlock();
     try { canvas.focus(); } catch (_e) {}
@@ -1272,6 +1321,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     recomputeHold();
   }
   function onPtrUp(e: any) {
+    if (e.target === languagePicker) return;
     var pid = e.pointerId != null ? e.pointerId : 1;
     if (e.type === "pointercancel") {
       delete pointers[pid];
@@ -1317,6 +1367,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     pressId = null;
   }
   function onKey(e: any, down: boolean) {
+    if (e.target === languagePicker) return;
     var k = e.key;
     if (sessionNote) {
       if (down && !e.repeat && (k === "Enter" || k === " ")) activate("session:takeover");
@@ -2208,7 +2259,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         if (social && social.incoming.length) rect(g, tx + tw - 7, 3, 4, 4, C.gold);
       }
       var tc = tb.lock ? "#6a6080" : (on ? TYPECOL.primary : TYPECOL.muted);
-      drawTiny(g, tb.label, tx + tw / 2, 26, tc, "center");
+      drawTiny(g, tb.label, tx + tw / 2, 26, tc, "center", tw - 3);
       if (tb.lock) {
         var lockX = tx + tw - 8, lockY = 2;
         if (uiImgReady("menu_icon_lock")) drawUiPx(g, "menu_icon_lock", lockX, lockY, 1);
@@ -2229,7 +2280,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       btn("tilt", x + 8, py0 + 20, 136, 20, tiltOn ? C.mint : "#1a1430", t('settings.tilt', { state: tiltOn ? t('common.on') : t('common.off') }), tiltOn ? TYPECOL.ink : TYPECOL.primary);
       volRow("vol", x + 8, py0 + 44, 136, t('settings.volume'), masterVol, audioOn);
       btn("vib", x + 8, py0 + 70, 136, 20, vibOn ? C.mint : "#1a1430", t('settings.vibration', { state: vibOn ? t('common.on') : t('common.off') }), vibOn ? TYPECOL.ink : TYPECOL.primary);
-      btn("set:language", x + 8, py0 + 94, 136, 20, C.navy, t('settings.language', { mode: gameLanguageLabel() }));
+      var languageY = py0 + 94;
+      languagePickerBounds = { x: x + 8, y: languageY, w: 136, h: 20 };
+      btn("set:language", x + 8, languageY, 136, 20, C.navy, "", undefined, undefined,
+        languagePicker && document.activeElement === languagePicker ? C.gold : C.cream);
+      drawTiny(ctx, t('settings.language', { mode: gameLanguageLabel() }), x + 15, languageY + 7, TYPECOL.primary, "left", 110);
+      rect(ctx, x + 132, languageY + 8, 5, 1, TYPECOL.primary);
+      rect(ctx, x + 133, languageY + 9, 3, 1, TYPECOL.primary);
+      rect(ctx, x + 134, languageY + 10, 1, 1, TYPECOL.primary);
       drawText(ctx, t('settings.ability_gesture'), x + 8, py0 + 118, TYPECOL.primary, TYPE.M, "left");
       var swipeOn = save.abilityGesture === "swipe";
       btn("set:gesture:swipe", x + 8, py0 + 130, 67, 20, swipeOn ? C.mint : C.navy, t('settings.swipe_up'), swipeOn ? TYPECOL.ink : TYPECOL.primary);
@@ -3125,7 +3183,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         var vis = (window as any).__encyVis;
         var ga = (vis && vis.a >= 0) ? vis.a + 1 : 1;
         var gb = (vis && vis.b >= 0) ? vis.b + 1 : Math.min(6, items.length);
-        hudText(ctx, ga + "-" + gb + " " + (gameLanguage() === "en" ? "OF" : "ИЗ") + " " + items.length, LW / 2, top, HUDCOL.secondary, "S", "center");
+        hudText(ctx, t('ency.page_count', { from: ga, to: gb, total: items.length }), LW / 2, top, HUDCOL.secondary, "S", "center");
       } else {
         hudText(ctx, t('ency.opened', { n: encyOpenCount(items), total: items.length }), LW / 2, top, HUDCOL.secondary, "S", "center");
       }
@@ -4314,6 +4372,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     ctx.imageSmoothingEnabled = false;
     hits = [];
     screenLay = [];
+    languagePickerBounds = null;
     if (phase === "menu") drawMenu();
     else if (phase === "shop") drawShop();
     else if (phase === "items") drawItemShop();
@@ -4338,6 +4397,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       drawText(ctx, t('play.rotate'), LW / 2, LH / 2 - 14, TYPECOL.primary, TYPE.M, "center");
       hits = [];
     }
+    syncLanguagePicker();
     if (PHONE_INT && FIELD_OY > 0 && !(phase === "league" && currentLeagueTheme())) {
       var lb = mixHex(skyAt(menuMap(), 0)[0], INK, LETTERBOX_MIX);
       ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = lb;
@@ -4614,7 +4674,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     });
   } else raf = requestAnimationFrame(frame);
 
-  try { if (typeof PROFILE !== "undefined" && PROFILE && PROFILE.apiOrigin) loadGameTranslations(PROFILE.apiOrigin(), function () { if (running) { updateDesktopLanguage(); resize(); } }); } catch (_e) {}
+  refreshGameTranslations();
   var socialPollTick = 0;
   var socialPoll = setInterval(function () {
     socialPollTick++;
@@ -4625,6 +4685,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   return {
     destroy: function () {
       running = false;
+      languagePicker?.remove();
       clearInterval(socialPoll);
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", resize);

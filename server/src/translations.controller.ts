@@ -1,7 +1,7 @@
-import { Controller, Get, Header, Optional, ServiceUnavailableException } from '@nestjs/common';
+import { Controller, Get, Header, Optional, Query, ServiceUnavailableException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
-type Row = { locale: 'ru' | 'en'; key: string; form: string; value: string };
+type Row = { locale: string; key: string; form: string; value: string };
 
 @Controller('api/translations')
 export class TranslationsController {
@@ -10,21 +10,30 @@ export class TranslationsController {
   @Get()
   @Header('Access-Control-Allow-Origin', '*')
   @Header('Cache-Control', 'no-cache')
-  async get() {
-    const catalog = { version: 1, defaultLanguage: null as Row['locale'] | null, ru: Object.create(null), en: Object.create(null) };
-    if (!this.db) return catalog;
+  async get(@Query('locale') locale?: string) {
+    const locales = typeof locale === 'string' && /^[a-z]{2}(?:-[A-Z]{2})?$/.test(locale) ? [locale] : ['ru', 'en'];
+    const dictionaries: Record<string, Record<string, string | Record<string, string>>> = Object.create(null);
+    for (const code of locales) dictionaries[code] = Object.create(null);
+    let defaultLanguage: string | null = 'en';
+    if (!this.db) return { version: 1, defaultLanguage, ...dictionaries };
     let rows: Row[];
     try {
       const [settings] = await this.db.query('SELECT default_locale FROM public.game_translation_settings');
-      catalog.defaultLanguage = settings?.default_locale ?? null;
-      rows = await this.db.query('SELECT locale, key, form, value FROM public.game_translation ORDER BY key, locale, form');
+      defaultLanguage = settings?.default_locale ?? 'en';
+      rows = await this.db.query(
+        'SELECT locale, key, form, value FROM public.game_translation WHERE locale = ANY($1::text[]) ORDER BY key, locale, form',
+        [locales],
+      );
     } catch {
       throw new ServiceUnavailableException('Translations unavailable');
     }
     for (const { locale, key, form, value } of rows) {
-      if (!form) catalog[locale][key] = value;
-      else (catalog[locale][key] ??= Object.create(null))[form] = value;
+      if (!form) dictionaries[locale][key] = value;
+      else {
+        const plurals = (dictionaries[locale][key] ??= Object.create(null)) as Record<string, string>;
+        plurals[form] = value;
+      }
     }
-    return catalog;
+    return { version: 1, defaultLanguage, ...dictionaries };
   }
 }

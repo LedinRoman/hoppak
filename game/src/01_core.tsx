@@ -933,19 +933,110 @@ var FIRST_TOAST: any = {
 };
 
 
-/* Uppercase, then drop any glyph the font does not have. Never substitute '?'. */
+function localizedTextEnabled() {
+  var locale = typeof gameLanguage === "function" ? gameLanguage() : "en";
+  return locale !== "en" && locale !== "ru";
+}
+var localeFontFiles: Record<string, string> = { ar: "arabic", fa: "arabic", hi: "devanagari", th: "thai", zh: "chinese", ja: "japanese", ko: "korean" };
+var loadingLocaleFonts = new Set<string>();
+var localizedMeasure: Ctx | null = null;
+var localizedWidths = new Map<string, number>();
+var localizedSegmenters = new Map<string, any>();
+
+function localeFontFile() { return localeFontFiles[gameLanguage()] || "european"; }
+function localeFont(size: number) {
+  return "600 " + size + "px Hoppak-" + localeFontFile() + ", system-ui, sans-serif";
+}
+function loadLocaleFont() {
+  if (!localizedTextEnabled() || typeof FontFace === "undefined" || !document.fonts) return;
+  var family = localeFontFile();
+  if (loadingLocaleFonts.has(family)) return;
+  loadingLocaleFonts.add(family);
+  var face = new FontFace("Hoppak-" + family, "url(ui/fonts/" + family + ".woff2)", { weight: "600" });
+  face.load().then(function (font) {
+    document.fonts.add(font);
+    localizedWidths.clear();
+  }).catch(function () { loadingLocaleFonts.delete(family); });
+}
+function localizedWidth(s: string, size: number) {
+  if (!localizedMeasure) localizedMeasure = document.createElement("canvas").getContext("2d");
+  if (!localizedMeasure) return s.length * size;
+  var font = localeFont(size), key = gameLanguage() + "\n" + font + "\n" + s;
+  var saved = localizedWidths.get(key);
+  if (saved !== undefined) return saved;
+  localizedMeasure.font = font;
+  localizedMeasure.direction = gameDirection();
+  var width = localizedMeasure.measureText(s).width;
+  if (localizedWidths.size >= 1600) localizedWidths.clear();
+  localizedWidths.set(key, width);
+  return width;
+}
+function drawLocalized(ctx: Ctx, s: string, x: number, y: number, color: string, size: number, align?: string, maxW?: number, outline?: string) {
+  var width = localizedWidth(s, size);
+  if (maxW !== undefined && maxW <= 0) return 0;
+  ctx.save();
+  ctx.font = localeFont(size);
+  ctx.direction = gameDirection();
+  ctx.textAlign = align === "right" || align === "center" ? align : "left";
+  ctx.textBaseline = "middle";
+  var limit = maxW === undefined ? Math.max(1, width + 1) : maxW;
+  var center = y + size * 0.43;
+  if (outline) {
+    ctx.strokeStyle = outline;
+    ctx.lineJoin = "round";
+    ctx.lineWidth = Math.max(1, size / 5);
+    ctx.strokeText(s, x, center, limit);
+  }
+  ctx.fillStyle = color;
+  ctx.fillText(s, x, center, limit);
+  ctx.restore();
+  return Math.min(width, limit);
+}
+function localizedSegments(s: string, granularity: "word" | "grapheme") {
+  var Segmenter = (Intl as any).Segmenter;
+  if (!Segmenter) return granularity === "word" ? s.split(/(\s+)/) : Array.from(s);
+  var key = gameLanguage() + ":" + granularity;
+  var segmenter = localizedSegmenters.get(key);
+  if (!segmenter) {
+    segmenter = new Segmenter(gameLanguage(), { granularity: granularity });
+    localizedSegmenters.set(key, segmenter);
+  }
+  return Array.from(segmenter.segment(s), (part: any) => part.segment as string);
+}
+function localizedLines(s: string, maxW: number, measure: (s: string) => number) {
+  if (measure(s) <= maxW) return [s];
+  var lines: string[] = [], line = "";
+  function add(part: string) {
+    if (line && measure((line + part).trimEnd()) > maxW) {
+      lines.push(line.trimEnd());
+      line = "";
+    }
+    line += line ? part : part.trimStart();
+  }
+  for (var word of localizedSegments(s, "word")) {
+    if (measure(word) <= maxW) add(word);
+    else for (var letter of localizedSegments(word, "grapheme")) add(letter);
+  }
+  if (line) lines.push(line.trimEnd());
+  return lines.length ? lines : [s];
+}
+
+/* Use the original bitmap alphabet for the two legacy locales. */
 function drawableChars(s: string) {
+  if (localizedTextEnabled()) return String(s);
   s = String(s).toUpperCase();
   var out = "";
   for (var i = 0; i < s.length; i++) if (FONT[s[i]]) out += s[i];
   return out;
 }
 function textWidth(s: string, sc: number) {
+  if (localizedTextEnabled()) return localizedWidth(String(s), 9 * sc);
   var n = drawableChars(s).length;
   return n ? n * 6 * sc : 0;
 }
-function drawText(ctx: Ctx, s: string, x: number, y: number, color: string, sc?: number, align?: string) {
+function drawText(ctx: Ctx, s: string, x: number, y: number, color: string, sc?: number, align?: string, maxW?: number) {
   var k = sc || 1;
+  if (localizedTextEnabled()) return drawLocalized(ctx, String(s), x, y, color, 9 * k, align, maxW);
   s = drawableChars(s);
   var w = s.length ? (s.length * 6 - 1) * k : 0;
   var xx = Math.round(align === "center" ? x - w / 2 : align === "right" ? x - w : x);
@@ -990,12 +1081,14 @@ var TINY: any = {
   "·": [0, 0, 4, 0, 0], "—": [0, 0, 15, 0, 0], "−": [0, 0, 14, 0, 0]
 };
 function tinyChars(s: string) {
+  if (localizedTextEnabled()) return String(s);
   s = String(s).toUpperCase();
   var out = "";
   for (var i = 0; i < s.length; i++) if (TINY[s[i]]) out += s[i];
   return out;
 }
 function tinyWidth(s: string) {
+  if (localizedTextEnabled()) return localizedWidth(String(s), 6.5);
   s = tinyChars(s);
   var width = 0;
   for (var i = 0; i < s.length; i++) width += TINY_ADVANCE[s[i]];
@@ -1004,7 +1097,8 @@ function tinyWidth(s: string) {
 var TINY_ADVANCE = Object.fromEntries(Object.keys(TINY).map(function (ch) {
   return [ch, TINY[ch].some(function (row: number) { return row & 1; }) ? 5 : 4];
 }));
-function drawTiny(ctx: Ctx, s: string, x: number, y: number, color: string, align?: string) {
+function drawTiny(ctx: Ctx, s: string, x: number, y: number, color: string, align?: string, maxW?: number) {
+  if (localizedTextEnabled()) return drawLocalized(ctx, String(s), x, y, color, 6.5, align, maxW);
   s = tinyChars(s);
   var w = s.length ? tinyWidth(s) : 0;
   var xx = Math.round(align === "center" ? x - w / 2 : align === "right" ? x - w : x);
@@ -1024,6 +1118,7 @@ function uiWidth(s: string, role: string) {
 }
 function typeLines(s: string, role: string, maxW: number) {
   s = String(s || "");
+  if (localizedTextEnabled()) return localizedLines(s, maxW, word => uiWidth(word, role));
   if (uiWidth(s, role) <= maxW) return [s];
   if (role === "S") return tinyLines(s, maxW);
   var parts = s.split(" ");
@@ -1278,6 +1373,7 @@ function applyMobContrast(ctx: Ctx, fn: any, mapId?: string) {
 function applyCoinContrast(ctx: Ctx, fn: any) { applyContrast(ctx, VISUAL_CONTRAST.coins, fn); }
 function applyShieldContrast(ctx: Ctx, fn: any) { applyContrast(ctx, VISUAL_CONTRAST.shield, fn); }
 function tinyLines(s: string, maxW: number) {
+  if (localizedTextEnabled()) return localizedLines(String(s), maxW, tinyWidth);
   s = tinyChars(s);
   if (tinyWidth(s) <= maxW) return [s];
   var parts = s.split(" ");
@@ -1640,10 +1736,16 @@ function bigGlyph(ch: string, k: number) {
   BIGF[k][ch] = out; return out;
 }
 function bigWidth(s: string, k: number) {
+  if (localizedTextEnabled()) return localizedWidth(String(s), 9 * k);
   var n = drawableChars(s).length;
   return n ? n * 6 * k - k : 0;
 }
 function drawBig(ctx: Ctx, s: string, x: number, y: number, face: string, k: number, align: string, outline?: string, shadow?: string) {
+  if (localizedTextEnabled()) {
+    var available = align === "center" ? Math.min(x, LW - x) * 2 - 4 : align === "right" ? x - 2 : LW - x - 2;
+    if (shadow) drawLocalized(ctx, s, x, y + 2, shadow, 9 * k, align, available, shadow);
+    return drawLocalized(ctx, s, x, y, face, 9 * k, align, available, outline);
+  }
   s = drawableChars(s);
   var w = bigWidth(s, k);
   var x0 = Math.round(align === "center" ? x - w / 2 : align === "right" ? x - w : x); y = Math.round(y);

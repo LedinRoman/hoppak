@@ -17,6 +17,7 @@ function hudAdv(ch: string, role: string, tight: number) {
 }
 /* Width of the ink+outline bbox. y in hudText is the top of this box. */
 function hudWidth(s: string, role?: string, tight = 0) {
+  if (localizedTextEnabled()) return localizedWidth(String(s || ""), role === "M" ? 18 : 9);
   var m = hudRole(role || "S");
   s = String(s || "");
   var pen = m.outline, maxX = 0, i, mat, gx, gy, k = m.outline, has = false;
@@ -32,6 +33,7 @@ function hudWidth(s: string, role?: string, tight = 0) {
   return maxX;
 }
 function hudChars(s: string) {
+  if (localizedTextEnabled()) return String(s || "");
   s = String(s || "");
   var out = "", i, ch;
   for (i = 0; i < s.length; i++) {
@@ -41,6 +43,7 @@ function hudChars(s: string) {
   return out;
 }
 function hudLines(s: string, role: string, maxW: number, tight = 0) {
+  if (localizedTextEnabled()) return localizedLines(String(s || ""), maxW, word => hudWidth(word, role, tight));
   s = hudChars(s);
   if (!s) return [""];
   if (hudWidth(s, role, tight) <= maxW) return [s];
@@ -97,6 +100,7 @@ function hudGlyphCanvas(ch: string, role: string, color: string, outline: string
 }
 /* x,y = top-left of the ink+outline bbox (or its centre / right edge if align is set). */
 function hudText(ctx: Ctx, s: string, x: number, y: number, color: string, role?: string, align?: string, tight = 0) {
+  if (localizedTextEnabled()) return drawLocalized(ctx, String(s || ""), x, y, color, role === "M" ? 18 : 9, align, undefined, HUDCOL.outline);
   role = role === "M" ? "M" : "S";
   var m = hudRole(role);
   s = hudChars(s);
