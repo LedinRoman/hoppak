@@ -99,6 +99,30 @@ function stampPlat(w: any, pl: any) {
   }
   return pl;
 }
+function applyPlatformEvent(w: any, id: number, kind: string) {
+  var idn = id | 0;
+  if (idn < 0) return;
+  var pl: any = null;
+  for (var i = 0; i < w.platforms.length; i++) if (w.platforms[i].seq === idn) { pl = w.platforms[i]; break; }
+  if (!pl) {
+    if (kind === "brk") w.netBreaks[idn] = "brk";
+    else delete w.netBreaks[idn];
+    return;
+  }
+  if (pl.type !== "break" && pl.type !== "lava" && pl.type !== "bubble") return;
+  var bubble = pl.type === "bubble";
+  if (kind === "brk") {
+    if (pl.broken) return;
+    pl.broken = true;
+    pl.breakT = bubble ? 0 : 14;
+    if (!bubble) spawnParts(w, pl.x + pl.w / 2, pl.y + 2, 8, C.brk, 2, 0.2, 2);
+  } else {
+    pl.broken = false;
+    pl.breakT = 0;
+    pl.restoreT = bubble ? 0 : 16;
+    spawnParts(w, pl.x + pl.w / 2, pl.y, 6, bubble ? "#88f8ff" : C.brkRim, 1.4, -0.04, 1);
+  }
+}
 function findX(r: any, pw: number, row: any[]) {
   for (var t = 0; t < 24; t++) {
     var x = randInt(r, 4, LW - pw - 4);
@@ -928,7 +952,7 @@ function landOn(w: any, p: any, pl: any) {
     if (p.id === 0) w.shake = 7;
     spawnParts(w, p.x + 6, pl.y, 14, "#ffd046", 3, 0.1, 2);
   }
-    if (pl.type === "break" && !pl.broken) {
+  if (pl.type === "break" && !pl.broken) {
     pl.broken = true;
     pl.breakT = 14;
     if (w.net) { pl.netTell = 1; pl.netKind = "break"; }

@@ -119,7 +119,8 @@ def publish(root, payload, version, sha, origin, replace_current_sha=''):
                 or old_archive.get('sha') != replace_current_sha or live.get('version') != f'v{version}'):
             raise RuntimeError('Current client, archive and catalog do not match the expected baseline')
         previous[0]['client'] = sha
-        previous[0]['sections'] = metadata['sections']
+        if 'sections' in metadata:
+            previous[0]['sections'] = metadata['sections']
     else:
         if archive.exists():
             raise RuntimeError(f'Archive {archive} already exists')

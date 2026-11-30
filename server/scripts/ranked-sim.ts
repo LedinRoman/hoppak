@@ -57,6 +57,18 @@ export function rankedBots(seed: number, map: string, width: number, tier: numbe
   });
   const reactions = world.players.map(() => 0);
   return {
+    applyPlatformEvent(id: number, event: 'brk' | 'rst') {
+      applyPlatformEvent(world, id, event);
+    },
+    takePlatformBreaks() {
+      const breaks: { id: number; kind: 'break' | 'lava' | 'bubble' }[] = [];
+      for (const platform of world.platforms) {
+        if (!platform.netTell) continue;
+        platform.netTell = 0;
+        if (platform.seq >= 0) breaks.push({ id: platform.seq, kind: platform.netKind || 'break' });
+      }
+      return breaks;
+    },
     step(remote: (number[] | null)[], dead: boolean[]) {
       const inputs: Record<number, unknown> = {};
       for (const p of world.players) {

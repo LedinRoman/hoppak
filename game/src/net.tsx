@@ -667,7 +667,7 @@ var NET: any = (function () {
           toast(w, t('play.player_eliminated', { name: rp.name }));
         }
       }       else if (e.e === "left" && rp) { rp.alive = false; rp.why = "left"; }
-      else if (e.e === "brk" || e.e === "rst") applyPlatNet(w, e.id, e.e);
+      else if (e.e === "brk" || e.e === "rst") applyPlatformEvent(w, e.id, e.e);
       else if (e.e === "coin") {
         var ci2 = e.i | 0, cn2 = w.coins[ci2];
         if (cn2 && !cn2.taken) { cn2.taken = true; spawnParts(w, cn2.x + 3, cn2.y + 3, 6, "#ffe07a", 1.8, 0, 1); }
@@ -691,30 +691,6 @@ var NET: any = (function () {
       }
     }
   };
-  function applyPlatNet(w: any, id: number, kind: string) {
-    var idn = id | 0;
-    if (idn < 0) return;
-    var pl: any = null;
-    for (var i = 0; i < w.platforms.length; i++) if (w.platforms[i].seq === idn) { pl = w.platforms[i]; break; }
-    if (!pl) {
-      if (!w.netBreaks) w.netBreaks = {};
-      w.netBreaks[idn] = kind === "rst" ? "rst" : "brk";
-      return;
-    }
-    if (pl.type !== "break" && pl.type !== "lava" && pl.type !== "bubble") return;
-    var bubble = pl.type === "bubble";
-    if (kind === "brk") {
-      if (pl.broken) return;
-      pl.broken = true;
-      pl.breakT = bubble ? 0 : 14;
-      if (!bubble) spawnParts(w, pl.x + pl.w / 2, pl.y + 2, 8, C.brk, 2, 0.2, 2);
-    } else {
-      pl.broken = false;
-      pl.breakT = 0;
-      pl.restoreT = bubble ? 0 : 16;
-      spawnParts(w, pl.x + pl.w / 2, pl.y, 6, bubble ? "#88f8ff" : C.brkRim, 1.4, -0.04, 1);
-    }
-  }
   function byPid(w: any, pid: number) {
     if (pid === N.you) return w.players[0];
     for (var i = 1; i < w.players.length; i++) if (w.players[i].pid === pid) return w.players[i];

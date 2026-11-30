@@ -10,7 +10,12 @@ import type { RankedBot, RankedBotResult } from './ranked-bots';
 
 export type RankedEntrant = { ws: WebSocket & { sess: Sess }; id: string; session: string; name: string; kind: number };
 type RankingRow = { pid: number; name: string; kind: number; m: number; place: number; points?: number };
-type BotSimulator = { step(states: (number[] | null)[], dead: boolean[]): { pid: number; alive: boolean; state: number[] }[] };
+type PlatformKind = 'break' | 'lava' | 'bubble';
+type BotSimulator = {
+  step(states: (number[] | null)[], dead: boolean[]): { pid: number; alive: boolean; state: number[] }[];
+  applyPlatformEvent(id: number, event: 'brk' | 'rst'): void;
+  takePlatformBreaks(): { id: number; kind: PlatformKind }[];
+};
 
 export interface Player {
   pid: number;
@@ -52,7 +57,7 @@ export interface Room {
   touched: number;
   snapTimer: NodeJS.Timeout | null;
   /** seq -> restore timer. Server is the source of truth for a shared red platform. */
-  broken: Map<number, NodeJS.Timeout>;
+  broken: Map<number, NodeJS.Timeout | null>;
   /** Empty string is a client that sent no generation (0.59). Equal values may share a room. */
   gen: string;
   ranked?: {
@@ -424,19 +429,21 @@ export class RoomsService implements OnModuleDestroy {
       const id = Math.floor(Number(d.id));
       if (!Number.isFinite(id) || id < 0 || id > 1e7) return;
       const kind = d.k === 'lava' || d.k === 'bubble' || d.k === 'break' ? d.k : 'break';
-      if (!r.broken) r.broken = new Map();
-      if (r.broken.has(id)) return;
-      this.broadcast(r, 'ev', { pid: p.pid, e: 'brk', id, k: kind }, p.pid);
-      /* Lava stays gone, matching solo. Bubbles return together after 75 ticks (1500 ms). */
-      const ms = kind === 'bubble' ? 1500 : kind === 'lava' ? 0 : BREAK_RESTORE_MS;
-      if (ms <= 0) return;
-      const timer = setTimeout(() => {
-        if (!this.rooms.has(r.code)) return;
-        r.broken.delete(id);
-        this.broadcast(r, 'ev', { pid: p.pid, e: 'rst', id });
-      }, ms);
-      r.broken.set(id, timer);
+      this.breakPlatform(r, id, kind, p.pid);
     }
+  }
+  private breakPlatform(r: Room, id: number, kind: PlatformKind, playerId = -1) {
+    if (r.broken.has(id)) return;
+    r.ranked?.sim?.applyPlatformEvent(id, 'brk');
+    this.broadcast(r, 'ev', { pid: playerId, e: 'brk', id, k: kind }, playerId);
+    const ms = kind === 'bubble' ? 1500 : kind === 'lava' ? 0 : BREAK_RESTORE_MS;
+    const timer = ms ? setTimeout(() => {
+      if (!this.rooms.has(r.code)) return;
+      r.broken.delete(id);
+      r.ranked?.sim?.applyPlatformEvent(id, 'rst');
+      this.broadcast(r, 'ev', { pid: playerId, e: 'rst', id });
+    }, ms) : null;
+    r.broken.set(id, timer);
   }
   private snap(r: Room) {
     if (r.phase !== 'play') return;
@@ -496,6 +503,7 @@ export class RoomsService implements OnModuleDestroy {
           p.m = Math.floor(sample.state[6] / 8);
           if (!sample.alive) this.rankedDeath(r, p, 'fall');
         }
+        for (const { id, kind } of ranked.sim.takePlatformBreaks()) this.breakPlatform(r, id, kind);
       }
     }
     const alive = r.players.filter(p => !p.dead).sort((a, b) => b.m - a.m || (b.st?.[6] || 0) - (a.st?.[6] || 0) || a.pid - b.pid);
@@ -575,7 +583,7 @@ export class RoomsService implements OnModuleDestroy {
     if (r.snapTimer) { clearInterval(r.snapTimer); r.snapTimer = null; }
     if (r.ranked?.timer) { clearInterval(r.ranked.timer); r.ranked.timer = undefined; }
     if (r.broken) {
-      for (const t of r.broken.values()) clearTimeout(t);
+      for (const t of r.broken.values()) if (t) clearTimeout(t);
       r.broken.clear();
     }
   }
