@@ -7,6 +7,7 @@ on:
       - 'game/**'
       - 'scripts/deploy-stage.sh'
       - 'scripts/publish-prod-client.py'
+      - 'scripts/deploy-prod-profile.sh'
       - 'deploy/releases/**'
       - 'deploy/caddy/**'
       - '.github/workflows/deploy-staging.yml'

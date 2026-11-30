@@ -72,14 +72,15 @@ INSERT INTO game_settings (key, value, updated_by)
 VALUES ('player_progression_started', '{"enabled":true}', 'production-deploy'),
        ('ranked_ticket_refill', '{"enabled":true}', 'production-deploy')
 ON CONFLICT (key) DO NOTHING;
-DO $
+DO $release_flags$
 BEGIN
   IF (SELECT count(*) FROM game_settings
       WHERE key IN ('player_progression_started', 'ranked_ticket_refill')
         AND value @> '{"enabled":true}'::jsonb) <> 2 THEN
     RAISE EXCEPTION 'Production release features are disabled';
   END IF;
-END $;
+END;
+$release_flags$;
 COMMIT;
 SQL
 }
