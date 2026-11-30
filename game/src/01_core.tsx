@@ -656,8 +656,6 @@ function loadSave() {
   /* Earlier saves wrote the old default even without an explicit choice. */
   if (!(s.abilityGestureChosen === true && s.abilityGesture === "doubleTap")) s.abilityGesture = "swipe";
   if (!s.seen || typeof s.seen !== "object") s.seen = {};
-  if (!s.ency || typeof s.ency !== "object") s.ency = {};
-  if (!s.ency.mobs || typeof s.ency.mobs !== "object") s.ency.mobs = {};
   vibOn = !!s.vib;
   /* One slider. Old music and sfx volumes become the louder of the two. */
   if (typeof s.vol !== "number") {

@@ -13,6 +13,7 @@ var PROFILE: any = (function () {
   var BUYS_KEY = "hoppak_profile_buys";
   var ORDERS_KEY = "hoppak_consumable_orders";
   var CACHE_KEY = "hoppak_profile_cache";
+  var ENCY_PENDING_PREFIX = "hoppak_ency_pending:";
   var LOCK_KEY = "hoppak_profile_locked";
   var REQ_MS = 5000;
   var RUN_HEIGHT_MAX = 20000;
@@ -52,6 +53,75 @@ var PROFILE: any = (function () {
   }
   function writeJson(k: string, val: any) {
     try { lsSet(k, JSON.stringify(val)); } catch (_e) {}
+  }
+
+  function pendingEncy(owner: string): Set<string> {
+    if (!encyPending.has(owner)) {
+      var stored = readJson(ENCY_PENDING_PREFIX + owner, []);
+      encyPending.set(owner, new Set(Array.isArray(stored) ? stored : []));
+    }
+    return encyPending.get(owner)!;
+  }
+  var encyPending = new Map<string, Set<string>>();
+  var encyRequest: string | null = null;
+
+  function savePendingEncy(owner: string) {
+    var mobs = Array.from(pendingEncy(owner));
+    if (mobs.length) writeJson(ENCY_PENDING_PREFIX + owner, mobs);
+    else lsSet(ENCY_PENDING_PREFIX + owner, "");
+  }
+
+  function confirmEncy(profile: any, encyclopedia: any) {
+    if (!profile || !profile.id || !encyclopedia || !encyclopedia.mobs) return;
+    var mobs = Object.assign({}, profile.encyclopedia && profile.encyclopedia.mobs, encyclopedia.mobs);
+    profile.encyclopedia = { mobs: mobs };
+    var pending = pendingEncy(profile.id);
+    var changed = false;
+    for (var kind of pending) if (mobs[kind]) { pending.delete(kind); changed = true; }
+    if (changed) savePendingEncy(profile.id);
+  }
+
+  function flushEncy() {
+    var owner = P.live && P.profile && P.profile.id;
+    if (!owner || !hasSession() || isLocked() || encyRequest) return;
+    var mobs = Array.from(pendingEncy(owner));
+    if (!mobs.length) return;
+    encyRequest = owner;
+    req("POST", "/api/profile/encyclopedia", { profileId: owner, mobs: mobs }, getToken(), true).then(function (res: any) {
+      encyRequest = null;
+      if (!P.live || !P.profile || isLocked()) return;
+      if (P.profile.id !== owner) { flushEncy(); return; }
+      if (!res.ok || !res.data || !res.data.encyclopedia) return;
+      confirmEncy(P.profile, res.data.encyclopedia);
+      writeJson(CACHE_KEY, P.profile);
+      flushEncy();
+    });
+  }
+
+  P.confirmedProfile = function () { return P.profile; };
+  P.encyMobUnlocked = function (kind: string) {
+    var encyclopedia = P.profile && P.profile.encyclopedia;
+    return !!(encyclopedia && encyclopedia.mobs && encyclopedia.mobs[kind]);
+  };
+  P.encyMobSeen = function (kind: string) {
+    var owner = P.profile && P.profile.id;
+    return P.encyMobUnlocked(kind) || !!(owner && pendingEncy(owner).has(kind));
+  };
+  P.noteEncyMobs = function (mobs: string[]) {
+    var owner = P.live && P.profile && P.profile.id;
+    if (!owner || isLocked()) return;
+    for (var kind of mobs) pendingEncy(owner).add(kind);
+    savePendingEncy(owner);
+    flushEncy();
+  };
+
+  function transferPendingEncy(owner: string, auth: any) {
+    var next = auth.profile.id;
+    if (!auth.merged || !owner || owner === next) return;
+    for (var kind of pendingEncy(owner)) pendingEncy(next).add(kind);
+    savePendingEncy(next);
+    pendingEncy(owner).clear();
+    savePendingEncy(owner);
   }
 
   function getToken(): string { return lsGet(TOKEN_KEY); }
@@ -262,11 +332,13 @@ var PROFILE: any = (function () {
   }
 
   function telegramAuth(initData: string, token: string) {
+    var owner = P.profile && P.profile.id;
     return req("POST", "/api/auth/telegram", { initData: initData }, token).then(function (res: any) {
       if (!res.ok || !res.data || !res.data.ok || !res.data.profile || !res.data.token) return null;
       setToken(res.data.token);
       lsSet(LOCK_KEY, "");
       P.st = "ready";
+      transferPendingEncy(owner, res.data);
       applyProfile(res.data.profile);
       if (P.api && P.api.sessionOk) P.api.sessionOk();
       if (res.data.merged && P.api && P.api.say) P.api.say(t('profile.merged'));
@@ -280,6 +352,7 @@ var PROFILE: any = (function () {
     dropToken(getToken());
     lsSet(LOCK_KEY, "");
     P.st = "ready";
+    transferPendingEncy(P.profile && P.profile.id, res.data);
     applyProfile(res.data.profile);
     if (P.api && P.api.sessionOk) P.api.sessionOk();
     if (res.data.merged && P.api && P.api.say) P.api.say(t('profile.merged'));
@@ -368,7 +441,7 @@ var PROFILE: any = (function () {
     return "";
   }
 
-  function req(method: string, path: string, body?: any, token?: string) {
+  function req(method: string, path: string, body?: any, token?: string, keepalive = false) {
     var base = apiOrigin();
     if (!base || typeof fetch === "undefined") {
       return Promise.resolve({ status: 0, ok: false, data: null });
@@ -382,6 +455,7 @@ var PROFILE: any = (function () {
     var sameOrig = false;
     try { sameOrig = typeof window !== "undefined" && window.location && window.location.origin === base; } catch (_e0) {}
     var opts: any = {
+      keepalive: keepalive,
       method: method,
       headers: headers,
       cache: "no-store",
@@ -475,6 +549,7 @@ var PROFILE: any = (function () {
     var tok = getToken();
     if (!hasSession()) return;
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+    flushEncy();
     req("POST", "/api/profile/seen", { v: "0.6rc", p: tgPlatform() }, tok);
   };
   P.exit = function () {
@@ -522,12 +597,15 @@ var PROFILE: any = (function () {
       });
     }
     if (!prof.auth) prof.auth = isTelegramProf(prof) ? "telegram" : "guest";
+    if (P.profile && P.profile.id === prof.id) confirmEncy(prof, P.profile.encyclopedia);
+    confirmEncy(prof, prof.encyclopedia);
     P.profile = prof;
     P.live = true;
     writeJson(CACHE_KEY, prof);
     pruneConfirmedBuys(prof);
     var effectiveCoins = Math.max(0, (prof.coins || 0) - pendingSpend()) + queuedEst();
     if (P.api && P.api.apply) P.api.apply(prof, wRef, awarded, effectiveCoins, limited);
+    flushEncy();
   }
 
   function handleStatus(res: any): boolean {
@@ -920,6 +998,15 @@ var PROFILE: any = (function () {
 
   P.init = function (api: any) {
     P.api = api;
+    var cachedOwner = readJson(CACHE_KEY, null);
+    if (api.legacyEncy) {
+      var legacy = api.legacyEncy();
+      if (legacy.length && cachedOwner && cachedOwner.id) {
+        for (var kind of legacy) pendingEncy(cachedOwner.id).add(kind);
+        savePendingEncy(cachedOwner.id);
+        api.clearLegacyEncy();
+      } else if (legacy.length) api.unassignLegacyEncy();
+    }
     /* Visible before the queued ensureProfile runs, so a waiter does not treat "idle" as ready. */
     if (apiOrigin() && !isLocked()) P.st = "syncing";
     if (!P.onlineBound && typeof window !== "undefined" && window.addEventListener) {
@@ -927,6 +1014,7 @@ var PROFILE: any = (function () {
       window.addEventListener("online", function () {
         P.backoffMs = 5000;
         P.flush();
+        flushEncy();
       });
       window.addEventListener("storage", function (event) {
         if (event.key !== TOKEN_KEY || !event.newValue || !isLocked() || lsGet(LOCK_KEY)) return;
@@ -956,6 +1044,7 @@ var PROFILE: any = (function () {
           }
           return null;
         }
+        if (!P.live) applyProfile(prof);
         return flushAll(false).then(function () {
           if (isLocked()) return null;
           var afterAuth = function (auth: any) {
@@ -1190,6 +1279,8 @@ var PROFILE: any = (function () {
         setCookieSession(false);
         dropToken(getToken());
         P.live = false;
+        P.profile = null;
+        lsSet(CACHE_KEY, "");
         return createGuest().then(function (made: any) {
           if (!made) return null;
           P.st = "ready";

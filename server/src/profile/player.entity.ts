@@ -54,7 +54,7 @@ export class Player {
   }
 
   private ensureStats(): PlayerStats {
-    if (!this.stats) this.stats = Object.assign(new PlayerStats(), { playerId: this.id, best: 0, campaign: { best: {} }, campaignEpoch: 0 });
+    if (!this.stats) this.stats = Object.assign(new PlayerStats(), { playerId: this.id, best: 0, campaign: { best: {} }, campaignEpoch: 0, encyclopediaMobs: [] });
     return this.stats;
   }
 
@@ -80,6 +80,8 @@ export class Player {
       : 0;
   }
   set campaignEpoch(v: number) { this.ensureStats().campaignEpoch = Math.max(0, Math.floor(Number(v) || 0)); }
+  get encyclopediaMobs(): string[] { return this.stats?.encyclopediaMobs || []; }
+  set encyclopediaMobs(v: string[]) { this.ensureStats().encyclopediaMobs = v; }
 
   get telegramId(): string | null { return this.tg ? this.tg.telegramId : null; }
   set telegramId(v: string | null) { if (v != null || this.tg) this.ensureTg().telegramId = v as string; }

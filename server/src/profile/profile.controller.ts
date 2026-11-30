@@ -145,6 +145,18 @@ export class ProfileController {
     return { ok: true, profile };
   }
 
+  @Post('profile/encyclopedia')
+  async encyclopedia(
+    @Req() req: Request,
+    @Headers('authorization') auth?: string,
+    @Body() body?: { profileId?: string; mobs?: string[] },
+  ) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    const encyclopedia = await this.profiles.discoverMobs(player, body?.profileId, body?.mobs);
+    return { ok: true, encyclopedia };
+  }
+
   @Post('run/start')
   async start(
     @Req() req: Request,

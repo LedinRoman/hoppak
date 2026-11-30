@@ -7,7 +7,7 @@ const { rankedBots } = require('../dist/ranked-sim');
 const minimum = 1000 * 8;
 let checked = 0;
 let totalReached = 0;
-const targets = [0.45, 0.60, 0.70, 0.80, 0.95, 1];
+let previousRate = 0;
 for (const [tier, league] of RANKED_TIERS.entries()) {
   let leagueReached = 0;
   let leagueRuns = 0;
@@ -22,8 +22,12 @@ for (const [tier, league] of RANKED_TIERS.entries()) {
       const states = seats.map(() => null);
       const dead = seats.map(() => false);
       const reached = new Set();
-      for (let tick = 0; tick < 90 * 50 && reached.size < RANKED_SEATS - 1; tick++) {
+      const eliminated = new Set();
+      for (let tick = 0; tick < 120 * 50 && eliminated.size < RANKED_SEATS - 1; tick++) {
         for (const bot of sim.step(states, dead)) {
+          assert.equal(bot.state[7] & 16, 0, `${league}/${map}: bot used a rocket`);
+          if (eliminated.has(bot.pid)) assert.equal(bot.alive, false, `${league}/${map}: bot respawned`);
+          if (!bot.alive) eliminated.add(bot.pid);
           if (bot.state[6] >= minimum) reached.add(bot.pid);
         }
       }
@@ -32,8 +36,10 @@ for (const [tier, league] of RANKED_TIERS.entries()) {
     }
   }
   const rate = leagueReached / leagueRuns;
-  const tolerance = tier === 0 ? 0.05 : tier === 5 ? 0 : 0.08;
-  assert.ok(Math.abs(rate - targets[tier]) <= tolerance, `${league}: ${leagueReached}/${leagueRuns} reached 1000 m`);
+  assert.ok(rate >= previousRate - 0.03, `${league}: ${leagueReached}/${leagueRuns} reached 1000 m`);
+  if (tier === 0) assert.ok(rate >= 0.40 && rate <= 0.55, `wood: ${leagueReached}/${leagueRuns} reached 1000 m`);
+  if (tier === RANKED_TIERS.length - 1) assert.ok(rate >= 0.95, `diamond: ${leagueReached}/${leagueRuns} reached 1000 m`);
+  previousRate = rate;
   console.log(`${league}: ${(rate * 100).toFixed(1)}% (${leagueReached}/${leagueRuns})`);
   checked += leagueRuns;
   totalReached += leagueReached;

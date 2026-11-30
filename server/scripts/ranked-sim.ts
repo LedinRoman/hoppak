@@ -1,7 +1,6 @@
 /* Compiled with the shared game world by build-ranked-sim.js. */
 const RECOVERY_LIMIT = 1000 * PX_PER_M;
 const RECOVERY_CHANCE = [0.45, 0.60, 0.70, 0.80, 0.95, 1];
-const BASELINE_SECONDS = [84, 82, 80, 78, 76, 74];
 const REACTION_TICKS = [5, 4, 3, 2, 1, 1];
 
 function rankedSteering(world: any, bot: any) {
@@ -41,13 +40,6 @@ function rankedSteering(world: any, bot: any) {
   return bestScore > -Infinity ? steering : botDir(bot, world);
 }
 
-function rankedRecovery(bot: any) {
-  bot.rocketT = 36;
-  bot.invT = Math.max(bot.invT, 50);
-  bot.freezeT = bot.grabT = bot.poundT = 0;
-  bot.grabMob = null;
-}
-
 export function rankedBots(seed: number, map: string, width: number, tier: number, seats: { pid: number; slot: number; kind: number; bot: boolean }[]) {
   LW = width;
   LH = 346;
@@ -67,7 +59,6 @@ export function rankedBots(seed: number, map: string, width: number, tier: numbe
   return {
     step(remote: (number[] | null)[], dead: boolean[]) {
       const inputs: Record<number, unknown> = {};
-      const pace = Math.min(RECOVERY_LIMIT, RECOVERY_LIMIT * world.tick * STEP / BASELINE_SECONDS[tier]);
       for (const p of world.players) {
         if (dead[p.id]) { p.alive = false; continue; }
         if (p.remote) {
@@ -76,19 +67,16 @@ export function rankedBots(seed: number, map: string, width: number, tier: numbe
           continue;
         }
         if (!p.alive) continue;
-        // A short lift catches up a bot that stalls or falls behind the baseline.
-        if (recovery.has(p.id) && p.maxH < RECOVERY_LIMIT && !p.rocketT && !p.hookN && !p.teleN &&
-          (p.stallT > 110 || p.maxH < pace - (24 - tier * 2) * PX_PER_M)) rankedRecovery(p);
         if (world.tick % p.react === 0) reactions[p.id] = rankedSteering(world, p);
         inputs[p.id] = { dir: 0, ax: reactions[p.id], ab: botWantsAb(world, p) };
       }
       tickWorld(world, inputs);
       for (const p of world.players) {
-        if (p.alive || dead[p.id] || !recovery.has(p.id) || p.maxH >= RECOVERY_LIMIT) continue;
-        // Scheduled eliminations come from the room. Only terrain mistakes can be recovered here.
+        if (p.alive || dead[p.id] || p.why === "fall" || !recovery.has(p.id) || p.maxH >= RECOVERY_LIMIT) continue;
+        // Tier-dependent protection from collisions doesn't alter jump or fall physics.
         p.alive = true;
-        if (p.why === "fall") rankedRecovery(p);
-        else { p.shieldT = 20; p.invT = Math.max(p.invT, 50); }
+        p.shieldT = 20;
+        p.invT = Math.max(p.invT, 50);
         p.why = "";
       }
       return world.players.filter(p => !p.remote).map(p => ({

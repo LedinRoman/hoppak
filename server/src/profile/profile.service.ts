@@ -25,6 +25,16 @@ import {
   purchasesWithoutMaps, sanitizeMapBest, sanitizePurchases, sanitizeRunId, Campaign,
 } from './limits';
 
+const ENCYCLOPEDIA_MOBS = new Set([
+  'blob', 'trash', 'bat', 'hole', 'ufo', 'frog', 'parrot', 'snake', 'monkey',
+  'penguin', 'owl', 'frost', 'wind', 'armadillo', 'salamander', 'ashray', 'cinderspirit',
+  'crab', 'ray', 'bob', 'puffer', 'whirl', 'alien', 'comet',
+]);
+
+function encyclopediaOf(player: Player) {
+  return { mobs: Object.fromEntries(player.encyclopediaMobs.map(kind => [kind, 1])) };
+}
+
 export type PublicProfile = {
   id: string;
   coins: number;
@@ -36,6 +46,7 @@ export type PublicProfile = {
   campaign: Campaign;
   /** Server campaign-reset epoch. Client overwrites local mapBest when this is newer. */
   campaignEpoch: number;
+  encyclopedia: ReturnType<typeof encyclopediaOf>;
   migratedAt: string | null;
   createdAt: string;
   telegramId: string | null;
@@ -93,6 +104,7 @@ export class ProfileService {
       coolantPrice: COOLANT_PRICE,
       campaign: mergeCampaign(p.campaign, emptyCampaign()),
       campaignEpoch: Math.max(0, Math.floor(Number(p.campaignEpoch) || 0)),
+      encyclopedia: encyclopediaOf(p),
       migratedAt: p.migratedAt ? p.migratedAt.toISOString() : null,
       createdAt: p.createdAt ? p.createdAt.toISOString() : new Date().toISOString(),
       telegramId: p.telegramId ? String(p.telegramId) : null,
@@ -364,6 +376,27 @@ export class ProfileService {
     return execute(repo);
   }
 
+  async discoverMobs(p: Player, owner: unknown, kinds: unknown): Promise<PublicProfile['encyclopedia']> {
+    if (owner !== p.id) {
+      throw new HttpException({ ok: false, error: 'PROFILE_CHANGED' }, HttpStatus.CONFLICT);
+    }
+    if (!Array.isArray(kinds) || kinds.length > ENCYCLOPEDIA_MOBS.size ||
+      kinds.some(kind => typeof kind !== 'string' || !ENCYCLOPEDIA_MOBS.has(kind))) {
+      throw new HttpException({ ok: false, error: 'ENCYCLOPEDIA_MOBS_INVALID' }, HttpStatus.BAD_REQUEST);
+    }
+    return this.requireDb().manager.transaction(async em => {
+      const repo = em.getRepository(Player);
+      const fresh = await this.loadLocked(repo, p.id);
+      if (!fresh || fresh.mergedInto) throw new HttpException({ ok: false, error: 'UNAUTHORIZED' }, HttpStatus.UNAUTHORIZED);
+      const mobs = Array.from(new Set([...fresh.encyclopediaMobs, ...kinds]));
+      if (mobs.length !== fresh.encyclopediaMobs.length) {
+        fresh.encyclopediaMobs = mobs;
+        await repo.save(fresh);
+      }
+      return encyclopediaOf(fresh);
+    });
+  }
+
   async finishRun(
     p: Player,
     height: unknown,
@@ -514,6 +547,7 @@ export class ProfileService {
     }
     target.purchases = purchases;
     target.campaign = mergeCampaign(target.campaign, guest.campaign);
+    target.encyclopediaMobs = Array.from(new Set([...target.encyclopediaMobs, ...guest.encyclopediaMobs]));
     let top = target.best || 0;
     const best = (target.campaign && target.campaign.best) || {};
     for (const id of Object.keys(best)) top = Math.max(top, best[id] || 0);

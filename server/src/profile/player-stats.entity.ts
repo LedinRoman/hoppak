@@ -20,4 +20,7 @@ export class PlayerStats {
   /** Bumped on a server-side campaign reset. A client with a lower epoch cannot raise records from an old local save. */
   @Column({ name: 'campaign_epoch', type: 'int', default: 0, comment: 'Эпоха сброса рекордов. 0 у новых игроков. После сброса сервер поднимает значение; POST /api/profile/campaign с меньшим epoch не поднимает рекорды из старого локального сейва.' })
   campaignEpoch: number;
+
+  @Column({ name: 'encyclopedia_mobs', type: 'text', array: true, default: '{}' })
+  encyclopediaMobs: string[];
 }

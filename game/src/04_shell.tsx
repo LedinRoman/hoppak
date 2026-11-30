@@ -2620,13 +2620,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var ENCY_MOB_FRAME: any = { blob: 0, trash: 0, bat: 1, hole: 0, ufo: 0, frog: 0, parrot: 1, snake: 1, monkey: 1, owl: 1 };
   var ENCY_ART = 64;
   var encyArtCache: any = {};
-  function encyEnsure() {
-    if (!save.ency || typeof save.ency !== "object") save.ency = {};
-    if (!save.ency.mobs || typeof save.ency.mobs !== "object") save.ency.mobs = {};
-  }
   function encyMobUnlocked(kind: string) {
-    encyEnsure();
-    return !!save.ency.mobs[kind];
+    return typeof PROFILE !== "undefined" && PROFILE && PROFILE.encyMobUnlocked(kind);
   }
   function encyDesc(kind: string, id: string) {
     return (typeof encyBlurbText === "function") ? encyBlurbText(kind, id) : "";
@@ -2640,39 +2635,40 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     return out;
   }
-  function encyMapItems() {
-    return MAPS.map(function (M, i) { return { type: "map", i: i, M: M, open: mapOpen(i) }; });
-  }
   function encyItems() {
+    var prof = typeof PROFILE !== "undefined" && PROFILE && PROFILE.confirmedProfile();
+    var owned = (prof && prof.purchases) || {};
     if (encyTab === "heroes") {
       var hs: any[] = [];
-      for (var i = 0; i < CHARS.length; i++) hs.push({ type: "hero", i: i, open: heroOwned(i) });
+      for (var i = 0; i < CHARS.length; i++) hs.push({ type: "hero", i: i, open: CHARS[i].price === 0 || !!owned["char:" + i] });
       return hs;
     }
-    if (encyTab === "maps") return encyMapItems();
+    if (encyTab === "maps") {
+      var best = (prof && prof.campaign && prof.campaign.best) || {};
+      return MAPS.map(function (M, i) { return { type: "map", i: i, M: M, open: i === 0 || !!owned["map:" + M.id], best: best[M.id] || 0 }; });
+    }
     if (encyTab === "bonuses") return BONUSES.map(function (B) { return { type: "bonus", B: B, open: true }; });
     var ms: any[] = [];
     for (var j = 0; j < ENCY_MOBS.length; j++) ms.push({ type: "mob", kind: ENCY_MOBS[j], i: j, open: encyMobUnlocked(ENCY_MOBS[j]) });
     return ms;
   }
-  /* First encounter: a 0.9 mob is on the visible screen of the current camera (solo or co-op). No spawn or physics changes. */
+  /* Discover mobs when they enter the current camera view. */
   function noteEncyEncounters() {
-    if (!world || !world.monsters) return;
-    encyEnsure();
+    if (!world || !world.monsters || typeof PROFILE === "undefined" || !PROFILE) return;
     var cam = world.cameraY || 0;
-    var changed = false;
     var fw = LW || 160;
+    var encountered: string[] | null = null;
     for (var i = 0; i < world.monsters.length; i++) {
       var mo = world.monsters[i];
       if (!mo || !mo.kind || ENCY_MOBS.indexOf(mo.kind) < 0) continue;
-      if (save.ency.mobs[mo.kind]) continue;
+      if (PROFILE.encyMobSeen(mo.kind)) continue;
       var top = mo.y, bot = mo.y + (mo.h || 0);
       if (bot < cam - 8 || top > cam + LH + 8) continue;
       if (mo.x + (mo.w || 0) < -8 || mo.x > fw + 8) continue;
-      save.ency.mobs[mo.kind] = 1;
-      changed = true;
+      if (!encountered) encountered = [];
+      if (encountered.indexOf(mo.kind) < 0) encountered.push(mo.kind);
     }
-    if (changed) writeSave(save);
+    if (encountered) PROFILE.noteEncyMobs(encountered);
   }
   function encyNoSmooth(g: any) {
     g.imageSmoothingEnabled = false;
@@ -3060,7 +3056,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var md = encyDesc("map", it.M.id);
       if (md) body = hudLines(md, "S", 152 - pad * 2);
       if (it.M.goal) extra.push(t('score.goal', { n: it.M.goal }));
-      extra.push(t('score.record', { n: mapBest(it.i) }));
+      extra.push(t('score.record', { n: it.best }));
     }
     extra = extra.flatMap(function (line) { return hudLines(line, "S", titleW); });
     var textH = nameLines.length * HUD_M.line + body.length * HUD_S.line + extra.length * HUD_S.line + (extra.length ? 2 : 0);
@@ -4374,6 +4370,18 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var profileApi: any = {
     save: function () { return save; },
     saveNow: function () { writeSave(save); },
+    legacyEncy: function () {
+      var mobs = save.ency && !save.ency.unassigned && save.ency.mobs;
+      return mobs ? ENCY_MOBS.filter(function (kind) { return !!mobs[kind]; }) : [];
+    },
+    clearLegacyEncy: function () {
+      delete save.ency;
+      writeSave(save);
+    },
+    unassignLegacyEncy: function () {
+      save.ency.unassigned = true;
+      writeSave(save);
+    },
     say: function (s: string) { say(s); },
     sessionReplaced: onSessionReplaced,
     sessionOk: onSessionOk,
@@ -4403,11 +4411,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
             if (mv2 > (save.mapBest[mk2] || 0)) save.mapBest[mk2] = mv2;
           }
         }
-      }
-      if (prof.encyclopedia && prof.encyclopedia.mobs && typeof prof.encyclopedia.mobs === "object") {
-        if (!save.ency || typeof save.ency !== "object") save.ency = {};
-        if (!save.ency.mobs || typeof save.ency.mobs !== "object") save.ency.mobs = {};
-        for (var ek in prof.encyclopedia.mobs) if (prof.encyclopedia.mobs[ek]) save.ency.mobs[ek] = 1;
       }
       if (prof.purchases && typeof prof.purchases === "object") {
         for (var k in prof.purchases) if (k !== SECOND_LIFE_KEY && k !== START_BOOST_KEY && k !== COOLANT_KEY && prof.purchases[k]) save.owned[k] = 1;
@@ -4651,7 +4654,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     net: NET,
     profile: typeof PROFILE !== "undefined" ? PROFILE : null,
     getSave: function () { return save; },
-    getEncy: function () { return { tab: encyTab, card: encyCard, mobs: (save.ency && save.ency.mobs) || {} }; },
+    getEncy: function () {
+      var mobs: any = {};
+      for (var kind of ENCY_MOBS) if (encyMobUnlocked(kind)) mobs[kind] = 1;
+      return { tab: encyTab, card: encyCard, mobs: mobs };
+    },
     getFlash: function () { return flash; },
     getSize: function () { return { lw: LW, lh: LH, scale: SCALE, pScale: pScale, pScaleY: pScaleY, cssScale: cssScale, dpr: Math.max(1, window.devicePixelRatio || 1), isWide: isWide, isPhone: isPhone, phoneLand: phoneLand, paused: paused, landPause: landPause, manualPause: manualPause, resumeCd: resumeCd, cw: canvas.width, ch: canvas.height, viewPad: VIEW_PAD, viewCrop: VIEW_CROP, viewBot: VIEW_BOT, viewShift: VIEW_SHIFT, fieldOx: FIELD_OX, fieldOy: FIELD_OY, viewTopPad: VIEW_TOPPAD, hudInset: HUD_INSET, phoneInt: PHONE_INT, devW: DEV_W, devH: DEV_H }; },
     hopInfo: function () { return lastHop; },

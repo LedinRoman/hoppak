@@ -1575,6 +1575,8 @@ async function testTelegramLoginCases() {
     const tgId = tg.data.profile.id;
     const seeded = await req(base, 'POST', '/api/auth/telegram', { initData: init(71002, { first_name: 'Hopper' }) }, tgTok);
     assert.strictEqual(seeded.data.login, 'linked');
+    const discover = (token, profileId, mobs) => req(base, 'POST', '/api/profile/encyclopedia', { profileId, mobs }, token);
+    await Promise.all([discover(tgTok, tgId, ['blob', 'blob']), discover(tgTok, tgId, ['bat'])]);
     players.get(tgId).coins = 10000;
     players.get(tgId).purchases = Object.assign({}, players.get(tgId).purchases, { 'char:2': 1 });
     players.get(tgId).best = 800;
@@ -1582,6 +1584,9 @@ async function testTelegramLoginCases() {
     const browserGuest = await req(base, 'POST', '/api/profile/guest');
     const bTok = browserGuest.data.token;
     const bId = browserGuest.data.profile.id;
+    assert.strictEqual((await discover(bTok, tgId, ['frog'])).status, 409);
+    assert.strictEqual((await discover(bTok, bId, ['unknown'])).status, 400);
+    assert.deepStrictEqual((await discover(bTok, bId, ['monkey'])).data.encyclopedia.mobs, { monkey: 1 });
     players.get(bId).coins = 318;
     players.get(bId).purchases = { 'char:1': 1 };
     players.get(bId).best = 200;
@@ -1606,6 +1611,7 @@ async function testTelegramLoginCases() {
     assert.strictEqual(camp.data.profile.id, tgId);
     assert.strictEqual(camp.data.profile.telegramId, '71002');
     assert.strictEqual(camp.data.profile.auth, 'telegram');
+    assert.deepStrictEqual(camp.data.profile.encyclopedia.mobs, { blob: 1, bat: 1, monkey: 1 });
     assert.strictEqual(camp.data.profile.purchases['char:1'], 1);
     assert.strictEqual(camp.data.profile.purchases['char:2'], 1);
 
