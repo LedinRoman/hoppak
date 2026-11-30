@@ -1104,8 +1104,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var intro = tutorial.lesson < 0, finished = tutorial.lesson === count;
     var modal = intro || finished || tutorial.retry;
     var title = intro ? words.title : finished ? words.done : words[step][0];
-    var body = intro ? words.intro : finished ? words.finish : tutorial.retry ? words.fallen :
-      tutorial.stompAt ? words.stomped : words[step][1];
+    var body = intro ? words.intro : finished ? words.finish : tutorial.retry ? words.fallen : words[step][1];
     if (!modal && step === "ability") body += " " + words[save.abilityGesture === "doubleTap" ? "doubleTap" : "swipe"];
     var lines = typeLines(body, "M", 132);
     var x = colX(), h = 29 + lines.length * 10 + (modal ? 27 : 0);
