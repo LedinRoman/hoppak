@@ -401,8 +401,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       // In Android matches, rasterize each game pixel once and let the browser upscale the canvas.
       // The controls and safe-area layout still use CSS coordinates.
       var nativePixels = androidNetPlay();
-      var pxW = Math.max(1, Math.round(nativePixels ? worldW : cssWpx * dpr));
-      var pxH = Math.max(1, Math.round(nativePixels ? worldH : cssHpx * dpr));
+      // Keep both source art pixels per game pixel on Glacier without rasterizing extra device pixels.
+      var rasterDpr = androidCanvas && fillWidth && world?.map === "ice" ? Math.min(dpr, 2 / cssScale) : dpr;
+      var pxW = Math.max(1, Math.round(nativePixels ? worldW : cssWpx * rasterDpr));
+      var pxH = Math.max(1, Math.round(nativePixels ? worldH : cssHpx * rasterDpr));
       canvas.width = pxW;
       canvas.height = pxH;
       pScale = pxW / worldW;
