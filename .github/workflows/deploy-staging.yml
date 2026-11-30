@@ -44,7 +44,7 @@ jobs:
       - name: Build site
         env:
           HOP_SERVER: https://staging.76-13-250-251.sslip.io
-          HOP_BUILD_LABEL: v0.94
+          HOP_BUILD_LABEL: v0.95
         run: |
           export ESB=/tmp/esb/node_modules/.bin/esbuild
           bash game/build.sh staging

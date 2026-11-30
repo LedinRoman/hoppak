@@ -8,6 +8,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var wrap = canvas.parentElement;
   var phase = "menu"; /* menu | shop | items | camp | ency | lobby | play | results | font */
   var world: any = null;
+  var tutorialKey = "hoppak_tutorial_v1";
+  var tutorialState = storageGet(tutorialKey);
+  var tutorialFirstVisit = tutorialState === "pending" ||
+    (!tutorialState && storageGet("hoppak_save") == null && storageGet("hoppak_char") == null);
+  var tutorial: { lesson: number; retry: boolean; used: boolean; target: ReturnType<typeof setUpTutorialLesson> } | null = null;
   var save = loadSave();
   if (typeof PROFILE !== "undefined" && PROFILE.apiOrigin()) save.coins = PROFILE.cachedCoins();
   var mode = "solo";
@@ -475,6 +480,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (world) { toast(world, text || FIRST_TOAST[id] || id); world.toastT = 150; }
   }
   function requestAbility() {
+    if (tutorial && (tutorialModal() || TUTORIAL_STEPS[tutorial.lesson] !== "ability")) return;
     audioUnlock();
     if (!world || !world.players || !world.players[0] || !world.players[0].alive) return;
     if (!heroHasAb(world.players[0])) return;
@@ -949,12 +955,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     bonusPicker = null;
     startRun(info.seed, info.map, bonuses, info);
   }
-  function startRun(seed?: number, mapId?: string, bonuses?: RunBonuses, netInfo?: any) {
+  function startRun(seed?: number, mapId?: string, bonuses?: RunBonuses, netInfo?: any, training = false) {
     if (sessionNote) return;
     /* Menus may be taller than 346 on tall phones; the field is always FIELD_W×346 before the world exists. */
     phase = "play"; fieldLocked = false; resize();
     var s = seed != null ? seed : ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
-    world = createWorld(s, mode, save.char, lookNow(), mapId || (mode === "squad" ? lobbyMap : save.bg));
+    world = createWorld(s, mode, training ? 0 : save.char, training ? makeLook(0, "base", "none") : lookNow(),
+      mapId || (mode === "squad" ? lobbyMap : save.bg));
+    world.training = training;
     if (netInfo) NET.attachWorld(world, netInfo);
     var mi = mapIdx(world.map);
     world.recM = mapBest(mi);
@@ -970,6 +978,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     resumeCd = 0; landPause = false; manualPause = false; abDenyT = 0; refuseT = 0; popT = -1; wasReady = false; coinT0 = -1; coinSkip = false;
     try { canvas.focus(); } catch (_e) {}
     VIEW_SHIFT = 0;
+    if (training) {
+      abHintRun = false;
+      held.kl = held.kr = false;
+      resize();
+      return;
+    }
     if (typeof PROFILE !== "undefined" && PROFILE && PROFILE.beginRun) world.runId = PROFILE.beginRun(world.map, save.char);
     stampRunMode(world);
     prepareRunBonuses(world, bonuses);
@@ -982,7 +996,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     resize();
   }
   function payout() {
-    if (!world || world.paid) return;
+    if (!world || world.paid || world.training) return;
     world.paid = true;
     var me = world.players[0];
     var mtr = metersOf(me);
@@ -1039,8 +1053,86 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     NET.cancelRanked();
     /* Same payout as a finished run: map record, profile best, and the usual coins. No second pay once world.paid. */
     if (phase === "play" && world && !world.netRanked && !world.paid && !world.startBonusesPending && !world.startBonusesRetry) payout();
-    bonusPicker = null;
+    bonusPicker = null; tutorial = null;
     phase = "menu"; world = null; showSet = false; showProf = false; campCard = -1; encyCard = -1; paused = false; landPause = false; manualPause = false; fieldLocked = false; resize();
+  }
+
+  function showTutorialLesson(lesson: number) {
+    mode = "solo";
+    startRun(325, "city", undefined, undefined, true);
+    tutorial = { lesson, retry: false, used: false, target: setUpTutorialLesson(world, TUTORIAL_STEPS[lesson]) };
+  }
+  function offerTutorial() {
+    if (!stagingBuild() || !tutorialFirstVisit || !running || phase !== "menu" || showSet || showProf ||
+        sessionNote || NET.st === "reconnecting" || NET.room || save.best > 0 || Object.keys(save.owned).length) return;
+    storageSet(tutorialKey, "pending");
+    tutorialFirstVisit = false;
+    showTutorialLesson(-1);
+  }
+  function tutorialModal() {
+    return tutorial && (tutorial.retry || tutorial.lesson < 0 || tutorial.lesson >= TUTORIAL_STEPS.length);
+  }
+  function tutorialAction(id: string) {
+    if (id === "tutorial:open" && stagingBuild() && phase === "menu") {
+      showTutorialLesson(-1);
+    } else if (tutorial && id === "tutorial:next" && tutorialModal()) {
+      showTutorialLesson(tutorial.retry ? tutorial.lesson : 0);
+    } else if (tutorial && (id === "tutorial:exit" || id === "tutorial:play")) {
+      storageSet(tutorialKey, tutorial.lesson === TUTORIAL_STEPS.length ? "completed" : "skipped");
+      tutorialFirstVisit = false;
+      goMenu();
+      if (id === "tutorial:play") activate("start");
+    }
+  }
+  function updateTutorial() {
+    if (!tutorial) return;
+    var p = world.players[0], step = TUTORIAL_STEPS[tutorial.lesson], target = tutorial.target?.target;
+    if (!p.alive) { tutorial.retry = true; return; }
+    if (step === "ability" && p.dashT > 0) tutorial.used = true;
+    var done = step === "coin" ? target.taken :
+      step === "stomp" ? !target.alive :
+      step === "ability" ? tutorial.used && p.dashT === 0 :
+      p.baseY === target.y;
+    if (done) showTutorialLesson(tutorial.lesson + 1);
+  }
+  function drawTutorial() {
+    if (!tutorial || paused) return;
+    var words = tutorialCopy(), count = TUTORIAL_STEPS.length, step = TUTORIAL_STEPS[tutorial.lesson];
+    var intro = tutorial.lesson < 0, finished = tutorial.lesson === count;
+    var modal = intro || finished || tutorial.retry;
+    var title = intro ? words.title : finished ? words.done : words[step][0];
+    var body = intro ? words.intro : finished ? words.finish : tutorial.retry ? words.fallen : words[step][1];
+    if (!modal && step === "ability") body += " " + words[save.abilityGesture === "doubleTap" ? "doubleTap" : "swipe"];
+    var lines = typeLines(body, "M", 132);
+    var x = colX(), h = 29 + lines.length * 10 + (modal ? 27 : 0);
+    var y = modal ? Math.round((Math.max(hudY(24), viewY0()) + viewY1() - h) / 2) : hudY(29);
+    if (modal) {
+      hits = [];
+      dimView(ctx, "rgba(8,6,20,0.55)");
+    }
+    box(ctx, x, y, 152, h, C.navy, C.gold);
+    if (!intro && !finished) drawTiny(ctx, (tutorial.lesson + 1) + "/" + count, x + 145, y + 6, C.gold, "right");
+    drawText(ctx, title, x + 8, y + (intro || finished ? 9 : 15), TYPECOL.accent, TYPE.M, "left", 136);
+    lines.forEach(function (line, i) {
+      drawText(ctx, line, x + 8, y + 26 + i * 10, TYPECOL.primary, TYPE.M, "left", 136);
+    });
+    if (modal) {
+      var buttons = y + h - 23;
+      btn(finished ? "tutorial:play" : "tutorial:next", x + 7, buttons, 77, 17, C.mint,
+        finished ? words.play : tutorial.retry ? words.retry : words.start, TYPECOL.ink);
+      btn("tutorial:exit", x + 88, buttons, 57, 17, C.navy, finished ? words.menu : words.skip);
+    } else {
+      var target = tutorial.target;
+      if (target) {
+        var markerY = Math.round(target.y - world.cameraY - VIEW_SHIFT) - 9;
+        if (markerY > y + h + 2 && markerY < viewY1() - 12) {
+          rect(ctx, target.x - 4, markerY, 9, 2, C.gold);
+          rect(ctx, target.x - 2, markerY + 2, 5, 2, C.gold);
+          rect(ctx, target.x, markerY + 4, 1, 2, C.gold);
+        }
+      }
+      btn("tutorial:exit", x + 99, Math.floor(viewY1() - 24), 53, 17, C.navy, words.cancel);
+    }
   }
 
   function shopTap(key: string) {
@@ -1060,6 +1152,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (id === "session:takeover" && typeof PROFILE !== "undefined" && PROFILE) PROFILE.takeOver();
       return;
     }
+    if (id.startsWith("tutorial:")) { tutorialAction(id); return; }
     if (bonusPicker) {
       var picker = bonusPicker;
       if (id === "bonus:cancel") bonusPicker = null;
@@ -1313,6 +1406,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       leagueDrag = { y: loc.y, start: leagueScroll, moved: false };
     }
     if (phase !== "play") return;
+    if (tutorialModal() || id?.startsWith("tutorial:")) return;
     if (paused || world.startBonusesRetry) return;
     if (id === "ab" || id === "pause") return;
     var active = Object.keys(pointers);
@@ -1393,7 +1487,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         var sdx = loc.x - sw.sx, sdy = loc.y - sw.sy;
         if (Math.abs(sdx) >= 18 && Math.abs(sdx) > Math.abs(sdy)) NET.cycleWatch(world, sdx < 0 ? -1 : 1);
       }
-      if (world.startBonusesRetry && !paused) { if ((id === "bonuses:retry" || id === "menu") && pressId === id) activate(id); }
+      if (tutorial && id?.startsWith("tutorial:") && pressId === id) activate(id);
+      else if (world.startBonusesRetry && !paused) { if ((id === "bonuses:retry" || id === "menu") && pressId === id) activate(id); }
       else if (paused) { if (id === "resume" || id === "menu" || (id === "vol:mute" && pressId === id)) activate(id); }
       else if (id === "pause" && pressId === "pause") activate("pause");
       else if (id === "ab" && pressId === "ab") requestAbility();
@@ -1456,6 +1551,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       return;
     }
     if (down) audioUnlock();
+    if (tutorial && down && !e.repeat && (k === "Escape" || (tutorialModal() && k === "Enter"))) {
+      tutorialAction(k === "Escape" ? "tutorial:exit" : tutorial.lesson === TUTORIAL_STEPS.length ? "tutorial:play" : "tutorial:next");
+      e.preventDefault();
+      return;
+    }
     if (phase === "play" && world && world.net && world.players[0] && !world.players[0].alive && (k === "ArrowLeft" || k === "ArrowRight") && typeof NET !== "undefined" && NET.cycleWatch) {
       if (down) NET.cycleWatch(world, k === "ArrowLeft" ? -1 : 1);
       e.preventDefault();
@@ -2348,8 +2448,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     lastHop = { where: "menu", hop: hop, room: L.hopRoom, sc: L.heroSc, k: L.heroK, h: L.heroH, platY: platY, budget: platY - (L.tagBot + 2), platW: mPlatW };
     markBox("hero", LW / 2 - 18, platY - hop - L.heroH, 36, L.heroH);
     markBox("plat", mPlatX, platY, mPlatW, mPlatH);
-    var pickW = 120;
-    var pickX = x + Math.round((152 - pickW) / 2);
+    var withTutorial = stagingBuild();
+    var pickW = withTutorial ? 94 : 120;
+    var pickX = withTutorial ? x : x + Math.round((152 - pickW) / 2);
     var pickSt = pressId === "hero:menu" ? "pressed" : "idle";
     addHit("hero:menu", pickX, L.pickY, pickW, L.pickH);
     markBox("hero:menu", pickX, L.pickY, pickW, L.pickH);
@@ -2357,7 +2458,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       btn("hero:menu", pickX, L.pickY, pickW, L.pickH, "#1a1430", "", TYPECOL.primary, TYPE.M, C.gold);
     }
     /* Glyph is 7 px; floor so leftover pad sits below and the label is not stuck to the bottom edge. */
-    drawText(ctx, t('menu.choose_hero'), LW / 2, L.pickY + Math.floor((L.pickH - 7) / 2) + (pickSt === "pressed" ? 1 : 0), TYPECOL.primary, TYPE.M, "center");
+    drawText(ctx, t('menu.choose_hero'), pickX + pickW / 2, L.pickY + Math.floor((L.pickH - 7) / 2) + (pickSt === "pressed" ? 1 : 0), TYPECOL.primary, TYPE.M, "center", pickW - 6);
+    if (withTutorial) btn("tutorial:open", x + 98, L.pickY, 54, L.pickH, C.navy, tutorialCopy().title);
     var playSt = pressId === "start" ? "pressed" : "idle";
     addHit("start", x, L.playY, 152, L.playH);
     markBox("start", x, L.playY, 152, L.playH);
@@ -3791,7 +3893,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     ctx.restore();
 
     var me = w.players[0];
-    var wantPause = !w.startBonusesPending && !w.startBonusesRetry && wantTouchPause();
+    var wantPause = !tutorial && !w.startBonusesPending && !w.startBonusesRetry && wantTouchPause();
     var meter = t('unit.meters', { n: metersOf(me) });
     var pb = pauseBox();
     coinsLabel(5, hudY(6), runCoinsCollected(w));
@@ -3808,7 +3910,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       }
     }
     drawBonusHud(me);
-    drawAbRing(me);
+    if (!tutorial || TUTORIAL_STEPS[tutorial.lesson] === "ability") drawAbRing(me);
     var boostNotice = w.startBonusesPending || flight || w.startBoostNotice > w.tick;
     var coolantPending = w.startBonusesPending && w.startingItems.some(function (item: ShopItem) { return item.key === COOLANT_KEY; });
     if (w.secondLifePending || w.secondLifeFlash > w.tick || boostNotice) {
@@ -4548,7 +4650,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     bindTgInsets();
     HUD_INSET = phase === "play" ? Math.max(0, Math.round(insetTopCss() / Math.max(0.01, cssScale || 1)) - VIEW_TOPPAD) : 0;
     syncBackdrop(menuMap());
-    if (phase === "play" && world && world.phase === "play" && !paused && !simHold) {
+    if (phase === "play" && world && world.phase === "play" && !paused && !simHold && !tutorialModal()) {
       acc += dt;
       var steps = 0;
       if (world.net && NET.waiting && NET.waiting(world)) acc = 0;
@@ -4556,12 +4658,17 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         tickWorld(world, collectInputs());
         acc -= STEP;
         steps++;
+        if (tutorial) {
+          var previous = tutorial;
+          updateTutorial();
+          if (tutorial !== previous || tutorial.retry) break;
+        }
       }
       if (world.net && NET.frame) NET.frame(world);
       if (world.phase === "results") { payout(); phase = "results"; }
     } else acc = 0;
     if (phase === "play" && world && world.netRanked && world.phase === "results") { payout(); phase = "results"; }
-    if (phase === "play" && world) noteEncyEncounters();
+    if (phase === "play" && world && !tutorial) noteEncyEncounters();
     ctx.imageSmoothingEnabled = false;
     hits = [];
     screenLay = [];
@@ -4580,9 +4687,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     else if (phase === "font") drawFontSheet();
     else if (phase === "net") { hits = []; NET.draw(netApi); drawFlash(); }
     if (phase !== "play") drawWallet();
-    else { drawPlay(); if (world && world.net) NET.overlay(netApi, world); }
+    else { drawPlay(); if (tutorial) drawTutorial(); if (world && world.net) NET.overlay(netApi, world); }
     if (showProf && phase !== "play") drawProfileCard();
-    if (!sessionNote && !bonusPicker && !phoneLand && !NET.rankedSearching) drawInviteNotice();
+    if (!tutorial && !sessionNote && !bonusPicker && !phoneLand && !NET.rankedSearching) drawInviteNotice();
     if (sessionNote) drawSessionNote();
     else if (bonusPicker) drawBonusPicker(bonusPicker);
     else if (phoneLand && phase !== "play") {
@@ -4690,10 +4797,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   if (typeof PROFILE !== "undefined" && PROFILE) {
     PROFILE.init(profileApi).then(function () {
       if (running && !sessionNote) NET.tryResume(netApi);
+      offerTutorial();
       if (running && showProf) updateRunStats();
       if (running && (phase === "menu" || phase === "friends")) refreshFriends();
     });
-  } else NET.tryResume(netApi);
+  } else { NET.tryResume(netApi); offerTutorial(); }
   function onVis() {
     acc = 0; uiAcc = 0; lastT = -1;
     lastAbilityTap = null;
