@@ -34,8 +34,8 @@ function roomErrorText(code: string) {
    deaths are relayed as events; the server decides when the round ends (everybody fell). */
 /* Must match server PROTOCOL_VERSION in net @ 2e6bfc0 (hello { v, s }). */
 var NET_PROTO = 1;
-/* Room generation. 0.59 clients omit this and only meet each other. */
-var NET_GEN = "1.0.4"; /* Additional single coins change the seeded coin indices. */
+/* Use the earlier terrain when talking to a server that has not enabled the new generator yet. */
+var LEGACY_ROOM_GEN = "1.0.4";
 var NET_SEND_MS = 66; /* own state ~15 Hz */
 var NET_DELAY_MS = 150; /* interpolation buffer */
 var NET_GRACE_MS = 10000;
@@ -297,6 +297,7 @@ var NET: any = (function () {
     } else if (ev === "hello") {
       if (N.helloTimer) { N.helloTimer.cancel(); N.helloTimer = 0; }
       if (d.v !== NET_PROTO) { rejectVersion(); return; }
+      N.roomGen = d.g === WORLD_GEN ? WORLD_GEN : LEGACY_ROOM_GEN;
       ping();
       var tok = N.token || load("hoppak.net.token");
       if (N.st === "reconnecting" && tok) send("resume", { token: tok });
@@ -399,7 +400,7 @@ var NET: any = (function () {
       if (tg && tg.platform) plat = String(tg.platform).slice(0, 16);
     } catch (_e2) {}
     if (tok) N.sessTok = tok; /* the login this socket belongs to */
-    return { name: shownNick(), cn: typedNick() ? 1 : 0, kind: N.api ? N.api.save().char : 0, g: NET_GEN, pt: tok, v: buildClientVersion(), p: plat };
+    return { name: shownNick(), cn: typedNick() ? 1 : 0, kind: N.api ? N.api.save().char : 0, g: N.roomGen || LEGACY_ROOM_GEN, pt: tok, v: buildClientVersion(), p: plat };
   }
   function screenNow() {
     var w = N.api && N.api.world && N.api.world();

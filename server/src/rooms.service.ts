@@ -332,7 +332,7 @@ export class RoomsService implements OnModuleDestroy {
       if (r.players.some(p => p.bot)) {
         // The compiled module shares the client world. Load it only when a ranked match needs bots.
         const { rankedBots } = require('./ranked-sim');
-        r.ranked.sim = rankedBots(r.seed, r.map, r.lw, r.ranked.tier, r.players);
+        r.ranked.sim = rankedBots(r.seed, r.map, r.lw, r.ranked.tier, r.players, r.gen);
       }
     }
     r.touched = Date.now();
@@ -350,7 +350,7 @@ export class RoomsService implements OnModuleDestroy {
   }
   startView(r: Room) {
     const ranked = r.ranked && { id: r.ranked.id, tier: r.ranked.tier, endsAt: r.ranked.endsAt, nextCutAt: this.nextRankedCut(r, r.ranked) };
-    return { round: r.round, seed: r.seed, map: r.map, lw: r.lw, at: r.startAt, players: r.players.map((q) => this.info(q)), ranked };
+    return { round: r.round, seed: r.seed, map: r.map, lw: r.lw, at: r.startAt, g: r.gen, players: r.players.map((q) => this.info(q)), ranked };
   }
 
   private nextRankedCut(r: Room, ranked: NonNullable<Room['ranked']>) {

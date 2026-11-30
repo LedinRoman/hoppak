@@ -3,6 +3,12 @@
 /* Magnet coin-attract radius, game px. Was 70; 70 × 1.7 = 119.
    The visual aura (drawMagnetCloud) is a pose cloud, not derived from this value. */
 var MAGNET_RADIUS = 119;
+var DIFFICULTY_CAP_M = 2000;
+var MOB_HOME_MIN_WIDTH = 56;
+/* Reserve a hero-width landing area and clearance for the slime's extended hitbox on each end. */
+var MOB_HOME_PAD = PW + 4 + 3;
+var MOB_BYPASS_CHANCE = 0.35;
+var MOB_BYPASS_WIDTH = 32;
 function isPerm(t: string) { return t === "normal" || t === "move" || t === "ice" || t === "bounce" || t === "grav"; }
 /* Stable = does not vanish and does not slide away. Move is permanent but leaves the jump line. */
 function isStableType(t: string) { return t === "normal" || t === "ice" || t === "grav" || t === "bounce"; }
@@ -123,7 +129,7 @@ function applyPlatformEvent(w: any, id: number, kind: string) {
     spawnParts(w, pl.x + pl.w / 2, pl.y, 6, bubble ? "#88f8ff" : C.brkRim, 1.4, -0.04, 1);
   }
 }
-function findX(r: any, pw: number, row: any[]) {
+function findX(r: any, pw: number, row: any[], reachable?: (x: number, width: number) => boolean) {
   for (var t = 0; t < 24; t++) {
     var x = randInt(r, 4, LW - pw - 4);
     var ok = true;
@@ -131,7 +137,7 @@ function findX(r: any, pw: number, row: any[]) {
       var o = row[i];
       if (!(x + pw + X_SEP <= o.x || x >= o.x + o.w + X_SEP)) { ok = false; break; }
     }
-    if (ok) return x;
+    if (ok && (!reachable || reachable(x, pw))) return x;
   }
   return -1;
 }
@@ -149,8 +155,9 @@ function platAlive(w: any, pl: any) {
 function hangTop(pl: any) { return pl.y + 5; }
 function spaceBelow(w: any, pl: any, x: number, ww: number) {
   var best = 1e9;
-  for (var i = 0; i < w.platforms.length; i++) {
-    var q = w.platforms[i];
+  var terrain = w.snakeTerrain || w.platforms;
+  for (var i = 0; i < terrain.length; i++) {
+    var q = terrain[i];
     if (q === pl || q.broken || q.y <= pl.y) continue;
     if (x + ww <= q.x || x >= q.x + q.w) continue;
     if (q.y - pl.y < best) best = q.y - pl.y;
@@ -185,8 +192,9 @@ function followHome(w: any, mo: any, sf: number, hang: boolean) {
     placeSnakeHead(mo);
   } else {
     if (home.vx) mo.x += home.vx * sf;
-    mo.minX = home.x;
-    mo.maxX = home.x + home.w - mo.w;
+    var pad = mo.homePad || 0;
+    mo.minX = home.x + pad;
+    mo.maxX = home.x + home.w - mo.w - pad;
     if (mo.maxX < mo.minX) mo.maxX = mo.minX;
     mo.x = clamp(mo.x, mo.minX, mo.maxX);
     mo.baseY = home.y - mo.h;
@@ -252,15 +260,37 @@ function trashHomes(w: any, row: any[], M: any) {
   }
   return homes;
 }
+function mobHomeWidth(M: any) {
+  return Math.max(MOB_HOME_MIN_WIDTH, Math.ceil(M.w) + MOB_HOME_PAD * 2);
+}
+/* Widen in place without moving neighbours or losing the platform's original span. */
+function mobHomeX(pl: any, row: any[], width: number) {
+  if (pl.w >= width) return pl.x;
+  var left = 4, right = LW - 4;
+  for (var other of row) {
+    if (other === pl) continue;
+    if (other.x < pl.x) left = Math.max(left, other.x + other.w + X_SEP);
+    else right = Math.min(right, other.x - X_SEP);
+  }
+  return right - left >= width ? clamp(Math.round(pl.x - (width - pl.w) / 2), left, right - width) : -1;
+}
+function widenMobHome(pl: any, row: any[], M: any) {
+  var width = mobHomeWidth(M);
+  if (pl.w < width) {
+    pl.x = mobHomeX(pl, row, width);
+    pl.w = width;
+  }
+}
 /* Vine-snake: only static green `normal` platforms, never move/bounce/break. Clearance below
    must cover hangLen + the drawn head so the extended pose never rests on a lower platform. */
 function isSnakeHost(pl: any, M: any) {
-  return !!(pl && pl.type === "normal" && !pl.broken && !pl.spring && pl.w >= M.w + 4);
+  return pl.type === "normal" && !pl.spring && pl.w >= M.w + 4;
 }
 function snakeNeedBelow(M: any) { return (M.gap || 32) + SNAKE_HEAD_DRAW_H; }
 function snakeSlots(w: any, pl: any, M: any) {
   var need = snakeNeedBelow(M), slots: number[] = [];
-  var minX = pl.x + 1, maxX = pl.x + pl.w - M.w - 1;
+  var pad = w.balancedCourse ? MOB_HOME_PAD : 1;
+  var minX = pl.x + pad, maxX = pl.x + pl.w - M.w - pad;
   if (maxX < minX) maxX = minX;
   for (var sx = minX; sx <= maxX; sx += 4) {
     if (spaceBelow(w, pl, sx, M.w) >= need) slots.push(sx);
@@ -272,16 +302,54 @@ function snakeHangs(w: any, row: any[], M: any) {
   var hangs: any[] = [];
   for (var i = 0; i < row.length; i++) {
     var pl = row[i];
-    if (!isSnakeHost(pl, M)) continue;
-    if (snakeSlots(w, pl, M).length) hangs.push(pl);
+    if (!isSnakeHost(pl, M) || (!w.balancedCourse && pl.broken)) continue;
+    var footprint = pl;
+    if (w.balancedCourse) {
+      var width = Math.max(pl.w, mobHomeWidth(M)), x = mobHomeX(pl, row, width);
+      if (x < 0) continue;
+      footprint = { x: x, w: width, y: pl.y };
+    }
+    if (snakeSlots(w, footprint, M).length) hangs.push(pl);
   }
   return hangs;
+}
+/* Snake clearance comes from generated terrain so ticks, broken platforms, and player
+   abilities cannot change what a peer generates from the same seed. */
+function rememberSnakeTerrain(w: any, row: any[], y: number) {
+  if (!w.snakeTerrain) return;
+  var depth = snakeNeedBelow(MOBS.snake);
+  w.snakeTerrain = w.snakeTerrain.filter((pl: any) => pl.y - y < depth);
+  for (var pl of row) {
+    w.snakeTerrain.push(pl.type === "move"
+      ? { x: 2, w: LW - 4, y: y }
+      : { x: pl.x, w: pl.w, y: y });
+  }
+}
+
+function addMobBypass(w: any, row: any[], home: any, from: any[]) {
+  if (home.type === "move" || w.rng() >= MOB_BYPASS_CHANCE) return;
+  var reach = horizReachPx(w.reachGap);
+  /* Both branches must be reachable from the same lower row. */
+  var approaches = from.filter(pl => edgeGap(pl.x, pl.w, home.x, home.w) <= reach);
+  if (!approaches.length) return;
+  var canReach = (x: number, width: number) => approaches.some(pl => edgeGap(pl.x, pl.w, x, width) <= reach);
+  var bypass = row.find(pl => pl.type === "break" && canReach(pl.x, pl.w));
+  if (!bypass && row.length < 3) {
+    var width = MOB_BYPASS_WIDTH;
+    var x = findX(w.rng, width, row, canReach);
+    if (x >= 0) {
+      bypass = mkPlat(x, home.y, width, "break", home.row);
+      row.push(bypass);
+      w.platforms.push(stampPlat(w, bypass));
+    }
+  }
+  /* The next row needs a reachable landing from the shortcut, too. */
+  if (bypass) w.reachFrom.push({ x: bypass.x, w: bypass.w });
 }
 
 function spawnMob(w: any, row: any[], y: number, gap: number, m: number, d: number, isMove: boolean) {
   var r = w.rng;
-  var normals = row.filter(function (p: any) { return isPerm(p.type) && p.type !== "move" && p.type !== "bounce" && !p.spring && p.w >= 26; });
-  var solids = row.filter(function (p: any) { return isPerm(p.type); });
+  var solidCount = row.filter(function (p: any) { return isPerm(p.type); }).length;
   var roster = mapInfo(w.map).mobs;
   var elig: any[] = [], totalW = 0;
   for (var ri = 0; ri < roster.length; ri++) {
@@ -289,82 +357,80 @@ function spawnMob(w: any, row: any[], y: number, gap: number, m: number, d: numb
     if (m < from) continue;
     if (M.b === "wind" && w.lastWindY != null &&
       w.lastWindY - Math.round(y - gap / 2 - M.h / 2) < WIND_MIN_GAP) continue;
+    var homes: any[] | undefined = undefined;
     if (M.b === "snake") {
-      if (!snakeHangs(w, row, M).length) continue;
+      homes = snakeHangs(w, row, M);
     } else {
+      if (gap < M.gap) continue;
       if (M.plat) {
-        if (k === "trash") {
-          if (!trashHomes(w, row, M).length) continue;
+        if (!w.balancedCourse && k === "trash") {
+          homes = trashHomes(w, row, M);
         } else {
-          var homes0 = row.filter(function (p: any) { return isPerm(p.type) && p.type !== "bounce" && !p.spring && p.w >= 26 && !p.broken; });
-          if (!homes0.length || (!isMove && solids.length < 2)) continue;
+          if (!w.balancedCourse && !isMove && solidCount < 2) continue;
+          var width = mobHomeWidth(M);
+          homes = row.filter(function (p: any) {
+            return isPerm(p.type) && p.type !== "bounce" && !p.spring &&
+              (w.balancedCourse ? mobHomeX(p, row, width) >= 0 : p.w >= 26 && !p.broken);
+          });
         }
       }
-      if (gap < M.gap) continue;
     }
+    if (homes && !homes.length) continue;
     var lastR = w.lastMobRow[k] != null ? w.lastMobRow[k] : w.rowN - 35;
     var age = Math.max(1, w.rowN - lastR);
     var wt = 1 + Math.min(5, age / 14);
     if (m < from + 450) wt *= 1.65;
     if (M.plat) wt *= 2.2; /* platform mobs get fewer chances (need a wide solid platform), so weight them up */
-    elig.push({ kind: k, wt: wt });
+    elig.push({ kind: k, wt: wt, homes: homes });
     totalW += wt;
   }
-  if (!elig.length) return false;
-  var pick = r() * totalW, kind = elig[0].kind;
+  if (!elig.length) return null;
+  var pick = r() * totalW, chosen = elig[0];
   for (var ei = 0; ei < elig.length; ei++) {
     pick -= elig[ei].wt;
-    if (pick <= 0) { kind = elig[ei].kind; break; }
+    if (pick <= 0) { chosen = elig[ei]; break; }
   }
+  var kind = chosen.kind;
   var M2 = MOBS[kind];
   w.lastMobRow[kind] = w.rowN;
+  var home = chosen.homes && chosen.homes[Math.floor(r() * chosen.homes.length)];
+  if (home && w.balancedCourse) widenMobHome(home, row, M2);
   if (M2.b === "snake") {
-    var hangs = snakeHangs(w, row, M2);
-    if (!hangs.length) return false;
-    var hs = hangs[Math.floor(r() * hangs.length)];
-    var slots = snakeSlots(w, hs, M2);
-    if (!slots.length) return false;
+    var slots = snakeSlots(w, home, M2);
+    if (!slots.length) return null;
     var sx = slots[Math.floor(r() * slots.length)];
-    var room = spaceBelow(w, hs, sx, M2.w);
+    var room = spaceBelow(w, home, sx, M2.w);
     var hangLen = Math.min(M2.gap || 32, Math.max(16, room - M2.h - 6));
-    if (room < hangLen + SNAKE_HEAD_DRAW_H) return false;
-    var ty = hangTop(hs);
+    if (room < hangLen + SNAKE_HEAD_DRAW_H) return null;
+    var ty = hangTop(home);
     var hangX = sx - (SNAKE_HEAD_ART_X - 32) * SNAKE_DRAW_SCALE;
     var mo = mkMob(kind, sx, ty + SNAKE_HEAD_ART_Y * SNAKE_DRAW_SCALE, d, {
-      home: hs, hangLen: hangLen, topY: ty, botY: ty + hangLen, hangX: hangX,
-      minX: hs.x, maxX: hs.x + hs.w - M2.w
+      home: home, hangLen: hangLen, topY: ty, botY: ty + hangLen, hangX: hangX,
+      minX: home.x, maxX: home.x + home.w - M2.w
     });
     placeSnakeHead(mo);
     addWorldMob(w, mo);
-    return true;
+    return mo;
   }
   if (M2.plat) {
+    var pad = w.balancedCourse ? MOB_HOME_PAD : 0;
+    var minX = home.x + pad, maxX = home.x + home.w - M2.w - pad;
+    var px: number, vx = 0;
     if (kind === "trash") {
-      var homesT = trashHomes(w, row, M2);
-      if (!homesT.length) return false;
-      var tp = homesT[Math.floor(r() * homesT.length)];
-      var tx: number;
-      if (canWalkPastTrash(tp, M2)) {
-        /* Park the can at one end so the other side stays a landable strip. */
-        tx = r() < 0.5 ? tp.x + 1 : tp.x + tp.w - M2.w - 1;
-        tx = clamp(tx, tp.x, tp.x + tp.w - M2.w);
-      } else tx = tp.x + randInt(r, 1, Math.max(1, tp.w - M2.w - 1));
-      addWorldMob(w, mkMob(kind, tx, tp.y - M2.h, d, {
-        home: tp, minX: tp.x, maxX: tp.x + tp.w - M2.w, vx: 0,
-        jT: randInt(r, 30, 100), shootT: randInt(r, 50, 150), dir: 1, t: randInt(r, 0, 100)
-      }));
-      return true;
+      px = canWalkPastTrash(home, M2)
+        ? clamp(r() < 0.5 ? minX + 1 : maxX - 1, minX, maxX)
+        : minX + randInt(r, 1, Math.max(1, maxX - minX - 1));
+    } else {
+      px = minX + randInt(r, 1, Math.max(1, maxX - minX - 1));
+      var wsp = (M2.sp || 0) * (0.85 + d * 0.6);
+      vx = r() < 0.5 ? -wsp : wsp;
     }
-    var homes = row.filter(function (p: any) { return isPerm(p.type) && p.type !== "bounce" && !p.spring && p.w >= 26 && !p.broken; });
-    if (!homes.length) return false;
-    var pl = homes[Math.floor(r() * homes.length)];
-    var px = pl.x + randInt(r, 1, Math.max(1, pl.w - M2.w - 1));
-    var wsp = (M2.sp || 0) * (0.85 + d * 0.6);
-    addWorldMob(w, mkMob(kind, px, pl.y - M2.h, d, {
-      home: pl, minX: pl.x, maxX: pl.x + pl.w - M2.w, vx: r() < 0.5 ? -wsp : wsp,
-      jT: randInt(r, 30, 100), shootT: randInt(r, 50, 150), dir: r() < 0.5 ? -1 : 1, t: randInt(r, 0, 100)
-    }));
-    return true;
+    var standing = mkMob(kind, px, home.y - M2.h, d, {
+      home: home, homePad: pad, minX: minX, maxX: maxX, vx: vx,
+      jT: randInt(r, 30, 100), shootT: randInt(r, 50, 150), dir: kind === "trash" || r() >= 0.5 ? 1 : -1, t: randInt(r, 0, 100)
+    });
+    addWorldMob(w, standing);
+    return standing;
   }
   var my = Math.round(y - gap / 2 - M2.h / 2);
   var mx = randInt(r, 6, LW - M2.w - 6);
@@ -393,8 +459,9 @@ function spawnMob(w: any, row: any[], y: number, gap: number, m: number, d: numb
     w.lastWindY = my;
   }
   if (M2.b === "comet") { ex.cT = randInt(r, 20, 90); }
-  addWorldMob(w, mkMob(kind, mx, my, d, ex));
-  return true;
+  var flying = mkMob(kind, mx, my, d, ex);
+  addWorldMob(w, flying);
+  return flying;
 }
 function addPickup(w: any, kind: "coin" | "item", pickup: any) {
   if (kind === "coin") pickup.seq = w.coinSeq++;
@@ -422,7 +489,9 @@ function placeSingleCoin(w: any, row: any[], y: number, rng: () => number) {
   addPickup(w, "coin", { x: Math.round(pl.x + pl.w / 2 - 3), y: y - 13, taken: false });
 }
 function genRow(w: any) {
-  var r = w.rng, y = w.nextY, m = -y / PX_PER_M, d = difficulty(m);
+  var r = w.rng, y = w.nextY, m = -y / PX_PER_M;
+  var d = difficulty(w.balancedCourse ? Math.min(m, DIFFICULTY_CAP_M) : m);
+  var from = w.reachFrom;
   var spec = mapInfo(w.map).special;
   var row: any[] = [];
   var rowId = w.rowN++;
@@ -497,9 +566,8 @@ function genRow(w: any) {
   w.lastKind = isMove ? "move" : "static";
   for (var j = 0; j < row.length; j++) w.platforms.push(stampPlat(w, row[j]));
 
-  /* Gap vs height. Soften the opening (min ~0.34 JUMP_H); from 300 m the values
-     are identical to v0.54 (gT = m/700, 0.42–0.78 / 0.58–0.94). */
-  var gT = clamp((m + 90 * h059) / 700, 0, 1);
+  /* Soften the opening and leave late jumps some margin below the jump apex. */
+  var gT = clamp((m + 90 * h059) / 700, 0, w.balancedCourse ? 0.68 : 1);
   var minG054 = Math.max(ROW_SEP, Math.floor(JUMP_H * lerp(0.42, 0.78, gT)));
   var maxG054 = Math.min(GAP_CAP, Math.floor(JUMP_H * lerp(0.58, 0.94, gT)));
   var minG: number, maxG: number;
@@ -547,6 +615,8 @@ function genRow(w: any) {
   }
   /* Safety platforms are added after coins so they do not change the coin rows. */
   ensureReach(w, row, y);
+  if (w.balancedCourse && mob && mob.home) addMobBypass(w, row, mob.home, from);
+  rememberSnakeTerrain(w, row, y);
   w.reachGap = gap;
   w.nextY -= gap;
 }
@@ -591,12 +661,12 @@ function stampRunMode(w: any) {
   if (!w) return;
   w.runMode = classifyRunMode(w.players);
 }
-function createWorld(seed: number, mode: string, humanKind: number, humanLook: any, mapId?: string) {
+function createWorld(seed: number, mode: string, humanKind: number, humanLook: any, mapId?: string, generation = WORLD_GEN) {
   var w: any = {
     seed: seed >>> 0, rng: mulberry32(seed >>> 0), coinRng: mulberry32(seed ^ 0x8428ac37), mode: mode, map: mapInfo(mapId || "city").id,
     platforms: [], monsters: [], bullets: [], coins: [], items: [], particles: [], abilityShots: [],
     nextY: -24, rowN: 1, platSeq: 0, coinSeq: 0, itemSeq: 0, netBreaks: {}, lastKind: "", lastMobRow: {}, lastWindY: null, cameraY: -LH + 70, tick: 0, shake: 0,
-    reachFrom: [{ x: 8, w: LW - 16 }], reachGap: 24,
+    reachFrom: [{ x: 8, w: LW - 16 }], reachGap: 24, balancedCourse: generation === WORLD_GEN,
     phase: "play", players: [], finishWait: 0, activeTicks: 0, runCoins: 0, bonusCoins: 0, paid: false, freezeMobT: 0, toast: "", toastT: 0, nextBonusM: 0, fallWarn: 0, liftWarn: 0, warnSfxT: 0
   };
   w.nextBonusM = randInt(w.rng, 160, 240);
@@ -623,6 +693,10 @@ function createWorld(seed: number, mode: string, humanKind: number, humanLook: a
     startRow.push(sp);
   }
   w.reachFrom = startRow.map(function (pl: any) { return { x: pl.x, w: pl.w }; });
+  if (w.balancedCourse && w.map === "jungle") {
+    w.snakeTerrain = [];
+    rememberSnakeTerrain(w, startRow, 0);
+  }
   var xs = mode === "squad" ? [74, 22, 124, 48] : [Math.round(LW / 2) - 6];
   w.players.push(newPlayer(0, humanKind, humanLook, xs[0], false));
   if (mode === "squad") {

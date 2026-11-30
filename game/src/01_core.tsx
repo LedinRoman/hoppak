@@ -86,6 +86,7 @@ var STEP = 1 / 50; /* slowed in v0.1.1, keep */
 var ROW_SEP = 28; /* min vertical distance between platform rows */
 var GAP_CAP = Math.floor(JUMP_H - 6); /* hard max gap, ~75 px: still one-jump reachable */
 var X_SEP = 10; /* min horizontal gap between platforms of one row */
+var WORLD_GEN = "1.0.5";
 var INK = "#0c0818";
 
 var C: any = {

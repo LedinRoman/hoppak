@@ -110,10 +110,10 @@ function rankedAbility(world: any, bot: any, hazards: any[], skill: number, thre
 }
 
 type RankedSimSeat = { pid: number; slot: number; kind: number; bot: boolean; rankedBotId?: number };
-export function rankedBots(seed: number, map: string, width: number, tier: number, seats: RankedSimSeat[]) {
+export function rankedBots(seed: number, map: string, width: number, tier: number, seats: RankedSimSeat[], generation = WORLD_GEN) {
   LW = width;
   LH = 346;
-  const world = createWorld(seed, 'solo', 0, makeLook(0, 'base', 'none'), map);
+  const world = createWorld(seed, 'solo', 0, makeLook(0, 'base', 'none'), map, generation);
   world.net = true;
   world.netRanked = true;
   world.pickupEvents = [];

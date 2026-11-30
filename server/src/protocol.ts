@@ -28,7 +28,8 @@
  *
  * Server -> client
  *   room    { code, instance, you, token, host, phase, map, lw, round, players: PlayerInfo[] }
- *   start   { round, seed, map, lw, at, players: PlayerInfo[] }   `at` = server ms when the run begins
+ *   hello   { v, s, g }  current generator `g` when supported
+ *   start   { round, seed, map, lw, at, g, players: PlayerInfo[] }  `g` is the room's seeded terrain version
  *   snap    { ts, s: [pid, x, y, vx, vy, f, a, m, ps][] }          20 Hz while phase = play
  *   ev      { pid, e, ... }
  *   results { round, ranking: { pid, name, kind, m, place }[] }
@@ -41,6 +42,8 @@
  * A bot does not open a socket, so the generation check on join is unchanged.
  */
 export const PROTOCOL_VERSION = 1;
+export const WORLD_GEN = '1.0.5';
+export const LEGACY_RANKED_GEN = '1.0.4';
 /** Shared online break platforms come back after this many milliseconds. */
 export const BREAK_RESTORE_MS = 2500;
 export const MAX_PLAYERS = 4;

@@ -1007,7 +1007,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     phase = "play"; fieldLocked = false; resize();
     var s = seed != null ? seed : ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
     world = createWorld(s, mode, training ? 0 : save.char, training ? makeLook(0, "base", "none") : lookNow(),
-      mapId || (mode === "squad" ? lobbyMap : save.bg));
+      mapId || (mode === "squad" ? lobbyMap : save.bg), netInfo ? netInfo.g || "" : WORLD_GEN);
     world.training = training;
     if (netInfo) NET.attachWorld(world, netInfo);
     var mi = mapIdx(world.map);
