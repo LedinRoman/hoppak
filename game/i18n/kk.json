@@ -1,4 +1,6 @@
 {
+  "league.next_cut": "Келесі ойыншы шығатын уақыт",
+  "league.match_end": "Матчтың аяқталуы",
   "daily.refresh_in": "Жаңаруға {time} қалды",
   "daily.title": "Күнделікті тапсырмалар",
   "daily.claim": "Алу",

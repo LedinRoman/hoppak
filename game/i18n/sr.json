@@ -1,4 +1,6 @@
 {
+  "league.next_cut": "До испадања",
+  "league.match_end": "До краја меча",
   "daily.refresh_in": "Обнова за {time}",
   "daily.title": "Дневни задаци",
   "daily.claim": "Преузми",

@@ -4,10 +4,11 @@ import { randomUUID } from 'crypto';
 import { DataSource, EntityManager } from 'typeorm';
 import { MAP_IDS } from './limits';
 import { displayName } from './display-name';
-import { pickRankedBots, type RankedBot, type RankedBotResult, rankedBotRoster } from '../ranked-bots';
-import { leagueBots, moveLeagueBots, storedLeagueBots, type LeagueBot } from './ranked-bot-leagues';
+import { pickRankedBots, type RankedBot, type RankedBotResult, rankedBotCount, rankedBotRoster } from '../ranked-bots';
+import { leagueBots, moveLeagueBots, type LeagueBot } from './ranked-bot-leagues';
 import {
-  RANKED_BOARD_PLACES, RANKED_CYCLE_MS, RANKED_GROUP_CAP, RANKED_PROMOTION,
+  RANKED_BOARD_PLACES, RANKED_CYCLE_MS, RANKED_DEMOTION, RANKED_GROUP_CAP,
+  RANKED_MINIMUMS, RANKED_POINT_STEP, RANKED_PROMOTION,
   RANKED_SEATS, RANKED_TICKETS, RANKED_THRESHOLDS, RANKED_TIERS, rankedMovement, rankedPoints,
 } from '../ranked-rules';
 
@@ -99,6 +100,34 @@ export class RankedService {
     }
   }
 
+  private async groupStandings<T extends { rating: number }>(em: EntityManager, members: T[], bots: LeagueBot[], tier: number) {
+    const slots = standings(members, bots, tier);
+    const botSlots = slots.flatMap(slot => 'bot' in slot ? [slot] : []);
+    if (!botSlots.length) return slots;
+
+    const promotionPlaces = Math.floor(slots.length * RANKED_PROMOTION[tier]);
+    const demotionPlaces = Math.floor(slots.length * RANKED_DEMOTION[tier]);
+    const strongest = botSlots[0].bot;
+    const weakest = botSlots[botSlots.length - 1].bot;
+    const adjustments = new Map<number, number>();
+    if (promotionPlaces && !botSlots.some(slot => slot.nextTier > tier)) {
+      const cutoff = slots[promotionPlaces - 1].rating;
+      const rating = cutoff + (strongest.rating === cutoff && botSlots[0].place <= promotionPlaces ? 0 : RANKED_POINT_STEP);
+      adjustments.set(strongest.id, Math.max(RANKED_MINIMUMS[tier + 1], rating));
+    }
+    // A lone bot can only move in one direction. In intermediate leagues it fills the promotion zone first.
+    if (demotionPlaces && (!promotionPlaces || weakest.id !== strongest.id) &&
+      !botSlots.some(slot => slot.nextTier < tier)) {
+      adjustments.set(weakest.id, slots[slots.length - demotionPlaces].rating - RANKED_POINT_STEP);
+    }
+    if (!adjustments.size) return slots;
+
+    await em.query(`UPDATE ranked_bot bot SET rating = next.rating
+      FROM unnest($1::int[], $2::int[]) AS next(id, rating) WHERE bot.id = next.id`,
+    [[...adjustments.keys()], [...adjustments.values()]]);
+    return standings(members, bots.map(bot => ({ ...bot, rating: adjustments.get(bot.id) ?? bot.rating })), tier);
+  }
+
   private pruneInactive(em: EntityManager, id: string | null = null): Promise<LeagueGroup[]> {
     return em.query(`WITH inactive AS (
       SELECT member.player_id FROM ranked_player member JOIN player p ON p.id = member.player_id
@@ -150,19 +179,19 @@ export class RankedService {
     }
     const movers: { id: string; tier: number; origin: LeagueGroup }[] = [];
     const botMoves: { bot: LeagueBot; tier: number }[] = [];
+    const changed: LeagueGroup[] = [];
     for (const { tier, group_no, members } of groups.values()) {
       let bots: LeagueBot[] = [];
-      if (time.seed !== null) {
-        bots = members.length ? await leagueBots(em, time.seed, tier, group_no, members.length)
-          : await storedLeagueBots(em, tier, group_no);
-      }
-      for (const slot of standings(members, bots, tier)) {
+      if (time.seed !== null) bots = await leagueBots(em, time.seed, tier, group_no, members.length);
+      for (const slot of await this.groupStandings(em, members, bots, tier)) {
         if (slot.nextTier === tier) continue;
         if ('member' in slot) movers.push({ id: slot.member.player_id, tier: slot.nextTier, origin: { tier, group_no } });
-        else botMoves.push({ bot: slot.bot, tier: slot.nextTier });
+        else {
+          botMoves.push({ bot: slot.bot, tier: slot.nextTier });
+          changed.push({ tier, group_no });
+        }
       }
     }
-    const changed: LeagueGroup[] = [];
     if (movers.length) {
       const ids = movers.map(row => row.id);
       const capacity = await this.counts(em, ids);
@@ -172,7 +201,9 @@ export class RankedService {
         FROM unnest($1::uuid[], $2::smallint[], $3::int[]) AS move(id, tier, group_no)
         WHERE member.player_id = move.id`, [ids, movers.map(row => row.tier), destinations]);
     }
-    if (time.seed !== null && botMoves.length) await moveLeagueBots(em, time.seed, botMoves, await this.counts(em));
+    if (time.seed !== null && botMoves.length) {
+      changed.push(...await moveLeagueBots(em, time.seed, botMoves, await this.counts(em)));
+    }
     await this.syncBotGroups(em, time.seed, changed);
     await em.query('UPDATE ranked_player SET cycle_matches = 0, cycle_wins = 0, cycle_places = 0 WHERE cycle_matches > 0');
     await em.query('UPDATE ranked_cycle SET number = $1 WHERE singleton', [time.current]);
@@ -239,7 +270,7 @@ export class RankedService {
         WHERE tier = $1 AND group_no = $2 AND p.merged_into IS NULL
         ORDER BY ${STANDINGS_ORDER}`, [member.tier, member.group_no]);
       const bots = time.seed === null ? [] : await leagueBots(em, time.seed, member.tier, member.group_no, rows.length);
-      const entries = standings(rows, bots, member.tier).map(slot => {
+      const entries = (await this.groupStandings(em, rows, bots, member.tier)).map(slot => {
         const entry = { place: slot.place, rating: slot.rating, movement: slot.nextTier - member.tier };
         if ('bot' in slot) return { ...entry, name: slot.bot.name, matches: 0, me: false, bot: true };
         const row = slot.member;
@@ -343,6 +374,28 @@ export class RankedService {
           SELECT id, group_no, $3 FROM unnest($1::uuid[], $2::int[]) AS new_players(id, group_no)
           ON CONFLICT DO NOTHING`, [accounts.map(row => row.id), groups, time.day]);
         await this.syncBotGroups(em, time.seed, [...new Set(groups)].map(group_no => ({ tier: 0, group_no })));
+      }
+      const seed = time.seed;
+      if (seed !== null) {
+        // Keep a group with both bot positions available even if the first group is full.
+        const counts = await this.counts(em);
+        const tiers = [...RANKED_TIERS.keys()];
+        const groups = tiers.map(tier => {
+          const needed = Number(RANKED_PROMOTION[tier] > 0) + Number(RANKED_DEMOTION[tier] > 0);
+          let group = 1;
+          while (rankedBotCount(seed, tier, group, counts.get(`${tier}:${group}`) ?? 0) < needed) group++;
+          return group;
+        });
+        const members: { tier: number; rating: number }[] = await em.query(`
+          SELECT member.tier, member.rating FROM ranked_player member JOIN player p ON p.id = member.player_id
+          JOIN unnest($1::smallint[], $2::int[]) AS wanted(tier, group_no)
+          ON member.tier = wanted.tier AND member.group_no = wanted.group_no
+          WHERE p.merged_into IS NULL ORDER BY member.tier, ${STANDINGS_ORDER}`, [tiers, groups]);
+        for (const tier of tiers) {
+          const rows = members.filter(row => row.tier === tier);
+          const bots = await leagueBots(em, seed, tier, groups[tier], rows.length);
+          await this.groupStandings(em, rows, bots, tier);
+        }
       }
       return time;
     });

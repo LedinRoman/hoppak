@@ -37,7 +37,6 @@ export async function leagueBots(em: EntityManager, seed: number, tier: number, 
 }
 
 export async function moveLeagueBots(em: EntityManager, seed: number, moves: { bot: LeagueBot; tier: number }[], people: Map<string, number>) {
-  if (!moves.length) return;
   const ids = moves.map(move => move.bot.id);
   const fills: { tier: number; group_no: number; seats: number }[] = await em.query('SELECT tier, group_no, seats FROM ranked_group_occupancy');
   const capacity = new Map(fills.map(row => [`${row.tier}:${row.group_no}`, row.seats]));
@@ -77,4 +76,5 @@ export async function moveLeagueBots(em: EntityManager, seed: number, moves: { b
   await em.query(`UPDATE ranked_bot bot SET tier = next.tier, group_no = next.group_no
     FROM unnest($1::int[], $2::smallint[], $3::int[]) AS next(id, tier, group_no) WHERE bot.id = next.id`,
   [ids, moves.map(move => move.tier), groups]);
+  return moves.map((move, i) => ({ tier: move.tier, group_no: groups[i] }));
 }

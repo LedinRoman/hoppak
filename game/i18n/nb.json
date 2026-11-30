@@ -1,4 +1,6 @@
 {
+  "league.next_cut": "Neste utslagning",
+  "league.match_end": "Kampslutt",
   "daily.refresh_in": "Nye oppdrag om {time}",
   "daily.title": "Dagens oppdrag",
   "daily.claim": "Hent",

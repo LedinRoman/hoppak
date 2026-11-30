@@ -110,7 +110,8 @@ function socket(account) {
   const populated = await status(players[0]);
   assert.deepEqual(populated.entries.slice(0, RANKED_BOARD_PLACES).map(entry => entry.place), [1, 2, 3, 4, 5]);
   assert.equal(populated.entries.length, RANKED_BOARD_PLACES + 1);
-  assert.ok(populated.entries.slice(0, RANKED_BOARD_PLACES).every(entry => entry.bot && !entry.movement));
+  assert.ok(populated.entries.slice(0, RANKED_BOARD_PLACES).every(entry => entry.bot));
+  assert.ok(populated.entries.some(entry => entry.bot && entry.movement === 1));
   assert.ok(populated.entries.every(entry => entry.rating % RANKED_POINT_STEP === 0));
   assert.ok(populated.entries[RANKED_BOARD_PLACES].me && populated.entries[RANKED_BOARD_PLACES].place > RANKED_BOARD_PLACES);
   assert.deepEqual(populated.demotions, []);
@@ -127,6 +128,7 @@ function socket(account) {
   const starts = await Promise.all(clients.map(client => client.wait('start')));
   assert.ok(starts.every(s => s.at <= Date.now()), 'full ranked matches are playable as soon as start arrives');
   assert.ok(starts.every(s => s.players.length === 4 && s.players.every(p => !p.bot) && s.ranked.endsAt - s.at === 120000));
+  assert.ok(starts.every(s => s.ranked.nextCutAt - s.at === 2 * RANKED_CUT_MS));
   assert.deepEqual(new Set(views.map(view => view.code)).size, 1);
   assert.equal((await status(players[0])).tickets, 9);
   const stranger = socket(locked);
@@ -143,7 +145,9 @@ function socket(account) {
   assert.deepEqual(room.ranked.dead, []);
   clients[3].send('ev', { e: 'dead', why: 'fall', m: 999999 });
   clients[3].send('leave', {});
-  assert.equal((await clients[0].wait('ev', e => e.pid === views[3].you && e.e === 'dead')).why, 'fall');
+  const fall = await clients[0].wait('ev', e => e.pid === views[3].you && e.e === 'dead');
+  assert.equal(fall.why, 'fall');
+  assert.equal(fall.nextCutAt, start + 3 * RANKED_CUT_MS);
   await clients[3].wait('ranked_rating');
   assert.equal((await status(players[3])).rating, 990);
   assert.equal(room.phase, 'play');
@@ -152,7 +156,9 @@ function socket(account) {
   assert.deepEqual(room.ranked.dead, [views[3].you]);
   assert.equal(room.ranked.cutAt, firstCut + RANKED_CUT_MS);
   rooms.stepRanked(room, firstCut + RANKED_CUT_MS);
-  assert.equal((await clients[0].wait('ev', e => e.pid === views[2].you && e.e === 'dead')).why, 'ranked_cut');
+  const cut = await clients[0].wait('ev', e => e.pid === views[2].you && e.e === 'dead');
+  assert.equal(cut.why, 'ranked_cut');
+  assert.equal(cut.nextCutAt, starts[0].ranked.endsAt);
   rooms.stepRanked(room, start + 4 * RANKED_CUT_MS);
   const result = await clients[0].wait('results');
   assert.deepEqual(result.ranking.map(row => [row.pid, row.points]), views.map((v, i) => [v.you, [25, 10, -5, -10][i]]));
@@ -246,6 +252,15 @@ function socket(account) {
   ) INSERT INTO player_presence (player_id, last_seen_at) SELECT player_id, now() - interval '16 days' FROM aged`);
   await ranks.maintain();
   assert.deepEqual((await pool.query('SELECT count(*)::int AS count FROM ranked_bot WHERE tier = 0 AND group_no = 1')).rows, [{ count: 1 }]);
+  const botGroups = (await pool.query(`SELECT tier, count(*)::int AS bots, max(rating) AS highest, min(rating) AS lowest
+    FROM ranked_bot GROUP BY tier ORDER BY tier`)).rows;
+  assert.equal(botGroups.length, RANKED_MINIMUMS.length);
+  for (const group of botGroups) {
+    const minimum = RANKED_MINIMUMS[group.tier];
+    const next = RANKED_MINIMUMS[group.tier + 1];
+    if (next !== undefined) assert.ok(group.highest >= next);
+    if (group.tier > 0) assert.ok(group.bots >= 2 && group.lowest < minimum);
+  }
   const promotable = await Promise.all(Array.from({ length: 5 }, () => player()));
   await Promise.all(promotable.map(status));
   for (let i = 0; i < promotable.length; i++) {
@@ -280,6 +295,8 @@ function socket(account) {
   const forecast = await status(viewer);
   assert.deepEqual(forecast.entries.slice(0, RANKED_BOARD_PLACES).map(entry => [entry.rating, entry.movement]),
     [[1370, 1], [1365, 1], [1360, 1], [1355, 1], [1350, 1]]);
+  const promotedForecast = forecast.entries.find(entry => entry.bot && entry.movement === 1);
+  assert.ok(promotedForecast && promotedForecast.rating >= RANKED_MINIMUMS[2]);
   assert.equal(forecast.demotions.length, RANKED_BOARD_PLACES);
   assert.ok(forecast.demotions.every(entry => entry.movement === -1));
   assert.ok(forecast.demotions.some(entry => entry.bot));
@@ -291,11 +308,14 @@ function socket(account) {
   assert.deepEqual(inactive.demotions.map(({ matches, ...entry }) => entry), forecast.demotions.map(({ matches, ...entry }) => entry));
   const [demotedBot] = (await pool.query(`SELECT id, name, rating FROM ranked_bot WHERE tier = 1 AND group_no = 120
     ORDER BY rating, id DESC LIMIT 1`)).rows;
+  const [risingBot] = (await pool.query('SELECT id FROM ranked_bot WHERE tier = 1 AND group_no = 120 AND name = $1',
+    [promotedForecast.name])).rows;
   await pool.query('UPDATE ranked_cycle SET number = number - 1');
   assert.equal((await status(viewer)).tier, 'wood');
   assert.equal((await pool.query('SELECT tier FROM ranked_player WHERE rating = 1370')).rows[0].tier, 2);
   assert.deepEqual((await pool.query('SELECT id, name, tier, rating FROM ranked_bot WHERE id = $1', [demotedBot.id])).rows,
     [{ ...demotedBot, tier: 0 }]);
+  assert.equal((await pool.query('SELECT tier FROM ranked_bot WHERE id = $1', [risingBot.id])).rows[0].tier, 2);
   console.log('PASS last five visible demotions and matching cycle movement even with zero matches');
 
   const [oldAccount, activeAccount] = await Promise.all([player(), player()]);

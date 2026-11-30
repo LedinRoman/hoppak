@@ -1,4 +1,6 @@
 {
+  "league.next_cut": "Prochaine élimination",
+  "league.match_end": "Fin de la partie",
   "daily.refresh_in": "Renouvellement dans {time}",
   "daily.refresh_in": "Renouvellement dans {time}",
   "daily.title": "Quêtes du jour",

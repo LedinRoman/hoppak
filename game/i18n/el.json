@@ -1,4 +1,6 @@
 {
+  "league.next_cut": "Επόμενος αποκλεισμός",
+  "league.match_end": "Λήξη αγώνα",
   "daily.refresh_in": "Ανανέωση σε {time}",
   "daily.refresh_in": "Ανανέωση σε {time}",
   "daily.title": "Ημερήσιες αποστολές",

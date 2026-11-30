@@ -1,4 +1,6 @@
 {
+  "league.next_cut": "คัดออกครั้งถัดไป",
+  "league.match_end": "จบการแข่งขัน",
   "daily.refresh_in": "รีเซ็ตใน {time}",
   "daily.title": "ภารกิจรายวัน",
   "daily.claim": "รับรางวัล",

@@ -1,4 +1,6 @@
 {
+  "league.next_cut": "Næste eliminering",
+  "league.match_end": "Kampens slutning",
   "daily.refresh_in": "Nye opgaver om {time}",
   "daily.refresh_in": "Nye opgaver om {time}",
   "daily.title": "Dagens opgaver",

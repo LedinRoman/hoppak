@@ -1,4 +1,6 @@
 {
+  "league.next_cut": "До отпадане",
+  "league.match_end": "До края",
   "daily.refresh_in": "Обновяване след {time}",
   "daily.refresh_in": "Обновяване след {time}",
   "daily.title": "Дневни задачи",

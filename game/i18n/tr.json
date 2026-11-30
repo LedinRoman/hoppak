@@ -1,4 +1,6 @@
 {
+  "league.next_cut": "Sonraki eleme",
+  "league.match_end": "Maç sonu",
   "daily.refresh_in": "Yenilenmeye {time} kaldı",
   "daily.title": "Günlük görevler",
   "daily.claim": "Al",

@@ -1,4 +1,6 @@
 {
+  "league.next_cut": "ДО ВЫБЫВАНИЯ",
+  "league.match_end": "ДО ФИНИША",
   "daily.refresh_in": "Обновление через {time}",
   "daily.title": "Дейлики",
   "daily.claim": "Забрать",

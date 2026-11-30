@@ -1,4 +1,6 @@
 {
+  "league.next_cut": "距下次淘汰",
+  "league.match_end": "距比赛结束",
   "daily.refresh_in": "距离刷新 {time}",
   "daily.title": "每日任务",
   "daily.claim": "领取",

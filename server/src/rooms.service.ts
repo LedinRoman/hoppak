@@ -337,8 +337,13 @@ export class RoomsService implements OnModuleDestroy {
     this.log.log(`room ${r.code}: round ${r.round} started, seed ${r.seed}, map ${r.map}, ${r.players.length} players`);
   }
   startView(r: Room) {
-    const ranked = r.ranked && { id: r.ranked.id, tier: r.ranked.tier, endsAt: r.ranked.endsAt };
+    const ranked = r.ranked && { id: r.ranked.id, tier: r.ranked.tier, endsAt: r.ranked.endsAt, nextCutAt: this.nextRankedCut(r, r.ranked) };
     return { round: r.round, seed: r.seed, map: r.map, lw: r.lw, at: r.startAt, players: r.players.map((q) => this.info(q)), ranked };
+  }
+
+  private nextRankedCut(r: Room, ranked: NonNullable<Room['ranked']>) {
+    const next = r.startAt + (ranked.dead.length + 2) * RANKED_CUT_MS;
+    return Math.min(ranked.endsAt, Math.max(ranked.cutAt, next));
   }
 
   /* ---------- in-run relay ---------- */
@@ -472,7 +477,7 @@ export class RoomsService implements OnModuleDestroy {
         this.send(socket, 'ranked_rating', {});
       }).catch(error => this.log.error(error));
     }
-    this.broadcast(r, 'ev', { pid: p.pid, e: 'dead', m: p.m, why });
+    this.broadcast(r, 'ev', { pid: p.pid, e: 'dead', m: p.m, why, nextCutAt: this.nextRankedCut(r, ranked) });
   }
 
   private stepRanked(r: Room, now = Date.now()) {

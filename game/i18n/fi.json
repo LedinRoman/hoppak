@@ -1,4 +1,6 @@
 {
+  "league.next_cut": "Seuraava pudotus",
+  "league.match_end": "Ottelun loppu",
   "daily.refresh_in": "Uudet tehtävät {time} kuluttua",
   "daily.refresh_in": "Uudet tehtävät {time} kuluttua",
   "daily.title": "Päivätehtävät",

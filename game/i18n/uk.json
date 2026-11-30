@@ -1,4 +1,6 @@
 {
+  "league.next_cut": "ДО ВИБУВАННЯ",
+  "league.match_end": "ДО ФІНІШУ",
   "daily.refresh_in": "Оновлення через {time}",
   "daily.title": "Щоденні завдання",
   "daily.claim": "Забрати",

@@ -1,4 +1,6 @@
 {
+  "league.next_cut": "Bis zum Ausscheiden",
+  "league.match_end": "Bis zum Matchende",
   "daily.refresh_in": "Neue Aufgaben in {time}",
   "daily.refresh_in": "Neue Aufgaben in {time}",
   "daily.title": "Tagesaufgaben",
