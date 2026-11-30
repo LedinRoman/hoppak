@@ -4338,9 +4338,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     /* Place-card heroes: keep scale 1, pin feet resPad above the card bottom so the sprite sits fully inside with padding. */
     var resPad = 3;
     var resRow = Math.max(33, Math.ceil(resVis + resPad * 2)), resStep = resRow + 3;
-    const progress: any[] = world.dailyProgress || [];
-    const progressRows = progress.map(task => typeLines(dailyTitle(task), "S", 140));
-    const dailyHeight = progress.length ? 15 + progressRows.reduce((total, lines) => total + lines.length * 8 + 11, 0) : 0;
+    const dailyProgress: any[] = world.dailyProgress || [];
+    const progressRows = dailyProgress.map(task => typeLines(dailyTitle(task), "S", 140));
+    const dailyHeight = dailyProgress.length ? 15 + progressRows.reduce((total, lines) => total + lines.length * 8 + 11, 0) : 0;
     var full = list.length * (squad ? Math.max(28, resStep) : resStep) + (whyCount ? 18 + whyExtra : 0) + (hasGoal ? (met ? 26 : 32) : 0) + (note ? 72 : 60) + (evN ? (13 + evN * 11 + 6) : 0) + 16 + (nh ? 26 : 0);
     var limitY = btnY - (world.netRanked ? 21 : 4) - (dailyHeight ? dailyHeight + 4 : 0);
     var compact = full > limitY - y0;
@@ -4473,7 +4473,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       pushRes("daily:progress", x, y, 152, dailyHeight);
       drawText(ctx, t("daily.title"), LW / 2, y + 4, TYPECOL.mint, TYPE.M, "center", 140);
       y += 15;
-      progress.forEach((task, i) => {
+      dailyProgress.forEach((task, i) => {
         for (const line of progressRows[i]) {
           drawTiny(ctx, line, x + 6, y, TYPECOL.primary, "left");
           y += 8;
