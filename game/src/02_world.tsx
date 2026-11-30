@@ -1109,31 +1109,15 @@ function abilityTargets(w: any, p: any, cam: number) {
   var bottom = cam + (p.isBot ? LH : viewY1());
   return w.monsters.filter((mo: any) => isTargetableMob(mo) && mobInView(mo, top, bottom));
 }
-function hitWithAbilityShot(w: any, p: any, mo: any, kind: "shuriken" | "magic", delay = 0) {
-  var x = p.x + PW / 2, y = p.y + PH / 2;
-  var targetX = mo.x + mo.w / 2, dy = mo.y + mo.h / 2 - y;
-  var dx: number;
-  if (kind === "shuriken") {
-    var left = NINJA_WALL_WIDTH, right = LW - left - 1;
-    x = clamp(x, left, right);
-    // Aim at the visible copy of an edge mob and travel directly between the walls.
-    dx = clamp(mod(targetX, LW), left, right) - x;
-  } else dx = wrapDx(targetX - x);
-  var distance = Math.hypot(dx, dy);
-  var duration = kind === "shuriken" ? 2 * clamp(Math.ceil(distance / 14), 6, 15) : clamp(Math.ceil(distance / 18), 3, 9);
-  var linger = kind === "shuriken" ? 5 : 0;
-  w.abilityShots.push({ x, y, dx, dy, kind, duration, linger, tick: w.tick + delay });
-  killMob(w, mo, p, true, true, kind === "shuriken" ? delay + duration : 0);
-}
-function mageArrivalShot(w: any, p: any) {
-  var cam = Math.min(p.camY, p.y - LH * 0.42);
-  var nearest: any = null, minDistance = Infinity;
-  for (var mo of abilityTargets(w, p, cam)) {
-    var dx = wrapDx(mo.x + mo.w / 2 - p.x - PW / 2), dy = mo.y + mo.h / 2 - p.y - PH / 2;
-    var distance = dx * dx + dy * dy;
-    if (distance < minDistance) { nearest = mo; minDistance = distance; }
-  }
-  if (nearest) hitWithAbilityShot(w, p, nearest, "magic");
+function throwShuriken(w: any, p: any, mo: any, delay: number) {
+  var left = NINJA_WALL_WIDTH, right = LW - left - 1;
+  var x = clamp(p.x + PW / 2, left, right), y = p.y + PH / 2;
+  // Aim at the visible copy of an edge mob and travel directly between the walls.
+  var dx = clamp(mod(mo.x + mo.w / 2, LW), left, right) - x;
+  var dy = mo.y + mo.h / 2 - y;
+  var duration = 2 * clamp(Math.ceil(Math.hypot(dx, dy) / 14), 6, 15);
+  w.abilityShots.push({ x, y, dx, dy, duration, linger: 5, tick: w.tick + delay });
+  killMob(w, mo, p, true, true, delay + duration);
 }
 /* Pirate hook: take the highest visible mob above the hero, then try platforms. */
 function hookTarget(w: any, p: any) {
@@ -1268,7 +1252,7 @@ function useAbility(w: any, p: any) {
     p.wallT = 300; p.wall = 0;
     spawnParts(w, p.x + 6, p.y + 8, 10, "#d82a2a", 2, 0, 1);
     var targets = abilityTargets(w, p, p.camY + (p.isBot ? 0 : VIEW_SHIFT));
-    targets.forEach(function (mo, i) { hitWithAbilityShot(w, p, mo, "shuriken", i % 3); });
+    targets.forEach(function (mo, i) { throwShuriken(w, p, mo, i % 3); });
   }
   else if (H.ab === "dash") { p.vy = Math.min(p.vy, -6.6); p.vx = clamp(p.vx + p.face * 1.6, -MAX_VX * 1.3, MAX_VX * 1.3); p.dashT = 14; p.grabT = 0; spawnParts(w, p.x + 6, p.y + PH, 12, "#7ad8ff", 2.4, 0.08, 2); }
   else if (H.ab === "dome" || H.ab === "shield") { giveBonus(w, p, "shield", true); }
@@ -1605,7 +1589,6 @@ function tickWorld(w: any, inputs: any) {
       p.poundT = 0; p.teleFx = 18; p.invT = Math.max(p.invT, 20);
       landOn(w, p, landing);
       p.maxH = Math.max(p.maxH, -landing.y);
-      mageArrivalShot(w, p);
       spawnParts(w, p.x + 6, p.y + 8, 16, "#e8c8ff", 2.6, 0, 2);
       continue;
     }

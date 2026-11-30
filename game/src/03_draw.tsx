@@ -1140,22 +1140,12 @@ function drawAbilityShot(ctx: Ctx, shot: any, cam: number, tick: number) {
   if (age < 0) return;
   var x = Math.round(shot.x + shot.dx * t), y = Math.round(shot.y + shot.dy * t - cam);
   if (y < viewY0() - 7 || y > viewY1() + 7) return;
-  if (shot.kind === "shuriken") {
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(NINJA_WALL_WIDTH, viewY0(), LW - NINJA_WALL_WIDTH * 2, viewY1() - viewY0());
-    ctx.clip();
-    drawShuriken(ctx, shot, cam, age, t, x, y);
-    ctx.restore();
-    return;
-  }
-  x = mod(x, LW);
-  var color = "#d987ff";
-  var tail = Math.max(0, t - 0.12);
-  rect(ctx, mod(Math.round(shot.x + shot.dx * tail), LW), Math.round(shot.y + shot.dy * tail - cam), 2, 2, color);
-  rect(ctx, x - 2, y, 5, 1, color);
-  rect(ctx, x, y - 2, 1, 5, color);
-  rect(ctx, x, y, 1, 1, "#fff4ff");
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(NINJA_WALL_WIDTH, viewY0(), LW - NINJA_WALL_WIDTH * 2, viewY1() - viewY0());
+  ctx.clip();
+  drawShuriken(ctx, shot, cam, age, t, x, y);
+  ctx.restore();
 }
 function drawBullet(ctx: Ctx, b: any, cam: number) {
   var y = Math.round(b.y - cam), x = Math.round(b.x);
