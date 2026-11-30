@@ -1111,7 +1111,14 @@ function abilityTargets(w: any, p: any, cam: number) {
 }
 function hitWithAbilityShot(w: any, p: any, mo: any, kind: "shuriken" | "magic", delay = 0) {
   var x = p.x + PW / 2, y = p.y + PH / 2;
-  var dx = wrapDx(mo.x + mo.w / 2 - x), dy = mo.y + mo.h / 2 - y;
+  var targetX = mo.x + mo.w / 2, dy = mo.y + mo.h / 2 - y;
+  var dx: number;
+  if (kind === "shuriken") {
+    var left = NINJA_WALL_WIDTH, right = LW - left - 1;
+    x = clamp(x, left, right);
+    // Aim at the visible copy of an edge mob and travel directly between the walls.
+    dx = clamp(mod(targetX, LW), left, right) - x;
+  } else dx = wrapDx(targetX - x);
   var distance = Math.hypot(dx, dy);
   var duration = kind === "shuriken" ? clamp(Math.ceil(distance / 14), 6, 15) : clamp(Math.ceil(distance / 18), 3, 9);
   var linger = kind === "shuriken" ? 5 : 0;

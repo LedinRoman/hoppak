@@ -36,6 +36,7 @@ var PX_PER_M = 8;
 /* Online and bots. Fixed: the staging slider is gone. */
 var REMOTE_ALPHA = 0.84;
 var PW = 12;
+var NINJA_WALL_WIDTH = 8;
 var PH = 16;
 /* Contact with mobs and their projectiles uses a 10×24 box anchored to the feet.
    PW×PH still controls wrapping, landing, and the sprite anchor. */
