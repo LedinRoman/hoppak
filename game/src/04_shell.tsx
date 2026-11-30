@@ -64,7 +64,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var showProf = false;
   var runStats: any = null, runStatsOwner = "";
   var boardMap = 0, boardPage = 0, boardRequest = 0, boardLoading = false, boardOwner = "", boardData: any = null;
-  var dailyRows: any[] = [], dailyIndex = 0, dailyBusy = false, dailyOwner = "", dailyRequest = 0, dailyExpires = 0;
+  var dailyRows: any[] = [], dailyBusy = false, dailyClaiming: number | null = null, dailyOwner = "", dailyRequest = 0, dailyExpires = 0;
   var leagueData: any = null, leagueOwner = "", leagueLoading = false, leagueError = "", leagueRefreshAt = 0;
   var leagueRows: any[] = [], leagueRefreshPending = false;
   var leagueScroll = 0, leagueScrollMax = 0, leagueListTop = 0, leagueListBottom = 0;
@@ -1121,15 +1121,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (id === "ency:league-retry") { loadLeagueThresholds(); return; }
     if (id.indexOf("ency:card:") === 0) { var ei = parseInt(id.slice(10), 10); if (!isNaN(ei)) encyCard = ei; return; }
     if (id === "daily") {
-      phase = "daily"; dailyIndex = 0; dailyRows = []; refreshDaily(); return;
+      phase = "daily"; dailyRows = []; refreshDaily(); return;
     }
     if (phase === "daily" && id === "daily:reload") { refreshDaily(); return; }
-    if (phase === "daily" && id === "daily:claim") {
-      const task = dailyRows[dailyIndex];
+    if (phase === "daily" && id.startsWith("daily:claim:")) {
+      const task = dailyRows.find(row => id === "daily:claim:" + row.day + ":" + row.id);
       if (!dailyBusy && task && !task.claimed && task.progress >= task.target) refreshDaily({ day: task.day, id: task.id });
       return;
     }
-    if (phase === "daily" && id.startsWith("daily:slot:")) { dailyIndex = Number(id.slice(11)); return; }
     if (id === "tab:leagues") {
       if (campaignComplete()) openLeague();
       else say(t('league.campaign_required'));
@@ -1642,7 +1641,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   async function refreshDaily(claim?: { day: string; id: number }) {
     const request = ++dailyRequest, owner = profileOwner();
-    dailyOwner = owner; dailyBusy = true; dailyExpires = 0;
+    dailyOwner = owner; dailyBusy = true; dailyClaiming = claim?.id ?? null; dailyExpires = 0;
     try {
       const res = await PROFILE.dailyTasks(claim);
       if (request !== dailyRequest || phase !== "daily" || owner !== profileOwner()) return;
@@ -1651,7 +1650,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     } catch (_e) {
       if (request === dailyRequest) dailyRows = [];
     } finally {
-      if (request === dailyRequest) dailyBusy = false;
+      if (request === dailyRequest) { dailyBusy = false; dailyClaiming = null; }
     }
   }
 
@@ -1676,29 +1675,43 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (dailyOwner !== profileOwner() || (dailyExpires && Date.now() >= dailyExpires)) {
       dailyRows = []; refreshDaily();
     }
-    const task = dailyRows[dailyIndex];
-    if (!task) {
+    if (!dailyRows.length) {
       drawText(ctx, dailyBusy ? "…" : t("shop.unavailable_short"), LW / 2, y + 10, TYPECOL.muted, TYPE.M, "center");
       if (!dailyBusy) btn("daily:reload", x + 26, y + 25, 100, 22, C.navy, t("common.retry"));
       return;
     }
-    dailyRows.forEach((row, i) => {
-      btn("daily:slot:" + i, x + i * 52, y, 48, 19, dailyIndex === i ? C.mint : C.navy,
-        String(i + 1), dailyIndex === i ? TYPECOL.ink : TYPECOL.primary);
+    const left = x + 8, right = x + width - 8;
+    const titles = dailyRows.map(dailyTitle);
+    function layout(role: string) {
+      const lineH = typeH(role) + 4;
+      const rows = titles.map(title => typeLines(title, role, right - left));
+      const heights = rows.map(lines => lines.length * lineH + (role === "M" ? 42 : 38));
+      return { role, lineH, rows, heights, height: heights.reduce((a, b) => a + b, 0) };
+    }
+    let list = layout("M");
+    if (list.height > backY - y - 4) list = layout("S");
+    box(ctx, x, y, width, list.height, C.navy, C.cream);
+    dailyRows.forEach((task, i) => {
+      const h = list.heights[i], bottom = y + h;
+      if (i) rect(ctx, left, y, right - left, 1, "#51415f");
+      markBox("daily:task:" + task.id, x, y, width, h);
+      list.rows[i].forEach((line, j) => uiText(ctx, line, left, y + 6 + j * list.lineH, TYPECOL.primary, list.role));
+      const actionY = bottom - 20, statsY = actionY - 10;
+      uiText(ctx, task.progress + " / " + task.target, left, statsY, TYPECOL.muted, "M");
+      coinsLabel(right, statsY, task.reward_coins, "right");
+      const complete = task.progress >= task.target;
+      const barW = complete ? 66 : right - left;
+      rect(ctx, left, actionY + 7, barW, 3, "#534567");
+      rect(ctx, left, actionY + 7, Math.round(barW * task.progress / task.target), 3, C.mint);
+      if (task.claimed) {
+        drawText(ctx, t("daily.claimed"), right, actionY + 4, TYPECOL.mint, TYPE.M, "right", 64);
+      } else if (complete) {
+        btn("daily:claim:" + task.day + ":" + task.id, right - 65, actionY, 65, 16,
+          dailyBusy ? "#534567" : C.mint, dailyClaiming === task.id ? "…" : t("daily.claim"),
+          dailyBusy ? TYPECOL.primary : TYPECOL.ink);
+      }
+      y = bottom;
     });
-    y += 24;
-    const lines = typeLines(dailyTitle(task), "M", width - 16);
-    const cardH = 50 + lines.length * 10;
-    box(ctx, x, y, width, cardH, C.navy, C.cream);
-    lines.forEach((line, i) => uiText(ctx, line, x + 8, y + 8 + i * 10, TYPECOL.primary, "M"));
-    const barY = y + cardH - 29, barW = width - 16;
-    ctx.fillStyle = "#332947"; ctx.fillRect(x + 8, barY, barW, 4);
-    ctx.fillStyle = C.mint; ctx.fillRect(x + 8, barY, Math.round(barW * task.progress / task.target), 4);
-    uiText(ctx, task.progress + " / " + task.target, x + 8, barY + 12, TYPECOL.primary, "M");
-    coinsLabel(x + width - 8, barY + 12, task.reward_coins, "right");
-    if (task.claimed) uiText(ctx, t("daily.claimed"), LW / 2, y + cardH + 9, TYPECOL.mint, "M", "center");
-    else if (task.progress >= task.target) btn("daily:claim", x, y + cardH + 4, width, 20, C.mint,
-      dailyBusy ? "…" : t("daily.claim"), TYPECOL.ink);
   }
   function loadLeaderboard() {
     if (boardMap && !mapOpen(boardMap - 1)) boardMap = boardPage = 0;
