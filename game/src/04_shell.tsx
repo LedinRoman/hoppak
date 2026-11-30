@@ -86,14 +86,13 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     xpInLevel: number; xpForNextLevel: number | null };
   type Career = CareerProgress & {
     rewards: (CareerReward & { status: "claimed" | "available" | "locked" })[];
-    badges: string[];
   };
   let career: Career | null = null, careerOwner = "", careerRequest = 0, careerLoading = false;
   let careerClaiming: number | null = null, careerError = "", careerReturn = "menu", careerReturnProfile = false;
   let careerScroll = 0;
   let careerList: { x: number; y: number; width: number; height: number; max: number; thumb: number } | null = null;
   let careerDrag: { pointer: number; y: number; start: number; moved: boolean; scrollbar: boolean } | null = null;
-  const careerRowHeight = 26, profileBadgesHeight = 39;
+  const careerRowHeight = 26;
   var boardMap = 0, boardPage = 0, boardRequest = 0, boardLoading = false, boardOwner = "", boardData: any = null;
   var dailyRows: any[] = [], dailyBusy = false, dailyClaiming: string | null = null, dailyOwner = "", dailyRequest = 0, dailyExpires = 0;
   var dailyClaimError: { key: string; until: number } | null = null;
@@ -1890,35 +1889,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
   }
 
-  function drawBadge(x: number, y: number, tier: string, earned: boolean) {
-    const theme = leagueThemes[tier];
-    if (!theme) return;
-    box(ctx, x, y, 8, 8, earned ? theme.base : C.navy, earned ? theme.accent : TYPECOL.muted);
-    if (earned) {
-      rect(ctx, x + 2, y + 4, 2, 1, theme.accent);
-      rect(ctx, x + 3, y + 5, 1, 1, theme.accent);
-      rect(ctx, x + 4, y + 4, 1, 1, theme.accent);
-      rect(ctx, x + 5, y + 3, 1, 1, theme.accent);
-    }
-  }
-
-  function drawProfileBadges(x: number, y: number) {
-    const badges = careerForOwner()?.badges;
-    const tiers = Object.keys(leagueThemes);
-    box(ctx, x, y, 136, profileBadgesHeight, "#211b36", "#5a4a72");
-    markBox("profile:league-badges", x, y, 136, profileBadgesHeight);
-    drawTiny(ctx, t("progression.badges"), x + 5, y + 4, TYPECOL.primary, "left", 98);
-    drawTiny(ctx, badges ? badges.length + "/" + tiers.length : "…",
-      x + 131, y + 4, TYPECOL.accent, "right");
-    tiers.forEach((tier, i) => {
-      const bx = x + 5 + (i % 3) * 43, by = y + 14 + Math.floor(i / 3) * 12;
-      const earned = badges?.includes(tier) ?? false;
-      drawBadge(bx, by, tier, earned);
-      drawTiny(ctx, t("league." + tier), bx + 10, by + 1,
-        earned ? leagueThemes[tier].accent : TYPECOL.muted, "left", 32);
-    });
-  }
-
   function drawProfileCareer(progress: CareerProgress, x: number, y: number) {
     const level = t("progression.level", { n: progress.level });
     const label = t("progression.title") + " " + level;
@@ -2030,7 +2000,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var webLogin = !linked && webLoginAvailable();
     var webLogout = linked && webLogoutAvailable();
     const progress = profileCareer();
-    var h = (linked ? 162 : 174) + (webLogin || webLogout ? 22 : 0) + (progress ? 46 + profileBadgesHeight : 0);
+    var h = (linked ? 162 : 174) + (webLogin || webLogout ? 22 : 0) + (progress ? 46 : 0);
     var y = Math.min(Math.max(belowBand(), menuTop() + 28, 70), Math.max(belowBand(), viewY1() - h - 5));
     addHit("prof:card", x, y, 152, h);
     box(ctx, x, y, 152, h, C.navy, C.cream);
@@ -2070,10 +2040,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       drawText(ctx, measures[i][0], x + 13, rowY, TYPECOL.primary, TYPE.M, "left");
       drawText(ctx, measures[i][1], x + 139, rowY, i === 1 ? TYPECOL.accent : C.mint, TYPE.M, "right");
     }
-    if (progress) {
-      drawProfileCareer(progress, x + 8, sy + 40);
-      drawProfileBadges(x + 8, sy + 89);
-    }
+    if (progress) drawProfileCareer(progress, x + 8, sy + 40);
     btn("prof:leaderboard", x + 8, y + h - (webLogin || webLogout ? 60 : 40), 136, 16, C.navy, t('leaderboard.title'));
     if (webLogin) btn("prof:login", x + 8, y + h - 40, 136, 16, C.gold, t('profile.login_telegram'));
     if (webLogout) btn("prof:logout", x + 8, y + h - 40, 136, 16, C.navy, t('profile.logout'));
