@@ -453,5 +453,11 @@
   "ency.blurb.map.space": "Anti-gravity pads secara singkat mengurangi gravitas setelah melompat.",
   "ency.page_count": "{from}–{to} / {total}",
   "hero.ninja.shurikens": "Lempar shuriken ke semua musuh di layar. Menempel di dinding 6 dtk. Jeda 8 dtk mulai setelah dinding hilang.",
-  "hero.mage.magic_arrow": "Teleport ke platform aman 40–50 m di atas. Panah ajaib mengenai musuh terdekat. Isi dengan enam koin."
+  "hero.mage.magic_arrow": "Teleport ke platform aman 40–50 m di atas. Panah ajaib mengenai musuh terdekat. Isi dengan enam koin.",
+  "settings.tutorial": "Tutorial",
+  "feedback.title": "Beri masukan",
+  "feedback.placeholder": "Saya senang mendengar komentar Anda",
+  "feedback.send": "Kirim",
+  "feedback.sent": "Terima kasih atas masukan Anda!",
+  "feedback.error": "Tidak dapat mengirim. Coba lagi."
 }

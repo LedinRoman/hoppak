@@ -457,5 +457,11 @@
   "ency.blurb.map.space": "Raskauden vastaiset padit lyhyesti vähentävät painovoimaa hyppyn jälkeen.",
   "ency.page_count": "{from}–{to} / {total}",
   "hero.ninja.shurikens": "Heittää shurikenit kaikkiin ruudulla näkyviin vihollisiin. Tarttuu seiniin 6 sekunniksi. 8 sekunnin lataus alkaa seinien kadottua.",
-  "hero.mage.magic_arrow": "Siirtyy turvalliselle tasolle 40–50 m ylemmäs. Taikanuoli osuu lähimpään viholliseen. Lataukseen tarvitaan kuusi kolikkoa."
+  "hero.mage.magic_arrow": "Siirtyy turvalliselle tasolle 40–50 m ylemmäs. Taikanuoli osuu lähimpään viholliseen. Lataukseen tarvitaan kuusi kolikkoa.",
+  "settings.tutorial": "Opastus",
+  "feedback.title": "Anna palautetta",
+  "feedback.placeholder": "Kuulen mielelläni kommenttisi",
+  "feedback.send": "Lähetä",
+  "feedback.sent": "Kiitos palautteestasi!",
+  "feedback.error": "Lähetys epäonnistui. Yritä uudelleen."
 }

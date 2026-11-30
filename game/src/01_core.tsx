@@ -687,8 +687,8 @@ var audioCtx: any = null, sfxOn = true, vibOn = true, sfxVol = 0.8, musicOn = tr
 var masterVol = 0.8, audioOn = true;
 var audioUnlocked = false, audioExt = "";
 var AUDIO_OUTPUT_GAIN = 0.8;
-/* Relative loudness. Jump and the results tick fire constantly, so they stay quieter than a coin. */
-var SFX_GAIN: any = { jump: 0.32, coin: 0.7, bonus: 0.75, shield: 0.7, death: 0.8, warn: 0.5, deny: 0.48, tick: 0.22, hit: 0.6 };
+/* Targets before the master slider. Balance decoded MP3 and Ogg to the same level. */
+var SFX_PEAK: Record<string, number> = { jump: 0.11, coin: 0.13, bonus: 0.16, shield: 0.17, death: 0.19, warn: 0.14, deny: 0.10, tick: 0.07, hit: 0.15 };
 /* Track id -> files. Add a row here, then a row in MUSIC_CUES, to bring in another loop. */
 var MUSIC_TRACKS: any = {
   hush: { ogg: "audio/hush.ogg", mp3: "audio/hush.mp3" }
@@ -703,6 +703,7 @@ var musicBuf: any = {}, musicLoading: any = {};
 var audioProbe: any = { sfxToMaster: false, musicToMaster: false };
 
 var sfxBuf: any = {}, sfxLoading: any = {}, sfxLive: any[] = [];
+var sfxGain: Record<string, number> = {};
 var sfxStat: any = { calls: {}, sources: {} };
 var SFX_CAP = 6;
 function ensureCtx() {
@@ -737,8 +738,15 @@ function ensureMusicGain() {
   if (!ctx || !m) return null;
   if (!musicGain) {
     musicGain = ctx.createGain();
-    musicGain.gain.value = 1;
-    musicGain.connect(m);
+    musicGain.gain.value = 0.85;
+    var compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.value = -18;
+    compressor.knee.value = 12;
+    compressor.ratio.value = 2.5;
+    compressor.attack.value = 0.02;
+    compressor.release.value = 0.25;
+    musicGain.connect(compressor);
+    compressor.connect(m);
     audioProbe.musicToMaster = true;
   }
   return musicGain;
@@ -752,6 +760,12 @@ function loadSfx(kind: string) {
     if (!r.ok) throw 0;
     return r.arrayBuffer();
   }).then(function (b: any) { return ctx.decodeAudioData(b); }).then(function (buf: any) {
+    var peak = 0;
+    for (var channel = 0; channel < buf.numberOfChannels; channel++) {
+      var samples = buf.getChannelData(channel);
+      for (var i = 0; i < samples.length; i++) peak = Math.max(peak, Math.abs(samples[i]));
+    }
+    sfxGain[kind] = peak ? Math.min(2, (SFX_PEAK[kind] ?? 0.13) / peak) : 0;
     sfxBuf[kind] = buf;
     sfxLoading[kind] = 0;
   }).catch(function () { sfxLoading[kind] = 0; });
@@ -833,7 +847,7 @@ function hopSfx(kind: string) {
     var node = ctx.createBufferSource();
     var g = ctx.createGain();
     node.buffer = buf;
-    var vol = clamp(SFX_GAIN[kind] != null ? SFX_GAIN[kind] : 0.5, 0, 1);
+    var vol = sfxGain[kind];
     g.gain.setValueAtTime(Math.max(0.0001, vol), now);
     node.connect(g); g.connect(ensureMaster() || ctx.destination);
     if (masterGain) audioProbe.sfxToMaster = true;
@@ -843,7 +857,7 @@ function hopSfx(kind: string) {
   } catch (_e2) { beepFallback(kind); }
 }
 function beepFallback(kind: string) {
-  if (kind === "jump") beep(200, 0.045, 0.045, "sine", 40);
+  if (kind === "jump") beep(200, 0.045, 0.085, "sine", 40);
   else if (kind === "coin") { beep(880, 0.04, 0.05, "square"); beep(1170, 0.06, 0.04, "square"); }
   else if (kind === "bonus" || kind === "shield") beep(520, 0.06, 0.06, "triangle", 200);
   else if (kind === "hit") beep(140, 0.1, 0.08, "sawtooth", -80);

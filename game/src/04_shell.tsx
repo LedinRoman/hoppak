@@ -53,6 +53,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var encyScrollMax = 0;
   var encyDrag: any = null;
   var showSet = false;
+  var feedbackDialog: HTMLDialogElement | null = null;
   var languageOptions = Object.entries(GAME_I18N_LANGUAGES);
   var languageRowH = 22;
   var languageListH = 132;
@@ -1075,7 +1076,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     return tutorial && (tutorial.retry || tutorial.lesson < 0 || tutorial.lesson >= TUTORIAL_STEPS.length);
   }
   function tutorialAction(id: string) {
-    if (id === "tutorial:open" && stagingBuild() && phase === "menu") {
+    if (id === "tutorial:open" && stagingBuild() && phase === "menu" && showSet) {
+      showSet = false;
       showTutorialLesson(-1);
     } else if (tutorial && id === "tutorial:next" && tutorialModal()) {
       showTutorialLesson(tutorial.retry ? tutorial.lesson : 0);
@@ -1156,6 +1158,19 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       return;
     }
     if (id.startsWith("tutorial:")) { tutorialAction(id); return; }
+    if (id === "set:feedback" && phase === "menu" && showSet) {
+      if (feedbackDialog?.open) return;
+      feedbackDialog = createFeedbackDialog();
+      var dialog = feedbackDialog;
+      dialog.addEventListener("close", function () {
+        dialog.remove();
+        if (feedbackDialog === dialog) feedbackDialog = null;
+        if (running) canvas.focus();
+      }, { once: true });
+      document.body.append(dialog);
+      dialog.showModal();
+      return;
+    }
     if (bonusPicker) {
       var picker = bonusPicker;
       if (id === "bonus:cancel") bonusPicker = null;
@@ -1520,6 +1535,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     pressId = null;
   }
   function onKey(e: any, down: boolean) {
+    if (feedbackDialog?.open) return;
     var k = e.key;
     if (sessionNote) {
       if (down && !e.repeat && (k === "Enter" || k === " ")) activate("session:takeover");
@@ -2451,9 +2467,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     lastHop = { where: "menu", hop: hop, room: L.hopRoom, sc: L.heroSc, k: L.heroK, h: L.heroH, platY: platY, budget: platY - (L.tagBot + 2), platW: mPlatW };
     markBox("hero", LW / 2 - 18, platY - hop - L.heroH, 36, L.heroH);
     markBox("plat", mPlatX, platY, mPlatW, mPlatH);
-    var withTutorial = stagingBuild();
-    var pickW = withTutorial ? 94 : 120;
-    var pickX = withTutorial ? x : x + Math.round((152 - pickW) / 2);
+    var pickW = 120;
+    var pickX = x + Math.round((152 - pickW) / 2);
     var pickSt = pressId === "hero:menu" ? "pressed" : "idle";
     addHit("hero:menu", pickX, L.pickY, pickW, L.pickH);
     markBox("hero:menu", pickX, L.pickY, pickW, L.pickH);
@@ -2462,7 +2477,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     /* Glyph is 7 px; floor so leftover pad sits below and the label is not stuck to the bottom edge. */
     drawText(ctx, t('menu.choose_hero'), pickX + pickW / 2, L.pickY + Math.floor((L.pickH - 7) / 2) + (pickSt === "pressed" ? 1 : 0), TYPECOL.primary, TYPE.M, "center", pickW - 6);
-    if (withTutorial) btn("tutorial:open", x + 98, L.pickY, 54, L.pickH, C.navy, tutorialCopy().title);
     var playSt = pressId === "start" ? "pressed" : "idle";
     addHit("start", x, L.playY, 152, L.playH);
     markBox("start", x, L.playY, 152, L.playH);
@@ -2551,7 +2565,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       screenLay = [];
       dimView(ctx, "rgba(8,6,20,0.62)");
       var py0 = contentTop();
-      var setH = 214;
+      var tutorialOption = stagingBuild();
+      var setH = tutorialOption ? 262 : 238;
       box(ctx, x, py0, 152, setH, C.navy, C.cream);
       markBox("settings", x, py0, 152, setH);
       drawText(ctx, t('settings.title'), LW / 2, py0 + 6, TYPECOL.accent, TYPE.M, "center");
@@ -2570,8 +2585,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       btn("set:gesture:swipe", x + 8, py0 + 130, 67, 20, swipeOn ? C.mint : C.navy, t('settings.swipe_up'), swipeOn ? TYPECOL.ink : TYPECOL.primary);
       btn("set:gesture:doubleTap", x + 77, py0 + 130, 67, 20, swipeOn ? C.navy : C.mint, t('settings.double_tap'), swipeOn ? TYPECOL.primary : TYPECOL.ink);
       btn("set:prof", x + 8, py0 + 154, 136, 20, "#1a1430", t('profile.title'), TYPECOL.primary);
-      btn("set", x + 26, py0 + 178, 100, 16, C.navy, t('common.close'));
-      uiText(ctx, buildVersionText(), LW / 2, py0 + 200, TYPECOL.muted, "S", "center");
+      var optionY = py0 + 178;
+      if (tutorialOption) {
+        btn("tutorial:open", x + 8, optionY, 136, 20, C.navy, t('settings.tutorial'));
+        optionY += 24;
+      }
+      btn("set:feedback", x + 8, optionY, 136, 20, C.navy, t('feedback.title'));
+      btn("set", x + 26, optionY + 24, 100, 16, C.navy, t('common.close'));
+      uiText(ctx, buildVersionText(), LW / 2, optionY + 46, TYPECOL.muted, "S", "center");
     }
     drawFlash();
   }
@@ -4812,8 +4833,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       ensureCtx();
       if (audioOn && masterVol > 0) {
         var id = musicCur || musicCue(phase === "play" ? "play" : "menu", (save && save.bg) || "city");
-        musicCur = "";
-        stopMusic();
         hopMusic(id);
       } else applyMaster();
     }
@@ -4945,7 +4964,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var onCtx = function (e: any) { e.preventDefault(); };
   var onKD = function (e: any) { onKey(e, true); };
   var onKU = function (e: any) { onKey(e, false); };
-  var noScroll = function (e: any) { e.preventDefault(); };
+  var noScroll = function (e: any) { if (!feedbackDialog?.contains(e.target)) e.preventDefault(); };
   function onListWheel(e: any) {
     if (languageOpen) {
       e.preventDefault();
@@ -4994,6 +5013,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   return {
     destroy: function () {
       running = false;
+      feedbackDialog?.remove();
       clearInterval(socialPoll);
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", resize);

@@ -460,5 +460,11 @@
   "ency.blurb.map.space": "Les pattes anti-gravité réduisent brièvement la gravité après un saut.",
   "ency.page_count": "{from}–{to} / {total}",
   "hero.ninja.shurikens": "Lance des shurikens sur tous les ennemis à l’écran. S’accroche aux murs 6 s. La recharge de 8 s commence quand les murs disparaissent.",
-  "hero.mage.magic_arrow": "Se téléporte sur une plateforme sûre 40–50 m plus haut. Une flèche magique atteint l’ennemi le plus proche. Se charge avec six pièces."
+  "hero.mage.magic_arrow": "Se téléporte sur une plateforme sûre 40–50 m plus haut. Une flèche magique atteint l’ennemi le plus proche. Se charge avec six pièces.",
+  "settings.tutorial": "Tutoriel",
+  "feedback.title": "Donner mon avis",
+  "feedback.placeholder": "Je serai ravi de lire vos commentaires",
+  "feedback.send": "Envoyer",
+  "feedback.sent": "Merci pour votre avis !",
+  "feedback.error": "L’envoi a échoué. Réessayez."
 }

@@ -86,6 +86,14 @@ export class ProfileController {
     return { ok: true, stats: await this.profiles.runStats(player) };
   }
 
+  @Post('profile/feedback')
+  async feedback(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { message?: unknown; requestId?: unknown }) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    await this.profiles.saveFeedback(player.id, body?.message, body?.requestId);
+    return { ok: true };
+  }
+
   @Get('profile/leaderboard')
   @Header('Cache-Control', 'no-store')
   async leaderboard(@Req() req: Request, @Headers('authorization') auth?: string, @Query('map') map?: string) {

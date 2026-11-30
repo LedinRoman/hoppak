@@ -27,7 +27,7 @@ latest=$(docker exec hs-postgres sh -ec '
     -c "SELECT name FROM migrations ORDER BY id DESC LIMIT 1"
 ')
 case "$latest" in
-  StartBoostAndConsumablePurchases1795720000000|Coolant1795730000000|FriendsAndRunStats1795740000000|RankedLeagues1795750000000|RankedPointLosses1795760000000|RankedGroupsOfHundred1795770000000|RankedRatingStep1795780000000|RankedLeagueBots1795790000000|RankedGroupOccupancy1795800000000|PlayerEncyclopedia1795810000000|DailyTaskCatalog1795820000000|PlayerDailyTasks1795820100000|GameTranslationLocales1795830000000|DailyTaskRewards1795840000000|ScopedDailyTaskAssignments1795850000000|HeroAbilityTranslations1795860000000|DailyTaskTranslations1795870000000) ;;
+  StartBoostAndConsumablePurchases1795720000000|Coolant1795730000000|FriendsAndRunStats1795740000000|RankedLeagues1795750000000|RankedPointLosses1795760000000|RankedGroupsOfHundred1795770000000|RankedRatingStep1795780000000|RankedLeagueBots1795790000000|RankedGroupOccupancy1795800000000|PlayerEncyclopedia1795810000000|DailyTaskCatalog1795820000000|PlayerDailyTasks1795820100000|GameTranslationLocales1795830000000|DailyTaskRewards1795840000000|ScopedDailyTaskAssignments1795850000000|HeroAbilityTranslations1795860000000|DailyTaskTranslations1795870000000|PlayerFeedback1795880000000) ;;
   *) echo "Unexpected staging migration: $latest" >&2; exit 1 ;;
 esac
 
@@ -74,7 +74,9 @@ if "${compose[@]}" up -d --no-deps --no-build profile; then
   for _ in {1..30}; do
     if "${compose[@]}" exec -T profile node -e '
       const origin = "http://127.0.0.1:" + (process.env.PORT || 8787);
-      Promise.all(["stats", "social"].map(path => fetch(origin + "/api/profile/" + path)))
+      const checks = ["stats", "social"].map(path => fetch(origin + "/api/profile/" + path));
+      checks.push(fetch(origin + "/api/profile/feedback", { method: "POST" }));
+      Promise.all(checks)
         .then(responses => process.exit(responses.every(response => response.status === 401) ? 0 : 1))
         .catch(() => process.exit(1))
     ' </dev/null >/dev/null 2>&1; then

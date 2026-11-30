@@ -1798,7 +1798,7 @@ function tickWorld(w: any, inputs: any) {
     if (target < cp.camY) cp.camY = target;
     /* Pressure to climb: after ~7s without a new max height, the bottom edge creeps up.
        A climber resets stallT every jump. After ~15s idle the floor catches a camper. */
-    if (!cp.remote && w.tick > 80) {
+    if (!w.training && !cp.remote && w.tick > 80) {
       if (cp.maxH > (cp.stallH || 0) + 0.5) { cp.stallH = cp.maxH; cp.stallT = 0; }
       else cp.stallT = (cp.stallT || 0) + 1;
       if (cp.stallT > 350) cp.camY -= 0.28;

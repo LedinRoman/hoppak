@@ -460,5 +460,11 @@
   "ency.blurb.map.space": "Anti-gravitativni padovi kratko smanjuju gravitaciju nakon skoka.",
   "ency.page_count": "{from}–{to} / {total}",
   "hero.ninja.shurikens": "Baca shurikene na sve neprijatelje na zaslonu. Drži se za zidove 6 s. Hlađenje od 8 s počinje kad zidovi nestanu.",
-  "hero.mage.magic_arrow": "Teleportira se na sigurnu platformu 40–50 m više. Čarobna strijela pogađa najbližeg neprijatelja. Puni se sa šest novčića."
+  "hero.mage.magic_arrow": "Teleportira se na sigurnu platformu 40–50 m više. Čarobna strijela pogađa najbližeg neprijatelja. Puni se sa šest novčića.",
+  "settings.tutorial": "Upute",
+  "feedback.title": "Pošalji povratne informacije",
+  "feedback.placeholder": "Rado ću čuti vaše komentare",
+  "feedback.send": "Pošalji",
+  "feedback.sent": "Hvala na povratnim informacijama!",
+  "feedback.error": "Slanje nije uspjelo. Pokušajte ponovo."
 }

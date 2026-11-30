@@ -462,5 +462,11 @@
   "ency.blurb.map.space": "Płyta anty-gravity krótko zmniejsza ciężar po skoku.",
   "ency.page_count": "{from}–{to} / {total}",
   "hero.ninja.shurikens": "Rzuca shurikenami we wszystkich wrogów na ekranie. Trzyma się ścian przez 6 s. Odnowienie 8 s zaczyna się, gdy ściany znikną.",
-  "hero.mage.magic_arrow": "Teleportuje się na bezpieczną platformę 40–50 m wyżej. Magiczna strzała trafia najbliższego wroga. Ładuje się za sześć monet."
+  "hero.mage.magic_arrow": "Teleportuje się na bezpieczną platformę 40–50 m wyżej. Magiczna strzała trafia najbliższego wroga. Ładuje się za sześć monet.",
+  "settings.tutorial": "Samouczek",
+  "feedback.title": "Prześlij opinię",
+  "feedback.placeholder": "Chętnie poznam Twoje uwagi",
+  "feedback.send": "Wyślij",
+  "feedback.sent": "Dziękuję za opinię!",
+  "feedback.error": "Nie udało się wysłać. Spróbuj ponownie."
 }

@@ -457,5 +457,11 @@
   "ency.blurb.map.space": "ANTI-GRAVITY PADS BRIEFLY REDUCE GRAVITY AFTER A JUMP.",
   "ency.page_count": "{from}-{to} OF {total}",
   "hero.ninja.shurikens": "Throw shurikens at all enemies on screen. Cling to walls for 6 s. The 8 s cooldown starts when the walls vanish.",
-  "hero.mage.magic_arrow": "Teleport 40–50 m up to a safe platform. A magic arrow hits the nearest enemy. Charge with six coins."
+  "hero.mage.magic_arrow": "Teleport 40–50 m up to a safe platform. A magic arrow hits the nearest enemy. Charge with six coins.",
+  "settings.tutorial": "Tutorial",
+  "feedback.title": "Leave feedback",
+  "feedback.placeholder": "I'd love to hear your comments",
+  "feedback.send": "Send",
+  "feedback.sent": "Thanks for your feedback!",
+  "feedback.error": "Could not send your feedback. Try again."
 }

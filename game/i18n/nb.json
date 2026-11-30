@@ -456,5 +456,11 @@
   "ency.blurb.map.space": "Graviditetspadene reduserer kortvarig gravitasjon etter et hop.",
   "ency.page_count": "{from}–{to} / {total}",
   "hero.ninja.shurikens": "Kaster shuriken mot alle fiender på skjermen. Henger på vegger i 6 s. De 8 s med nedkjøling starter når veggene forsvinner.",
-  "hero.mage.magic_arrow": "Teleporterer 40–50 m opp til en trygg plattform. En magisk pil treffer nærmeste fiende. Lades med seks mynter."
+  "hero.mage.magic_arrow": "Teleporterer 40–50 m opp til en trygg plattform. En magisk pil treffer nærmeste fiende. Lades med seks mynter.",
+  "settings.tutorial": "Opplæring",
+  "feedback.title": "Gi tilbakemelding",
+  "feedback.placeholder": "Jeg vil gjerne høre hva du synes",
+  "feedback.send": "Send",
+  "feedback.sent": "Takk for tilbakemeldingen!",
+  "feedback.error": "Kunne ikke sende. Prøv igjen."
 }

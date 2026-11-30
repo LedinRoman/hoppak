@@ -453,5 +453,11 @@
   "ency.blurb.map.space": "무게 방지 패드는 점프 후 중력을 짧게 줄입니다.",
   "ency.page_count": "{from}–{to} / {total}",
   "hero.ninja.shurikens": "화면의 모든 적에게 수리검을 던집니다. 6초 동안 벽을 붙잡습니다. 벽이 사라진 뒤 8초의 재사용 대기시간이 시작됩니다.",
-  "hero.mage.magic_arrow": "40–50 m 위의 안전한 발판으로 순간이동합니다. 마법 화살로 가장 가까운 적을 공격합니다. 코인 6개로 충전합니다."
+  "hero.mage.magic_arrow": "40–50 m 위의 안전한 발판으로 순간이동합니다. 마법 화살로 가장 가까운 적을 공격합니다. 코인 6개로 충전합니다.",
+  "settings.tutorial": "튜토리얼",
+  "feedback.title": "의견 보내기",
+  "feedback.placeholder": "여러분의 의견을 듣고 싶어요",
+  "feedback.send": "보내기",
+  "feedback.sent": "의견을 보내 주셔서 감사합니다!",
+  "feedback.error": "보내지 못했습니다. 다시 시도해 주세요."
 }

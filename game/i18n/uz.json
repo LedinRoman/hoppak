@@ -456,5 +456,11 @@
   "ency.blurb.map.space": "Antigravitatsion platformalar sakrashdan soʻng tortish kuchini qisqa muddatga kamaytiradi.",
   "ency.page_count": "{from}–{to} / {total}",
   "hero.ninja.shurikens": "Ekrandagi barcha dushmanlarga shuriken otadi. Devorga 6 soniya yopishadi. Devor yoʻqolgach 8 soniyalik kutish boshlanadi.",
-  "hero.mage.magic_arrow": "40–50 m yuqoridagi xavfsiz platformaga oʻtadi. Sehrli oʻq eng yaqin dushmanga tegadi. Olti tanga bilan quvvatlanadi."
+  "hero.mage.magic_arrow": "40–50 m yuqoridagi xavfsiz platformaga oʻtadi. Sehrli oʻq eng yaqin dushmanga tegadi. Olti tanga bilan quvvatlanadi.",
+  "settings.tutorial": "Oʻrgatish",
+  "feedback.title": "Fikr bildirish",
+  "feedback.placeholder": "Izohlaringizni eshitishdan xursand boʻlaman",
+  "feedback.send": "Yuborish",
+  "feedback.sent": "Fikringiz uchun rahmat!",
+  "feedback.error": "Yuborib boʻlmadi. Qayta urinib koʻring."
 }

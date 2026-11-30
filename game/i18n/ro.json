@@ -459,5 +459,11 @@
   "ency.blurb.map.space": "Pădurea anti-gravitate reduce gravitația după o saltare.",
   "ency.page_count": "{from}–{to} / {total}",
   "hero.ninja.shurikens": "Aruncă shurikenuri în toți inamicii de pe ecran. Se prinde de pereți 6 s. Reîncărcarea de 8 s începe când pereții dispar.",
-  "hero.mage.magic_arrow": "Se teleportează pe o platformă sigură cu 40–50 m mai sus. O săgeată magică lovește inamicul cel mai apropiat. Se încarcă cu șase monede."
+  "hero.mage.magic_arrow": "Se teleportează pe o platformă sigură cu 40–50 m mai sus. O săgeată magică lovește inamicul cel mai apropiat. Se încarcă cu șase monede.",
+  "settings.tutorial": "Tutorial",
+  "feedback.title": "Trimite feedback",
+  "feedback.placeholder": "M-aș bucura să vă citesc comentariile",
+  "feedback.send": "Trimite",
+  "feedback.sent": "Mulțumesc pentru feedback!",
+  "feedback.error": "Mesajul nu a putut fi trimis. Încearcă din nou."
 }

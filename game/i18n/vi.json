@@ -453,5 +453,11 @@
   "ency.blurb.map.space": "Các gạch chống trọng lực giảm thiểu trọng lượng sau khi nhảy.",
   "ency.page_count": "{from}–{to} / {total}",
   "hero.ninja.shurikens": "Ném phi tiêu vào mọi kẻ địch trên màn hình. Bám tường 6 giây. Hồi chiêu 8 giây sau khi tường biến mất.",
-  "hero.mage.magic_arrow": "Dịch chuyển lên bệ an toàn cao hơn 40–50 m. Mũi tên phép đánh kẻ địch gần nhất. Nạp bằng sáu xu."
+  "hero.mage.magic_arrow": "Dịch chuyển lên bệ an toàn cao hơn 40–50 m. Mũi tên phép đánh kẻ địch gần nhất. Nạp bằng sáu xu.",
+  "settings.tutorial": "Hướng dẫn",
+  "feedback.title": "Gửi góp ý",
+  "feedback.placeholder": "Tôi rất muốn nghe ý kiến của bạn",
+  "feedback.send": "Gửi",
+  "feedback.sent": "Cảm ơn bạn đã góp ý!",
+  "feedback.error": "Không gửi được. Vui lòng thử lại."
 }

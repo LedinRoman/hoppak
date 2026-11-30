@@ -462,5 +462,11 @@
   "ency.blurb.map.space": "Anti-gravitné pady krátko znižujú gravitaciu po skoku.",
   "ency.page_count": "{from}–{to} / {total}",
   "hero.ninja.shurikens": "Hádže šurikeny na všetkých nepriateľov na obrazovke. Drží sa stien 6 s. Nabíjanie 8 s sa začne po zmiznutí stien.",
-  "hero.mage.magic_arrow": "Teleportuje sa na bezpečnú plošinu 40–50 m vyššie. Magický šíp zasiahne najbližšieho nepriateľa. Nabíja sa šiestimi mincami."
+  "hero.mage.magic_arrow": "Teleportuje sa na bezpečnú plošinu 40–50 m vyššie. Magický šíp zasiahne najbližšieho nepriateľa. Nabíja sa šiestimi mincami.",
+  "settings.tutorial": "Výučba",
+  "feedback.title": "Poslať spätnú väzbu",
+  "feedback.placeholder": "Rád si prečítam vaše komentáre",
+  "feedback.send": "Odoslať",
+  "feedback.sent": "Ďakujem za spätnú väzbu!",
+  "feedback.error": "Odoslanie zlyhalo. Skúste to znova."
 }

@@ -457,5 +457,11 @@
   "ency.blurb.map.space": "Anti-gravity pads kort reducerer gravitation efter et spring.",
   "ency.page_count": "{from}–{to} / {total}",
   "hero.ninja.shurikens": "Kaster shuriken mod alle fjender på skærmen. Holder fast i vægge i 6 sek. De 8 sekunders nedkøling starter, når væggene forsvinder.",
-  "hero.mage.magic_arrow": "Teleporterer 40–50 m op til en sikker platform. En magisk pil rammer den nærmeste fjende. Lader op med seks mønter."
+  "hero.mage.magic_arrow": "Teleporterer 40–50 m op til en sikker platform. En magisk pil rammer den nærmeste fjende. Lader op med seks mønter.",
+  "settings.tutorial": "Vejledning",
+  "feedback.title": "Giv feedback",
+  "feedback.placeholder": "Jeg vil gerne høre dine kommentarer",
+  "feedback.send": "Send",
+  "feedback.sent": "Tak for din feedback!",
+  "feedback.error": "Kunne ikke sende. Prøv igen."
 }

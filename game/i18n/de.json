@@ -457,5 +457,11 @@
   "ency.blurb.map.space": "Anti-Gravity Pads reduzieren kurz nach einem Sprung die Gravitation.",
   "ency.page_count": "{from}–{to} / {total}",
   "hero.ninja.shurikens": "Wirft Shuriken auf alle sichtbaren Gegner. Hält sich 6 s an Wänden fest. Die Abklingzeit von 8 s beginnt, wenn die Wände verschwinden.",
-  "hero.mage.magic_arrow": "Teleportiert 40–50 m hoch auf eine sichere Plattform. Ein magischer Pfeil trifft den nächsten Gegner. Lädt mit sechs Münzen."
+  "hero.mage.magic_arrow": "Teleportiert 40–50 m hoch auf eine sichere Plattform. Ein magischer Pfeil trifft den nächsten Gegner. Lädt mit sechs Münzen.",
+  "settings.tutorial": "Tutorial",
+  "feedback.title": "Feedback geben",
+  "feedback.placeholder": "Ich freue mich auf deine Kommentare",
+  "feedback.send": "Senden",
+  "feedback.sent": "Danke für dein Feedback!",
+  "feedback.error": "Senden fehlgeschlagen. Versuch es erneut."
 }

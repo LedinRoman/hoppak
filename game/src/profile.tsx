@@ -1214,6 +1214,15 @@ var PROFILE: any = (function () {
     });
   }
   P.runStats = function () { return enqueue(function () { return profileFeature("/api/profile/stats"); }); };
+  var feedbackDraft: { message: string; requestId: string } | null = null;
+  P.sendFeedback = async function (message: string) {
+    if (feedbackDraft?.message !== message) feedbackDraft = { message, requestId: makeRunId() };
+    var submission = feedbackDraft;
+    var response = await profileFeature("/api/profile/feedback", submission);
+    var sent = response.ok && response.data?.ok === true;
+    if (sent && submission === feedbackDraft) feedbackDraft = null;
+    return sent;
+  };
   P.dailyTasks = function (claim?: {id: number; day: string}) {
     if (!claim && P.live && !getRunQueue().length) return profileFeature("/api/profile/daily");
     return enqueue(async function () {

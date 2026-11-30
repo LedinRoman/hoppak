@@ -453,5 +453,11 @@
   "ency.blurb.map.space": "Pad anti-graviti mengurangkan graviti selepas melompat.",
   "ency.page_count": "{from}–{to} / {total}",
   "hero.ninja.shurikens": "Baling shuriken ke semua musuh pada skrin. Berpaut pada dinding selama 6 saat. Masa isi semula 8 saat bermula apabila dinding hilang.",
-  "hero.mage.magic_arrow": "Teleport ke pelantar selamat 40–50 m di atas. Anak panah ajaib mengenai musuh terdekat. Cas dengan enam syiling."
+  "hero.mage.magic_arrow": "Teleport ke pelantar selamat 40–50 m di atas. Anak panah ajaib mengenai musuh terdekat. Cas dengan enam syiling.",
+  "settings.tutorial": "Tutorial",
+  "feedback.title": "Beri maklum balas",
+  "feedback.placeholder": "Saya gembira mendengar komen anda",
+  "feedback.send": "Hantar",
+  "feedback.sent": "Terima kasih atas maklum balas anda!",
+  "feedback.error": "Gagal dihantar. Cuba lagi."
 }

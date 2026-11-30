@@ -94,6 +94,16 @@ export class ProfileService {
     return this.players;
   }
 
+  async saveFeedback(playerId: string, rawMessage: unknown, rawRequestId: unknown): Promise<void> {
+    const message = typeof rawMessage === 'string' ? rawMessage.trim() : '';
+    const requestId = sanitizeRunId(rawRequestId);
+    if (!message || message.length > 2000 || message.includes('\0') || !requestId) {
+      throw new HttpException({ ok: false, error: 'INVALID_FEEDBACK' }, HttpStatus.BAD_REQUEST);
+    }
+    await this.requireDb().query(`INSERT INTO player_feedback (player_id, request_id, message)
+      VALUES ($1, $2, $3) ON CONFLICT (player_id, request_id) DO NOTHING`, [playerId, requestId, message]);
+  }
+
   toPublic(p: Player): PublicProfile {
     return {
       id: p.id,

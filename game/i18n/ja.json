@@ -453,5 +453,11 @@
   "ency.blurb.map.space": "抗重力パッドは、ジャンプ後に重力を短く減らす。",
   "ency.page_count": "{from}–{to} / {total}",
   "hero.ninja.shurikens": "画面内の敵すべてに手裏剣を投げる。壁に6秒間つかまれる。壁が消えてから8秒で再使用できる。",
-  "hero.mage.magic_arrow": "40〜50 m上の安全な足場に転移し、最も近い敵に魔法の矢を放つ。コイン6枚でチャージ。"
+  "hero.mage.magic_arrow": "40〜50 m上の安全な足場に転移し、最も近い敵に魔法の矢を放つ。コイン6枚でチャージ。",
+  "settings.tutorial": "チュートリアル",
+  "feedback.title": "感想を送る",
+  "feedback.placeholder": "ご意見を聞かせていただけるとうれしいです",
+  "feedback.send": "送信",
+  "feedback.sent": "ご意見ありがとうございます！",
+  "feedback.error": "送信できませんでした。もう一度お試しください。"
 }

@@ -460,5 +460,11 @@
   "ency.blurb.map.space": "Los pads anti-gravidad reducen brevemente la gravedad después de un salto.",
   "ency.page_count": "{from}–{to} / {total}",
   "hero.ninja.shurikens": "Lanza shurikens a todos los enemigos en pantalla. Se aferra a paredes 6 s. Los 8 s de recarga empiezan al desaparecer las paredes.",
-  "hero.mage.magic_arrow": "Se teletransporta a una plataforma segura 40–50 m arriba. Una flecha mágica impacta al enemigo más cercano. Se carga con seis monedas."
+  "hero.mage.magic_arrow": "Se teletransporta a una plataforma segura 40–50 m arriba. Una flecha mágica impacta al enemigo más cercano. Se carga con seis monedas.",
+  "settings.tutorial": "Tutorial",
+  "feedback.title": "Dejar comentarios",
+  "feedback.placeholder": "Me encantará leer tus comentarios",
+  "feedback.send": "Enviar",
+  "feedback.sent": "¡Gracias por tus comentarios!",
+  "feedback.error": "No se pudo enviar. Inténtalo de nuevo."
 }
