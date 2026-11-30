@@ -1629,7 +1629,7 @@ function tickWorld(w: any, inputs: any) {
     var dir = inp.dir || 0;
     if (p.freezeT > 0) { dir = 0; p.vx *= 0.9; }
     else if (inp.ax || dir) {
-      /* Touch, keys and tilt share one accel / cap path so left/right and devices match. */
+      /* Players and ranked bots share the same acceleration and speed limits. */
       var cap = p.iceT > 0 ? MAX_VX * ICE_SPEED_MUL : MAX_VX;
       var target: number;
       if (inp.ax) {

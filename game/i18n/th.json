@@ -281,8 +281,6 @@
   "settings.language": "ภาษา: {mode}",
   "settings.ru": "RU",
   "settings.swipe_up": "ปัดขึ้น",
-  "settings.tilt": "ควบคุมด้วยการเอียง: {state}",
-  "settings.tilt_unavailable": "ไม่รองรับการควบคุมด้วยการเอียง",
   "settings.title": "การตั้งค่า",
   "settings.vibration": "การสั่น: {state}",
   "settings.volume": "ระดับเสียง",

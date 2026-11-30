@@ -283,8 +283,6 @@
   "settings.language": "Kieli: {mode}",
   "settings.ru": "RU",
   "settings.swipe_up": "Pyyhkäise ylös",
-  "settings.tilt": "Kallistusohjaus: {state}",
-  "settings.tilt_unavailable": "Kallistusohjaus ei ole käytettävissä",
   "settings.title": "Asetukset",
   "settings.vibration": "Värinä: {state}",
   "settings.volume": "Äänenvoimakkuus",

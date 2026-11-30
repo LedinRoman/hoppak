@@ -283,8 +283,6 @@
   "settings.language": "Sprog: {mode}",
   "settings.ru": "RU",
   "settings.swipe_up": "Stryg op",
-  "settings.tilt": "Vipstyring: {state}",
-  "settings.tilt_unavailable": "Vipstyring er ikke tilgængelig",
   "settings.title": "Indstillinger",
   "settings.vibration": "Vibration: {state}",
   "settings.volume": "Lydstyrke",

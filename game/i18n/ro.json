@@ -283,8 +283,6 @@
   "settings.language": "Limbă: {mode}",
   "settings.ru": "RU",
   "settings.swipe_up": "Glisează în sus",
-  "settings.tilt": "Control prin înclinare: {state}",
-  "settings.tilt_unavailable": "Controlul prin înclinare nu este disponibil",
   "settings.title": "Setări",
   "settings.vibration": "Vibrații: {state}",
   "settings.volume": "Volum",

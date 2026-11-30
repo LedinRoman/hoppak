@@ -283,8 +283,6 @@
   "settings.language": "زبان: {mode}",
   "settings.ru": "RU",
   "settings.swipe_up": "به بالا بکش",
-  "settings.tilt": "کنترل با کج کردن: {state}",
-  "settings.tilt_unavailable": "کنترل با کج کردن در دسترس نیست",
   "settings.title": "تنظیمات",
   "settings.vibration": "لرزش: {state}",
   "settings.volume": "بلندی صدا",

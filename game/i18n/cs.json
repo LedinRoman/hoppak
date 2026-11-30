@@ -285,8 +285,6 @@
   "settings.language": "Jazyk: {mode}",
   "settings.ru": "RU",
   "settings.swipe_up": "Přejeď nahoru",
-  "settings.tilt": "Ovládání náklonem: {state}",
-  "settings.tilt_unavailable": "Ovládání náklonem není dostupné",
   "settings.title": "Nastavení",
   "settings.vibration": "Vibrace: {state}",
   "settings.volume": "Hlasitost",

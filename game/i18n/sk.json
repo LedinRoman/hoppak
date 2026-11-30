@@ -284,8 +284,6 @@
   "settings.language": "Jazyk: {mode}",
   "settings.ru": "RU",
   "settings.swipe_up": "Potiahni nahor",
-  "settings.tilt": "Ovládanie náklonom: {state}",
-  "settings.tilt_unavailable": "Ovládanie náklonom nie je dostupné",
   "settings.title": "Nastavenia",
   "settings.vibration": "Vibrácie: {state}",
   "settings.volume": "Hlasitosť",

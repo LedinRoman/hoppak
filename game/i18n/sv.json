@@ -282,8 +282,6 @@
   "settings.language": "Språk: {mode}",
   "settings.ru": "RU",
   "settings.swipe_up": "Svep upp",
-  "settings.tilt": "Lutningsstyrning: {state}",
-  "settings.tilt_unavailable": "Lutningsstyrning är inte tillgänglig",
   "settings.title": "Inställningar",
   "settings.vibration": "Vibration: {state}",
   "settings.volume": "Volym",

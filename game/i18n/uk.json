@@ -284,8 +284,6 @@
   "settings.language": "Мова: {mode}",
   "settings.ru": "RU",
   "settings.swipe_up": "Свайп угору",
-  "settings.tilt": "Керування нахилом: {state}",
-  "settings.tilt_unavailable": "Керування нахилом недоступне",
   "settings.title": "Налаштування",
   "settings.vibration": "Вібрація: {state}",
   "settings.volume": "Гучність",

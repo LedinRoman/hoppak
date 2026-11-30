@@ -287,8 +287,6 @@
   "settings.language": "اللغة: {mode}",
   "settings.ru": "RU",
   "settings.swipe_up": "اسحب لأعلى",
-  "settings.tilt": "التحكم بالإمالة: {state}",
-  "settings.tilt_unavailable": "التحكم بالإمالة غير متاح",
   "settings.title": "الإعدادات",
   "settings.vibration": "الاهتزاز: {state}",
   "settings.volume": "مستوى الصوت",

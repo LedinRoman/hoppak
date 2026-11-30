@@ -284,8 +284,6 @@
   "settings.language": "Langue : {mode}",
   "settings.ru": "RU",
   "settings.swipe_up": "Glisser vers le haut",
-  "settings.tilt": "Contrôle par inclinaison : {state}",
-  "settings.tilt_unavailable": "Contrôle par inclinaison indisponible",
   "settings.title": "Paramètres",
   "settings.vibration": "Vibration : {state}",
   "settings.volume": "Volume",

@@ -30,8 +30,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var AB_TAP_DURATION = 180, AB_TAP_INTERVAL = 260, AB_TAP_MOVE = 16, AB_TAP_DISTANCE = 32;
   var lobbyMap = save.bg;
   var flash = "", flashT = 0, flashPh = "";
-  var tiltOn = false, tiltDenied = false, tiltAx = 0;
-  var tiltAvail = typeof window.DeviceOrientationEvent !== "undefined";
   var autoPlay = false;
   var held: any = { left: false, right: false, kl: false, kr: false };
   var pointers: any = {};
@@ -1315,7 +1313,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     if (id === "prof:card") return;
     if (id === "set") { showSet = !showSet; showProf = false; return; }
-    if (id === "tilt") { toggleTilt(); return; }
     if (id === "vol:mute") {
       setAudioOn(!audioOn);
       save.audioOn = audioOn; save.musicOn = audioOn; save.sfx = audioOn; save.vol = masterVol;
@@ -1379,21 +1376,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     });
   }
   function remoteAlpha(): number { return REMOTE_ALPHA; }
-  function toggleTilt() {
-    if (!tiltAvail || tiltDenied) { say(t('settings.tilt_unavailable')); return; }
-    if (tiltOn) { tiltOn = false; tiltAx = 0; return; }
-    var ok = function () { tiltOn = true; };
-    var fail = function () { tiltOn = false; tiltDenied = true; say(t('settings.tilt_unavailable')); };
-    try {
-      var DOE: any = window.DeviceOrientationEvent;
-      if (DOE && typeof DOE.requestPermission === "function") DOE.requestPermission().then(function (s: string) { if (s === "granted") ok(); else fail(); }).catch(fail);
-      else ok();
-    } catch (_e) { fail(); }
-  }
-  function onOrient(e: any) {
-    if (!tiltOn || e.gamma == null || isNaN(e.gamma)) return;
-    tiltAx = clamp(e.gamma / 22, -1, 1);
-  }
   function recomputeHold() {
     var l = false, r = false;
     if (phase === "play" && !paused) for (var k in pointers) {
@@ -1625,11 +1607,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var inputs: any = {};
     for (var i = 0; i < world.players.length; i++) {
       var p = world.players[i];
-      if (p.isBot || autoPlay) inputs[p.id] = { dir: botDir(p, world), ax: 0, ab: botWantsAb(world, p) };
-      else {
-        var d = dirNow();
-        inputs[p.id] = tiltOn && d === 0 ? { dir: 0, ax: tiltAx } : { dir: d, ax: 0 };
-      }
+      if (p.isBot || autoPlay) inputs[p.id] = { dir: botDir(p, world), ab: botWantsAb(world, p) };
+      else inputs[p.id] = { dir: dirNow() };
       if (!p.isBot && abTap) { inputs[p.id].ab = true; abTap = false; }
     }
     return inputs;
@@ -2597,26 +2576,25 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       screenLay = [];
       dimView(ctx, "rgba(8,6,20,0.62)");
       var py0 = contentTop();
-      box(ctx, x, py0, 152, 262, C.navy, C.cream);
-      markBox("settings", x, py0, 152, 262);
+      box(ctx, x, py0, 152, 238, C.navy, C.cream);
+      markBox("settings", x, py0, 152, 238);
       drawText(ctx, t('settings.title'), LW / 2, py0 + 6, TYPECOL.accent, TYPE.M, "center");
-      btn("tilt", x + 8, py0 + 20, 136, 20, tiltOn ? C.mint : "#1a1430", t('settings.tilt', { state: tiltOn ? t('common.on') : t('common.off') }), tiltOn ? TYPECOL.ink : TYPECOL.primary);
-      volRow("vol", x + 8, py0 + 44, 136, t('settings.volume'), masterVol, audioOn);
-      btn("vib", x + 8, py0 + 70, 136, 20, vibOn ? C.mint : "#1a1430", t('settings.vibration', { state: vibOn ? t('common.on') : t('common.off') }), vibOn ? TYPECOL.ink : TYPECOL.primary);
-      var languageY = py0 + 94;
+      volRow("vol", x + 8, py0 + 20, 136, t('settings.volume'), masterVol, audioOn);
+      btn("vib", x + 8, py0 + 46, 136, 20, vibOn ? C.mint : "#1a1430", t('settings.vibration', { state: vibOn ? t('common.on') : t('common.off') }), vibOn ? TYPECOL.ink : TYPECOL.primary);
+      var languageY = py0 + 70;
       languagePickerBounds = { x: x + 8, y: languageY, w: 136, h: 20 };
       btn("set:language", x + 8, languageY, 136, 20, C.navy, "", undefined, undefined, languageOpen ? C.gold : C.cream);
       drawTiny(ctx, t('settings.language', { mode: gameLanguageLabel() }), x + 15, languageY + 7, TYPECOL.primary, "left", 110);
       rect(ctx, x + 132, languageY + 8, 5, 1, TYPECOL.primary);
       rect(ctx, x + 133, languageY + 9, 3, 1, TYPECOL.primary);
       rect(ctx, x + 134, languageY + 10, 1, 1, TYPECOL.primary);
-      drawText(ctx, t('settings.ability_gesture'), x + 8, py0 + 118, TYPECOL.primary, TYPE.M, "left");
+      drawText(ctx, t('settings.ability_gesture'), x + 8, py0 + 94, TYPECOL.primary, TYPE.M, "left");
       var swipeOn = save.abilityGesture === "swipe";
-      btn("set:gesture:swipe", x + 8, py0 + 130, 67, 20, swipeOn ? C.mint : C.navy, t('settings.swipe_up'), swipeOn ? TYPECOL.ink : TYPECOL.primary);
-      btn("set:gesture:doubleTap", x + 77, py0 + 130, 67, 20, swipeOn ? C.navy : C.mint, t('settings.double_tap'), swipeOn ? TYPECOL.primary : TYPECOL.ink);
-      btn("set:prof", x + 8, py0 + 154, 136, 20, "#1a1430", t('profile.title'), TYPECOL.primary);
-      btn("tutorial:open", x + 8, py0 + 178, 136, 20, C.navy, t('settings.tutorial'));
-      var optionY = py0 + 202;
+      btn("set:gesture:swipe", x + 8, py0 + 106, 67, 20, swipeOn ? C.mint : C.navy, t('settings.swipe_up'), swipeOn ? TYPECOL.ink : TYPECOL.primary);
+      btn("set:gesture:doubleTap", x + 77, py0 + 106, 67, 20, swipeOn ? C.navy : C.mint, t('settings.double_tap'), swipeOn ? TYPECOL.primary : TYPECOL.ink);
+      btn("set:prof", x + 8, py0 + 130, 136, 20, "#1a1430", t('profile.title'), TYPECOL.primary);
+      btn("tutorial:open", x + 8, py0 + 154, 136, 20, C.navy, t('settings.tutorial'));
+      var optionY = py0 + 178;
       btn("set:feedback", x + 8, optionY, 136, 20, C.navy, t('feedback.title'));
       btn("set", x + 26, optionY + 24, 100, 16, C.navy, t('common.close'));
       uiText(ctx, buildVersionText(), LW / 2, optionY + 46, TYPECOL.muted, "S", "center");
@@ -5020,7 +4998,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   canvas.addEventListener("contextmenu", onCtx);
   window.addEventListener("keydown", onKD);
   window.addEventListener("keyup", onKU);
-  window.addEventListener("deviceorientation", onOrient);
   document.addEventListener("visibilitychange", onVis);
   document.addEventListener("touchmove", noScroll, { passive: false });
   document.addEventListener("gesturestart", noScroll);
@@ -5062,7 +5039,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       canvas.removeEventListener("contextmenu", onCtx);
       window.removeEventListener("keydown", onKD);
       window.removeEventListener("keyup", onKU);
-      window.removeEventListener("deviceorientation", onOrient);
       document.removeEventListener("visibilitychange", onVis);
       document.removeEventListener("touchmove", noScroll);
       document.removeEventListener("gesturestart", noScroll);

@@ -282,8 +282,6 @@
   "settings.language": "Taal: {mode}",
   "settings.ru": "RU",
   "settings.swipe_up": "Veeg omhoog",
-  "settings.tilt": "Kantelbesturing: {state}",
-  "settings.tilt_unavailable": "Kantelbesturing niet beschikbaar",
   "settings.title": "Instellingen",
   "settings.vibration": "Trillen: {state}",
   "settings.volume": "Volume",

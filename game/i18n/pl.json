@@ -284,8 +284,6 @@
   "settings.language": "Język: {mode}",
   "settings.ru": "RU",
   "settings.swipe_up": "Przesuń w górę",
-  "settings.tilt": "Sterowanie przechyłem: {state}",
-  "settings.tilt_unavailable": "Sterowanie przechyłem niedostępne",
   "settings.title": "Ustawienia",
   "settings.vibration": "Wibracje: {state}",
   "settings.volume": "Głośność",

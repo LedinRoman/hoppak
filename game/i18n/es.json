@@ -284,8 +284,6 @@
   "settings.language": "Idioma: {mode}",
   "settings.ru": "RU",
   "settings.swipe_up": "Desliza arriba",
-  "settings.tilt": "Control por inclinación: {state}",
-  "settings.tilt_unavailable": "Control por inclinación no disponible",
   "settings.title": "Ajustes",
   "settings.vibration": "Vibración: {state}",
   "settings.volume": "Volumen",

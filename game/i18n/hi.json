@@ -283,8 +283,6 @@
   "settings.language": "भाषा: {mode}",
   "settings.ru": "RU",
   "settings.swipe_up": "ऊपर स्वाइप करें",
-  "settings.tilt": "झुकाव नियंत्रण: {state}",
-  "settings.tilt_unavailable": "झुकाव नियंत्रण उपलब्ध नहीं",
   "settings.title": "सेटिंग्स",
   "settings.vibration": "कंपन: {state}",
   "settings.volume": "आवाज़",

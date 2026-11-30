@@ -281,8 +281,6 @@
   "settings.language": "言語：{mode}",
   "settings.ru": "RU",
   "settings.swipe_up": "上にスワイプ",
-  "settings.tilt": "傾き操作：{state}",
-  "settings.tilt_unavailable": "傾き操作は使えません",
   "settings.title": "設定",
   "settings.vibration": "振動：{state}",
   "settings.volume": "音量",

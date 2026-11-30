@@ -284,8 +284,6 @@
   "settings.language": "Jezik: {mode}",
   "settings.ru": "RU",
   "settings.swipe_up": "Povuci prema gore",
-  "settings.tilt": "Upravljanje naginjanjem: {state}",
-  "settings.tilt_unavailable": "Upravljanje naginjanjem nije dostupno",
   "settings.title": "Postavke",
   "settings.vibration": "Vibracija: {state}",
   "settings.volume": "Glasnoća",

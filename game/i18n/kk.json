@@ -282,8 +282,6 @@
   "settings.language": "Тіл: {mode}",
   "settings.ru": "RU",
   "settings.swipe_up": "Жоғары сырғыт",
-  "settings.tilt": "Еңкейтіп басқару: {state}",
-  "settings.tilt_unavailable": "Еңкейтіп басқару қолжетімсіз",
   "settings.title": "Баптаулар",
   "settings.vibration": "Діріл: {state}",
   "settings.volume": "Дыбыс деңгейі",

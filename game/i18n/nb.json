@@ -282,8 +282,6 @@
   "settings.language": "Språk: {mode}",
   "settings.ru": "RU",
   "settings.swipe_up": "Sveip opp",
-  "settings.tilt": "Vippestyring: {state}",
-  "settings.tilt_unavailable": "Vippestyring er ikke tilgjengelig",
   "settings.title": "Innstillinger",
   "settings.vibration": "Vibrasjon: {state}",
   "settings.volume": "Volum",

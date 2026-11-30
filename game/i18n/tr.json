@@ -282,8 +282,6 @@
   "settings.language": "Dil: {mode}",
   "settings.ru": "RU",
   "settings.swipe_up": "Yukarı kaydır",
-  "settings.tilt": "Eğimle kontrol: {state}",
-  "settings.tilt_unavailable": "Eğimle kontrol kullanılamıyor",
   "settings.title": "Ayarlar",
   "settings.vibration": "Titreşim: {state}",
   "settings.volume": "Ses",

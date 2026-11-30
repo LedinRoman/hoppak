@@ -284,8 +284,6 @@
   "settings.language": "ЯЗЫК: {mode}",
   "settings.ru": "RU",
   "settings.swipe_up": "СВАЙП ВВЕРХ",
-  "settings.tilt": "НАКЛОН: {state}",
-  "settings.tilt_unavailable": "НАКЛОН НЕДОСТУПЕН",
   "settings.title": "НАСТРОЙКИ",
   "settings.vibration": "ВИБРО: {state}",
   "settings.volume": "ГРОМКОСТЬ",

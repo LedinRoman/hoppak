@@ -283,8 +283,6 @@
   "settings.language": "Sprache: {mode}",
   "settings.ru": "RU",
   "settings.swipe_up": "Nach oben wischen",
-  "settings.tilt": "Neigungssteuerung: {state}",
-  "settings.tilt_unavailable": "Neigungssteuerung nicht verfügbar",
   "settings.title": "Einstellungen",
   "settings.vibration": "Vibration: {state}",
   "settings.volume": "Lautstärke",
