@@ -82,7 +82,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var showProf = false;
   var runStats: any = null, runStatsOwner = "";
   var boardMap = 0, boardPage = 0, boardRequest = 0, boardLoading = false, boardOwner = "", boardData: any = null;
-  var dailyRows: any[] = [], dailyBusy = false, dailyClaiming: number | null = null, dailyOwner = "", dailyRequest = 0, dailyExpires = 0;
+  var dailyRows: any[] = [], dailyBusy = false, dailyClaiming: string | null = null, dailyOwner = "", dailyRequest = 0, dailyExpires = 0;
   var dailyClaimError: { key: string; until: number } | null = null;
   var leagueData: any = null, leagueOwner = "", leagueLoading = false, leagueError = "", leagueRefreshAt = 0;
   var leagueRows: any[] = [], leagueRefreshPending = false;
@@ -1299,7 +1299,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     if (phase === "daily" && id === "daily:reload") { refreshDaily(); return; }
     if (phase === "daily" && id.startsWith("daily:claim:")) {
-      const task = dailyRows.find(row => id === "daily:claim:" + row.day + ":" + row.id);
+      const task = dailyRows.find(row => id === dailyClaimButtonId(row));
       if (!dailyBusy && task && !task.claimed && task.progress >= task.target) refreshDaily({ day: task.day, id: task.id });
       return;
     }
@@ -1819,10 +1819,13 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     boardMap = boardPage = 0;
     loadLeaderboard();
   }
+  function dailyClaimButtonId(task: { day: string; id: number }) {
+    return "daily:claim:" + task.day + ":" + task.id;
+  }
   async function refreshDaily(claim?: { day: string; id: number }) {
     const request = ++dailyRequest, owner = profileOwner();
     const isCurrent = () => request === dailyRequest && phase === "daily" && owner === profileOwner();
-    dailyOwner = owner; dailyBusy = true; dailyClaiming = claim?.id ?? null;
+    dailyOwner = owner; dailyBusy = true; dailyClaiming = claim ? dailyClaimButtonId(claim) : null;
     dailyClaimError = null;
     if (!claim) dailyExpires = 0;
     try {
@@ -1917,9 +1920,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (task.claimed) {
         drawText(ctx, t("daily.claimed"), right, actionY + 4, TYPECOL.mint, TYPE.M, "right", 64);
       } else if (complete) {
-        btn("daily:claim:" + task.day + ":" + task.id, right - 65, actionY, 65, 16,
-          dailyBusy ? "#534567" : C.mint, dailyClaiming === task.id ? "…" : t("daily.claim"),
-          dailyBusy ? TYPECOL.primary : TYPECOL.ink);
+        const id = dailyClaimButtonId(task);
+        const claiming = dailyClaiming === id;
+        btn(id, right - 65, actionY, 65, 16, claiming ? "#534567" : C.mint,
+          claiming ? "…" : t("daily.claim"), claiming ? TYPECOL.primary : TYPECOL.ink);
       }
       y = bottom;
     });
