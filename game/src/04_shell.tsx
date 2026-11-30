@@ -2089,10 +2089,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (dim) ctx.globalAlpha = 1;
     var tx = ix + iconS + gap, tw = (x + w - pad) - tx;
     var col = dim ? TYPECOL.muted : TYPECOL.primary;
-    var lines = tinyLines(label, tw);
+    var lines = localizedTextEnabled() ? localizedLines(label, tw, tinyWidth, false) : tinyLines(label, tw);
     var block = lines.length * 6 - 1;
     var ly = y + Math.round((h - block) / 2);
-    for (var i = 0; i < lines.length; i++) drawTiny(ctx, lines[i], tx, ly + i * 6, col, "left");
+    for (var i = 0; i < lines.length; i++) drawTiny(ctx, lines[i], tx, ly + i * 6, col, "left", tw);
   }
   /* Visible height of the menu/shop hero at scale `sc` (1 art px = 0.5 game px for 64-px sheets). */
   function heroArtH(id: string, sc: number) {
@@ -2272,7 +2272,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       { id: "tab:friends", key: "friends", label: t('menu.friends'), lock: false },
       { id: "set", key: "settings", label: t('menu.options'), lock: false }
     ];
-    var homeOn = phase === "menu" && !showSet && !showProf;
+    var activeTab = showSet ? "set" : phase === "menu" && !showProf ? "tab:home" : "";
+    var localizedTabs = localizedTextEnabled();
+    function tabTextColor(tab: typeof tabs[number]) {
+      return tab.lock ? "#6a6080" : tab.id === activeTab ? TYPECOL.primary : TYPECOL.muted;
+    }
     // Compose the strip on one pixel grid, including the side space of short portrait viewports.
     var fullWidth = isPhone && !phoneLand;
     var barX = fullWidth ? -FIELD_OX / pScale : 0;
@@ -2296,7 +2300,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var tb = tabs[ti];
       var tx = ti * tw;
       var hitX = barX + tx * tabScale, hitW = tw * tabScale;
-      var on = (tb.id === "tab:home" && homeOn) || (tb.id === "set" && showSet);
+      var on = tb.id === activeTab;
       addHit(tb.id, hitX, L.tabY, hitW, L.tabH);
       markBox(tb.id === "set" ? "tab:settings" : tb.id, hitX, L.tabY, hitW, L.tabH);
       var tabKey = tb.lock ? "menu_tab_locked" : (on ? "menu_tab_active" : "menu_tab_normal");
@@ -2311,8 +2315,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         var social = socialView();
         if (social && social.incoming.length) rect(g, tx + tw - 7, 3, 4, 4, C.gold);
       }
-      var tc = tb.lock ? "#6a6080" : (on ? TYPECOL.primary : TYPECOL.muted);
-      drawTiny(g, tb.label, tx + tw / 2, 26, tc, "center", tw - 3);
+      if (!localizedTabs) drawTiny(g, tb.label, tx + tw / 2, 26, tabTextColor(tb), "center");
       if (tb.lock) {
         var lockX = tx + tw - 8, lockY = 2;
         if (uiImgReady("menu_icon_lock")) drawUiPx(g, "menu_icon_lock", lockX, lockY, 1);
@@ -2321,6 +2324,13 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     if (menuTabLayer) ctx.drawImage(g.canvas, barX, L.tabY, barW, stripH);
     else ctx.restore();
+    // Draw shaped text at the screen canvas scale, after the pixel-art strip.
+    if (localizedTabs) {
+      var tabW = barW / tabs.length;
+      for (var ti = 0; ti < tabs.length; ti++) {
+        drawTiny(ctx, tabs[ti].label, barX + (ti + 0.5) * tabW, L.tabY + 26, tabTextColor(tabs[ti]), "center", tabW - 3);
+      }
+    }
     if (showSet) {
       hits = [];
       screenLay = [];

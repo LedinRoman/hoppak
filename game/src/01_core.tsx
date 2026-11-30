@@ -1003,7 +1003,7 @@ function localizedSegments(s: string, granularity: "word" | "grapheme") {
   }
   return Array.from(segmenter.segment(s), (part: any) => part.segment as string);
 }
-function localizedLines(s: string, maxW: number, measure: (s: string) => number) {
+function localizedLines(s: string, maxW: number, measure: (s: string) => number, breakLongWords = true) {
   if (measure(s) <= maxW) return [s];
   var lines: string[] = [], line = "";
   function add(part: string) {
@@ -1014,7 +1014,7 @@ function localizedLines(s: string, maxW: number, measure: (s: string) => number)
     line += line ? part : part.trimStart();
   }
   for (var word of localizedSegments(s, "word")) {
-    if (measure(word) <= maxW) add(word);
+    if (!breakLongWords || measure(word) <= maxW) add(word);
     else for (var letter of localizedSegments(word, "grapheme")) add(letter);
   }
   if (line) lines.push(line.trimEnd());
