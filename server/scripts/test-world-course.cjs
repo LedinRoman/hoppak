@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { compileFunction } = require('node:vm');
-const { MAPS, NET_LW, WORLD_GEN, LEGACY_RANKED_GEN } = require('../dist/protocol');
+const { MAPS, NET_LW, WORLD_GEN, BALANCED_WORLD_GEN, LEGACY_RANKED_GEN } = require('../dist/protocol');
 
 const source = readFileSync(join(__dirname, '../dist/ranked-sim.js'), 'utf8');
 const {
@@ -62,7 +62,13 @@ for (const map of MAPS) {
       const right = mob.b === 'snake' ? mob.x : mob.maxX;
       const [x] = mobBox({ ...mob, x: left });
       const [rx, , rw] = mobBox({ ...mob, x: right });
-      assert.ok(x - mob.home.x >= PW && mob.home.x + mob.home.w - rx - rw >= PW, label + ' room on either side');
+      if (['walk', 'hop', 'roll'].includes(mob.b)) {
+        assert.equal(left, mob.home.x, label + ' patrol reaches the left edge');
+        assert.equal(right + mob.w, mob.home.x + mob.home.w, label + ' patrol reaches the right edge');
+        assert.ok((mob.home.w - rw) / 2 >= PW, label + ' a patrol leaves at least one landing strip');
+      } else {
+        assert.ok(x - mob.home.x >= PW && mob.home.x + mob.home.w - rx - rw >= PW, label + ' room on either side');
+      }
       const bypass = plats.find(p => p.type === 'break' && w.reachFrom.some(origin => origin.x === p.x && origin.w === p.w));
       if (bypass) {
         foundBypass = true;
@@ -77,6 +83,7 @@ for (const map of MAPS) {
 // Beyond the highest unlock, equal RNG inputs give equal terrain at very different heights.
 const high = world(1234, 'space'), veryHigh = world(1234, 'space');
 const legacy = world(1234, 'space', LEGACY_RANKED_GEN);
+assert.equal(world(1234, 'space', BALANCED_WORLD_GEN).balancedCourse, true, 'the previous online generator keeps its terrain');
 high.nextY = -2500 * PX_PER_M;
 veryHigh.nextY = -12000 * PX_PER_M;
 legacy.nextY = high.nextY;

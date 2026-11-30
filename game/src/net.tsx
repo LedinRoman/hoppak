@@ -297,7 +297,7 @@ var NET: any = (function () {
     } else if (ev === "hello") {
       if (N.helloTimer) { N.helloTimer.cancel(); N.helloTimer = 0; }
       if (d.v !== NET_PROTO) { rejectVersion(); return; }
-      N.roomGen = d.g === WORLD_GEN ? WORLD_GEN : LEGACY_ROOM_GEN;
+      N.roomGen = d.g === WORLD_GEN || d.g === BALANCED_WORLD_GEN ? d.g : LEGACY_ROOM_GEN;
       ping();
       var tok = N.token || load("hoppak.net.token");
       if (N.st === "reconnecting" && tok) send("resume", { token: tok });
@@ -322,6 +322,10 @@ var NET: any = (function () {
       N.startInfo = d; N.results = null; N.buf = {};
       var w0 = N.api && N.api.world();
       if (d.resumed && w0 && w0.net && w0.netRound === d.round) {
+        if (w0.netObjects && Array.isArray(d.depleted)) {
+          N.events = N.events.filter((e: any) => e.e !== "mob" && e.e !== "coin" && e.e !== "item");
+          syncNetWorldObjects(w0, d.depleted);
+        }
         if (w0.netRanked && d.ranked) w0.netRanked.nextCutAt = d.ranked.nextCutAt;
         return;
       }
@@ -337,7 +341,7 @@ var NET: any = (function () {
         var a = d.s[i], pid = a[0];
         if (pid === N.you) continue;
         var b = N.buf[pid] || (N.buf[pid] = []);
-        b.push({ t: d.ts, x: a[1], y: a[2], vx: a[3], vy: a[4], f: a[5], a: a[6], m: a[7], ps: a[8] });
+        b.push({ t: d.ts, x: a[1], y: a[2], vx: a[3], vy: a[4], f: a[5], a: a[6], m: a[7], ps: a[8], fx: a[9] });
         if (b.length > 40) b.splice(0, b.length - 40);
       }
     } else if (ev === "ev") {
@@ -608,6 +612,49 @@ var NET: any = (function () {
     var d = b - a; if (d > LW / 2) d -= LW; if (d < -LW / 2) d += LW;
     var x = a + d * t; if (x < -PW) x += LW; if (x > LW) x -= LW; return x;
   }
+  function peerTimer(a: any, b: any, now: number, index: number, length: number) {
+    var before = a.fx?.[index] || 0, after = b?.fx?.[index] || 0;
+    if (after > before) {
+      var start = b.t - (length - after) * 20;
+      if (start > a.t - 20 && now >= start) return Math.max(0, length - (now - start) / 20);
+    }
+    return Math.max(0, before - Math.max(0, now - a.t) / 20);
+  }
+  function peerCast(a: any, b: any, now: number, elapsedIndex: number, lengthIndex: number) {
+    var sample = a;
+    if (!a.fx?.[lengthIndex] && b?.fx?.[lengthIndex] && now >= b.t - (b.fx[elapsedIndex] || 0) * 20) sample = b;
+    var duration = sample.fx?.[lengthIndex] || 0;
+    var tick = (sample.fx?.[elapsedIndex] || 0) + (now - sample.t) / 20;
+    return { sample, tick: Math.max(0, tick), duration: tick < duration ? duration : 0 };
+  }
+  function applyPeerPose(p: any, a: any, b: any, now: number) {
+    p.netPoseKnown = true;
+    p.abFx = peerTimer(a, b, now, 0, p.kind === 3 ? 8 : 16);
+    p.squash = peerTimer(a, b, now, 1, 7);
+    p.iceT = peerTimer(a, b, now, 2, ICE_BOOST_T);
+    p.dashT = peerTimer(a, b, now, 3, 14);
+    var hook = peerCast(a, b, now, 4, 5);
+    p.hookT = hook.tick; p.hookN = hook.duration;
+    p.hookFx = peerTimer(a, b, now, 6, 5);
+    if (p.hookN > 0) {
+      p.htx = hook.sample.x + (hook.sample.fx[11] || 0);
+      p.hty = hook.sample.y + (hook.sample.fx[12] || 0);
+      if (hook.sample === a && b?.fx?.[5] && b.fx[4] >= a.fx[4] && b.t > a.t) {
+        var blend = clamp((now - a.t) / (b.t - a.t), 0, 1);
+        p.htx = lerpX(p.htx, b.x + (b.fx[11] || 0), blend);
+        p.hty = lerp(p.hty, b.y + (b.fx[12] || 0), blend);
+      }
+    }
+    var tele = peerCast(a, b, now, 7, 8);
+    p.teleT = tele.tick; p.teleN = tele.duration;
+    p.teleFx = peerTimer(a, b, now, 9, 18);
+    p.ramFx = peerTimer(a, b, now, 10, 20);
+  }
+  function smoothAxis(a: number, b: number, va: number, vb: number, u: number, ticks: number) {
+    var weight = u * u * (3 - 2 * u), tangent = ticks * u * (1 - u);
+    return clamp(lerp(a, b, weight) + tangent * ((1 - u) * va - u * vb),
+      Math.min(a, b) - 2, Math.max(a, b) + 2);
+  }
   function interp(w: any, p: any, b: any[], rt: number) {
     if (!b || !b.length) return;
     var s0 = b[0], s1: any = null;
@@ -615,7 +662,24 @@ var NET: any = (function () {
     var x, y, vx = s0.vx, vy = s0.vy;
     if (s1 && s1.t > s0.t && s0.t <= rt) {
       var u = (rt - s0.t) / (s1.t - s0.t);
-      x = lerpX(s0.x, s1.x, u); y = s0.y + (s1.y - s0.y) * u; vx = s0.vx + (s1.vx - s0.vx) * u; vy = s0.vy + (s1.vy - s0.vy) * u;
+      var span = (s1.t - s0.t) / 20;
+      var dy = Math.abs(s1.y - s0.y);
+      var teleport = p.kind === 4 && s1.fx?.[9] > (s0.fx?.[9] || 0) && dy > 100;
+      if (w.netObjects && (teleport || dy > 40 + span * 25)) {
+        /* A teleport is a cut between locations. The cast and landing play around it. */
+        x = s0.x; y = s0.y;
+      } else {
+        if (w.netObjects) {
+          var targetX = s0.x + wrapDx(s1.x - s0.x);
+          x = mod(smoothAxis(s0.x, targetX, s0.vx, s1.vx, u, span) + PW / 2, LW) - PW / 2;
+          y = smoothAxis(s0.y, s1.y, s0.vy, s1.vy, u, span);
+        } else {
+          x = lerpX(s0.x, s1.x, u);
+          y = lerp(s0.y, s1.y, u);
+        }
+        vx = lerp(s0.vx, s1.vx, u);
+        vy = lerp(s0.vy, s1.vy, u);
+      }
     } else if (!s1) { /* extrapolate a little (max 100 ms) using velocity in px/tick (50 ticks/s) */
       var dt = Math.min(0.1, Math.max(0, (rt - s0.t) / 1000)) * 50;
       x = lerpX(s0.x, s0.x + s0.vx * dt, 1); y = s0.y + s0.vy * dt;
@@ -625,6 +689,7 @@ var NET: any = (function () {
     p.maxH = Math.max(p.maxH, last.m);
     if (p.alive && !last.a) p.alive = false;
     applyFlags(w, p, s0.ps);
+    if (w.netObjects) applyPeerPose(p, s0, s1, rt);
     var cy = p.y - LH * 0.42; if (cy < p.camY) p.camY = cy;
   }
   /** Per frame, after the local ticks: send own state, place remote heroes, apply relayed events, end the round. */
@@ -634,7 +699,7 @@ var NET: any = (function () {
     if (tNow - N.pingT > 2000) ping();
     if (!w.netDead && !w.secondLifePending && tNow - N.lastSend >= NET_SEND_MS && w.tick > 0) {
       N.lastSend = tNow;
-      send("st", { x: Math.round(me0.x * 10) / 10, y: Math.round(me0.y * 10) / 10, vx: Math.round(me0.vx * 100) / 100, vy: Math.round(me0.vy * 100) / 100, f: me0.face, a: me0.alive ? 1 : 0, m: Math.round(me0.maxH), ps: flags(me0), tk: w.tick });
+      send("st", { x: Math.round(me0.x * 10) / 10, y: Math.round(me0.y * 10) / 10, vx: Math.round(me0.vx * 100) / 100, vy: Math.round(me0.vy * 100) / 100, f: me0.face, a: me0.alive ? 1 : 0, m: Math.round(me0.maxH), ps: flags(me0), tk: w.tick, fx: w.netObjects ? peerPosePacket(me0) : undefined });
     }
     if (!me0.alive && !w.netDead && !w.secondLifePending) {
       w.netDead = true;
@@ -647,7 +712,7 @@ var NET: any = (function () {
       for (var bpi = 0; bpi < w.players.length; bpi++) {
         var bp2 = w.players[bpi];
         if (!bp2.isBot || bp2.remote) continue;
-        rows.push({ b: bp2.pid, x: Math.round(bp2.x * 10) / 10, y: Math.round(bp2.y * 10) / 10, vx: Math.round(bp2.vx * 100) / 100, vy: Math.round(bp2.vy * 100) / 100, f: bp2.face, a: bp2.alive ? 1 : 0, m: Math.round(bp2.maxH), ps: flags(bp2) });
+        rows.push({ b: bp2.pid, x: Math.round(bp2.x * 10) / 10, y: Math.round(bp2.y * 10) / 10, vx: Math.round(bp2.vx * 100) / 100, vy: Math.round(bp2.vy * 100) / 100, f: bp2.face, a: bp2.alive ? 1 : 0, m: Math.round(bp2.maxH), ps: flags(bp2), fx: w.netObjects ? peerPosePacket(bp2) : undefined });
         if (!bp2.alive && !bp2.netDead) { bp2.netDead = true; send("ev", { e: "dead", b: bp2.pid, m: metersOf(bp2), why: bp2.why || "fall" }); }
       }
       if (rows.length) send("sb", { s: rows });
@@ -655,24 +720,48 @@ var NET: any = (function () {
     // Only local simulation ticks set these markers. Remote interpolation still runs every frame.
     if (w.netEventTick !== w.tick) {
       w.netEventTick = w.tick;
+      if (w.netShurikens?.length) {
+        var shots = w.netShurikens.filter((s: any) => w.tick <= s.tick + s.duration).map((s: any) =>
+          [Math.round(s.x), Math.round(s.y), Math.round(s.dx), Math.round(s.dy), s.duration, s.tick - w.tick]);
+        w.netShurikens.length = 0;
+        if (shots.length) send("ev", { e: "shuriken", shots });
+      }
       for (var bi = 0; bi < w.platforms.length; bi++) {
         var bp = w.platforms[bi];
         if (bp.netTell) { bp.netTell = 0; send("ev", { e: "brk", id: bp.seq, k: bp.netKind || "break" }); }
       }
       for (var ci = 0; ci < w.coins.length; ci++) {
         var cn0 = w.coins[ci];
-        if (cn0.netTell) { cn0.netTell = 0; send("ev", { e: "coin", i: cn0.idx != null ? cn0.idx : ci, seq: cn0.seq }); }
+        if (!cn0.netTell) continue;
+        var coinEvent = { e: "coin" as const, i: cn0.idx ?? ci, seq: cn0.seq };
+        if (send("ev", coinEvent)) {
+          cn0.netTell = 0;
+          if (w.netObjects) w.netObjects.set(netWorldObjectKey(coinEvent), coinEvent);
+        }
       }
       for (var ii = 0; ii < w.items.length; ii++) {
         var it0 = w.items[ii];
-        if (it0.netTell) { it0.netTell = 0; send("ev", { e: "item", i: it0.idx != null ? it0.idx : ii, seq: it0.seq }); }
+        if (!it0.netTell) continue;
+        var itemEvent = { e: "item" as const, i: it0.idx ?? ii, seq: it0.seq };
+        if (send("ev", itemEvent)) {
+          it0.netTell = 0;
+          if (w.netObjects) w.netObjects.set(netWorldObjectKey(itemEvent), itemEvent);
+        }
       }
       for (var k = 0; k < w.monsters.length; k++) {
         var mo = w.monsters[k];
-        if (!mo.alive && !mo.netSent) { mo.netSent = true; send("ev", { e: "mob", id: mobNetId(mo) }); }
+        if (mo.alive || (w.netObjects ? !mo.netGone : mo.netSent)) continue;
+        var mobEvent = { e: "mob" as const, id: mobNetId(mo), delay: mo.deathFxAt > w.tick ? mo.deathFxAt - w.tick : undefined };
+        if (send("ev", mobEvent)) {
+          mo.netSent = true;
+          mo.netGone = false;
+          if (w.netObjects) w.netObjects.set(netWorldObjectKey(mobEvent), mobEvent);
+        }
       }
     }
     var rt = serverNow() - NET_DELAY_MS;
+    w.peerRenderTime = Math.max(rt, w.peerRenderTime || 0);
+    rt = w.peerRenderTime;
     var highestCam = w.cameraY;
     for (var i = 1; i < w.players.length; i++) {
       var p = w.players[i];
@@ -684,8 +773,14 @@ var NET: any = (function () {
     generateUntil(w, highestCam - 80);
     while (N.events.length) {
       var e = N.events.shift(), rp = byPid(w, e.pid);
-      if (e.e === "mob") {
-        applyMobEvent(w, e.id);
+      if (e.e === "shuriken" && w.netObjects && rp?.kind === 2) {
+        var remaining = Math.round((e.ts - rt) / 20);
+        for (const [x, y, dx, dy, duration, delay] of e.shots) {
+          if (remaining + delay + duration >= 0) w.abilityShots.push({ x, y, dx, dy, duration, linger: 5, tick: w.tick + remaining + delay });
+        }
+      } else if (e.e === "mob") {
+        if (w.netObjects) applyNetWorldObject(w, e, !!e.restore, e.fxAt ? Math.max(0, Math.round((e.fxAt - rt) / 20)) : 0);
+        else applyMobEvent(w, e.id);
       } else if (e.e === "dead" && rp) {
         if (rp.alive) { rp.alive = false; rp.why = e.why || "fall"; spawnParts(w, rp.x + 6, rp.y + 8, 10, rp.look.hood, 2.6, 0.1); }
         rp.maxH = Math.max(rp.maxH, (e.m || 0) * PX_PER_M);
@@ -702,7 +797,10 @@ var NET: any = (function () {
         }
       }       else if (e.e === "left" && rp) { rp.alive = false; rp.why = "left"; }
       else if (e.e === "brk" || e.e === "rst") applyPlatformEvent(w, e.id, e.e);
-      else if (e.e === "coin" || e.e === "item") applyPickupEvent(w, e.e, e.i | 0, e.seq);
+      else if (e.e === "coin" || e.e === "item") {
+        if (w.netObjects && Number.isInteger(e.seq)) applyNetWorldObject(w, e, !!e.restore);
+        else applyPickupEvent(w, e.e, e.i | 0, e.seq);
+      }
     }
     /* After death, follow the watched player: their camera, and the events above (coins, mobs, platforms). */
     if (!me0.alive && !w.secondLifePending) {
@@ -866,6 +964,8 @@ var NET: any = (function () {
   function drawRoom(api: any, x: number) {
     var ctx = api.ctx, R = N.room, host = N.isHost(), mine = N.mePlayer();
     var y0 = api.belowBand ? api.belowBand() : 20;
+    var inviteH = api.drawLobbyInvite?.(y0) || 0;
+    y0 += inviteH;
     box(ctx, x, y0, 152, 34, C.navy, C.gold);
     if (api.markBox) api.markBox("room", x, y0, 152, 34);
     drawText(ctx, t('lobby.room'), LW / 2, y0 + 4, C.cream, 1, "center");
@@ -874,24 +974,25 @@ var NET: any = (function () {
     else drawText(ctx, t('lobby.share_code'), LW / 2, y0 + 38, "#9a8ab8", 1, "center");
     var sorted = R.players.slice().sort(function (a: any, b: any) { return a.slot - b.slot; });
     var row0 = y0 + 50;
-    /* 36px rows like the bot lobby: full 32 px portrait with 2 px padding, no crop. Evening table already scrolls. */
-    var slotH = 36, slotGap = 2, slotStep = slotH + slotGap;
+    /* The invite gets its own row. Compact the player slots while it is visible. */
+    var slotH = inviteH ? 30 : 36, slotGap = 2, slotStep = slotH + slotGap;
     for (var i = 0; i < 4; i++) {
       var y = row0 + i * slotStep, p = sorted[i];
       if (!p) {
         if (host) api.btn("net:addbot", x, y, 152, slotH, "#1a1430", t('lobby.add_bot'), C.cream);
-        else { box(ctx, x, y, 152, slotH, "#141030", "#3a3450"); drawText(ctx, t('lobby.empty'), LW / 2, y + 14, "#5a4c82", 1, "center"); }
+        else { box(ctx, x, y, 152, slotH, "#141030", "#3a3450"); drawText(ctx, t('lobby.empty'), LW / 2, y + Math.floor((slotH - 7) / 2), "#5a4c82", 1, "center"); }
         continue;
       }
       var isMe = p.pid === N.you;
       var rim = isMe ? C.gold : p.ready || p.bot ? C.mint : !p.on ? C.red : C.cream;
       box(ctx, x, y, 152, slotH, isMe ? "#2a2050" : C.navy, rim);
       if (api.markBox) api.markBox("slot" + i, x, y, 152, slotH);
-      drawPortrait(ctx, p.kind, x + 2, y + 2, 1);
+      if (inviteH) drawPortraitCrop(ctx, p.kind, x + 4, y + 2, 26);
+      else drawPortrait(ctx, p.kind, x + 2, y + 2, 1);
       var heroNm = (CHARS[p.kind] && CHARS[p.kind].name || "").toUpperCase();
       var slotLab = p.bot ? slotLabel(p.name || t('lobby.bot'), heroNm, host ? 84 : 104) : slotLabel(p.name, heroNm, host && !isMe ? 84 : 104);
-      drawText(ctx, slotLab, x + 40, y + 14, C.cream, 1, "left");
-      if (host && !isMe) api.btn("net:kick" + p.pid, x + 128, y + 10, 18, 15, "#1a1430", "X", C.cream);
+      drawText(ctx, slotLab, x + 40, y + Math.floor((slotH - 7) / 2), C.cream, 1, "left");
+      if (host && !isMe) api.btn("net:kick" + p.pid, x + 128, y + Math.floor((slotH - 15) / 2), 18, 15, "#1a1430", "X", C.cream);
     }
     var my = row0 + 4 * slotStep + 4;
     if (host) {

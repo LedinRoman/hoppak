@@ -1545,11 +1545,11 @@ var PROFILE: any = (function () {
   };
   P.leaderboard = function (map: string) { return profileFeature("/api/profile/leaderboard?map=" + encodeURIComponent(map)); };
   P.ranked = function () { return profileFeature("/api/profile/ranked", {}); };
-  P.refillRanked = function (day: string) {
+  P.refillRanked = function (day: string, coins: number) {
     const owner = profileId();
     return enqueue(async function () {
       if (!owner || owner !== profileId()) return { ok: false, data: null };
-      const res = await profileFeature("/api/profile/ranked/refill", { owner, day });
+      const res = await profileFeature("/api/profile/ranked/refill", { owner, day, coins });
       if (res.ok && res.data?.profile) applyProfile(res.data.profile);
       return res;
     });

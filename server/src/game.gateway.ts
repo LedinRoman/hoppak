@@ -4,7 +4,7 @@ import {
 } from '@nestjs/websockets';
 import type { WebSocket } from 'ws';
 import type { IncomingMessage } from 'node:http';
-import { LEGACY_RANKED_GEN, MAX_MSGS_PER_SEC, PROTOCOL_VERSION, WORLD_GEN } from './protocol';
+import { BALANCED_WORLD_GEN, LEGACY_RANKED_GEN, MAX_MSGS_PER_SEC, PROTOCOL_VERSION, WORLD_GEN } from './protocol';
 import { RoomError, RoomsService, Sess, stats } from './rooms.service';
 import { ProfileService } from './profile/profile.service';
 import { OnlineService } from './online.service';
@@ -186,7 +186,9 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     if (identity && 'replaced' in identity) { this.denyReplaced(ws); return; }
     if (!identity || !this.ranked) { this.rooms.send(ws, 'err', { code: 'RANKED_SIGN_IN' }); return; }
     const gen = RoomsService.cleanGen(d?.g);
-    if (gen !== WORLD_GEN && gen !== LEGACY_RANKED_GEN) { this.rooms.send(ws, 'err', { code: 'GEN' }); return; }
+    if (gen !== WORLD_GEN && gen !== BALANCED_WORLD_GEN && gen !== LEGACY_RANKED_GEN) {
+      this.rooms.send(ws, 'err', { code: 'GEN' }); return;
+    }
     ws.sess.accountId = identity.id;
     ws.sess.sessionId = identity.sessionId;
     await this.ranked.enter({ ws, id: identity.id, session: identity.sessionId,

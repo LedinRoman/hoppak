@@ -1,0 +1,111 @@
+/* Run after npm --prefix server run build. */
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { compileFunction } = require('node:vm');
+const { RoomsService } = require('../dist/rooms.service');
+const { WORLD_GEN, BALANCED_WORLD_GEN, NET_LW, MOB_RESTORE_MS, PICKUP_RESTORE_MS } = require('../dist/protocol');
+
+const source = readFileSync(require.resolve('../dist/ranked-sim'), 'utf8');
+const { createWorld, makeLook, mkPlat, spawnMob, addPickup, applyNetWorldObject, syncNetWorldObjects, tickWorld, PX_PER_M } =
+  compileFunction(source + `
+    LW = ${NET_LW};
+    return { createWorld, makeLook, mkPlat, spawnMob, addPickup, applyNetWorldObject, syncNetWorldObjects, tickWorld, PX_PER_M };
+  `, ['exports'])({});
+
+function newWorld(gen = WORLD_GEN) {
+  const world = createWorld(42, 'solo', 0, makeLook(0, 'base', 'none'), 'ice', gen, true);
+  world.net = true;
+  world.players[0].alive = false;
+  world.monsters.length = 0;
+  return world;
+}
+function penguinOn(world, platform) {
+  world.platforms.push(platform);
+  const mob = spawnMob(world, [platform], platform.y, 30, 200, 0, platform.type === 'move');
+  assert.equal(mob?.kind, 'penguin');
+  return mob;
+}
+
+const world = newWorld();
+const home = mkPlat(20, -1200, 60, 'move', 7);
+const penguin = penguinOn(world, home);
+const legacy = newWorld(BALANCED_WORLD_GEN);
+const previous = penguinOn(legacy, mkPlat(20, -1200, 60, 'move', 7));
+assert.equal(Math.abs(penguin.vx / previous.vx), 0.65);
+home.vx = 0.7;
+const ends = new Set();
+for (let i = 0; i < 430; i++) {
+  tickWorld(world, {});
+  const offset = penguin.x - home.x;
+  assert.ok(offset >= 0 && offset <= home.w - penguin.w);
+  if (offset === 0 || offset === home.w - penguin.w) ends.add(offset);
+}
+assert.deepEqual([...ends].sort((a, b) => a - b), [0, home.w - penguin.w]);
+
+const mob = { e: 'mob', id: penguin.netId };
+const coin = { e: 'coin', i: 0, seq: world.coinSeq };
+const bonus = { e: 'item', i: 0, seq: world.itemSeq };
+for (const event of [mob, coin, bonus]) applyNetWorldObject(world, event);
+assert.equal(penguin.alive, false);
+assert.equal(penguin.netGone, false, 'a received kill never echoes');
+const coinObject = { x: 70, y: -100 }, bonusObject = { x: 90, y: -100, kind: 'shield' };
+addPickup(world, 'coin', coinObject);
+addPickup(world, 'item', bonusObject);
+assert.equal(coinObject.taken, true, 'a late-generated coin starts depleted');
+assert.equal(bonusObject.taken, true, 'a late-generated bonus starts depleted');
+coinObject.x = 100;
+for (let i = 0; i < 35; i++) tickWorld(world, {});
+syncNetWorldObjects(world, [mob]);
+assert.deepEqual([coinObject.x, coinObject.taken, bonusObject.taken], [70, false, false]);
+assert.equal(world.coins.includes(coinObject) && world.items.includes(bonusObject), true);
+applyNetWorldObject(world, mob, true);
+const revived = world.monsters.find(object => object.netId === mob.id);
+assert.equal(revived?.alive, true);
+assert.ok(Math.abs((revived.x - home.x) - (penguin.spawn.x - penguin.spawn.homeX)) < 1e-8);
+
+const bullet = { x: 150, y: -500, vx: 3, vy: 4, life: 260 };
+world.bullets.push(bullet);
+for (let i = 0; i < Math.ceil(35 * PX_PER_M / 5) - 1; i++) tickWorld(world, {});
+assert.equal(world.bullets.includes(bullet), true);
+tickWorld(world, {});
+assert.equal(world.bullets.includes(bullet), false);
+
+function socket() {
+  const messages = [];
+  return { readyState: 1, messages, send(raw) { messages.push(JSON.parse(raw)); } };
+}
+const rooms = new RoomsService();
+try {
+  const a = socket(), b = socket();
+  const { room, player: host } = rooms.create(a, 'Host', 0, WORLD_GEN);
+  const { player: guest } = rooms.join(b, room.code, 'Guest', 1, WORLD_GEN);
+  rooms.setReady(room, guest, true);
+  rooms.start(room, host);
+  room.startAt = Date.now() - 1;
+  const now = Date.now();
+  for (const event of [coin, bonus, mob]) rooms.event(room, host, event);
+  assert.equal(a.messages.filter(message => message.event === 'ev').length, 0);
+  assert.equal(b.messages.filter(message => message.event === 'ev').length, 3);
+  assert.equal(rooms.startView(room).depleted.length, 3);
+  const deadlines = [...room.depleted.values()].map(({ readyAt }) => readyAt);
+  assert.ok(deadlines[0] >= now + PICKUP_RESTORE_MS && deadlines[1] <= Date.now() + PICKUP_RESTORE_MS);
+  assert.ok(deadlines[2] >= now + MOB_RESTORE_MS && deadlines[2] <= Date.now() + MOB_RESTORE_MS);
+  rooms.event(room, guest, coin);
+  assert.deepEqual([...room.depleted.values()].map(({ readyAt }) => readyAt), deadlines, 'duplicate collection does not reset a timer');
+  rooms.restoreWorldObjects(room, deadlines[0] - 1);
+  assert.equal(room.depleted.size, 3);
+  rooms.restoreWorldObjects(room, deadlines[1]);
+  assert.equal(room.depleted.size, 1);
+  rooms.restoreWorldObjects(room, deadlines[2]);
+  for (const client of [a, b]) {
+    assert.deepEqual(client.messages.filter(message => message.data?.restore).map(message => message.data.e), ['coin', 'item', 'mob']);
+  }
+  rooms.event(room, host, mob);
+  assert.equal(room.depleted.size, 1, 'a revived mob can be defeated again');
+  rooms.event(room, host, { e: 'dead', why: 'fall' });
+  rooms.event(room, guest, { e: 'dead', why: 'fall' });
+  assert.equal(room.depleted.size, 0, 'rematch does not inherit depleted objects');
+} finally {
+  rooms.onModuleDestroy();
+}
+console.log('PASS full platform patrol, penguin speed, projectile range and shared world respawns');

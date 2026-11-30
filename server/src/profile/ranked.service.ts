@@ -31,7 +31,7 @@ type LeagueClock = {
   progression: boolean;
   ticketRefills: boolean;
 };
-const REFILL_COINS = 50;
+const REFILL_COINS = 500;
 const REFILL_TICKETS = 3;
 const REQUIRED_MAPS = Object.fromEntries(MAP_IDS.slice(1).map(map => [`map:${map}`, 1]));
 const STANDINGS_ORDER = 'rating DESC, cycle_wins DESC, cycle_places::float / NULLIF(cycle_matches, 0) NULLS LAST, member.player_id';
@@ -278,7 +278,7 @@ export class RankedService {
     return row.used;
   }
 
-  refill(id: string, expectedDay: unknown) {
+  refill(id: string, expectedDay: unknown, expectedCoins: unknown) {
     return this.transact(async em => {
       const time = await this.prepare(em);
       if (!time.ticketRefills) rankedError('RANKED_REFILL_UNAVAILABLE', HttpStatus.NOT_FOUND);
@@ -289,6 +289,7 @@ export class RankedService {
       if (!wallet) rankedError('RANKED_UNAVAILABLE');
       const tickets = this.tickets(member, time.day);
       if (await this.refillUsed(em, id, time.day)) return { tickets, alreadyRefilled: true };
+      if (expectedCoins !== REFILL_COINS) rankedError('RANKED_REFILL_PRICE_CHANGED');
       if (time.current !== time.cycle) rankedError('RANKED_ROLLOVER');
       if (member.active_match) rankedError('RANKED_ACTIVE');
       if (tickets !== 0) rankedError('RANKED_REFILL_TICKETS_REMAIN');

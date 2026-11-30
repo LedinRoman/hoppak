@@ -16,12 +16,14 @@
  *   ranked_join { g, pt, kind }                  -> ranked_queue, then room and start
  *   ranked_cancel {}                            -> ranked_queue. No ticket spent while waiting.
  *   kick    { pid }            host, lobby       -> room, and `kicked` to that human
- *   st      { x, y, vx, vy, f, a, m, ps, tk }    ~15 Hz, own player state, relayed in `snap`
+ *   st      { x, y, vx, vy, f, a, m, ps, tk, fx? }    ~15 Hz, own player state, relayed in `snap`
  *   sb      { s: st[] }        host only         bot states. Each row is a `st` plus `b` = bot pid.
  *                              The host client runs the same bot AI as «С ботами». The server only relays.
- *   ev      { e, ... }         e = dead | mob | pick | ab | brk  -> ev (to the others)
+ *   ev      { e, ... }         e = dead | mob | coin | item | pick | ab | brk | shuriken
  *                              brk { id } is a shared red platform. The server remembers it and
  *                              broadcasts rst { id } to everyone after BREAK_RESTORE_MS.
+ *                              In 1.0.6, the server also respawns mobs by id and pickups by seq.
+ *                              The respawn event has restore: true and goes to every runner.
  *                              Unknown ev kinds are ignored, so NET protocol stays 1.
  *   leave   {}
  *   ping    { c }                                -> pong { c, s }
@@ -29,8 +31,9 @@
  * Server -> client
  *   room    { code, instance, you, token, host, phase, map, lw, round, players: PlayerInfo[] }
  *   hello   { v, s, g }  current generator `g` when supported
- *   start   { round, seed, map, lw, at, g, players: PlayerInfo[] }  `g` is the room's seeded terrain version
- *   snap    { ts, s: [pid, x, y, vx, vy, f, a, m, ps][] }          20 Hz while phase = play
+ *   start   { round, seed, map, lw, at, g, players: PlayerInfo[], depleted? }
+ *           `g` is the seeded terrain version. `depleted` lists any objects awaiting respawn.
+ *   snap    { ts, s: [pid, x, y, vx, vy, f, a, m, ps, fx?][] }     20 Hz while phase = play
  *   ev      { pid, e, ... }
  *   results { round, ranking: { pid, name, kind, m, place }[] }
  *           Ranked rows for humans also include points. The room assigns all four places.
@@ -42,10 +45,15 @@
  * A bot does not open a socket, so the generation check on join is unchanged.
  */
 export const PROTOCOL_VERSION = 1;
-export const WORLD_GEN = '1.0.5';
+export const WORLD_GEN = '1.0.6';
+export const BALANCED_WORLD_GEN = '1.0.5';
 export const LEGACY_RANKED_GEN = '1.0.4';
 /** Shared online break platforms come back after this many milliseconds. */
 export const BREAK_RESTORE_MS = 2500;
+export const MOB_RESTORE_MS = 11_000;
+export const PICKUP_RESTORE_MS = 5_000;
+/** Bounds for the optional visual timers and hook offsets in a player snapshot. */
+export const POSE_LIMITS = [16, 8, 100, 14, 22, 22, 8, 10, 10, 18, 24, 180, 400] as const;
 export const MAX_PLAYERS = 4;
 export const SNAP_HZ = 20;
 export const RECONNECT_GRACE_MS = 10_000;

@@ -1006,7 +1006,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     phase = "play"; fieldLocked = false; resize();
     var s = seed != null ? seed : ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
     world = createWorld(s, mode, training ? 0 : save.char, training ? makeLook(0, "base", "none") : lookNow(),
-      mapId || (mode === "squad" ? lobbyMap : save.bg), netInfo ? netInfo.g || "" : WORLD_GEN);
+      mapId || (mode === "squad" ? lobbyMap : save.bg), netInfo ? netInfo.g || "" : WORLD_GEN, !!netInfo);
     world.training = training;
     if (netInfo) NET.attachWorld(world, netInfo);
     var mi = mapIdx(world.map);
@@ -2282,14 +2282,15 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     leagueRefilling = true;
     leagueRefillMessage = "";
     try {
-      const res = await PROFILE.refillRanked(offer.day).catch(() => null);
+      const res = await PROFILE.refillRanked(offer.day, offer.coins).catch(() => null);
       if (owner !== profileOwner() || owner !== leagueOwner) return;
       if (res?.ok && res.data) {
         leagueData.tickets = res.data.tickets;
         leagueData.refill = null;
       } else {
-        leagueRefillMessage = res?.data?.error === "NOT_ENOUGH_COINS"
-          ? t("shop.need", { n: Math.max(0, offer.coins - save.coins) }) : t("league.unavailable");
+        const error = res?.data?.error;
+        leagueRefillMessage = error === "NOT_ENOUGH_COINS" ? t("shop.need", { n: Math.max(0, offer.coins - save.coins) }) :
+          error === "RANKED_REFILL_PRICE_CHANGED" ? t("err.reload") : t("league.unavailable");
       }
     } finally {
       leagueRefilling = false;
@@ -4034,7 +4035,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
      pirate hook: throw -> grab -> pull -> hit (by hookT/hookN); mage tele: cast -> out -> in (teleT) -> land (teleFx);
      knight pound: ram_up (first ticks) -> ram_dive; on impact ram_hit ~110 ms -> ram_jump while rising (~330 ms). */
   function abSub(p: any) {
-    if (p.remote) return null; /* Remote players only send ability flags, not per-ability timers. */
+    if (p.remote && !p.netPoseKnown) return null; /* Legacy clients relay only the ability flags. */
     var id = p.look && p.look.id;
     if (id === "pirate") {
       if (p.hookN > 0) {
@@ -4291,7 +4292,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         continue;
       }
       var blink = (w.tick + p.id * 41) % 170 < 6;
-      var pose = p.alive ? animPose(p, w.tick * STEP * 1000) : "fall";
+      var pose = p.alive ? animPose(p, (p.remote && w.peerRenderTime) || w.tick * STEP * 1000) : "fall";
       if (inFlight) pose = flight.tick < START_BOOST_FLIGHT_TICKS ? "up" : "squash";
       if (p.alive && p.bubbleLiftT > 0 && p.squash <= 3) pose = "idle";
       var drawHeroAt = function (xx: number) {
@@ -5202,6 +5203,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   /* net: what the online module may use from the shell */
   var netApi: any = {
     ctx: ctx, btn: btn, header: header, belowBand: contentTop, markBox: markBox, colX: colX, say: say, openMaps: openMaps, heroOwned: heroOwned, accountName: accountName, relayout: function () { resize(); },
+    drawLobbyInvite: function (y: number) {
+      const invite = visibleInviteNotice();
+      if (!invite) return 0;
+      drawInviteNotice(invite, y, false, 20);
+      return 24;
+    },
     refreshLeague: function () {
       if (phase !== "league") return;
       if (leagueLoading) leagueRefreshPending = true;

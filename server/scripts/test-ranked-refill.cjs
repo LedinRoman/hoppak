@@ -30,11 +30,11 @@ let app, socket;
   const guest = await post('profile/guest', {});
   const id = guest.profile.id;
   const maps = Object.fromEntries(['jungle', 'ice', 'lava', 'aqua', 'space'].map(map => ['map:' + map, 1]));
-  await db.query('UPDATE player SET purchases = $2, coins = 49 WHERE id = $1', [id, maps]);
+  await db.query('UPDATE player SET purchases = $2, coins = 499 WHERE id = $1', [id, maps]);
   const rank = () => post('profile/ranked', {}, guest.token).then(data => data.ranked);
   const day = (await db.query("SELECT to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD') AS day")).rows[0].day;
-  const purchase = (status, requestedDay = day) =>
-    post('profile/ranked/refill', { owner: id, day: requestedDay }, guest.token, status);
+  const purchase = (status, requestedDay = day, coins = 500) =>
+    post('profile/ranked/refill', { owner: id, day: requestedDay, coins }, guest.token, status);
 
   assert.equal((await rank()).tickets, 10);
   await purchase(404);
@@ -42,13 +42,15 @@ let app, socket;
     VALUES ('ranked_ticket_refill', '{"enabled":true}', 'refill-test')`);
   assert.equal((await purchase(409)).error, 'RANKED_REFILL_TICKETS_REMAIN');
   await db.query('UPDATE ranked_player SET tickets_used = 10 WHERE player_id = $1', [id]);
-  assert.deepEqual((await rank()).refill, { day, coins: 50, tickets: 3 });
+  assert.deepEqual((await rank()).refill, { day, coins: 500, tickets: 3 });
   assert.equal((await purchase(409, '2000-01-01')).error, 'RANKED_REFILL_DAY_CHANGED');
   assert.equal((await purchase(409)).error, 'NOT_ENOUGH_COINS');
-  await db.query('UPDATE player SET coins = 100 WHERE id = $1', [id]);
+  await db.query('UPDATE player SET coins = 1000 WHERE id = $1', [id]);
+  assert.equal((await purchase(409, day, 50)).error, 'RANKED_REFILL_PRICE_CHANGED');
+  assert.equal((await purchase(409, day, null)).error, 'RANKED_REFILL_PRICE_CHANGED');
   const results = await Promise.all([purchase(201), purchase(201)]);
   assert.equal(results.filter(row => row.alreadyRefilled).length, 1);
-  assert.ok(results.every(row => row.tickets === 3 && row.profile.coins === 50));
+  assert.ok(results.every(row => row.tickets === 3 && row.profile.coins === 500));
   assert.equal((await rank()).refill, null);
 
   socket = new WebSocket(origin.replace('http:', 'ws:') + '/ws');
@@ -80,7 +82,7 @@ let app, socket;
   assert.equal(seat.active_duration_ms, 0);
   assert.equal(seat.map_id, match.map);
   const replay = await purchase(201);
-  assert.deepEqual([replay.tickets, replay.alreadyRefilled, replay.profile.coins], [2, true, 50]);
+  assert.deepEqual([replay.tickets, replay.alreadyRefilled, replay.profile.coins], [2, true, 500]);
   assert.equal(Number((await db.query('SELECT count(*) AS total FROM ranked_ticket_refill')).rows[0].total), 1);
   console.log('PASS one-time ticket refill, concurrent/replayed claims, wallet limits and telemetry for early ranked exit');
 })().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {

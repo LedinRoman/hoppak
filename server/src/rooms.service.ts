@@ -3,6 +3,7 @@ import { randomBytes, randomInt } from 'crypto';
 import type { WebSocket } from 'ws';
 import {
   STALE_MS, HERO_COUNT, MAPS, MAX_PLAYERS, NET_LW, Phase, PlayerInfo, RECONNECT_GRACE_MS, ROOM_IDLE_MS, SNAP_HZ, START_DELAY_MS, BREAK_RESTORE_MS,
+  MOB_RESTORE_MS, PICKUP_RESTORE_MS, POSE_LIMITS, WORLD_GEN,
 } from './protocol';
 import { setAccountKick } from './session-kick';
 import { RANKED_CUT_MS, RANKED_DURATION_MS, RANKED_SEATS, RANKED_START_DELAY_MS, type RankedFinishEntry } from './ranked-rules';
@@ -11,13 +12,14 @@ import type { RankedBot, RankedBotResult } from './ranked-bots';
 export type RankedEntrant = { ws: WebSocket & { sess: Sess }; id: string; session: string; name: string; kind: number };
 type RankingRow = { pid: number; name: string; kind: number; m: number; place: number; points?: number };
 type PlatformKind = 'break' | 'lava' | 'bubble';
-type RankedWorldEvent = { e: 'mob'; id: string; pid: number } | { e: 'coin' | 'item'; i: number; seq: number; pid: number };
+type RankedWorldEvent = { e: 'mob'; id: string; pid: number; fxAt?: number } | { e: 'coin' | 'item'; i: number; seq: number; pid: number };
 type BotSimulator = {
-  step(states: (number[] | null)[], dead: boolean[]): { pid: number; alive: boolean; why: string; state: number[] }[];
+  step(states: (number[] | null)[], dead: boolean[]): { pid: number; alive: boolean; why: string; state: number[]; fx?: number[] }[];
   applyPlatformEvent(id: number, event: 'brk' | 'rst'): void;
   takePlatformBreaks(): { id: number; kind: PlatformKind }[];
   applyMobEvent(id: string): void;
   applyPickupEvent(kind: 'coin' | 'item', index: number, seq?: number): void;
+  applyWorldObject(event: RankedWorldEvent, restore: boolean): void;
   takeWorldEvents(): RankedWorldEvent[];
 };
 
@@ -32,6 +34,7 @@ export interface Player {
   offSince: number; // 0 = connected
   /** latest relayed state: [x, y, vx, vy, face, alive, maxH, poseFlags] */
   st: number[] | null;
+  fx?: number[];
   stDirty: boolean;
   lastStAt: number;
   dead: boolean;
@@ -63,6 +66,7 @@ export interface Room {
   snapTimer: NodeJS.Timeout | null;
   /** seq -> restore timer. Server is the source of truth for a shared red platform. */
   broken: Map<number, NodeJS.Timeout | null>;
+  depleted?: Map<string, { event: RankedWorldEvent; readyAt: number }>;
   /** Empty string is a client that sent no generation (0.59). Equal values may share a room. */
   gen: string;
   ranked?: {
@@ -327,7 +331,8 @@ export class RoomsService implements OnModuleDestroy {
     r.phase = 'play';
     r.round++;
     r.seed = randomInt(1, 0x7fffffff);
-    for (const q of r.players) { q.dead = !!q.offSince; q.m = 0; q.st = null; q.stDirty = false; q.suspicious = 0; }
+    if (r.gen === WORLD_GEN) r.depleted = new Map();
+    for (const q of r.players) { q.dead = !!q.offSince; q.m = 0; q.st = null; q.fx = undefined; q.stDirty = false; q.suspicious = 0; }
     if (r.ranked) {
       if (r.players.some(p => p.bot)) {
         // The compiled module shares the client world. Load it only when a ranked match needs bots.
@@ -350,7 +355,8 @@ export class RoomsService implements OnModuleDestroy {
   }
   startView(r: Room) {
     const ranked = r.ranked && { id: r.ranked.id, tier: r.ranked.tier, endsAt: r.ranked.endsAt, nextCutAt: this.nextRankedCut(r, r.ranked) };
-    return { round: r.round, seed: r.seed, map: r.map, lw: r.lw, at: r.startAt, g: r.gen, players: r.players.map((q) => this.info(q)), ranked };
+    const depleted = r.depleted && [...r.depleted.values()].map(({ event }) => event);
+    return { round: r.round, seed: r.seed, map: r.map, lw: r.lw, at: r.startAt, g: r.gen, players: r.players.map((q) => this.info(q)), ranked, depleted };
   }
 
   private nextRankedCut(r: Room, ranked: NonNullable<Room['ranked']>) {
@@ -395,6 +401,11 @@ export class RoomsService implements OnModuleDestroy {
     if (m < who.m) m = who.m; // height can't go down
     who.m = Math.max(who.m, Math.floor(m / 8));
     who.st = [Math.round(x * 10) / 10, Math.round(y * 10) / 10, Math.round(vx * 100) / 100, Math.round(vy * 100) / 100, f, a, Math.round(m), (Number(d.ps) | 0) & 0xffff];
+    who.fx = r.depleted && a && Array.isArray(d.fx)
+      ? d.fx.slice(0, POSE_LIMITS.length).map((value: unknown, i: number) => {
+        const limit = POSE_LIMITS[i];
+        return Math.round(num(value, i < 11 ? 0 : -limit, limit) || 0);
+      }) : undefined;
     who.stDirty = true;
     who.lastStAt = now;
     if (r.ranked && !a) this.rankedDeath(r, who, 'fall');
@@ -406,7 +417,7 @@ export class RoomsService implements OnModuleDestroy {
   }
   event(r: Room, p: Player, d: any) {
     if (r.phase !== 'play' || !d || typeof d.e !== 'string') return;
-    if (r.ranked && Date.now() < r.startAt) return;
+    if ((r.ranked || r.depleted) && Date.now() < r.startAt) return;
     const e = d.e;
     if (e === 'dead') {
       if (r.ranked) {
@@ -426,21 +437,49 @@ export class RoomsService implements OnModuleDestroy {
       this.broadcast(r, 'ev', { pid: who.pid, e: 'dead', m: who.m, why: String(d.why || '').slice(0, 8) }, p.pid);
       this.maybeFinish(r);
     } else if (e === 'mob' && typeof d.id === 'string' && d.id.length < 40) {
-      r.ranked?.sim?.applyMobEvent(d.id);
-      this.broadcast(r, 'ev', { pid: p.pid, e: 'mob', id: d.id }, p.pid);
+      const delay = r.depleted && Number.isInteger(d.delay) ? Math.min(32, Math.max(0, d.delay)) : 0;
+      this.shareWorldObject(r, { pid: p.pid, e, id: d.id, fxAt: delay ? Date.now() + delay * 20 : undefined }, p.pid);
+    } else if (e === 'shuriken' && r.depleted && p.kind === 2 && !p.dead && Array.isArray(d.shots)) {
+      const shots = d.shots.slice(0, 20).filter((shot: unknown) =>
+        Array.isArray(shot) && shot.length === 6 && shot.every(Number.isFinite) &&
+        shot[0] >= 0 && shot[0] <= r.lw && Math.abs(shot[1]) <= 1e7 &&
+        Math.abs(shot[2]) <= r.lw && Math.abs(shot[3]) <= 600 &&
+        Number.isInteger(shot[4]) && shot[4] >= 12 && shot[4] <= 30 && Math.abs(shot[5]) <= 32);
+      if (shots.length) this.broadcast(r, 'ev', { pid: p.pid, e, ts: Date.now(), shots }, p.pid);
     } else if ((e === 'pick' || e === 'ab') && typeof d.k === 'string' && d.k.length < 20) {
       this.broadcast(r, 'ev', { pid: p.pid, e, k: d.k }, p.pid);
     } else if ((e === 'coin' || e === 'item') && Number.isFinite(Number(d.i))) {
       const i = Math.floor(Number(d.i));
       if (i < 0 || i > 1e6) return;
       const seq = Number.isInteger(d.seq) && d.seq >= 0 && d.seq <= 1e6 ? d.seq : undefined;
-      if (seq != null) r.ranked?.sim?.applyPickupEvent(e, i, seq);
-      this.broadcast(r, 'ev', { pid: p.pid, e, i, seq }, p.pid);
+      if (seq != null) this.shareWorldObject(r, { pid: p.pid, e, i, seq }, p.pid);
+      else if (!r.depleted) this.broadcast(r, 'ev', { pid: p.pid, e, i }, p.pid);
     } else if (e === 'brk') {
       const id = Math.floor(Number(d.id));
       if (!Number.isFinite(id) || id < 0 || id > 1e7) return;
       const kind = d.k === 'lava' || d.k === 'bubble' || d.k === 'break' ? d.k : 'break';
       this.breakPlatform(r, id, kind, p.pid);
+    }
+  }
+  private shareWorldObject(r: Room, event: RankedWorldEvent, exclude?: number) {
+    const sim = r.ranked?.sim;
+    if (r.depleted) {
+      const key = event.e + ':' + (event.e === 'mob' ? event.id : event.seq);
+      if (r.depleted.has(key) || r.depleted.size >= 1024) return;
+      const readyAt = Date.now() + (event.e === 'mob' ? MOB_RESTORE_MS : PICKUP_RESTORE_MS);
+      r.depleted.set(key, { event, readyAt });
+      sim?.applyWorldObject(event, false);
+    } else if (event.e === 'mob') sim?.applyMobEvent(event.id);
+    else sim?.applyPickupEvent(event.e, event.i, event.seq);
+    this.broadcast(r, 'ev', event, exclude);
+  }
+  private restoreWorldObjects(r: Room, now = Date.now()) {
+    if (!r.depleted?.size) return;
+    for (const [key, { event, readyAt }] of r.depleted) {
+      if (now < readyAt) continue;
+      r.depleted.delete(key);
+      r.ranked?.sim?.applyWorldObject(event, true);
+      this.broadcast(r, 'ev', { ...event, restore: true });
     }
   }
   private breakPlatform(r: Room, id: number, kind: PlatformKind, playerId = -1) {
@@ -458,8 +497,12 @@ export class RoomsService implements OnModuleDestroy {
   }
   private snap(r: Room) {
     if (r.phase !== 'play') return;
+    this.restoreWorldObjects(r);
     const s: any[] = [];
-    for (const p of r.players) if (p.st && p.stDirty) { s.push([p.pid, ...p.st]); p.stDirty = false; }
+    for (const p of r.players) if (p.st && p.stDirty) {
+      s.push(p.fx?.length ? [p.pid, ...p.st, p.fx] : [p.pid, ...p.st]);
+      p.stDirty = false;
+    }
     if (!s.length) return;
     stats.snaps++;
     this.broadcast(r, 'snap', { ts: Date.now(), s });
@@ -469,8 +512,7 @@ export class RoomsService implements OnModuleDestroy {
     if (r.ranked) return;
     if (r.players.some((p) => !p.dead)) return;
     r.phase = 'results';
-    if (r.snapTimer) { clearInterval(r.snapTimer); r.snapTimer = null; }
-    this.snap(r);
+    this.stopTimers(r);
     const ranking = r.players
       .slice().sort((a, b) => b.m - a.m)
       .map((p, i) => ({ pid: p.pid, name: p.name, kind: p.kind, m: p.m, place: i + 1 }));
@@ -515,12 +557,13 @@ export class RoomsService implements OnModuleDestroy {
           const p = r.players[sample.pid];
           if (p.dead) continue;
           p.st = sample.state.map(value => Math.round(value * 100) / 100);
+          p.fx = r.depleted ? sample.fx : undefined;
           p.stDirty = true;
           p.m = Math.floor(sample.state[6] / 8);
           if (!sample.alive) this.rankedDeath(r, p, sample.why || 'fall');
         }
         for (const { id, kind } of ranked.sim.takePlatformBreaks()) this.breakPlatform(r, id, kind);
-        for (const event of ranked.sim.takeWorldEvents()) this.broadcast(r, 'ev', event);
+        for (const event of ranked.sim.takeWorldEvents()) this.shareWorldObject(r, event);
       }
     }
     const alive = r.players.filter(p => !p.dead).sort((a, b) => b.m - a.m || (b.st?.[6] || 0) - (a.st?.[6] || 0) || a.pid - b.pid);
@@ -602,6 +645,7 @@ export class RoomsService implements OnModuleDestroy {
   private stopTimers(r: Room) {
     if (r.snapTimer) { clearInterval(r.snapTimer); r.snapTimer = null; }
     if (r.ranked?.timer) { clearInterval(r.ranked.timer); r.ranked.timer = undefined; }
+    r.depleted?.clear();
     if (r.broken) {
       for (const t of r.broken.values()) if (t) clearTimeout(t);
       r.broken.clear();

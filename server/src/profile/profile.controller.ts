@@ -144,12 +144,12 @@ export class ProfileController {
   @Post('profile/ranked/refill')
   @Header('Cache-Control', 'no-store')
   async refillRanked(@Req() req: Request, @Headers('authorization') auth?: string,
-    @Body() body?: { owner?: string; day?: string }) {
+    @Body() body?: { owner?: string; day?: string; coins?: number }) {
     const { bearer, cookie } = this.tokens(req, auth);
     const { player } = await this.profiles.playerFromRequest(bearer, cookie);
     if (body?.owner !== player.id) throw new HttpException({ ok: false, error: 'PROFILE_CHANGED' }, HttpStatus.CONFLICT);
     if (!this.rankedService) throw new HttpException({ ok: false, error: 'RANKED_UNAVAILABLE' }, HttpStatus.SERVICE_UNAVAILABLE);
-    const refill = await this.rankedService.refill(player.id, body.day);
+    const refill = await this.rankedService.refill(player.id, body.day, body.coins);
     const updated = await this.profiles.playerFromRequest(bearer, cookie);
     return { ok: true, ...refill, profile: this.profiles.toPublic(updated.player) };
   }

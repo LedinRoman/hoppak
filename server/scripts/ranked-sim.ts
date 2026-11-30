@@ -113,7 +113,7 @@ type RankedSimSeat = { pid: number; slot: number; kind: number; bot: boolean; ra
 export function rankedBots(seed: number, map: string, width: number, tier: number, seats: RankedSimSeat[], generation = WORLD_GEN) {
   LW = width;
   LH = 346;
-  const world = createWorld(seed, 'solo', 0, makeLook(0, 'base', 'none'), map, generation);
+  const world = createWorld(seed, 'solo', 0, makeLook(0, 'base', 'none'), map, generation, true);
   world.net = true;
   world.netRanked = true;
   world.pickupEvents = [];
@@ -145,10 +145,14 @@ export function rankedBots(seed: number, map: string, width: number, tier: numbe
     },
     applyMobEvent(id: string) { applyMobEvent(world, id); },
     applyPickupEvent(kind: 'coin' | 'item', index: number, seq?: number) { applyPickupEvent(world, kind, index, seq); },
+    applyWorldObject(event: NetWorldObject, restore: boolean) {
+      applyNetWorldObject(world, event, restore);
+    },
     takeWorldEvents() {
       const events: ({ e: 'mob'; id: string; pid: number } | { e: 'coin' | 'item'; seq: number; i: number; pid: number })[] = [];
       for (const mob of world.monsters) {
-        if (mob.alive || mob.netSent) continue;
+        if (mob.alive || (world.netObjects ? !mob.netGone : mob.netSent)) continue;
+        mob.netGone = false;
         mob.netSent = true;
         events.push({ e: 'mob', id: mobNetId(mob), pid: -1 });
       }
@@ -194,6 +198,7 @@ export function rankedBots(seed: number, map: string, width: number, tier: numbe
       tickWorld(world, inputs);
       return world.players.filter(p => !p.remote).map(p => ({
         pid: p.id, alive: p.alive, why: p.why,
+        fx: world.netObjects && p.alive ? peerPosePacket(p) : undefined,
         state: [p.x, p.y, p.vx, p.vy, p.face, p.alive ? 1 : 0, p.maxH,
           (p.abFx > 0 ? 1 : 0) | (p.squash > 3 ? 2 : 0) | (p.domeT > 0 ? 4 : 0) |
           (p.shieldT > 0 ? 8 : 0) | (p.rocketT > 0 ? 16 : 0) | (p.wall ? 32 : 0) | (p.dashT > 0 ? 64 : 0) |
