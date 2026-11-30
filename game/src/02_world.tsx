@@ -480,11 +480,13 @@ function genRow(w: any) {
   var mob = r() < pMon ? spawnMob(w, row, y, gap, m, d, isMove) : false;
   var bonus = false;
   if (!mob && m >= w.nextBonusM && gap >= 26) {
+    const bonusY = Math.round(y - gap / 2 - 5);
+    const options = -bonusY >= 700 * PX_PER_M ? BONUSES : BONUSES.filter(item => item.id !== "bigcoin");
     var tw = 0, bi: number;
-    for (bi = 0; bi < BONUSES.length; bi++) tw += BONUSES[bi].wt;
-    var bp = r() * tw, bk = BONUSES[0].id;
-    for (bi = 0; bi < BONUSES.length; bi++) { bp -= BONUSES[bi].wt; if (bp <= 0) { bk = BONUSES[bi].id; break; } }
-    w.items.push({ kind: bk, x: randInt(r, 10, LW - 20), y: Math.round(y - gap / 2 - 5), taken: false });
+    for (bi = 0; bi < options.length; bi++) tw += options[bi].wt;
+    var bp = r() * tw, bk = options[0].id;
+    for (bi = 0; bi < options.length; bi++) { bp -= options[bi].wt; if (bp <= 0) { bk = options[bi].id; break; } }
+    w.items.push({ kind: bk, x: randInt(r, 10, LW - 20), y: bonusY, taken: false });
     w.nextBonusM = m + randInt(r, 200, 300);
     bonus = true;
   }
