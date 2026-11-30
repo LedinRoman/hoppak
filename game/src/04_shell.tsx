@@ -1942,14 +1942,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       y += 9;
     }
     var rows = leagueRows;
-    if (data.promotion) {
-      var target = data.promotion;
-      box(ctx, x, y, 152, 13, C.navy, "#508b65");
-      leagueUpArrow(x + 4, y + 3, "#abff95");
-      drawTiny(ctx, t("league." + target.tier) + " " + data.minimums[target.tier] + "+", x + 13, y + 4, "#abff95", "left", 104);
-      drawTiny(ctx, target.places ? "#1–" + target.places : "0", x + 147, y + 4, TYPECOL.primary, "right");
-      y += 15;
-    }
     var rowStep = clamp(Math.floor((backY - 5 - y) / Math.max(1, rows.length)), 12, 16);
     var rowsH = rows.length * rowStep;
     leagueListTop = y;
