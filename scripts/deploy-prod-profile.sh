@@ -35,11 +35,11 @@ latest_migration() { docker exec hopper-postgres sh -ec '
 latest=$(latest_migration)
 target=Coolant1795730000000
 if [[ $version == 0.93 ]]; then target=FriendsAndRunStats1795740000000; fi
-if [[ $version == 0.94 ]]; then target=GameTranslationLocales1795830000000; fi
+if [[ $version == 0.94 ]]; then target=ScopedDailyTaskAssignments1795850000000; fi
 case "$latest" in
   "$target") ;;
   CampaignEpochAndMapAvailable1795700000000|SecondLife1795710000000|StartBoostAndConsumablePurchases1795720000000|Coolant1795730000000) ;;
-  FriendsAndRunStats1795740000000|RankedLeagues1795750000000|RankedPointLosses1795760000000|RankedGroupsOfHundred1795770000000|RankedRatingStep1795780000000|RankedLeagueBots1795790000000|RankedGroupOccupancy1795800000000|PlayerEncyclopedia1795810000000|DailyTaskCatalog1795820000000)
+  FriendsAndRunStats1795740000000|RankedLeagues1795750000000|RankedPointLosses1795760000000|RankedGroupsOfHundred1795770000000|RankedRatingStep1795780000000|RankedLeagueBots1795790000000|RankedGroupOccupancy1795800000000|PlayerEncyclopedia1795810000000|DailyTaskCatalog1795820000000|PlayerDailyTasks1795820100000|GameTranslationLocales1795830000000|DailyTaskRewards1795840000000)
     [[ $version == 0.94 ]] ;;
   *) echo "Unexpected production migration: $latest" >&2; exit 1 ;;
 esac
@@ -210,6 +210,7 @@ probe() {
       if (["0.93", "0.94"].includes(process.env.HOP_RELEASE)) {
         for (const path of ["stats", "social", "social/invites"]) tests.push(call("/api/profile/" + path, 401));
       }
+      if (process.env.HOP_RELEASE === "0.94") tests.push(call("/api/profile/daily", 401));
     }
     if (process.env.HOP_RELEASE === "0.94") tests.push(call("/api/profile/ranked/minimums", 200));
     Promise.all(tests).then(results => process.exit(results.every(Boolean) ? 0 : 1)).catch(() => process.exit(1));
