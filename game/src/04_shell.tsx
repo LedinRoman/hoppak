@@ -88,9 +88,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     rewards: (CareerReward & { status: "claimed" | "available" | "locked" })[];
     badges: string[];
   };
-  let career: Career | null = null, careerOwner = "", careerRequest = 0, careerLoading = false, careerPage = 0;
+  let career: Career | null = null, careerOwner = "", careerRequest = 0, careerLoading = false;
   let careerClaiming: number | null = null, careerError = "", careerReturn = "menu", careerReturnProfile = false;
-  const careerPageSize = 5;
+  let careerScroll = 0;
+  let careerList: { x: number; y: number; width: number; height: number; max: number; thumb: number } | null = null;
+  let careerDrag: { pointer: number; y: number; start: number; moved: boolean; scrollbar: boolean } | null = null;
+  const careerRowHeight = 26, profileBadgesHeight = 39;
   var boardMap = 0, boardPage = 0, boardRequest = 0, boardLoading = false, boardOwner = "", boardData: any = null;
   var dailyRows: any[] = [], dailyBusy = false, dailyClaiming: string | null = null, dailyOwner = "", dailyRequest = 0, dailyExpires = 0;
   var dailyClaimError: { key: string; until: number } | null = null;
@@ -1457,6 +1460,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   function onPtrDown(e: any) {
     e.preventDefault();
+    const pointer = e.pointerId ?? 1;
+    if (phase === "progression" && careerDrag && careerDrag.pointer !== pointer) return;
     canvasControls.blur();
     audioUnlock();
     try { canvas.focus(); } catch (_e) {}
@@ -1471,6 +1476,20 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (phase !== "play" || paused || id === "ab" || id === "pause") lastAbilityTap = null;
     if (id === "vol") { setSlider(id, loc.x); return; }
     if (phase === "results") coinSkip = true;
+    if (phase === "progression" && careerList?.max && careerListContains(loc)) {
+      const list = careerList;
+      const scrollbar = loc.x >= list.x + list.width - 6;
+      if (scrollbar) {
+        const travel = list.height - list.thumb;
+        const thumbY = list.y + travel * careerScroll / list.max;
+        if (loc.y < thumbY || loc.y > thumbY + list.thumb) {
+          setCareerScroll((loc.y - list.y - list.thumb / 2) * list.max / Math.max(1, travel));
+        }
+        pressId = null;
+      }
+      careerDrag = { pointer, y: loc.y, start: careerScroll, moved: scrollbar, scrollbar };
+      return;
+    }
     if (phase === "ency" && encyTab !== "leagues" && encyCard < 0 && id !== "back" && !(id && id.indexOf("ency:tab:") === 0)) {
       encyDrag = { y: loc.y, s0: encyScroll, moved: false };
     }
@@ -1511,6 +1530,17 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       return;
     }
     if (pressId === "vol") { setSlider(pressId, loc.x); return; }
+    if (phase === "progression" && careerDrag && careerList) {
+      if (careerDrag.pointer !== (e.pointerId ?? 1)) return;
+      const distance = loc.y - careerDrag.y;
+      if (Math.abs(distance) > 3) careerDrag.moved = true;
+      if (careerDrag.moved) {
+        const list = careerList;
+        const offset = careerDrag.scrollbar ? distance * list.max / Math.max(1, list.height - list.thumb) : -distance;
+        setCareerScroll(careerDrag.start + offset);
+      }
+      return;
+    }
     if (phase === "ency" && encyDrag && encyCard < 0) {
       var ddy = encyDrag.y - loc.y;
       if (Math.abs(ddy) > 3) encyDrag.moved = true;
@@ -1544,7 +1574,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       pressId = null;
       return;
     }
+    if (phase === "progression" && careerDrag && careerDrag.pointer !== pid) return;
     if (e.type === "pointercancel") {
+      careerDrag = null;
       delete pointers[pid];
       recomputeHold();
       lastAbilityTap = encyDrag = pressId = null;
@@ -1583,7 +1615,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       recomputeHold();
     } else if (pressId === "vol") {
       if (id === pressId) setSlider(pressId, loc.x);
-    } else if (id && id === pressId && !encyDrag?.moved && !leagueDrag?.moved) activate(id);
+    } else if (id && id === pressId && !encyDrag?.moved && !leagueDrag?.moved && !careerDrag?.moved) activate(id);
+    careerDrag = null;
     encyDrag = null;
     leagueDrag = null;
     pressId = null;
@@ -1660,6 +1693,18 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       activate(back[phase] || "back");
       e.preventDefault();
       return;
+    }
+    if (phase === "progression" && careerList?.max) {
+      const page = Math.max(careerRowHeight, careerList.height - careerRowHeight);
+      const steps: Record<string, number> = {
+        ArrowUp: -careerRowHeight, ArrowDown: careerRowHeight, PageUp: -page, PageDown: page,
+        Home: -careerList.max, End: careerList.max,
+      };
+      if (typeof steps[k] === "number") {
+        setCareerScroll(careerScroll + steps[k]);
+        e.preventDefault();
+        return;
+      }
     }
     if (phase === "shop" && (k === "ArrowLeft" || k === "ArrowRight")) activate(k === "ArrowLeft" ? "hero:prev" : "hero:next");
     if ((k === "Enter" || k === " ") && phase === "menu") activate("start");
@@ -1782,11 +1827,18 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   function rewardItem(reward: CareerReward) { return SHOP_ITEMS.find(item => item.key === reward.item); }
 
-  async function refreshCareer(level?: number, selectPage = false) {
+  function setCareerScroll(value: number) { careerScroll = clamp(value, 0, careerList?.max ?? 0); }
+  function careerListContains({ x, y }: { x: number; y: number }): boolean {
+    const list = careerList;
+    return !!list && x >= list.x && x < list.x + list.width && y >= list.y && y < list.y + list.height;
+  }
+
+  async function refreshCareer(level?: number, focusReward = false) {
     const owner = profileOwner();
     if (!owner || !profileCareer() || (careerOwner === owner && careerClaiming !== null)) return;
     const request = ++careerRequest;
-    if (careerOwner !== owner) { career = null; careerPage = 0; }
+    if (careerOwner !== owner) { career = null; careerScroll = 0; }
+    const initialScroll = careerScroll;
     careerOwner = owner;
     careerLoading = true;
     careerClaiming = level ?? null;
@@ -1797,9 +1849,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (res?.ok && res.data?.progression) {
         const fresh: Career = res.data.progression;
         career = fresh;
-        if (selectPage) {
-          const target = fresh.rewards.find(reward => reward.status === "available") || fresh.nextReward;
-          careerPage = Math.floor(((target?.level ?? fresh.maxLevel) - 2) / careerPageSize);
+        if (focusReward && initialScroll === careerScroll) {
+          const target = fresh.rewards.findIndex(reward => reward.status === "available");
+          careerScroll = (target >= 0 ? target : (fresh.nextReward?.level ?? fresh.maxLevel) - 2) * careerRowHeight;
         }
       } else {
         careerError = !level ? "shop.unavailable_short" :
@@ -1821,6 +1873,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
 
   function careerTap(id: string) {
     if (id === "progression:back") {
+      careerDrag = null;
       phase = careerReturn;
       showProf = careerReturnProfile;
       return;
@@ -1828,10 +1881,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (id === "progression:retry") { refreshCareer(undefined, true); return; }
     const model = careerForOwner();
     if (!model) return;
-    if (id === "progression:prev") careerPage = Math.max(0, careerPage - 1);
-    if (id === "progression:next") {
-      careerPage = Math.min(Math.ceil(model.rewards.length / careerPageSize) - 1, careerPage + 1);
-    }
     if (id.startsWith("progression:claim:")) {
       const level = Number(id.slice("progression:claim:".length));
       if (!careerLoading && model.rewards.some(reward => reward.level === level && reward.status === "available")) {
@@ -1852,26 +1901,26 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
   }
 
-  function drawLeagueBadges(badges: string[], x: number, y: number): number {
-    box(ctx, x, y, 152, 39, C.navy, C.cream);
-    markBox("league:badges", x, y, 152, 39);
-    drawTiny(ctx, t("progression.badges"), x + 5, y + 4, TYPECOL.primary, "left", 114);
-    drawTiny(ctx, badges.length + "/6", x + 147, y + 4, TYPECOL.accent, "right");
-    Object.keys(leagueThemes).forEach((tier, i) => {
-      const bx = x + 5 + (i % 3) * 49, by = y + 14 + Math.floor(i / 3) * 12;
-      const earned = badges.includes(tier);
+  function drawProfileBadges(x: number, y: number) {
+    const badges = careerForOwner()?.badges;
+    const tiers = Object.keys(leagueThemes);
+    box(ctx, x, y, 136, profileBadgesHeight, "#211b36", "#5a4a72");
+    markBox("profile:league-badges", x, y, 136, profileBadgesHeight);
+    drawTiny(ctx, t("progression.badges"), x + 5, y + 4, TYPECOL.primary, "left", 98);
+    drawTiny(ctx, badges ? badges.length + "/" + tiers.length : "…",
+      x + 131, y + 4, TYPECOL.accent, "right");
+    tiers.forEach((tier, i) => {
+      const bx = x + 5 + (i % 3) * 43, by = y + 14 + Math.floor(i / 3) * 12;
+      const earned = badges?.includes(tier) ?? false;
       drawBadge(bx, by, tier, earned);
-      drawTiny(ctx, t("league." + tier), bx + 11, by + 1,
-        earned ? leagueThemes[tier].accent : TYPECOL.muted, "left", 36);
+      drawTiny(ctx, t("league." + tier), bx + 10, by + 1,
+        earned ? leagueThemes[tier].accent : TYPECOL.muted, "left", 32);
     });
-    return y + 43;
   }
 
   function drawProfileCareer(progress: CareerProgress, x: number, y: number) {
     const level = t("progression.level", { n: progress.level });
-    const model = careerForOwner();
-    const tier = model?.badges[model.badges.length - 1];
-    const label = t("progression.title") + " " + level + (tier ? " " + t("league." + tier) : "");
+    const label = t("progression.title") + " " + level;
     addHit("prof:progression", x, y, 136, 45, label);
     markBox("prof:progression", x, y, 136, 45);
     box(ctx, x, y, 136, 45, pressId === "prof:progression" ? "#332645" : "#211b36", C.gold);
@@ -1886,12 +1935,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     } else {
       drawTiny(ctx, progress.xp + " XP", x + 5, y + 22, TYPECOL.muted, "left");
     }
-    if (tier) drawBadge(x + 5, y + 32, tier, true);
-    drawTiny(ctx, tier ? t("league." + tier) : t("progression.title"), x + (tier ? 16 : 5), y + 33, TYPECOL.mint, "left", 112);
+    drawTiny(ctx, t("progression.title"), x + 5, y + 33, TYPECOL.mint, "left", 112);
     drawText(ctx, ">", x + 129, y + 32, TYPECOL.accent, TYPE.M, "right");
   }
 
   function drawCareer() {
+    careerList = null;
     drawBg(ctx, MENU_CAM(), ui, menuMap(), true);
     dimView(ctx, "rgba(18,14,44,0.48)");
     const x = colX();
@@ -1912,38 +1961,62 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     y += 39;
     drawText(ctx, t("progression.rewards"), x + 2, y, TYPECOL.accent, TYPE.M, "left", 148);
     y += 12;
-    const pages = Math.ceil(model.rewards.length / careerPageSize);
-    const rows = model.rewards.slice(careerPage * careerPageSize, (careerPage + 1) * careerPageSize);
-    const rowH = clamp(Math.floor((backY - 38 - y) / careerPageSize), 22, 28);
-    for (const reward of rows) {
+    const total = model.rewards.length * careerRowHeight;
+    const height = Math.min(total, backY - y - (careerError ? 17 : 6));
+    if (careerError) drawTiny(ctx, t(careerError), LW / 2, backY - 13, TYPECOL.danger, "center", 146);
+    if (height <= 0) return;
+    const max = total - height;
+    const thumb = Math.min(height, Math.max(14, Math.round(height * height / total)));
+    const rowWidth = max ? 145 : 152;
+    careerList = { x, y, width: 152, height, max, thumb };
+    setCareerScroll(careerScroll);
+    markBox("progression:list", x, y, 152, height);
+    const bottom = y + height;
+    const first = Math.floor(careerScroll / careerRowHeight);
+    const last = Math.min(model.rewards.length, Math.ceil((careerScroll + height) / careerRowHeight));
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, rowWidth, height);
+    ctx.clip();
+    for (let i = first; i < last; i++) {
+      const rowY = y + i * careerRowHeight - Math.round(careerScroll);
+      const reward = model.rewards[i];
       const available = reward.status === "available";
       const claimed = reward.status === "claimed";
       const level = t("progression.level", { n: reward.level });
       const item = rewardItem(reward);
-      box(ctx, x, y, 152, rowH - 2, C.navy, available ? C.mint : "#6d5a80");
-      markBox("progression:reward:" + reward.level, x, y, 152, rowH - 2);
-      drawTiny(ctx, level, x + 5, y + 3, claimed ? TYPECOL.muted : TYPECOL.primary, "left", 88);
-      coinsLabel(x + 35, y + 12, reward.coins, "right");
-      if (item) {
-        drawItemIcon64(item.stock, x + 39, y + 10, 11);
-        drawTiny(ctx, t(item.text + ".title"), x + 51, y + 12, TYPECOL.primary, "left", 44);
+      const cardHeight = careerRowHeight - 2;
+      box(ctx, x, rowY, rowWidth, cardHeight, C.navy, available ? C.mint : "#6d5a80");
+      const visibleTop = Math.max(rowY, y);
+      const visibleBottom = Math.min(rowY + cardHeight, bottom);
+      if (visibleBottom > visibleTop) {
+        markBox("progression:reward:" + reward.level, x, visibleTop, rowWidth, visibleBottom - visibleTop);
       }
-      if (available && !careerLoading) {
+      drawTiny(ctx, level, x + 5, rowY + 3, claimed ? TYPECOL.muted : TYPECOL.primary, "left", 85);
+      coinsLabel(x + 35, rowY + 12, reward.coins, "right");
+      if (item) {
+        drawItemIcon64(item.stock, x + 39, rowY + 10, 11);
+        drawTiny(ctx, t(item.text + ".title"), x + 51, rowY + 12, TYPECOL.primary, "left", 38);
+      }
+      const actionY = rowY + 3, actionHeight = careerRowHeight - 8;
+      if (available && !careerLoading && actionY >= y && actionY + actionHeight <= bottom) {
         const claim = t("daily.claim");
         const controlLabel = claim + " " + level + (item ? " " + t(item.text + ".title") : "");
-        btn("progression:claim:" + reward.level, x + 97, y + 3, 50, rowH - 8, C.mint, claim, TYPECOL.ink, TYPE.M, C.mint, controlLabel);
+        btn("progression:claim:" + reward.level, x + rowWidth - 52, actionY, 47, actionHeight, C.mint, claim,
+          TYPECOL.ink, TYPE.M, C.mint, controlLabel);
       } else {
         const status = claimed ? t("daily.claimed") : careerClaiming === reward.level ? "…" :
           available ? t("daily.claim") : reward.atXp + " XP";
-        drawTiny(ctx, status, x + 146, y + 7, claimed ? TYPECOL.mint : TYPECOL.muted, "right", 50);
+        drawTiny(ctx, status, x + rowWidth - 5, rowY + 7, claimed ? TYPECOL.mint : TYPECOL.muted, "right", 48);
       }
-      y += rowH;
     }
-    if (careerError) drawTiny(ctx, t(careerError), LW / 2, backY - 29, TYPECOL.danger, "center", 146);
-    const pageY = backY - 20;
-    if (careerPage) btn("progression:prev", x, pageY, 40, 16, C.navy, "<", undefined, TYPE.M, undefined, t("progression.prev_page"));
-    if (careerPage + 1 < pages) btn("progression:next", x + 112, pageY, 40, 16, C.navy, ">", undefined, TYPE.M, undefined, t("progression.next_page"));
-    drawText(ctx, (careerPage + 1) + "/" + pages, LW / 2, pageY + 4, TYPECOL.primary, TYPE.M, "center");
+    ctx.restore();
+
+    if (max) {
+      rect(ctx, x + 148, y, 4, height, "#211b36");
+      rect(ctx, x + 148, y + Math.round((height - thumb) * careerScroll / max), 4, thumb, C.gold);
+    }
   }
 
   function drawProfileCard() {
@@ -1956,7 +2029,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var webLogin = !linked && webLoginAvailable();
     var webLogout = linked && webLogoutAvailable();
     const progress = profileCareer();
-    var h = (linked ? 162 : 174) + (webLogin || webLogout ? 22 : 0) + (progress ? 42 : 0);
+    var h = (linked ? 162 : 174) + (webLogin || webLogout ? 22 : 0) + (progress ? 46 + profileBadgesHeight : 0);
     var y = Math.min(Math.max(belowBand(), menuTop() + 28, 70), Math.max(belowBand(), viewY1() - h - 5));
     addHit("prof:card", x, y, 152, h);
     box(ctx, x, y, 152, h, C.navy, C.cream);
@@ -1996,7 +2069,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       drawText(ctx, measures[i][0], x + 13, rowY, TYPECOL.primary, TYPE.M, "left");
       drawText(ctx, measures[i][1], x + 139, rowY, i === 1 ? TYPECOL.accent : C.mint, TYPE.M, "right");
     }
-    if (progress) drawProfileCareer(progress, x + 8, sy + 40);
+    if (progress) {
+      drawProfileCareer(progress, x + 8, sy + 40);
+      drawProfileBadges(x + 8, sy + 89);
+    }
     btn("prof:leaderboard", x + 8, y + h - (webLogin || webLogout ? 60 : 40), 136, 16, C.navy, t('leaderboard.title'));
     if (webLogin) btn("prof:login", x + 8, y + h - 40, 136, 16, C.gold, t('profile.login_telegram'));
     if (webLogout) btn("prof:logout", x + 8, y + h - 40, 136, 16, C.navy, t('profile.logout'));
@@ -2330,7 +2406,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       drawTiny(ctx, NET.err.slice(0, 34), x + 5, y, TYPECOL.danger, "left");
       y += 9;
     }
-    if (Array.isArray(data.badges) && y + 61 <= backY) y = drawLeagueBadges(data.badges, x, y);
     var rows = leagueRows;
     var rowStep = clamp(Math.floor((backY - 5 - y) / Math.max(1, rows.length)), 12, 16);
     var rowsH = rows.length * rowStep;
@@ -5350,6 +5425,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       e.preventDefault();
       var step = e.deltaMode === 1 ? languageRowH : e.deltaMode === 2 ? languageListH : 1 / cssScale;
       languageScroll = clamp(languageScroll + e.deltaY * step, 0, languageScrollMax);
+    } else if (phase === "progression" && careerList?.max && careerListContains(toLogic(e.clientX, e.clientY))) {
+      e.preventDefault();
+      const step = e.deltaMode === 1 ? careerRowHeight : e.deltaMode === 2 ? careerList.height : 1 / Math.max(0.01, cssScale);
+      setCareerScroll(careerScroll + e.deltaY * step);
     } else if (phase === "ency" && encyTab !== "leagues" && encyCard < 0 && encyScrollMax > 0) {
       e.preventDefault();
       encyScroll = clamp(encyScroll + e.deltaY * 0.25, 0, encyScrollMax);
