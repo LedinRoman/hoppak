@@ -18,6 +18,7 @@ import { publishAccountKick } from '../account-kick-bus';
 import { randomUUID } from 'crypto';
 import { parseRunMode } from './run-mode';
 import { SocialService } from './social.service';
+import { dailyTasks, dailyRunEvents } from './daily-tasks';
 import {
   ITEM_PRICES, MAP_IDS, RUN_HEIGHT_MAX, WALLET_COINS_MAX, SECOND_LIFE_KEY, SECOND_LIFE_PRICE,
   START_BOOST_KEY, START_BOOST_PRICE, START_BOOST_HEIGHT, COOLANT_KEY, COOLANT_PRICE, CONSUMABLE_KEYS, consumableStock,
@@ -125,6 +126,29 @@ export class ProfileService {
     const p = Player.make({ guestTokenHash: hashToken(token) });
     await repo.save(p);
     return { token, profile: this.toPublic(p) };
+  }
+
+  dailyTasks(player: Player) {
+    return dailyTasks(this.requireDb().manager, player.id);
+  }
+
+  claimDaily(player: Player, day: unknown, taskId: unknown) {
+    return this.requireDb().manager.transaction(async em => {
+      const fresh = await this.loadLocked(em.getRepository(Player), player.id);
+      if (!fresh || fresh.mergedInto) throw new HttpException('PROFILE_UNAVAILABLE', 409);
+      const tasks = await dailyTasks(em, fresh.id);
+      const task = tasks.find(t => t.id === taskId && t.day === day);
+      if (!task || task.progress < task.target) throw new HttpException('DAILY_TASK_NOT_READY', 409);
+      if (!task.claimed) {
+        if (fresh.coins + task.reward_coins > WALLET_COINS_MAX) throw new HttpException('WALLET_FULL', 409);
+        await em.query('INSERT INTO daily_task_claim(player_id,task_day,task_id,coins) VALUES($1,$2,$3,$4)',
+          [fresh.id, task.day, task.id, task.reward_coins]);
+        fresh.coins += task.reward_coins;
+        await em.getRepository(Player).update(fresh.id, { coins: fresh.coins });
+        task.claimed = true;
+      }
+      return { ok: true, tasks, profile: this.toPublic(fresh) };
+    });
   }
 
   async runStats(player: Player) {
@@ -409,6 +433,7 @@ export class ProfileService {
     rawCause?: unknown,
     rawMode?: unknown,
     rawActiveMs?: unknown,
+    dailyEvents?: unknown,
   ): Promise<{ awarded: number; profile: PublicProfile; limited?: string; duplicate?: boolean }> {
     const repo = this.requireDb();
     const runId = sanitizeRunId(rawRunId);
@@ -467,6 +492,7 @@ export class ProfileService {
           runId,
           awarded,
           heightM: h,
+          dailyEvents: dailyRunEvents(claimedC, dailyEvents, validated.duration, ENCYCLOPEDIA_MOBS),
           cause: typeof rawCause === 'string' && /^(?:fall|shot|hole|left|exit|mob:[a-z0-9_-]{1,28})$/.test(rawCause)
             ? rawCause : null,
           map: mapIdEarly,
