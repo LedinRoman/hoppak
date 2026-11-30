@@ -44,7 +44,7 @@ jobs:
       - name: Build site
         env:
           HOP_SERVER: https://staging.76-13-250-251.sslip.io
-          HOP_BUILD_LABEL: v0.95
+          HOP_BUILD_LABEL: v0.96
         run: |
           export ESB=/tmp/esb/node_modules/.bin/esbuild
           bash game/build.sh staging
@@ -69,7 +69,7 @@ jobs:
         run: |
           set -euo pipefail
           PROFILE_IMAGE=hoppak-staging-profile:${GITHUB_SHA:0:12}
-          ROOM_IMAGE=hoppak-staging:0.94-${GITHUB_SHA:0:12}
+          ROOM_IMAGE=hoppak-staging:0.96-${GITHUB_SHA:0:12}
           docker build --target profile -f server/Dockerfile -t "$PROFILE_IMAGE" -t "$ROOM_IMAGE" .
           ssh_stage=(ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes
             -o UserKnownHostsFile=~/.ssh/known_hosts "$DEPLOY_USER@$DEPLOY_HOST")
