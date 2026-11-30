@@ -399,7 +399,7 @@ var NET: any = (function () {
       if (tg && tg.platform) plat = String(tg.platform).slice(0, 16);
     } catch (_e2) {}
     if (tok) N.sessTok = tok; /* the login this socket belongs to */
-    return { name: shownNick(), cn: typedNick() ? 1 : 0, kind: N.api ? N.api.save().char : 0, g: NET_GEN, pt: tok, v: "1.0", p: plat };
+    return { name: shownNick(), cn: typedNick() ? 1 : 0, kind: N.api ? N.api.save().char : 0, g: NET_GEN, pt: tok, v: buildClientVersion(), p: plat };
   }
   function screenNow() {
     var w = N.api && N.api.world && N.api.world();

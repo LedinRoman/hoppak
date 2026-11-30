@@ -579,7 +579,7 @@ var PROFILE: any = (function () {
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
     flushEncy();
     flushTutorialResolution();
-    req("POST", "/api/profile/seen", { v: "0.6rc", p: tgPlatform() }, tok);
+    req("POST", "/api/profile/seen", { v: buildClientVersion(), p: tgPlatform() }, tok);
   };
   P.exit = function () {
     if (!P.live || isLocked()) return;

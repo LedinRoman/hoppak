@@ -121,6 +121,14 @@ function buildSha() {
   try { if (typeof HOP_BUILD_SHA !== "undefined" && HOP_BUILD_SHA) return String(HOP_BUILD_SHA); } catch (_e) {}
   return "";
 }
+
+function buildClientVersion() {
+  if (typeof HOP_BUILD_LABEL === "undefined" || !HOP_BUILD_LABEL) return "";
+  var label = buildLabel();
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,15}$/.test(label)) return "";
+  var sha = buildSha().slice(0, 7).toLowerCase();
+  return /^[0-9a-f]{7}$/.test(sha) && label.length + 1 + sha.length <= 16 ? label + "+" + sha : label;
+}
 function buildVersionText() {
   var sha = buildSha();
   return sha ? (buildLabel() + " · " + sha) : buildLabel();

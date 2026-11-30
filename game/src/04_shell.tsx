@@ -1037,7 +1037,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       PROFILE.finishRun(Math.max(mtr, world.startHeightM || 0), runC, bonC, world, {
         mode: world.runMode || "solo",
         map: world.map,
-        ver: "1.0",
+        ver: buildClientVersion(),
         awarded: world.earned,
         runId: world.runId || "",
         hero: me ? me.kind : save.char,
