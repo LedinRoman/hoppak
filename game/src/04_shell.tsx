@@ -4906,6 +4906,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     for (var i = 0; i < list.length; i++) {
       var p = list[i];
       var rowH = compact ? 13 : (squad ? Math.max(25, resRow) : resRow);
+      var resultMeters = Number.isFinite(p.rankedHeightM) ? p.rankedHeightM : metersOf(p);
       var step = compact ? 14 : (squad ? Math.max(28, resStep) : resStep);
       if (y + step > limitY) break;
       var fill = p.place === 1 ? "#6a4a10" : p.place === 2 ? "#3a4050" : p.place === 3 ? "#4a3020" : C.navy;
@@ -4914,12 +4915,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (compact) {
         drawText(ctx, String(p.place), x + 8, y + 3, p.place === 1 ? TYPECOL.accent : TYPECOL.primary, TYPE.M, "center");
         drawFaceMark(x + 16, y + 1, p.look, !!p.alive);
-        drawText(ctx, String(p.name || "").slice(0, 8) + " " + t('unit.meters', { n: metersOf(p) }), x + 30, y + 3, TYPECOL.primary, TYPE.M, "left");
+        drawText(ctx, String(p.name || "").slice(0, 8) + " " + t('unit.meters', { n: resultMeters }), x + 30, y + 3, TYPECOL.primary, TYPE.M, "left");
       } else {
         drawText(ctx, String(p.place), x + 10, y + rowH / 2 - 6, p.place === 1 ? TYPECOL.accent : TYPECOL.primary, TYPE.L, "center");
         drawJumper(ctx, x + 22, y + rowH - 16 - resPad, p.look, 1, "idle", false, true, 1, true);
         drawText(ctx, p.name + (p.id === 0 && squad ? t('results.you') : ""), x + 42, y + 4, TYPECOL.primary, TYPE.M, "left");
-        drawText(ctx, t('unit.meters', { n: metersOf(p) }), x + 42, y + 14, TYPECOL.primary, TYPE.M, "left");
+        drawText(ctx, t('unit.meters', { n: resultMeters }), x + 42, y + 14, TYPECOL.primary, TYPE.M, "left");
       }
       y += step;
     }
