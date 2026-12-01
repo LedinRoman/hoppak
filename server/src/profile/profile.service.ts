@@ -678,7 +678,7 @@ export class ProfileService implements OnModuleInit {
           awarded,
           heightM: h,
           dailyEvents: dailyRunEvents(claimedC, dailyEvents, validated.duration, ENCYCLOPEDIA_MOBS),
-          cause: typeof rawCause === 'string' && /^(?:fall|shot|hole|left|exit|mob:[a-z0-9_-]{1,28})$/.test(rawCause)
+          cause: typeof rawCause === 'string' && /^(?:fall|shot|hole|whirl|left|exit|mob:[a-z0-9_-]{1,28}|shot:[a-z0-9_-]{1,27})$/.test(rawCause)
             ? rawCause : null,
           map: mapIdEarly,
           hero: clamp(Math.floor(Number(rawHero) || 0), 0, 5),

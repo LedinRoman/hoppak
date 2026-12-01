@@ -915,6 +915,7 @@ function revivePlayer(w: any, p: any) {
   }
   p.alive = true;
   p.why = "";
+  p.shotMob = undefined;
   p.x = x;
   p.y = p.prevY = feet - PH;
   p.baseY = feet;
@@ -938,11 +939,12 @@ function revivePlayer(w: any, p: any) {
   w.shake = 0;
   hopSfx("shield");
 }
-function killPlayer(w: any, p: any, why: string) {
+function killPlayer(w: any, p: any, why: string, shotMob?: string) {
   if (!p.alive) return;
   p.alive = false;
   p.vy = -2.5;
   p.why = why;
+  p.shotMob = shotMob;
   p.grabT = 0; p.wallT = 0; p.wall = 0; p.bubbleLiftT = 0;
   if (p.id === 0 && w.useSecondLife) {
     var claim = w.useSecondLife();
@@ -971,7 +973,7 @@ function useShield(w: any, p: any) {
   return true;
 }
 /* any harmful touch: shield absorbs one hit, otherwise KO */
-function hurt(w: any, p: any, why: string, mo: any) {
+function hurt(w: any, p: any, why: string, mo: any, shotMob?: string) {
   if (!p.alive || invuln(p)) return;
   if (useShield(w, p)) {
     if (mo && mo.b !== "pull") killMob(w, mo, p, true, p.shieldFromAbility);
@@ -981,7 +983,7 @@ function hurt(w: any, p: any, why: string, mo: any) {
     }
     return;
   }
-  killPlayer(w, p, why === "mob" && mo && mo.kind ? "mob:" + mo.kind : why);
+  killPlayer(w, p, why === "mob" && mo && mo.kind ? "mob:" + mo.kind : why, shotMob);
 }
 function freezePlayer(w: any, p: any, x: number, y: number) {
   if (!p.alive || invuln(p)) return;
@@ -1511,7 +1513,7 @@ function tickVolcanoMob(w: any, mo: any) {
       mo.st = "attack";
       mo.shootT = beat.attack;
       if (b === "lob") {
-        w.bullets.push({ kind: "fire", x: cx + mo.dir * 8, y: mo.y - 1,
+        w.bullets.push({ kind: "fire", sourceKind: mo.kind, x: cx + mo.dir * 8, y: mo.y - 1,
           vx: mo.dir * 1.15, vy: -2.5, g: 0.085, life: 100 });
       }
     } else if (mo.st === "attack") {
@@ -1689,7 +1691,7 @@ function tickWorld(w: any, inputs: any) {
         if (nearPlayer(mo)) {
           mo.fx = 14;
           if (b === "throw") { mo.dir = -mo.dir; mo.nutPend = 1; }
-          else w.bullets.push({ kind: "fire", x: mo.x + 6, y: mo.y - 3, vx: 0, vy: -3.5, g: 0.065, life: 260 });
+          else w.bullets.push({ kind: "fire", sourceKind: mo.kind, x: mo.x + 6, y: mo.y - 3, vx: 0, vy: -3.5, g: 0.065, life: 260 });
         }
       }
     } else if (b === "fly") {
@@ -1722,7 +1724,7 @@ function tickWorld(w: any, inputs: any) {
             mo.fx = -12; /* Cast and recovery frames start when the ice shot spawns. */
             w.bullets.push({ kind: "ice", x: mo.x + 6, y: mo.y + 11, vx: 0, vy: 1.2, g: 0, life: 240 });
           }
-          else w.bullets.push({ kind: "shot", x: mo.x + 6, y: mo.y + 8, vx: 0, vy: 1.3, g: 0, life: 240 });
+          else w.bullets.push({ kind: "shot", sourceKind: mo.kind, x: mo.x + 6, y: mo.y + 8, vx: 0, vy: 1.3, g: 0, life: 240 });
         }
       }
     } else if (b === "comet") {
@@ -1992,7 +1994,7 @@ function tickWorld(w: any, inputs: any) {
         if (invuln(p)) { bl.life = 0; continue; }
         bl.life = 0;
         if (bl.kind === "ice") freezePlayer(w, p, p.x + PW / 2 + wrapDx(bl.x - (p.x + PW / 2)), clamp(bl.y + 3, p.y + PH - HURT_H, p.y + PH));
-        else hurt(w, p, "shot", null);
+        else hurt(w, p, "shot", null, bl.sourceKind || (bl.source && bl.source.kind));
         if (!p.alive) break;
       }
     }

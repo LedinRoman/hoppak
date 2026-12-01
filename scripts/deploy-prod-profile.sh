@@ -9,7 +9,6 @@ room_image=${3:-}
 [[ -z $room_image || $room_image == "hopper-game:${image#hopper-profile:}" ]]
 [[ $version != 0.93 || -n $room_image ]]
 [[ $version != 0.94 || -n $room_image ]]
-[[ $version != 0.96 || -n $room_image ]]
 cd /srv/hopper
 compose=(docker compose -p hopper -f docker-compose.yml)
 [[ $(docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}}' hopper-postgres) == pg_prod ]]
@@ -39,6 +38,10 @@ if [[ $version == 0.93 ]]; then target=FriendsAndRunStats1795740000000; fi
 if [[ $version == 0.94 ]]; then target=DailyTaskTranslations1795870000000; fi
 if [[ $version == 0.95 ]]; then target=ImproveGameTranslations1795950000000; fi
 if [[ $version == 0.96 ]]; then target=RankedRefillsAndTelemetry1795970000000; fi
+if [[ $version == 0.96 && -z $room_image && $latest != "$target" ]]; then
+  echo 'Deploy the rooms with the initial 0.96 migration.' >&2
+  exit 1
+fi
 case "$latest" in
   "$target") ;;
   CampaignEpochAndMapAvailable1795700000000|SecondLife1795710000000|StartBoostAndConsumablePurchases1795720000000|Coolant1795730000000) ;;

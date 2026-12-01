@@ -1071,6 +1071,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     writeSave(save);
     if (typeof PROFILE !== "undefined" && PROFILE) {
       /* Exiting mid-flight still closes the consumed boost at its recorded starting height. */
+      var cause = me && me.why ? me.why : (me && me.alive ? "exit" : "fall");
+      if (cause === "shot" && me.shotMob) cause += ":" + me.shotMob;
       PROFILE.finishRun(Math.max(mtr, world.startHeightM || 0), runC, bonC, world, {
         mode: world.runMode || "solo",
         map: world.map,
@@ -1078,7 +1080,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         awarded: world.earned,
         runId: world.runId || "",
         hero: me ? me.kind : save.char,
-        cause: me && me.why ? me.why : (me && me.alive ? "exit" : "fall")
+        cause
       });
     }
   }
