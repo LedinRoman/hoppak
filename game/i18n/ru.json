@@ -504,5 +504,22 @@
   "tutorial.ready": "Можно в забег",
   "tutorial.finish": "Высота вверху — результат забега. Достигни 2000 м в Городе, чтобы открыть путь к следующей карте. В Справочнике есть описание героев, мобов и платформ.",
   "tutorial.intro": "Цель — подняться как можно выше. Герой сам отпрыгивает, когда приземляется на платформу. Управляй только движением в стороны.",
-  "tutorial.retry": "Повторить"
+  "tutorial.retry": "Повторить",
+  "menu.heroes_title": "Герои",
+  "menu.friendly_match": "Дружеский матч",
+  "menu.play_modes": "Режимы игры",
+  "menu.campaign_maps": "Карты кампании",
+  "menu.previous_hero": "Предыдущий герой",
+  "menu.next_hero": "Следующий герой",
+  "menu.complete_previous_map": "Завершите предыдущую карту",
+  "menu.buy_price": "Купить · {n}",
+  "menu.unlock_price": "Открыть · {n}",
+  "menu.balance_label": "Баланс {n} монет",
+  "menu.coins_label": "{n} монет",
+  "menu.hero_locked": "Закрытый герой за {n} монет",
+  "menu.hero_select": "Выбрать героя «{name}»",
+  "menu.open_failed": "Не удалось открыть раздел. Попробуй ещё раз.",
+  "menu.invitation": "{name} приглашает в дружеский матч",
+  "menu.coming_hood": "Герой в капюшоне, скоро",
+  "menu.coming_helm": "Космонавт, скоро"
 }

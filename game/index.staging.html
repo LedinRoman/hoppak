@@ -18,7 +18,7 @@
       font-weight: 400;
       font-display: swap;
     }
-    body, #desk-hint, button, input, select, textarea, dialog, dialog * {
+    body, #desk-hint, #wrap button, input, select, textarea, dialog, dialog * {
       font: 400 var(--hoppak-ui-size, 18px)/1.35 "Schueler SuperHyperXP Plus", system-ui, sans-serif !important;
       font-synthesis: none;
     }
@@ -45,10 +45,139 @@
       outline: none;
     }
   </style>
+  <link rel="stylesheet" href="menu/menu.css">
+  <link rel="stylesheet" href="menu/campaign.css">
+  <link rel="stylesheet" href="menu/heroes.css">
 </head>
 <body>
   <div id="wrap"><canvas id="c" tabindex="0"></canvas><div id="desk-hint" style="display:none;position:fixed;bottom:6px;left:0;right:0;text-align:center;font:600 11px/1 monospace;color:#9a8ab8;letter-spacing:0.4px;pointer-events:none;"></div></div>
+  <main class="start-screen menu-backdrop" id="start-screen" hidden>
+    <header class="intro">
+      <h1 class="wordmark"><img src="ui/menu/logo_x2.png" alt="Хоппак" width="272" height="60"></h1>
+      <div class="hero-stage" aria-hidden="true">
+        <canvas id="menu-hero" width="264" height="280"></canvas>
+        <img class="hero-platform" src="menu/art/platform.png" alt="" width="96" height="17">
+      </div>
+    </header>
+    <div class="menu-invite menu-plaque" id="menu-invite" hidden>
+      <span id="menu-invite-copy"></span>
+      <button class="menu-button" data-screen="invite:join" type="button">Войти</button>
+      <button class="menu-button" data-screen="invite:close" type="button" aria-label="Закрыть">×</button>
+    </div>
+    <nav id="start-actions" class="start-actions" aria-label="Главное меню">
+      <button class="menu-button menu-button--wide menu-button--play" type="button" data-screen="play" aria-controls="play-actions" aria-expanded="false"><span data-menu-text="menu.play_label">Играть</span></button>
+      <button class="menu-button menu-button--wide" type="button" data-screen="heroes" aria-controls="hero-picker"><span data-menu-text="menu.choose_hero">Выбрать Героя</span></button>
+      <button class="menu-button" type="button" data-screen="shop">
+        <img src="menu/art/menu-icons/shop.png" srcset="menu/art/menu-icons/shop@2x.png 2x, menu/art/menu-icons/shop@3x.png 3x" width="28" height="28" alt=""><span data-menu-text="shop.title">Магазин</span>
+      </button>
+      <button class="menu-button" type="button" data-screen="tasks">
+        <img src="menu/art/menu-icons/tasks.png" srcset="menu/art/menu-icons/tasks@2x.png 2x, menu/art/menu-icons/tasks@3x.png 3x" width="28" height="28" alt=""><span data-menu-text="daily.title">Задания</span>
+      </button>
+      <button class="menu-button" type="button" data-screen="profile">
+        <img src="menu/art/menu-icons/profile.png" srcset="menu/art/menu-icons/profile@2x.png 2x, menu/art/menu-icons/profile@3x.png 3x" width="28" height="28" alt=""><span data-menu-text="profile.title">Профиль</span>
+      </button>
+      <button class="menu-button" type="button" data-screen="friends">
+        <img src="menu/art/menu-icons/friends.png" srcset="menu/art/menu-icons/friends@2x.png 2x, menu/art/menu-icons/friends@3x.png 3x" width="28" height="28" alt=""><span data-menu-text="menu.friends">Друзья</span>
+      </button>
+      <button class="menu-button" type="button" data-screen="encyclopedia">
+        <img src="menu/art/menu-icons/guide.png" srcset="menu/art/menu-icons/guide@2x.png 2x, menu/art/menu-icons/guide@3x.png 3x" width="28" height="28" alt=""><span data-menu-text="menu.encyclopedia">Справочник</span>
+      </button>
+      <button class="menu-button" type="button" data-screen="settings">
+        <img src="menu/art/menu-icons/settings.png" srcset="menu/art/menu-icons/settings@2x.png 2x, menu/art/menu-icons/settings@3x.png 3x" width="28" height="28" alt=""><span data-menu-text="settings.title">Настройки</span>
+      </button>
+    </nav>
+    <nav id="play-actions" class="start-actions" aria-label="Режимы игры" hidden>
+      <button class="menu-button menu-button--wide" type="button" data-screen="campaign"><span data-menu-text="campaign.title">Кампания</span></button>
+      <button class="menu-button menu-button--wide" type="button" data-screen="friendly-match"><span data-menu-text="menu.friendly_match">Дружеский матч</span></button>
+      <button class="menu-button menu-button--wide menu-button--league" type="button" data-screen="leagues" disabled>
+        <img class="league-lock" src="menu/art/menu-icons/league-lock.png" srcset="menu/art/menu-icons/league-lock@2x.png 2x, menu/art/menu-icons/league-lock@3x.png 3x" width="28" height="28" alt="">
+        <span data-menu-text="menu.leagues">Лиги</span>
+        <img class="league-lock" src="menu/art/menu-icons/league-lock.png" srcset="menu/art/menu-icons/league-lock@2x.png 2x, menu/art/menu-icons/league-lock@3x.png 3x" width="28" height="28" alt="">
+      </button>
+      <button class="menu-button menu-button--wide" type="button" data-screen="back-to-home"><span data-menu-text="common.back">Назад</span></button>
+    </nav>
+    <p id="menu-error" role="alert" hidden></p>
+  </main>
+  <section class="hero-picker menu-backdrop" id="hero-picker" aria-labelledby="hero-picker-title" hidden>
+    <header class="hero-picker-header menu-plaque">
+      <h1 class="hero-picker-title" id="hero-picker-title" data-menu-text="menu.heroes_title">Герои</h1>
+    </header>
+    <div class="hero-picker-stage">
+      <canvas id="picker-hero" width="264" height="280" aria-hidden="true"></canvas>
+      <img class="hero-picker-upcoming-art" id="picker-hero-upcoming" width="174" height="174" alt="" hidden>
+      <img class="hero-platform" src="menu/art/platform.png" alt="" width="96" height="17">
+      <div class="hero-picker-wallet" id="hero-picker-wallet" role="img" aria-label="Баланс">
+        <img src="menu/art/menu-icons/shop.png" srcset="menu/art/menu-icons/shop@2x.png 2x, menu/art/menu-icons/shop@3x.png 3x" width="28" height="28" alt="">
+        <span class="hero-picker-wallet-amount">
+          <span class="hero-picker-wallet-value" id="hero-picker-wallet-value"></span>
+          <img src="menu/art/hero-selection/coin.png" width="14" height="14" alt="">
+        </span>
+      </div>
+    </div>
+    <div class="hero-picker-info" aria-live="polite">
+      <div id="hero-picker-copy">
+        <h2 class="hero-picker-name" id="hero-picker-name"></h2>
+        <p class="hero-picker-ability" id="hero-picker-ability"></p>
+        <p class="hero-picker-description" id="hero-picker-description"></p>
+      </div>
+      <div class="hero-picker-seal" id="hero-picker-seal" hidden>
+        <img class="hero-picker-chains" src="menu/art/hero-selection/chains-crossed.png" alt="">
+        <img class="hero-picker-seal-lock" src="menu/art/hero-selection/chains-lock.png" width="70" height="70" alt="Заперто">
+      </div>
+    </div>
+    <nav class="hero-picker-strip" aria-label="Выбор героя">
+      <button class="menu-button hero-direction hero-direction--prev" type="button" data-screen="hero-prev" aria-label="Предыдущий герой" aria-controls="hero-rail">
+        <span class="hero-chevron hero-chevron--left" aria-hidden="true"></span>
+      </button>
+      <div class="hero-rail" id="hero-rail"></div>
+      <button class="menu-button hero-direction hero-direction--next" type="button" data-screen="hero-next" aria-label="Следующий герой" aria-controls="hero-rail">
+        <span class="hero-chevron" aria-hidden="true"></span>
+      </button>
+    </nav>
+    <footer class="hero-picker-footer">
+      <button class="menu-button menu-button--wide menu-button--play hero-picker-choose" id="hero-picker-choose" type="button" data-screen="hero-confirm">
+        <span id="hero-picker-action-label">Выбрать</span>
+        <img id="hero-picker-action-coin" src="menu/art/hero-selection/coin.png" width="28" height="28" alt="монет" hidden>
+      </button>
+    </footer>
+    <p class="hero-picker-error" id="hero-picker-error" role="alert" hidden></p>
+  </section>
+  <section class="campaign-screen menu-backdrop" id="campaign-screen" aria-labelledby="campaign-title" hidden>
+    <h1 class="campaign-title menu-plaque" id="campaign-title" data-menu-text="campaign.title">Кампания</h1>
+    <div class="campaign-scroll" id="campaign-scroll" role="region" aria-label="Карты кампании" tabindex="0">
+      <ul class="campaign-maps" id="campaign-maps">
+        <li class="campaign-card" id="campaign-coming-soon">
+          <button class="campaign-card-button" type="button" lang="en" disabled>
+            <span class="campaign-map-thumb campaign-map-thumb--soon" aria-hidden="true"></span>
+            <span class="campaign-map-title">Coming Soon</span>
+          </button>
+        </li>
+      </ul>
+    </div>
+    <footer class="campaign-footer">
+      <button class="menu-button menu-button--wide" type="button" data-screen="campaign-back"><span data-menu-text="common.back">Назад</span></button>
+    </footer>
+    <p class="campaign-error" id="campaign-error" role="alert" hidden></p>
+  </section>
+  <template id="campaign-map-template">
+    <li class="campaign-card">
+      <button class="campaign-card-button" type="button" data-screen="campaign-start">
+        <img class="campaign-map-art" width="960" height="320" alt="" draggable="false" hidden>
+        <span class="campaign-map-thumb" hidden>
+          <img class="campaign-map-lock" src="menu/art/menu-icons/league-lock.png" srcset="menu/art/menu-icons/league-lock@2x.png 2x, menu/art/menu-icons/league-lock@3x.png 3x" width="28" height="28" alt="" draggable="false">
+        </span>
+        <span class="campaign-map-copy">
+          <span class="campaign-map-title"><span class="campaign-map-name"></span><span class="campaign-record" hidden></span></span>
+          <span class="campaign-progress" hidden></span>
+          <progress class="campaign-meter" value="0" aria-hidden="true" hidden></progress>
+          <span class="campaign-map-hint" hidden></span>
+        </span>
+        <span class="campaign-map-chevron" aria-hidden="true"></span>
+      </button>
+    </li>
+  </template>
   <script src="tg-boot.js"></script>
   <script src="hoppak.js"></script>
+  <script src="menu/menu.js"></script>
 </body>
 </html>

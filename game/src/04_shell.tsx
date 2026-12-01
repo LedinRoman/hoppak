@@ -6,6 +6,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   if (!raw) return { destroy: noop };
   var ctx: Ctx = raw;
   var wrap = canvas.parentElement;
+  let menuBackHandler: (() => boolean) | null = null;
   var phase = "menu"; /* menu | shop | items | camp | ency | lobby | play | results | font */
   var world: any = null;
   var tutorialKey = "hoppak_tutorial_v1";
@@ -1200,12 +1201,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
   }
 
-  function shopTap(key: string) {
+  function shopTap(key: string, confirmation = "hero:act") {
     if (key.indexOf("char:") !== 0) return;
     var i = parseInt(key.slice(5), 10);
     if (isNaN(i) || i < 0 || i >= CHARS.length) return;
     if (heroOwned(i)) { save.char = i; writeSave(save); }
-    else tryBuy("hero:act", CHARS[i].price, function () {
+    else tryBuy(confirmation, CHARS[i].price, function () {
       save.coins -= CHARS[i].price; save.owned["char:" + i] = 1; save.char = i; say(t('shop.purchased'));
       if (typeof PROFILE !== "undefined" && PROFILE) PROFILE.buy("char:" + i, CHARS[i].price);
     });
@@ -1924,7 +1925,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
 
   function drawCareer() {
     careerList = null;
-    drawBg(ctx, MENU_CAM(), ui, menuMap(), true);
+    drawMenuBackdrop(menuMap());
     dimView(ctx, "rgba(18,14,44,0.48)");
     const x = colX();
     let y = header(t("progression.title"), TYPE.M).bottom + 6;
@@ -2116,7 +2117,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
 
   function drawDaily() {
-    drawBg(ctx, MENU_CAM(), ui, menuMap(), true);
+    drawMenuBackdrop(menuMap());
     dimView(ctx, "rgba(18,14,44,0.45)");
     const x = colX(), width = 152;
     let y = header(t("daily.title"), TYPE.M).bottom + 6;
@@ -2211,7 +2212,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     drawText(ctx, t('unit.meters', { n: row.height }), x + 147, y + 4, TYPECOL.primary, TYPE.M, "right");
   }
   function drawLeaderboard() {
-    drawBg(ctx, MENU_CAM(), ui, menuMap(), true);
+    drawMenuBackdrop(menuMap());
     dimView(ctx, "rgba(18,14,44,0.32)");
     var x = colX(), y = header(t('leaderboard.title'), TYPE.L).bottom + 4;
     var backY = Math.min(viewY1() - 24, LH - 34 - Math.round(insetBottomUiCss() / Math.max(0.01, cssScale || 1)));
@@ -2359,7 +2360,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       ctx.drawImage(art, Math.floor((canvas.width - w) / 2), Math.floor((canvas.height - h) / 2), w, h);
       ctx.restore();
     } else if (theme) dimView(ctx, theme.base);
-    else drawBg(ctx, MENU_CAM(), ui, menuMap(), true);
+    else drawMenuBackdrop(menuMap());
     dimView(ctx, theme ? "rgba(17,14,25,0.24)" : "rgba(18,14,44,0.32)");
     leagueScrollMax = 0;
     var x = colX();
@@ -2591,7 +2592,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
   }
   function drawFriends() {
-    drawBg(ctx, MENU_CAM(), ui, menuMap(), true);
+    drawMenuBackdrop(menuMap());
     dimView(ctx, "rgba(18,14,44,0.32)");
     var x = colX(), head = header(t('menu.friends'), TYPE.L), y = head.bottom + 4;
     const invite = visibleInviteNotice();
@@ -2822,8 +2823,20 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       gridY: L.gridY, gridH: gridH, gridGap: gridGap, tabY: L.tabY, tabH: tabH, playGap: playGap
     };
   }
+  function drawMenuBackdrop(map: string, shade?: number) {
+    if (!wrap?.hasAttribute("data-menu-backdrop")) {
+      drawBg(ctx, MENU_CAM(), ui, map, true, shade);
+      return;
+    }
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.restore();
+  }
+
   function drawMenu() {
-    drawBg(ctx, MENU_CAM(), ui, save.bg, true, 12);
+    if (wrap?.inert && !sessionNote && !showProf && !showSet && !phoneLand) return;
+    drawMenuBackdrop(save.bg, 12);
     dimView(ctx, "rgba(18,14,44,0.06)");
     var x = colX();
     const invite = visibleInviteNotice();
@@ -3119,7 +3132,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     btn("bonus:confirm", x + 53, y + h - 38, 92, 24, C.mint, picker.label, TYPECOL.ink);
   }
   function drawItemShop() {
-    drawBg(ctx, MENU_CAM(), ui, save.bg, true);
+    drawMenuBackdrop(save.bg);
     dimView(ctx, "rgba(18,14,44,0.32)");
     var hd = header(t('shop.title'), TYPE.L);
     var x = colX(), y = hd.bottom + 5;
@@ -3184,7 +3197,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     drawFlash();
   }
   function drawShop() {
-    drawBg(ctx, MENU_CAM(), ui, save.bg, true);
+    drawMenuBackdrop(save.bg);
     dimView(ctx, "rgba(18,14,44,0.32)");
     var x = colX();
     /* If the card would be too short for a readable jumping hero, tighten the title and grid first. */
@@ -3335,7 +3348,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     rect(ctx, x, y, Math.max(0, Math.round(w * clamp(f, 0, 1))), h, col);
   }
   function drawCamp() {
-    drawBg(ctx, MENU_CAM(), ui, save.bg, true);
+    drawMenuBackdrop(save.bg);
     /* Keep the current map background; a stronger dim/desaturate overlay lowers contrast without a new solid fill. */
     dimView(ctx, "rgba(18,14,44,0.56)");
     var x = colX();
@@ -3858,7 +3871,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     ctx.restore();
   }
   function drawEncy() {
-    drawBg(ctx, MENU_CAM(), ui, save.bg, true);
+    drawMenuBackdrop(save.bg);
     dimView(ctx, "rgba(18,14,44,0.34)");
     var x = colX();
     var ty = contentTop();
@@ -3966,7 +3979,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
 
   function drawLobby() { /* UI only: bot lobby now, online room UI can hook here later */
-    drawBg(ctx, MENU_CAM(), ui, menuMap(), true);
+    drawMenuBackdrop(menuMap());
     dimView(ctx, "rgba(18,14,44,0.32)");
     var x = colX();
     var hdLobby = header(t('lobby.with_bots'), TYPE.M);
@@ -4022,6 +4035,23 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     var yi = demoP.prevY + (demoP.y - demoP.prevY) * clamp(demoAcc / STEP, 0, 1);
     return { hop: Math.max(0, -yi) / JUMP_H * room, pose: animPose(demoP, now) };
+  }
+  const menuHeroAnchors = new Map<string, number>();
+  const menuPoses = ["squash", "crouch", "up", "apex", "fstart", "fall"];
+  function drawMenuHero(target: Ctx, center: number, feet: number, room: number, still: boolean,
+      heroIndex?: number, scale = 6) {
+    const look = heroIndex === undefined || heroIndex === save.char ? lookNow() : makeLook(heroIndex);
+    const sample = still ? { hop: 0, pose: "idle" } : demoHop(look, room);
+    const key = look.id + ":" + scale;
+    let offset = menuHeroAnchors.get(key);
+    if (offset === undefined) {
+      offset = Math.round(menuPoses.reduce((sum, pose) => sum + jumperXForCenter(0, look.id, pose, scale), 0) / menuPoses.length);
+      menuHeroAnchors.set(key, offset);
+    }
+    const x = still ? jumperXForCenter(center, look.id, "idle", scale) : center + offset;
+    const locked = heroIndex !== undefined && !heroOwned(heroIndex);
+    drawJumperRaw(target, x, feet - 16 * scale - sample.hop, look, 1,
+      sample.pose, false, true, scale, "play", locked, 0, true);
   }
   function menuHop(periodMs: number, H: number) {
     var ph = (menuNow() % periodMs) / periodMs, G = 0.14;
@@ -5254,7 +5284,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     },
     sessionReplaced: onSessionReplaced,
     sessionOk: onSessionOk,
-    bg: function () { drawBg(ctx, MENU_CAM(), ui, menuMap(), true); dimView(ctx, "rgba(18,14,44,0.32)"); },
+    bg: function () { drawMenuBackdrop(menuMap()); dimView(ctx, "rgba(18,14,44,0.32)"); },
     ui: function () { return ui; }, save: function () { return save; }, saveNow: function () { writeSave(save); },
     world: function () { return world; }, phase: function () { return phase; },
     setPhase: function (p: string) { if (!sessionNote) phase = p; }, goMenu: goMenu,
@@ -5460,7 +5490,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     } catch (_e) {}
     try {
       var bb = tg.BackButton;
-      if (bb && bb.onClick) bb.onClick(function () { if (showProf) showProf = false; });
+      if (bb && bb.onClick) bb.onClick(function () {
+        if (menuBackHandler?.()) return;
+        if (showProf) showProf = false;
+      });
     } catch (_e2) {}
   }
   function wantTouchPause() {
@@ -5480,7 +5513,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var onCtx = function (e: any) { e.preventDefault(); };
   var onKD = function (e: any) { onKey(e, true); };
   var onKU = function (e: any) { onKey(e, false); };
-  var noScroll = function (e: any) { if (!activeDialog?.contains(e.target)) e.preventDefault(); };
+  var noScroll = function (e: Event) {
+    if (activeDialog?.contains(e.target as Node)) return;
+    if (e.target instanceof Element && e.target.closest("#start-screen, #campaign-screen, #hero-picker")) return;
+    e.preventDefault();
+  };
   function onListWheel(e: any) {
     if (languageOpen) {
       e.preventDefault();
@@ -5562,6 +5599,68 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       canvas.removeEventListener("touchend", audioUnlock);
     },
     getPhase: function () { return phase; },
+    menuShell: {
+      screen: function () {
+        if (sessionNote) return "notice";
+        if (phoneLand && phase !== "play") return "orientation";
+        if (bonusPicker) return "bonuses";
+        if (phase !== "menu") return phase;
+        return showProf ? "profile" : languageOpen ? "languages" : showSet ? "settings" : "menu";
+      },
+      language: gameLanguage,
+      text: t,
+      insets: function () { return { top: insetTopCss(), bottom: insetBottomUiCss() }; },
+      ready: function () { return initialProfileReady; },
+      canOpenLeagues: campaignComplete,
+      invite: function () {
+        const invite = visibleInviteNotice();
+        return invite ? { name: invite.name, busy: socialBusy } : null;
+      },
+      setBackHandler: function (handler: () => boolean) { menuBackHandler = handler; },
+      heroes: function () {
+        return CHARS.map((hero, index) => ({
+          index, id: hero.id, name: hero.name, ability: hero.abName, price: hero.price,
+          description: t("ency.blurb.hero." + hero.id), available: heroOwned(index),
+        }));
+      },
+      chooseHero: function (index: number) {
+        const hero = CHARS[index];
+        if (!initialProfileReady || sessionNote || phase !== "menu" || showProf || showSet ||
+            !Number.isInteger(index) || !hero || (!heroOwned(index) && save.coins < hero.price)) return "blocked";
+        shopHero = index;
+        shopTap("char:" + index, "menu:hero:" + index);
+        return heroOwned(index) && save.char === index ? "selected" : "confirm";
+      },
+      maps: function () {
+        return MAPS.map((map, index) => ({
+          id: map.id, name: map.name, goal: map.goal, best: mapBest(index), price: map.price,
+          available: mapOpen(index), unlockable: !mapOpen(index) && mapGoalMet(index),
+        }));
+      },
+      chooseMap: function (id: string) {
+        if (!initialProfileReady || sessionNote || bonusPicker || phase !== "camp") return "blocked";
+        const index = MAPS.findIndex(map => map.id === id);
+        if (index < 0) return "blocked";
+        if (!mapOpen(index)) {
+          if (!mapGoalMet(index) || save.coins < MAPS[index].price) return "blocked";
+          unlockMap(index, "menu:map:" + index);
+          return mapOpen(index) ? "unlocked" : "confirm";
+        }
+        chooseRunBonuses(t("menu.play_label"), bonuses => {
+          if (save.bg !== id) { save.bg = id; writeSave(save); }
+          mode = "solo";
+          startRun(undefined, id, bonuses);
+        });
+        return "started";
+      },
+      pendingPurchase: function () {
+        return confirmId?.startsWith("menu:") && Date.now() < confirmAt ? confirmId : null;
+      },
+      cancelPurchase: function () {
+        if (confirmId?.startsWith("menu:")) confirmId = null;
+      },
+      drawHero: drawMenuHero,
+    },
     dbgToast: function (s: string) { if (world) { world.toast = s; world.toastT = 70; } },
     getWorld: function () { return world; },
     heroPose: function () { var p0 = world && world.players[0]; var a = p0 && animSt && animSt.get(p0); return a ? a.pose : null; },

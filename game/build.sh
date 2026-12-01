@@ -21,7 +21,7 @@ BUILD_DEFS=""
 if [ -n "${BUILD_LABEL}" ]; then BUILD_DEFS="${BUILD_DEFS} --define:HOP_BUILD_LABEL=\"${BUILD_LABEL}\""; fi
 if [ -n "${BUILD_SHA}" ]; then BUILD_DEFS="${BUILD_DEFS} --define:HOP_BUILD_SHA=\"${BUILD_SHA}\""; fi
 echo "build version ${BUILD_LABEL} · ${BUILD_SHA:-?}"
-ESB=/tmp/esb/node_modules/.bin/esbuild
+ESB="${ESB:-/tmp/esb/node_modules/.bin/esbuild}"
 HOP_BUILD_TARGET="${1:-}" python3 - << 'I18N'
 import base64, json, os
 from pathlib import Path
@@ -175,6 +175,12 @@ print('site js', Path('site/hoppak.js').stat().st_size, 'bytes')
 PYHTML
   echo "site origin ${SITE_ORIGIN}"
   cp tg-boot.js site/tg-boot.js
+  if [ "${1:-}" = "staging" ]; then
+    mkdir -p site/menu
+    cp -R menu/. site/menu/
+    "$ESB" menu/menu.js --format=iife --target=es2017 --outfile=site/menu/menu.js --log-level=warning
+    cp art64/platforms-staging/normal_city.png site/menu/art/platform.png
+  fi
   # Cache-bust like the live page: first 8 hex chars of SHA-1 of the file bytes.
   python3 - << 'PY'
 import hashlib, re
@@ -184,7 +190,7 @@ html = html_path.read_text()
 def stamp(html, name, file):
     ver = hashlib.sha1(Path(file).read_bytes()).hexdigest()[:8]
     new, n = re.subn(
-        r'(src="' + re.escape(name) + r')(?:\?v=[0-9a-fA-F]*)?(")',
+        r'((?:src|href)="' + re.escape(name) + r')(?:\?v=[0-9a-fA-F]*)?(")',
         r'\1?v=' + ver + r'\2',
         html,
         count=1,
@@ -195,6 +201,9 @@ def stamp(html, name, file):
     return new
 html = stamp(html, "tg-boot.js", "site/tg-boot.js")
 html = stamp(html, "hoppak.js", "site/hoppak.js")
+if 'href="menu/menu.css"' in html:
+    for name in ("menu/menu.css", "menu/campaign.css", "menu/heroes.css", "menu/menu.js"):
+        html = stamp(html, name, "site/" + name)
 html_path.write_text(html)
 PY
   rm -rf site/audio

@@ -498,5 +498,22 @@
   "tutorial.ready": "Ready to jump",
   "tutorial.finish": "The height at the top is your run score. Reach 2,000 m in the City to work toward opening the next map. Check the Guide for heroes, monsters and platforms.",
   "tutorial.intro": "Climb as high as you can. Your hero bounces automatically when landing on a platform. You steer left and right.",
-  "tutorial.retry": "Retry"
+  "tutorial.retry": "Retry",
+  "menu.heroes_title": "Heroes",
+  "menu.friendly_match": "Friendly match",
+  "menu.play_modes": "Play modes",
+  "menu.campaign_maps": "Campaign maps",
+  "menu.previous_hero": "Previous hero",
+  "menu.next_hero": "Next hero",
+  "menu.complete_previous_map": "Complete the previous map",
+  "menu.buy_price": "Buy · {n}",
+  "menu.unlock_price": "Unlock · {n}",
+  "menu.balance_label": "Balance {n} coins",
+  "menu.coins_label": "{n} coins",
+  "menu.hero_locked": "Locked hero for {n} coins",
+  "menu.hero_select": "Select {name}",
+  "menu.open_failed": "Could not open this section. Try again.",
+  "menu.invitation": "{name} invites you to a friendly match",
+  "menu.coming_hood": "Hooded hero, coming soon",
+  "menu.coming_helm": "Astronaut, coming soon"
 }

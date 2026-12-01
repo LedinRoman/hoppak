@@ -1,0 +1,268 @@
+.hero-picker[hidden],
+.hero-picker [hidden] { display: none; }
+.hero-picker {
+  --picker-gutter: clamp(14px, 4.7vw, 21px);
+  --platform-scale: 2;
+  --platform-height: calc(17px * var(--platform-scale));
+  position: relative;
+  isolation: isolate;
+  inline-size: min(100%, 430px);
+  min-block-size: min(100svh, 852px);
+  display: grid;
+  grid-template-rows: auto minmax(200px, 1fr) auto auto auto;
+  gap: 12px;
+  padding: max(16px, var(--menu-safe-top, env(safe-area-inset-top))) var(--picker-gutter) max(22px, var(--menu-safe-bottom, env(safe-area-inset-bottom)));
+  color: #faebd3;
+}
+.hero-picker-header {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  justify-self: center;
+  inline-size: min(100%, 322px);
+  block-size: 64px;
+  padding-block-end: 4px;
+  filter: drop-shadow(0 6px 10px #0e0818a8);
+}
+.hero-picker-title {
+  margin: 0;
+  color: #ffe0a2;
+  text-shadow: 0 2px #a3624d, 0 4px #1c102a;
+  font: 400 clamp(29px, 8.8vw, 38px)/1 "Schueler SuperHyperXP Plus", system-ui, sans-serif;
+  letter-spacing: .025em;
+}
+.hero-picker .hero-direction {
+  --shortcut-height: 44px;
+  position: absolute;
+  z-index: 1;
+  inset-block: 0;
+  inline-size: 44px;
+  margin-block: auto;
+  justify-content: center;
+  padding: 0 0 2px;
+  filter: drop-shadow(0 5px 4px #0d081cea);
+}
+.hero-direction--prev { inset-inline-start: var(--rail-arrow-inset); }
+.hero-direction--next { inset-inline-end: var(--rail-arrow-inset); }
+.hero-chevron {
+  --chevron-turn: 45deg;
+  --chevron-shift: -2px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 15px;
+  block-size: 15px;
+}
+.hero-chevron::before {
+  content: "";
+  inline-size: 9px;
+  block-size: 9px;
+  border: solid currentColor;
+  border-width: 2px 2px 0 0;
+  border-radius: 0 1px 0 0;
+  transform: translateX(var(--chevron-shift)) rotate(var(--chevron-turn));
+}
+.hero-chevron--left { --chevron-turn: -135deg; --chevron-shift: 2px; }
+
+.hero-picker-strip {
+  --rail-arrow-inset: 8px;
+  --rail-end-space: 54px;
+  position: relative;
+  isolation: isolate;
+  min-inline-size: 0;
+  margin-inline: calc(-1 * var(--picker-gutter));
+}
+.hero-rail {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  min-inline-size: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  padding: 4px var(--rail-end-space) 5px;
+  mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent);
+  touch-action: pan-x pan-y pinch-zoom;
+}
+.hero-rail::-webkit-scrollbar { display: none; }
+.hero-portrait {
+  position: relative;
+  flex: 0 0 64px;
+  display: grid;
+  place-items: center;
+  inline-size: 64px;
+  block-size: 64px;
+  border: 2px solid #806c97;
+  background: #282038;
+  box-shadow: inset 0 1px #ae98c5, inset 0 -2px #1c122c, 0 2px #130d20;
+  padding: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+}
+.hero-portrait-art { inline-size: 60px; block-size: 60px; pointer-events: none; }
+.hero-portrait-lock {
+  position: absolute;
+  inset: auto 1px 1px auto;
+  inline-size: 20px;
+  block-size: 20px;
+  background: #291d36;
+  box-shadow: -1px -1px #665477;
+  pointer-events: none;
+}
+.hero-portrait[data-locked] { border-color: #5e516f; }
+.hero-portrait[aria-pressed="true"] {
+  border-color: #efbd72;
+  background: #43314c;
+  box-shadow: inset 0 1px #ffe4ad, inset 0 -2px #2b1d36, 0 2px #130d20;
+}
+@media (hover: hover) {
+  .hero-portrait:hover { background: #4a385b; }
+}
+.hero-portrait:is(:active,[data-pointer-held]) { background: #231930; }
+.hero-portrait:focus-visible { outline: 2px solid #fff0c4; outline-offset: -4px; }
+
+.hero-picker-stage {
+  --platform-width: calc(96px * var(--platform-scale));
+  position: relative;
+  isolation: isolate;
+  min-inline-size: 0;
+  min-block-size: 0;
+  margin-inline: calc(-1 * var(--picker-gutter));
+}
+.hero-picker-stage .hero-platform { inline-size: var(--platform-width); }
+#picker-hero {
+  position: absolute;
+  inset: 0 0 var(--platform-height);
+  inline-size: min(264px, 100%);
+  block-size: calc(100% - var(--platform-height));
+  margin-inline: auto;
+}
+.hero-picker[data-locked] #picker-hero {
+  filter: drop-shadow(0 1px 0 #1a122a) drop-shadow(1px 0 0 #1a122a);
+}
+.hero-picker-upcoming-art {
+  /* At full display size the transparent strip below the soles is 6 px. */
+  --preview-sole-padding: 6px;
+  position: absolute;
+  inset: auto 0 calc(var(--platform-height) - var(--preview-sole-padding));
+  inline-size: min(174px, 100%);
+  block-size: min(174px, calc(100% - var(--platform-height) + var(--preview-sole-padding)));
+  margin-inline: auto;
+  object-fit: contain;
+  object-position: center bottom;
+  /* Move the midtones to the locked Robot's #6a6094. */
+  filter: grayscale(1) contrast(.34) brightness(.8) sepia(1)
+    hue-rotate(211deg) saturate(1.78) drop-shadow(0 1px 0 #1a122a);
+}
+.hero-picker-wallet {
+  position: absolute;
+  inset-inline: 4px calc(50% + var(--platform-width) / 2 + 6px);
+  inset-block-end: 0;
+  min-block-size: var(--platform-height);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  justify-content: center;
+  gap: 1px 4px;
+  color: #ffe3a2;
+  font: 400 clamp(12px, 3.75vw, 15px)/1 "Schueler SuperHyperXP Plus", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px #1a122a, 0 0 4px #120b1b;
+}
+.hero-picker-wallet img {
+  flex: none;
+  filter: drop-shadow(0 2px 0 #1a122a);
+}
+.hero-picker-wallet-amount {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.hero-picker-wallet-value {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  text-align: center;
+}
+.hero-picker-info {
+  position: relative;
+  align-self: stretch;
+  min-block-size: 156px;
+  padding: 9px 14px 12px;
+  background: linear-gradient(90deg, transparent, #161026ed 14%, #161026ed 86%, transparent);
+  text-align: center;
+  text-shadow: 0 2px #0d0919;
+}
+.hero-picker-name {
+  margin: 0 0 6px;
+  font: 400 clamp(26px, 8vw, 32px)/1.07 "Schueler SuperHyperXP Plus", system-ui, sans-serif;
+}
+.hero-picker-ability {
+  margin: 0 0 5px;
+  color: #f3c881;
+  font-size: 20px;
+}
+.hero-picker-description {
+  max-inline-size: 31ch;
+  margin: 0 auto;
+  color: #e6d9ef;
+  font-size: 16px;
+  line-height: 1.24;
+  text-wrap: pretty;
+}
+.hero-picker-seal {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+}
+.hero-picker-chains {
+  position: absolute;
+  inset: 10px 0;
+  inline-size: 100%;
+  block-size: calc(100% - 20px);
+  object-fit: fill;
+  /* Repeat a one-pixel Bayer pattern vertically. The inline mask also works with file://. */
+  mask: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAYAAAAAIAQAAAADYKBUTAAAAAnRSTlMAAHaTzTgAAAB9SURBVHjajY+xCYUwFADvBYuUCg6Q0jG+4B/ht85hJWLlHJng91o4iTiAEMuAopaWydUHx4m28COKe5tZBL4p2ob1a21w5yzKDGRVVOH441uBrEKZIaj7dmXcEW1JyjSq4M73oTdhf2lwE6KKLvZhcvhaQPKPKrrwQw3jzgN3tCQ5kiN1wQAAAABJRU5ErkJggg==") center top / 100% 8px repeat-y;
+  filter: drop-shadow(0 3px 0 #160d1e) drop-shadow(0 0 4px #b1a6d528);
+  pointer-events: none;
+}
+.hero-picker-seal-lock {
+  position: relative;
+  z-index: 1;
+  filter: grayscale(.82) sepia(.24) hue-rotate(-12deg)
+    drop-shadow(0 3px 0 #120b1b) drop-shadow(0 0 6px #c5b5ac42);
+}
+.hero-picker-footer {
+  display: grid;
+  inline-size: min(100%, 294px);
+  justify-self: center;
+  margin-block-start: clamp(0px, calc(12svh - 89px), 7px);
+}
+.hero-picker-choose { inline-size: 100%; }
+.hero-picker-choose[data-priced]:not([data-unaffordable]) {
+  --lightness: .82;
+  color: #ffe3a2;
+}
+.hero-picker-choose:is([data-unaffordable], [data-upcoming])::after { display: none; }
+.hero-picker-choose[data-unaffordable] img { filter: grayscale(1) brightness(.8); }
+.hero-picker-error { margin: 0; color: #ffd2be; text-align: center; }
+@media (max-width: 460px) {
+  .hero-picker { min-block-size: 100svh; }
+}
+@media (max-height: 700px) {
+  .hero-picker {
+    grid-template-rows: auto minmax(172px, 1fr) auto auto auto;
+    gap: 6px;
+    padding-block-start: max(12px, var(--menu-safe-top, env(safe-area-inset-top)));
+    padding-block-end: max(16px, var(--menu-safe-bottom, env(safe-area-inset-bottom)));
+  }
+  .hero-picker-header { block-size: 48px; }
+  .hero-picker-info { min-block-size: 135px; padding-block: 6px 8px; }
+  .hero-picker-description { font-size: 15px; }
+}

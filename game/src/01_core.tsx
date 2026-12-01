@@ -358,19 +358,22 @@ function heroSprite(id: string) {
   return cv;
 }
 function warmHeroSprites() { for (var k in HERO_SPRITES) heroSprite(k); }
-function tintSilhouette(cv: HTMLCanvasElement) {
+function tintSilhouette(cv: HTMLCanvasElement, minAlpha = 1) {
   var g = cv.getContext("2d");
   if (!g) return cv;
   var pixels = g.getImageData(0, 0, cv.width, cv.height), d = pixels.data;
   for (var i = 0; i < d.length; i += 4) {
-    if (d[i + 3] > 0) { d[i] = 106; d[i + 1] = 96; d[i + 2] = 148; d[i + 3] = 255; }
+    if (d[i + 3] >= minAlpha) { d[i] = 106; d[i + 1] = 96; d[i + 2] = 148; d[i + 3] = 255; }
+    else d[i + 3] = 0;
   }
   g.putImageData(pixels, 0, 0);
   return cv;
 }
 var silhouetteCache = new WeakMap<object, HTMLCanvasElement>();
-function spriteSilhouette(source: HTMLCanvasElement | HTMLImageElement) {
-  var cached = silhouetteCache.get(source);
+var menuSilhouetteCache = new WeakMap<object, HTMLCanvasElement>();
+function spriteSilhouette(source: HTMLCanvasElement | HTMLImageElement, menu = false) {
+  const cache = menu ? menuSilhouetteCache : silhouetteCache;
+  var cached = cache.get(source);
   if (cached) return cached;
   var cv = document.createElement("canvas");
   cv.width = "naturalWidth" in source ? source.naturalWidth : source.width;
@@ -378,8 +381,8 @@ function spriteSilhouette(source: HTMLCanvasElement | HTMLImageElement) {
   var g = cv.getContext("2d");
   if (!g) return null;
   g.drawImage(source, 0, 0);
-  tintSilhouette(cv);
-  silhouetteCache.set(source, cv);
+  tintSilhouette(cv, menu ? 128 : 1);
+  cache.set(source, cv);
   return cv;
 }
 var spriteBoxCache: any = {};
@@ -1751,13 +1754,12 @@ function drawJumper(ctx: Ctx, x: number, y: number, lk: any, face: number, pose:
   if (locked) { drawJumperRaw(ctx, x, y, lk, face, pose, blink, alive, sc, fine, true); return; }
   applyHeroContrast(ctx, function () { drawJumperRaw(ctx, x, y, lk, face, pose, blink, alive, sc, fine, false, frostT); });
 }
-function drawJumperRaw(ctx: Ctx, x: number, y: number, lk: any, face: number, pose: string, blink: boolean, alive: boolean, sc?: number, fine?: boolean | "play", locked?: boolean, frostT?: number) {
+function drawJumperRaw(ctx: Ctx, x: number, y: number, lk: any, face: number, pose: string, blink: boolean, alive: boolean, sc?: number, fine?: boolean | "play", locked?: boolean, frostT?: number, detailPreview = false) {
   var s = sc || 1;
   var mt: any = fine && ctx.getTransform ? ctx.getTransform() : null;
   if (!mt || !(mt.a > 0) || !(mt.d > 0) || mt.b || mt.c) { mt = null; x = Math.round(x); y = Math.round(y); }
   var flip = face < 0;
   var spr = heroSprite(lk.id);
-  if (spr && locked) spr = spriteSilhouette(spr);
   if (!spr) return;
   var pn = !alive ? "ko" : pose === "idle" || !pose ? (blink ? "blink" : "idle") : pose;
   var PL = posesFor(lk.id);
@@ -1784,10 +1786,11 @@ function drawJumperRaw(ctx: Ctx, x: number, y: number, lk: any, face: number, po
   if (flip) { ctx.translate(cx, 0); ctx.scale(-1, 1); }
   var dx = (flip ? 0 : cx) - ax, dy = by - dh;
   var detail = spriteDetailCache.get(spr);
-  if (detail && dw % (fw * 2) === 0 && dh % (fh * 2) === 0) {
-    ctx.drawImage(detail, fi * fw * 2, 0, fw * 2, fh * 2, dx, dy, dw, dh);
+  if (detail && (detailPreview || !locked && dw % (fw * 2) === 0 && dh % (fh * 2) === 0)) {
+    const art = locked ? spriteSilhouette(detail, detailPreview) : detail;
+    ctx.drawImage(art, fi * fw * 2, 0, fw * 2, fh * 2, dx, dy, dw, dh);
   } else {
-    ctx.drawImage(spr, fi * fw, 0, fw, fh, dx, dy, dw, dh);
+    ctx.drawImage(locked ? spriteSilhouette(spr, detailPreview) : spr, fi * fw, 0, fw, fh, dx, dy, dw, dh);
   }
   if (alive && frostT > 0) {
     var frosted = heroFrostArt(spr, fw, frostT <= PLAYER_FROST_THAW);
