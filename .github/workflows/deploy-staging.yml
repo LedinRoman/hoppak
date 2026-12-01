@@ -159,6 +159,44 @@ jobs:
           grep -q '<title>Хоппак' /tmp/stage.html
           curl -sfS -m 20 https://staging.76-13-250-251.sslip.io/api/health >/dev/null
 
+      - name: Publish the staging changelog
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          STAGE_ORIGIN: https://staging.76-13-250-251.sslip.io
+        run: |
+          set -euo pipefail
+          version=$(jq -er '.version | ltrimstr("v")' game/site/versions.json)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+$ ]] || exit 0
+          release="deploy/releases/$version"
+          [[ -f "$release/release.json" ]] || exit 0
+          sha=$(jq -er '.sha' game/site/versions.json)
+          previous="$RUNNER_TEMP/staging-versions.json"
+          code=$(curl -sS -m 20 -o "$previous" -w '%{http_code}' "$STAGE_ORIGIN/v/versions.json")
+          if [[ "$code" == 404 ]]; then cp deploy/versions.staging.json "$previous"; else test "$code" = 200; fi
+          bundle="$RUNNER_TEMP/staging-changelog"
+          mkdir -p "$bundle/versions" "$bundle/v/changelog/$version"
+          jq --arg version "$version" --arg sha "$sha" --slurpfile release "$release/release.json" '
+            map(select(.channel != "staging" or .version != $version)
+              | if .channel == "staging" and .path == "/stage/" then del(.path) else . end
+              | .current = false)
+            + [$release[0] + {version: $version, current: true, channel: "staging", label: "Стейдж", path: "/stage/", client: ("staging@" + $sha)}]
+          ' "$previous" > "$bundle/v/versions.json"
+          cp game/versions/versions.html "$bundle/versions/index.html"
+          cp "$release/worlds.webp" "$bundle/v/changelog/$version/worlds.webp"
+          chmod 644 "$bundle/versions/index.html" "$bundle/v/versions.json" "$bundle/v/changelog/$version/worlds.webp"
+          tar -C "$bundle" -czf - versions/index.html v/versions.json "v/changelog/$version/worlds.webp" |
+            ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile=~/.ssh/known_hosts "$DEPLOY_USER@$DEPLOY_HOST" "set -eu
+                cd /srv/hopper-staging/site
+                incoming=\$(mktemp -d .changelog.XXXXXX)
+                trap 'rm -rf \"\$incoming\"' EXIT
+                tar -xzf - -C \"\$incoming\"
+                mkdir -p versions 'v/changelog/$version'
+                mv \"\$incoming/v/changelog/$version/worlds.webp\" 'v/changelog/$version/worlds.webp'
+                mv \"\$incoming/v/versions.json\" v/versions.json
+                mv \"\$incoming/versions/index.html\" versions/index.html"
+
       - name: Clean up SSH key
         if: always()
         run: rm -f ~/.ssh/deploy_key ~/.ssh/known_hosts
