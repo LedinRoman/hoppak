@@ -6,13 +6,35 @@ declare const GAME_I18N_LANGUAGES: Record<string, string>;
 declare const HOP_I18N_DEV: boolean;
 
 var gameLanguageKey = "hoppak.language";
-var gameLanguageChoice = "en";
+var gameLanguageChoice = telegramGameLanguage();
 var gameTranslations: Record<string, GameDictionary> = Object.create(null);
 var gamePluralRules: Record<string, Intl.PluralRules> = Object.create(null);
 var gameMissingTranslations = new Set<string>();
 
 function supportsGameLanguage(locale: unknown): locale is string {
   return typeof locale === "string" && Object.prototype.hasOwnProperty.call(GAME_I18N_LANGUAGES, locale);
+}
+
+function telegramGameLanguage() {
+  var tg = (window as any).Telegram?.WebApp;
+  var raw = tg?.initDataUnsafe?.user?.language_code;
+  // The game can start before Telegram's async SDK finishes loading.
+  if (!raw) {
+    var launch = new URLSearchParams(window.location.hash.slice(1));
+    var data = launch.get("tgWebAppData") || new URLSearchParams(window.location.search).get("tgWebAppData");
+    if (data) {
+      try {
+        raw = JSON.parse(new URLSearchParams(data).get("user") || "null")?.language_code;
+      } catch (_e) {}
+    }
+  }
+  if (typeof raw !== "string") return "en";
+  var locale = raw.trim().toLowerCase().replace(/_/g, "-");
+  var exact = Object.keys(GAME_I18N_LANGUAGES).find(function (supported) {
+    return supported.toLowerCase() === locale;
+  });
+  var base = locale.split("-")[0];
+  return exact || (supportsGameLanguage(base) ? base : base === "pt" ? "pt-BR" : "en");
 }
 
 try {
