@@ -3535,14 +3535,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (!cv || !sheet) return null;
     var fi = ENCY_MOB_FRAME[kind] != null ? ENCY_MOB_FRAME[kind] : 0;
     if (fi > (sheet.n || 1) - 1) fi = 0;
-    var fw = sheet.fw, fh = sheet.fh;
+    var fw = sheet.fw, fh = sheet.fh, cols = sheet.cols || sheet.n || 1;
     var out = document.createElement("canvas");
     out.width = fw;
     out.height = fh;
     var g = out.getContext("2d");
     if (!g) return null;
     encyNoSmooth(g);
-    g.drawImage(cv, fi * fw, 0, fw, fh, 0, 0, fw, fh);
+    g.drawImage(cv, fi % cols * fw, Math.floor(fi / cols) * fh, fw, fh, 0, 0, fw, fh);
     if (locked) tintSilhouette(out);
     encyArtCache[key] = out;
     return out;

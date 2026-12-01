@@ -9,33 +9,62 @@ function art64Cv(key: string, src: string) {
 }
 function art64Plat(p: any, map: string) {
   var t = p.type;
+  if (t === "grav" && p.springT > 0 && ART64.plat.grav_active) return "grav_active";
   if (t === "break" || t === "move" || t === "bounce" || t === "ice" || t === "lava" || t === "bubble" || t === "grav" || t === "cloud") return t;
   return "normal_" + (ART64.plat["normal_" + map] ? map : "city");
 }
-/** 9-slice platform sprite: 8 art px caps, middle tiled 1:1. Landing row sits on the platform's top y. */
-function drawPlat64(ctx: Ctx, p: any, x: number, y: number, w: number, map: string, dy: number): boolean {
-  var key = art64Plat(p, map), m = ART64.plat[key];
+/** Preserve the end caps and align the landing row to the platform's top y. */
+function drawPlat64(ctx: Ctx, p: any, x: number, y: number, w: number, map: string, dy: number,
+                    key = art64Plat(p, map)): boolean {
+  var m = ART64.plat[key];
   if (!m) return false;
   var cv = art64Cv("p:" + key, m.src);
   if (!cv) return false;
   var aw = w * 2, cap = 8, mid = m.w - cap * 2;
+  var fitted = ART64.stagedPlatforms && key !== "cloud";
+  var height = fitted && key === "bounce" && dy > 0 ? Math.round(m.h * 0.75) : m.h;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   ctx.translate(x, y + dy - m.land * 0.5);
   ctx.scale(0.5, 0.5);
   if (key === "move" && p.vx > 0) { ctx.translate(aw, 0); ctx.scale(-1, 1); }
-  ctx.drawImage(cv, 0, 0, cap, m.h, 0, 0, cap, m.h);
-  for (var ax = cap; ax < aw - cap; ax += mid) {
-    var cw = Math.min(mid, aw - cap - ax);
-    ctx.drawImage(cv, cap, 0, cw, m.h, ax, 0, cw, m.h);
+  ctx.drawImage(cv, 0, 0, cap, m.h, 0, 0, cap, height);
+  if (fitted && aw > cap * 2) {
+    // Scale the complete artwork so the arrows and cracks stay visible on narrow platforms.
+    ctx.drawImage(cv, cap, 0, mid, m.h, cap, 0, aw - cap * 2, height);
+  } else {
+    for (var ax = cap; ax < aw - cap; ax += mid) {
+      var cw = Math.min(mid, aw - cap - ax);
+      ctx.drawImage(cv, cap, 0, cw, m.h, ax, 0, cw, m.h);
+    }
   }
-  ctx.drawImage(cv, m.w - cap, 0, cap, m.h, aw - cap, 0, cap, m.h);
+  ctx.drawImage(cv, m.w - cap, 0, cap, m.h, aw - cap, 0, cap, height);
   ctx.restore();
+  return true;
+}
+function drawPlat64Pieces(ctx: Ctx, p: any, x: number, y: number, w: number, map: string,
+                          gap: number, leftDrop: number, rightDrop: number): boolean {
+  if (!ART64.stagedPlatforms || (p.type !== "break" && p.type !== "lava")) return false;
+  var sprite = ART64.plat[p.type];
+  if (!sprite || !art64Cv("p:" + p.type, sprite.src)) return false;
+  var split = Math.round(w * (p.type === "lava" ? 0.53 : 0.455));
+  for (var side = 0; side < 2; side++) {
+    var dx = x + (side ? gap : -gap), dy = y + (side ? rightDrop : leftDrop);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(dx + (side ? split : 0), dy - sprite.land * 0.5,
+             side ? w - split : split, sprite.h * 0.5);
+    ctx.clip();
+    drawPlat64(ctx, p, dx, dy, w, map, 0);
+    ctx.restore();
+  }
   return true;
 }
 /** Spring on top of a platform: centred, its bottom row on the platform's top outline row. */
 function drawSpring64(ctx: Ctx, p: any, x: number, y: number, w: number): boolean {
-  var key = p.springT > 0 ? "spring_compressed" : "spring", m = ART64.plat[key];
+  var key = "spring";
+  if (p.springT > 0) key = ART64.stagedPlatforms && p.springT <= 3 ? "spring_extended" : "spring_compressed";
+  var m = ART64.plat[key];
   if (!m) return false;
   var cv = art64Cv("p:" + key, m.src);
   if (!cv) return false;

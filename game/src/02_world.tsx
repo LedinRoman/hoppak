@@ -121,7 +121,7 @@ function applyPlatformEvent(w: any, id: number, kind: string) {
   if (kind === "brk") {
     if (pl.broken) return;
     pl.broken = true;
-    pl.breakT = bubble ? 0 : 14;
+    pl.breakT = 14;
     if (!bubble) spawnParts(w, pl.x + pl.w / 2, pl.y + 2, 8, C.brk, 2, 0.2, 2);
   } else {
     pl.broken = false;
@@ -1045,6 +1045,7 @@ function landOn(w: any, p: any, pl: any) {
     p.bubbleJumpV = p.poundT > 0 ? KNIGHT_RAM_V : JUMP_V;
     p.vy = -BUBBLE_LIFT_SPEED;
     pl.broken = true;
+    pl.breakT = 14;
     if (w.net) { pl.netTell = 1; pl.netKind = "bubble"; }
     else pl.respawnT = 75;
     spawnParts(w, p.x + PW / 2, pl.y, 4, "#a8edff", 1.2, -0.04, 1);

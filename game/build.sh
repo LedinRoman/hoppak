@@ -39,13 +39,27 @@ parts = [header, "var GAME_I18N_LANGUAGES = " + json.dumps(languages, ensure_asc
          "\n".join(line for line in localization.splitlines() if not line.startswith("declare const GAME_I18N_")), core]
 art_dir = Path("art64")
 hero_ids = ("pilot", "pirate", "ninja", "robot", "mage", "knight")
-hero_dir = art_dir / ("heroes-staging" if os.environ["HOP_BUILD_TARGET"] == "staging" else "heroes")
+staging_art = os.environ["HOP_BUILD_TARGET"] == "staging"
+hero_dir = art_dir / ("heroes-staging" if staging_art else "heroes")
 heroes = {name: png_uri(hero_dir / f"{name}.png") for name in hero_ids}
 art = Path("src/01b_art64.tsx").read_text(encoding="utf-8")
 hero_slot = '"hero":{}'
 if hero_slot not in art:
     raise ValueError("Missing hero atlas slot in src/01b_art64.tsx")
 parts.append(art.replace(hero_slot, '"hero":' + json.dumps(heroes, separators=(",", ":")), 1))
+if staging_art:
+    platform_dir = art_dir / "platforms-staging"
+    platform_names = (
+        "bounce", "break", "bubble", "grav", "ice", "lava", "move",
+        "normal_aqua", "normal_city", "normal_ice", "normal_jungle", "normal_lava", "normal_space",
+        "spring", "spring_compressed", "spring_extended",
+    )
+    for name in platform_names:
+        parts.append(f"ART64.plat.{name}.src = " + json.dumps(png_uri(platform_dir / f"{name}.png")) + ";")
+    for name, base in (("bubble_pop", "bubble"), ("grav_active", "grav")):
+        src = json.dumps(png_uri(platform_dir / f"{name}.png"))
+        parts.append(f"ART64.plat.{name} = {{ ...ART64.plat.{base}, src: {src} }};")
+    parts.append("ART64.stagedPlatforms = true;")
 parts.append("FX64.iceTrail = { src: " + json.dumps(png_uri(art_dir / "ice-trail.png")) + " };")
 parts.append("FX64.secondLife = { src: " + json.dumps(png_uri(art_dir / "second-life.png")) + " };")
 parts.append("FX64.startBoost = { src: " + json.dumps(png_uri(art_dir / "start-boost.png")) + " };")
@@ -81,6 +95,14 @@ space = {
     for kind, (fw, fh, ox, oy) in space_frames.items()
 }
 parts.append("Object.assign(MOB_SPRITES, " + json.dumps(space, separators=(",", ":")) + ");")
+if staging_art:
+    # Each 10 × 10 atlas is a four-second loop sampled at 25 FPS, one frame per two game ticks.
+    hazards = {
+        kind: dict(src=png_uri(art_dir / "hazards-staging" / f"{kind}.png"), fw=96, fh=96,
+                   n=100, cols=10, frameTicks=2, ox=(hitbox - 48) / 2, oy=(hitbox - 48) / 2, scale=0.5)
+        for kind, hitbox in (("hole", 17), ("whirl", 14))
+    }
+    parts.append("Object.assign(MOB_SPRITES, " + json.dumps(hazards, separators=(",", ":")) + ");")
 parts.extend(Path(f"src/{name}.tsx").read_text(encoding="utf-8") for name in ("net", "profile", "04_tutorial", "04_feedback", "04_accessibility", "04_shell"))
 Path("hoppak.page.tsx").write_text("\n".join(parts), encoding="utf-8")
 I18N

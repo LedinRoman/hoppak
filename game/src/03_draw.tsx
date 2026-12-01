@@ -401,6 +401,7 @@ function drawPlatform(ctx: Ctx, p: any, cam: number, mapId?: string, tick?: numb
     var gap = Math.round((1 - u) * 8);
     var mid = Math.floor(w / 2);
     ctx.globalAlpha = 0.45 + 0.55 * u;
+    if (drawPlat64Pieces(ctx, p, x, y, w, map, gap, 0, 0)) { ctx.globalAlpha = 1; return; }
     rect(ctx, x - gap, y, Math.max(2, mid - 1), 5, C.brk);
     rect(ctx, x + mid + 1 + gap, y, Math.max(2, w - mid - 1), 5, C.brkD);
     rect(ctx, x - gap, y, Math.max(2, mid - 1), 1, C.brkRim);
@@ -410,6 +411,13 @@ function drawPlatform(ctx: Ctx, p: any, cam: number, mapId?: string, tick?: numb
   }
   if (p.broken) {
     if (p.type === "bubble") {
+      if (ART64.plat.bubble_pop) {
+        if (p.breakT <= 0) return;
+        ctx.globalAlpha = p.breakT / 14;
+        var drawn = drawPlat64(ctx, p, x, y, w, map, -Math.round((14 - p.breakT) / 4), "bubble_pop");
+        ctx.globalAlpha = 1;
+        if (drawn) return;
+      }
       ctx.globalAlpha = 0.25;
       ctx.fillStyle = "#88f8ff";
       for (var bx = 2; bx < w - 2; bx += 5) ctx.fillRect(x + bx, y + 2, 2, 1);
@@ -419,6 +427,10 @@ function drawPlatform(ctx: Ctx, p: any, cam: number, mapId?: string, tick?: numb
     if (p.breakT > 0) {
       var f = 14 - p.breakT;
       ctx.globalAlpha = p.breakT / 14;
+      if (drawPlat64Pieces(ctx, p, x, y, w, map, f + 1, Math.round(f * 1.5), Math.round(f * 1.8))) {
+        ctx.globalAlpha = 1;
+        return;
+      }
       var bc = p.type === "lava" ? "#ff7828" : C.brk;
       var bcd = p.type === "lava" ? "#8a2810" : C.brkD;
       rect(ctx, x - f, y + f * 1.5, Math.floor(w / 2) - 1, 4, bc);
@@ -689,15 +701,16 @@ function drawMobSprite(ctx: Ctx, kind: string, x: number, y: number, frame: numb
     if (!mobLightCache[kind]) mobLightCache[kind] = lightVolcanoMob(cv);
     cv = mobLightCache[kind];
   }
-  var fw = m.fw, fh = m.fh;
+  var fw = m.fw, fh = m.fh, cols = m.cols || m.n;
+  var sx = f % cols * fw, sy = Math.floor(f / cols) * fh;
   var dw = fw * sc, dh = fh * sc, dx = x + (m.ox || 0), dy = y + (m.oy || 0);
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   if (flip) {
     ctx.translate(dx + dw, dy);
     ctx.scale(-1, 1);
-    ctx.drawImage(cv, f * fw, 0, fw, fh, 0, 0, dw, dh);
-  } else ctx.drawImage(cv, f * fw, 0, fw, fh, dx, dy, dw, dh);
+    ctx.drawImage(cv, sx, sy, fw, fh, 0, 0, dw, dh);
+  } else ctx.drawImage(cv, sx, sy, fw, fh, dx, dy, dw, dh);
   ctx.restore();
   return true;
 }
@@ -721,9 +734,9 @@ function ufoFrame(m: any) {
   if ((m.shootT || 99) < 18) return 2;
   return Math.floor((m.t || 0) / 8) % 2;
 }
-function holeFrame(m: any) {
-  /* 80 ms/frame at the game's 50 Hz tick = 4 ticks; 8-frame clockwise loop. Hitbox 14×14 unchanged. */
-  return Math.floor((m.t || 0) / 4) % 8;
+function pullSpriteFrame(kind: string, tick: number, fallbackFrames: number) {
+  var sprite = MOB_SPRITES[kind];
+  return Math.floor((tick || 0) / (sprite?.frameTicks ?? 4)) % (sprite?.n ?? fallbackFrames);
 }
 function trashFrame(m: any) {
   /* 50 Hz: base 2500 ms = 125 ticks, blink 120 ms = 6 ticks. */
@@ -821,7 +834,7 @@ function trackedMobFrame(m: any, tick: number) {
       if ((phase >= PUFFER_INFLATE - 9 && phase < PUFFER_INFLATE) ||
           (phase >= PUFFER_RELEASE && phase < PUFFER_RELEASE + 6)) return 2;
       return phase >= PUFFER_INFLATE - 20 ? 1 : 0;
-    case "whirl": return Math.floor(tick / 4) % 4;
+    case "whirl": return pullSpriteFrame("whirl", tick, 4);
     case "alien": return Math.floor(tick / 7) % 4;
     case "comet":
       if (m.st === "warn") return Math.floor((COMET_WARN_TICKS - m.cT) / 5) % 2;
@@ -961,7 +974,7 @@ function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean
     if (m.kind === "blob" && drawMobSprite(ctx, "blob", x, y, blobFrame(m), (m.vx || 0) < 0)) return;
     if (m.kind === "bat" && drawMobSprite(ctx, "bat", x, y, batFrame(m), (m.vx || 0) < 0)) return;
     if (m.kind === "ufo" && drawMobSprite(ctx, "ufo", x, y, ufoFrame(m), (m.vx || 0) < 0)) return;
-    if (m.kind === "hole" && drawMobSprite(ctx, "hole", x, y, holeFrame(m), false)) return;
+    if (m.kind === "hole" && drawMobSprite(ctx, "hole", x, y, pullSpriteFrame("hole", t, 8), false)) return;
     if (m.kind === "trash" && drawTrashDeath(ctx, m, cam)) return;
     if (m.kind === "frog" && drawMobSprite(ctx, "frog", x, y, frogFrame(m), (m.dir || 1) < 0)) return;
     if (m.kind === "parrot" && drawMobSprite(ctx, "parrot", x, y, parrotFrame(m), (m.vx || 0) < 0)) return;
@@ -974,7 +987,9 @@ function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean
   }
   var k: number, b = m.b, lk = m.vx > 0 ? 1 : 0, wb = Math.floor(t / 12) % 2;
   if (b === "heat" && m.st === "attack" && !frozen) drawHeatRing(ctx, m, x, y);
-  if (m.kind === "whirl" && MOB_SPRITES.whirl && !frozen && !pullFields) drawWhirlpoolCurrent(ctx, x + m.w / 2, y + m.h / 2, t);
+  if (m.kind === "whirl" && MOB_SPRITES.whirl && !MOB_SPRITES.whirl.frameTicks && !frozen && !pullFields) {
+    drawWhirlpoolCurrent(ctx, x + m.w / 2, y + m.h / 2, t);
+  }
   if (b === "comet" && m.st === "warn" && !frozen) {
     ctx.save();
     ctx.globalAlpha *= 0.22 + (1 - m.cT / COMET_WARN_TICKS) * 0.32;
@@ -995,7 +1010,7 @@ function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean
   }
   if (m.kind === "bat" && drawMobSprite(ctx, "bat", x, y, batFrame(m), (m.vx || 0) < 0)) return;
   if (m.kind === "ufo" && drawMobSprite(ctx, "ufo", x, y, ufoFrame(m), (m.vx || 0) < 0)) return;
-  if (m.kind === "hole" && drawMobSprite(ctx, "hole", x, y, holeFrame(m), false)) return;
+  if (m.kind === "hole" && drawMobSprite(ctx, "hole", x, y, pullSpriteFrame("hole", t, 8), false)) return;
   if (m.kind === "trash" && drawMobSprite(ctx, "trash", x, y, trashFrame(m), false)) return;
   if (m.kind === "frog" && drawMobSprite(ctx, "frog", x, y, frogFrame(m), (m.dir || 1) < 0)) return;
   if (m.kind === "parrot" && drawMobSprite(ctx, "parrot", x, y, parrotFrame(m), (m.vx || 0) < 0)) return;
