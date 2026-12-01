@@ -1245,9 +1245,13 @@ var PROFILE: any = (function () {
     });
   };
 
-  P.beginRun = function (map: string, hero: number) {
+  P.beginRun = function (map: string, hero: number, roomInstance?: string, round?: number) {
     if (isLocked()) return "";
-    var id = makeRunId();
+    // The receipt key pairs the run ID with the player's ID on the server.
+    var id = roomInstance && /^[a-f0-9]{16}$/.test(roomInstance) &&
+      typeof round === "number" && Number.isSafeInteger(round) && round > 0
+      ? "room_" + roomInstance + "_" + round.toString(36)
+      : makeRunId();
     runOwners.set(id, profileId());
     var tok = getToken();
     if (hasVerifiedSession()) startInflight[id] = postStart(id, map || "", hero, tok);
