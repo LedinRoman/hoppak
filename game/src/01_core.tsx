@@ -319,6 +319,7 @@ function pngToCanvas(b64: string) {
     return cv;
   } catch (_e) { return null; }
 }
+var spriteDetailCache = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 /* Hand anchors and the parts of the stock PNG frames replaced by the moving rope. */
 var PIRATE_HOOK_ART: any = {
   ability: { hand: [49, 29], cut: [47, 28] },
@@ -330,14 +331,29 @@ function heroSprite(id: string) {
   var src = HERO_SPRITES[id];
   if (!src) return null;
   var cv = pngToCanvas(src);
-  if (cv && id === "pirate" && HERO64[id]) {
+  if (!cv) return null;
+  var density = HERO64[id] && cv.height === ART64.cell.h * 2
+    && cv.width === ART64.cell.w * HERO64_POSES.length * 2 ? 2 : 1;
+  if (id === "pirate" && HERO64[id]) {
     var g = cv.getContext("2d"), cellW = ART64.cell.w;
     if (g) for (var pose in PIRATE_HOOK_ART) {
       var cut = PIRATE_HOOK_ART[pose].cut;
-      g.clearRect(HERO64_POSES.indexOf(pose) * cellW + cut[0], 0, cellW - cut[0], cut[1]);
+      g.clearRect((HERO64_POSES.indexOf(pose) * cellW + cut[0]) * density,
+        0, (cellW - cut[0]) * density, cut[1] * density);
     }
   }
-  if (cv) spriteCache[id] = cv;
+  if (density === 2) {
+    // Layout, thumbnails and effects measure the original 72 × 68 cells.
+    var logical = document.createElement("canvas");
+    logical.width = cv.width / density;
+    logical.height = cv.height / density;
+    var logicalCtx = logical.getContext("2d");
+    if (!logicalCtx) return null;
+    logicalCtx.drawImage(cv, 0, 0, logical.width, logical.height);
+    spriteDetailCache.set(logical, cv);
+    cv = logical;
+  }
+  spriteCache[id] = cv;
   return cv;
 }
 function warmHeroSprites() { for (var k in HERO_SPRITES) heroSprite(k); }
@@ -1717,7 +1733,12 @@ function drawJumperRaw(ctx: Ctx, x: number, y: number, lk: any, face: number, po
   }
   if (flip) { ctx.translate(cx, 0); ctx.scale(-1, 1); }
   var dx = (flip ? 0 : cx) - ax, dy = by - dh;
-  ctx.drawImage(spr, fi * fw, 0, fw, fh, dx, dy, dw, dh);
+  var detail = spriteDetailCache.get(spr);
+  if (detail && dw % (fw * 2) === 0 && dh % (fh * 2) === 0) {
+    ctx.drawImage(detail, fi * fw * 2, 0, fw * 2, fh * 2, dx, dy, dw, dh);
+  } else {
+    ctx.drawImage(spr, fi * fw, 0, fw, fh, dx, dy, dw, dh);
+  }
   if (alive && frostT > 0) {
     var frosted = heroFrostArt(spr, fw, frostT <= PLAYER_FROST_THAW);
     if (frosted) {

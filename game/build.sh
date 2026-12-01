@@ -22,8 +22,8 @@ if [ -n "${BUILD_LABEL}" ]; then BUILD_DEFS="${BUILD_DEFS} --define:HOP_BUILD_LA
 if [ -n "${BUILD_SHA}" ]; then BUILD_DEFS="${BUILD_DEFS} --define:HOP_BUILD_SHA=\"${BUILD_SHA}\""; fi
 echo "build version ${BUILD_LABEL} · ${BUILD_SHA:-?}"
 ESB=/tmp/esb/node_modules/.bin/esbuild
-python3 - << 'I18N'
-import base64, json
+HOP_BUILD_TARGET="${1:-}" python3 - << 'I18N'
+import base64, json, os
 from pathlib import Path
 
 def png_uri(path):
@@ -39,7 +39,8 @@ parts = [header, "var GAME_I18N_LANGUAGES = " + json.dumps(languages, ensure_asc
          "\n".join(line for line in localization.splitlines() if not line.startswith("declare const GAME_I18N_")), core]
 art_dir = Path("art64")
 hero_ids = ("pilot", "pirate", "ninja", "robot", "mage", "knight")
-heroes = {name: png_uri(art_dir / "heroes" / f"{name}.png") for name in hero_ids}
+hero_dir = art_dir / ("heroes-staging" if os.environ["HOP_BUILD_TARGET"] == "staging" else "heroes")
+heroes = {name: png_uri(hero_dir / f"{name}.png") for name in hero_ids}
 art = Path("src/01b_art64.tsx").read_text(encoding="utf-8")
 hero_slot = '"hero":{}'
 if hero_slot not in art:
