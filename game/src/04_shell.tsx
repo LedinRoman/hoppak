@@ -1046,7 +1046,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       resize();
       return;
     }
-    if (typeof PROFILE !== "undefined" && PROFILE && PROFILE.beginRun) world.runId = PROFILE.beginRun(world.map, save.char);
+    if (typeof PROFILE !== "undefined" && PROFILE && PROFILE.beginRun) {
+      world.runId = PROFILE.beginRun(world.map, save.char, netInfo ? NET.room?.instance : undefined, netInfo?.round);
+    }
     stampRunMode(world);
     prepareRunBonuses(world, bonuses);
     abHintRun = !!(world.players[0] && heroHasAb(world.players[0]) && !(save.seen && save.seen.abHint));
