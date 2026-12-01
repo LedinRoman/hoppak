@@ -31,6 +31,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var lobbyMap = save.bg;
   var flash = "", flashT = 0, flashPh = "";
   var tiltOn = false, tiltPending = false, tiltAx = 0;
+  var disconnectTilt: (() => void) | null = null;
   var fpsOn = storageGet("hoppak_show_fps") === "on";
   var fpsSince = -1, fpsFrames = 0, fpsLabel = "-- FPS";
   var fpsX = 0, fpsY = 0;
@@ -1390,9 +1391,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     if (id === "tilt" && phase === "menu" && showSet) {
       if (tiltOn) {
-        tiltOn = false;
-        tiltAx = 0;
-        window.removeEventListener("deviceorientation", onOrient);
+        disableTilt();
         storageSet("hoppak_tilt", "off");
       } else enableTilt(true);
       return;
@@ -1460,8 +1459,25 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     });
   }
   function remoteAlpha(): number { return REMOTE_ALPHA; }
+  function disableTilt() {
+    tiltOn = false;
+    tiltPending = false;
+    tiltAx = 0;
+    const disconnect = disconnectTilt;
+    disconnectTilt = null;
+    disconnect?.();
+  }
+  function updateTilt(gamma: number) {
+    if (!document.hidden) tiltAx = Math.abs(gamma) < 2 ? 0 : clamp(gamma / 22, -1, 1);
+  }
+  function accelerationAngle(x: number) {
+    return Math.asin(clamp(x / 9.81, -1, 1)) * 180 / Math.PI;
+  }
   function enableTilt(remember: boolean) {
-    if (tiltPending) return;
+    if (!running || tiltOn || tiltPending) return;
+    tiltPending = true;
+    const tg = (window as any).Telegram?.WebApp;
+    const android = tg?.platform === "android" || /\bAndroid\b/i.test(navigator.userAgent);
     const orientation = window.DeviceOrientationEvent as (typeof DeviceOrientationEvent & {
       requestPermission?: () => Promise<PermissionState>;
     }) | undefined;
@@ -1469,28 +1485,81 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       tiltPending = false;
       if (!running) return;
       tiltOn = true;
-      window.addEventListener("deviceorientation", onOrient);
       if (remember) storageSet("hoppak_tilt", "on");
     };
     const unavailable = () => {
       tiltPending = false;
       if (remember && running) say(t('settings.tilt_unavailable'));
     };
-    if (!orientation || !window.isSecureContext) { unavailable(); return; }
-    if (!orientation.requestPermission) { enabled(); return; }
-    tiltPending = true;
-    // Permission prompts must be requested inside the settings button's input event.
+    const useBrowser = () => {
+      const hasMotion = android && typeof window.DeviceMotionEvent !== "undefined";
+      if ((!orientation && !hasMotion) || !window.isSecureContext) { unavailable(); return; }
+      const listen = () => {
+        if (!running) return;
+        let selected = false;
+        const onOrientation = (event: DeviceOrientationEvent) => {
+          if (event.gamma == null || !Number.isFinite(event.gamma)) return;
+          if (!selected && hasMotion) window.removeEventListener("devicemotion", onMotion);
+          selected = true;
+          updateTilt(event.gamma);
+        };
+        const onMotion = (event: DeviceMotionEvent) => {
+          const x = event.accelerationIncludingGravity?.x;
+          if (x == null || !Number.isFinite(x)) return;
+          if (!selected && orientation) window.removeEventListener("deviceorientation", onOrientation);
+          selected = true;
+          updateTilt(accelerationAngle(-x));
+        };
+        if (orientation) window.addEventListener("deviceorientation", onOrientation);
+        if (hasMotion) window.addEventListener("devicemotion", onMotion);
+        disconnectTilt = () => {
+          window.removeEventListener("deviceorientation", onOrientation);
+          window.removeEventListener("devicemotion", onMotion);
+        };
+        enabled();
+      };
+      if (!orientation?.requestPermission) { listen(); return; }
+      // On iOS the initial permission request runs inside the settings button event.
+      try {
+        orientation.requestPermission().then(state => {
+          if (state === "granted") listen();
+          else unavailable();
+        }, unavailable);
+      } catch (_e) { unavailable(); }
+    };
+    const sensor = android && tg?.isVersionAtLeast?.("8.0") ? tg.Accelerometer : null;
+    if (!sensor?.start || !sensor.stop || !tg.onEvent || !tg.offEvent) { useBrowser(); return; }
+
+    // Telegram Android provides hardware accelerometer readings even without WebView orientation events.
+    let firstReadingTimeout = 0;
+    const onAcceleration = () => {
+      if (disconnectTilt !== disconnect) return;
+      const x = sensor.x;
+      if (!Number.isFinite(x)) return;
+      if (tiltPending) {
+        window.clearTimeout(firstReadingTimeout);
+        enabled();
+      }
+      // Telegram Android inverts Android's raw accelerometer axes before handing them to the app.
+      updateTilt(accelerationAngle(x));
+    };
+    const disconnect = () => {
+      window.clearTimeout(firstReadingTimeout);
+      tg.offEvent("accelerometerChanged", onAcceleration);
+      try { sensor.stop(); } catch (_e) {}
+    };
+    const fallBack = () => {
+      if (disconnectTilt !== disconnect || !tiltPending) return;
+      disconnectTilt = null;
+      disconnect();
+      useBrowser();
+    };
+    disconnectTilt = disconnect;
     try {
-      orientation.requestPermission().then(state => {
-        if (state === "granted") enabled();
-        else unavailable();
-      }, unavailable);
-    } catch (_e) { unavailable(); }
-  }
-  function onOrient(event: DeviceOrientationEvent) {
-    const gamma = event.gamma;
-    if (!tiltOn || document.hidden || gamma == null || !Number.isFinite(gamma)) return;
-    tiltAx = Math.abs(gamma) < 2 ? 0 : clamp(gamma / 22, -1, 1);
+      tg.onEvent("accelerometerChanged", onAcceleration);
+      firstReadingTimeout = window.setTimeout(fallBack, 2000);
+      sensor.start({ refresh_rate: 33 }, (started: boolean) => { if (!started) fallBack(); });
+    } catch (_e) { fallBack(); }
   }
   function recomputeHold() {
     var l = false, r = false;
@@ -5608,7 +5677,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   canvas.addEventListener("contextmenu", onCtx);
   window.addEventListener("keydown", onKD);
   window.addEventListener("keyup", onKU);
-  if (storageGet("hoppak_tilt") === "on") enableTilt(false);
+  if (storageGet("hoppak_tilt") === "on") {
+    Promise.resolve((window as any).__tgReady).then(() => {
+      if (storageGet("hoppak_tilt") === "on") enableTilt(false);
+    });
+  }
   document.addEventListener("visibilitychange", onVis);
   document.addEventListener("touchmove", noScroll, { passive: false });
   document.addEventListener("gesturestart", noScroll);
@@ -5651,7 +5724,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       canvas.removeEventListener("contextmenu", onCtx);
       window.removeEventListener("keydown", onKD);
       window.removeEventListener("keyup", onKU);
-      window.removeEventListener("deviceorientation", onOrient);
+      disableTilt();
       document.removeEventListener("visibilitychange", onVis);
       document.removeEventListener("touchmove", noScroll);
       document.removeEventListener("gesturestart", noScroll);
