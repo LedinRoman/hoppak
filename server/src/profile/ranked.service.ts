@@ -463,14 +463,20 @@ export class RankedService {
       const seats: { player_id: string; place: number | null; points: number | null }[] = await em.query(
         'SELECT player_id, place, points FROM ranked_match_player WHERE match_id = $1', [matchId]);
       const byId = new Map(seats.map(seat => [seat.player_id, seat]));
-      const places = [...entries, ...bots].map(entry => entry.place);
+      const places = [...entries, ...bots].map(entry => entry.place).sort((a, b) => a - b);
+      const invalidPlaces = complete
+        ? places.some((place, index) => place !== index + 1 && place !== places[index - 1])
+        : new Set(places).size !== places.length;
       if (!match || (complete && (seats.length !== entries.length || match.bot_ids.length !== bots.length)) ||
         (!complete && bots.length) || new Set(bots.map(bot => bot.id)).size !== bots.length ||
         bots.some(bot => !match.bot_ids.includes(bot.id)) ||
         new Set(entries.map(entry => entry.id)).size !== entries.length ||
-        new Set(places).size !== places.length || places.some(place => !Number.isInteger(place) || place < 1 || place > RANKED_SEATS) ||
-        entries.some(entry => !byId.has(entry.id) ||
-          seats.some(seat => seat.place !== null && (seat.player_id === entry.id ? seat.place !== entry.place : seat.place === entry.place)))) {
+        invalidPlaces || places.some(place => !Number.isInteger(place) || place < 1 || place > RANKED_SEATS) ||
+        entries.some(entry => {
+          const recorded = byId.get(entry.id);
+          return !recorded || (recorded.place !== null && recorded.place !== entry.place) ||
+            (!complete && seats.some(seat => seat.player_id !== entry.id && seat.place === entry.place));
+        })) {
         rankedError('RANKED_UNAVAILABLE');
       }
       if (match.closed_at) return Object.fromEntries(seats.map(row => [row.player_id, row.points || 0]));

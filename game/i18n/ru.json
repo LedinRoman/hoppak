@@ -267,6 +267,8 @@
     "many": "ЕЩЁ {n} ЗАБЕГОВ",
     "other": "ЕЩЁ {n} ЗАБЕГОВ"
   },
+  "results.share": "ПОДЕЛИТЬСЯ",
+  "results.share_text": "Мой результат в Хоппаке: {map}, {height}!",
   "results.summary": "{wins}П  {best}М",
   "results.title": "ИТОГИ",
   "results.treasures": "КЛАДЫ",

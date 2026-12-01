@@ -813,7 +813,13 @@ var NET: any = (function () {
       finish(w);
       for (var r2 = 0; r2 < R.length; r2++) {
         var p3 = byPid(w, R[r2].pid);
-        if (p3) { p3.place = R[r2].place; if (p3 === me0 && w.netRanked) w.rankedPoints = R[r2].points; }
+        if (p3) {
+          p3.place = R[r2].place;
+          if (w.netRanked) {
+            p3.rankedHeightM = R[r2].m;
+            if (p3 === me0) w.rankedPoints = R[r2].points;
+          }
+        }
       }
     }
   };

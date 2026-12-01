@@ -265,6 +265,8 @@
     "one": "{n} RUN LEFT",
     "other": "{n} RUNS LEFT"
   },
+  "results.share": "SHARE",
+  "results.share_text": "My Hoppak result: {map}, {height}!",
   "results.summary": "{wins}W  {best}M",
   "results.title": "RESULTS",
   "results.treasures": "TREASURES",

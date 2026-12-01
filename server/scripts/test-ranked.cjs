@@ -146,7 +146,8 @@ function socket(account) {
   assert.equal(room.broken.size, 0);
   await delay(Math.max(0, start - Date.now() + 100));
   // Height for ranking comes from positions. The client-supplied record is ignored.
-  clients.forEach((client, i) => client.send('st', { x: 50 + i, y: -400 + i * 40, a: 1, m: i * 999999 }));
+  const yByPlayer = [-400, -360, -320, -480];
+  clients.forEach((client, i) => client.send('st', { x: 50 + i, y: yByPlayer[i], a: 1, m: i * 999999 }));
   await clients[0].wait('snap', s => s.s.length === 4);
   rooms.stepRanked(room, start + RANKED_CUT_MS);
   assert.deepEqual(room.ranked.dead, []);
@@ -155,8 +156,7 @@ function socket(account) {
   const fall = await clients[0].wait('ev', e => e.pid === views[3].you && e.e === 'dead');
   assert.equal(fall.why, 'fall');
   assert.equal(fall.nextCutAt, start + 3 * RANKED_CUT_MS);
-  await clients[3].wait('ranked_rating');
-  assert.equal((await status(players[3])).rating, 990);
+  assert.equal((await status(players[3])).rating, 1000, 'leaving the round keeps rating pending until the results');
   assert.equal(room.phase, 'play');
   const firstCut = start + 2 * RANKED_CUT_MS;
   rooms.stepRanked(room, firstCut);
@@ -168,9 +168,11 @@ function socket(account) {
   assert.equal(cut.nextCutAt, starts[0].ranked.endsAt);
   rooms.stepRanked(room, start + 4 * RANKED_CUT_MS);
   const result = await clients[0].wait('results');
-  assert.deepEqual(result.ranking.map(row => [row.pid, row.points]), views.map((v, i) => [v.you, [25, 10, -5, -10][i]]));
-  await ranks.finish(room.ranked.id, players.map((p, i) => ({ id: p.id, place: i + 1 })));
-  assert.deepEqual((await Promise.all(players.map(status))).map(row => row.rating), [1025, 1010, 995, 990]);
+  const order = [3, 0, 1, 2];
+  assert.deepEqual(result.ranking.map(row => [row.pid, row.points]), order.map((player, i) => [views[player].you, [25, 10, -5, -10][i]]));
+  assert.deepEqual(result.ranking.map(row => row.m), order.map(player => Math.floor((-yByPlayer[player] - 16) / 8)));
+  await ranks.finish(room.ranked.id, order.map((player, i) => ({ id: players[player].id, place: i + 1 })));
+  assert.deepEqual((await Promise.all(players.map(status))).map(row => row.rating), [1010, 995, 990, 1025]);
   await pool.query('UPDATE ranked_player SET rating = 0 WHERE player_id = $1', [players[3].id]);
   const loss = await ranks.reserve([players[3].id], 0);
   await ranks.finish(loss.id, [{ id: players[3].id, place: 4 }], true, botPlaces(loss, 4));
@@ -212,8 +214,12 @@ function socket(account) {
   const botIds = botSeats.map(p => p.rankedBotId);
   const botScores = () => pool.query('SELECT id, rating FROM ranked_bot WHERE id = ANY($1::int[]) ORDER BY id', [botIds]).then(r => r.rows);
   const scoresBefore = await botScores();
+  active.ranked.sim = undefined;
+  for (const p of active.players) p.m = p.accountId ? 540 : 413 + p.pid;
   rooms.stepRanked(active, active.ranked.endsAt);
   const mixedResult = await pair[0].wait('results');
+  assert.deepEqual(mixedResult.ranking.map(row => row.place), [1, 1, 3, 4], 'equal metres share a place');
+  assert.deepEqual(mixedResult.ranking.slice(0, 2).map(row => row.points), [25, 25]);
   const howBotsFinished = botSeats.map(p => ({ id: p.rankedBotId, place: mixedResult.ranking.find(row => row.pid === p.pid).place }));
   const scoresAfter = await botScores();
   assert.deepEqual(scoresAfter, scoresBefore.map(bot => ({ ...bot, rating: bot.rating + rankedPoints(0, howBotsFinished.find(row => row.id === bot.id).place) })));
