@@ -1246,6 +1246,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (id.indexOf("friend:") === 0 && phase === "friends") { friendTap(id); return; }
     if (id.indexOf("board:") === 0 && phase === "leaderboard") { boardTap(id); return; }
     if (id.indexOf("league:") === 0 && phase === "league") { leagueTap(id); return; }
+    if (id === "results:share" && phase === "results") {
+      shareRunResult();
+      return;
+    }
     if (id === "rematch" && world && world.netRanked) { NET.leave(); goMenu(); openLeague(); return; }
     if (world && world.netRound && (id === "rematch" || id === "menu")) { if (id === "menu") { NET.leave(); goMenu(); } else NET.tap("net:rematch", netApi); return; }
     if (id === "start") {
@@ -4843,6 +4847,17 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     return y + h + 3;
   }
+  function shareRunResult() {
+    const text = t("results.share_text", {
+      map: menuLabel(mapInfo(world.map).name),
+      height: t("unit.meters", { n: metersOf(world.players[0]) })
+    });
+    const gameUrl = "https://t.me/hoppakbot/play";
+    const shareUrl = "https://t.me/share/url?url=" + encodeURIComponent(gameUrl) + "&text=" + encodeURIComponent(text);
+    const telegram = (window as any).Telegram?.WebApp;
+    if (telegram?.openTelegramLink) telegram.openTelegramLink(shareUrl);
+    else window.open(shareUrl, "_blank", "noopener,noreferrer");
+  }
   function drawResults() {
     hits = [];
     resultLay = [];
@@ -4868,7 +4883,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var evN = eveningCount();
     /* Roman: no permanent «ДО ПИРАТА ● N» line on the results screen. */
     var nh: any = null;
-    var y0 = hdRes.bottom + 4;
+    var mapY = hdRes.bottom + 4;
+    box(ctx, x, mapY, 152, 13, C.navy, C.cream);
+    drawText(ctx, M2.name, LW / 2, mapY + 3, TYPECOL.primary, TYPE.M, "center", 140);
+    pushRes("map", x, mapY, 152, 13);
+    var y0 = mapY + 17;
     var btnY = LH - 64 - bot;
     var resVis = 0;
     for (var ri = 0; ri < list.length; ri++) { var rv = heroArtH((list[ri].look && list[ri].look.id) || "pilot", 1); if (rv > resVis) resVis = rv; }
@@ -5042,10 +5061,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         LW / 2, btnY - 14, points < 0 ? TYPECOL.danger : TYPECOL.accent, TYPE.M, "center");
     }
     var lab = world.netRanked ? t('menu.leagues') : squad ? t('results.rematch') : t('results.again');
-    btn("rematch", x, btnY, 152, 28, C.mint, lab, TYPECOL.ink, TYPE.L);
+    btn("rematch", x, btnY, 72, 28, C.mint, lab, TYPECOL.ink);
+    btn("results:share", x + 80, btnY, 72, 28, C.navy, t('results.share'));
     btn("menu", x, btnY + 32, 72, 22, C.navy, t('common.menu'));
     btn("shop", x + 80, btnY + 32, 72, 22, C.navy, t('shop.title'));
-    pushRes("rematch", x, btnY, 152, 28);
+    pushRes("rematch", x, btnY, 72, 28);
+    pushRes("results:share", x + 80, btnY, 72, 28);
     pushRes("menu", x, btnY + 32, 72, 22);
     pushRes("shop", x + 80, btnY + 32, 72, 22);
   }
