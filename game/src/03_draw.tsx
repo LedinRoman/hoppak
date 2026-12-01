@@ -68,9 +68,9 @@ function drawPeaks(ctx: Ctx, baseY: number, seed: number, col: string, capCol: s
     i++;
   }
 }
-function drawBg(ctx: Ctx, camY: number, tick: number, skin: string, menu?: boolean) {
+function drawBg(ctx: Ctx, camY: number, tick: number, skin: string, menu?: boolean, contrastBonus = 0) {
   var map = mapInfo(skin).id;
-  applyBgContrast(ctx, function () { drawBgLayers(ctx, camY, tick, map, menu); }, map);
+  applyBgContrast(ctx, function () { drawBgLayers(ctx, camY, tick, map, menu); }, map, contrastBonus);
 }
 function spaceObjectFade(centerY: number, top: number, bottom: number) {
   var opacity = band(centerY, top - 30, top + 40, bottom - 50, bottom + 30);
@@ -890,6 +890,15 @@ function visibleWind(monsters: any[], cam: number, player: any) {
   }
   return best;
 }
+function mobInView(mob: any, top: number, bottom: number) {
+  var art = MOB_SPRITES[mob.kind], scale = art && art.scale != null ? art.scale : 1;
+  var y = mob.y + (art && art.oy || 0), h = art ? art.fh * scale : mob.h;
+  if (mob.b === "snake") {
+    var neck = snakeNeckY(mob);
+    return (mob.topY ?? neck) < bottom && neck + 64 * SNAKE_DRAW_SCALE > top;
+  }
+  return y < bottom && y + h > top;
+}
 function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean) {
   var map = mapInfo(mapId || "city").id;
   var pal = MOBPAL[m.kind] || MOBPAL.blob;
@@ -1094,6 +1103,50 @@ function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean
   }
   if (frozen) { ctx.globalAlpha = 0.45; rect(ctx, x - 1, y - 1, m.w + 2, m.h + 2, "#c8f8ff"); ctx.globalAlpha = 1; }
 }
+var SHURIKEN_FRAMES = [
+  ["....dd...", "....dld..", "....dsd..", "dd..dsd..", "dldslsddd", ".ddssdild", "..dsdild.", "..dldddd.", "...dd...."],
+  ["dd.....dd", "dld...dld", ".dsd.ddd.", "..dsdsd..", "...dld...", "..dsdsd..", ".ddd.dsd.", "dld...dld", "dd.....dd"],
+  ["....dd...", ".ddddld..", ".dlidsd..", "dlidssdd.", "dddslsdld", "..dsd..dd", "..dsd....", "..dld....", "...dd...."],
+  ["dd.....dd", "dld...dld", ".ddd.dsd.", "..dsdsd..", "...dld...", "..dsdsd..", ".dsd.ddd.", "dld...dld", "dd.....dd"],
+];
+var SHURIKEN_COLORS: Record<string, string> = { d: "#191426", s: "#7893aa", i: "#abc6d7", l: "#fff1df" };
+function drawShuriken(ctx: Ctx, shot: any, cam: number, age: number, progress: number, x: number, y: number) {
+  if (age >= shot.duration) {
+    const spread = age - shot.duration + 2;
+    const color = spread <= 3 ? "#fff0c5" : "#e77960";
+    rect(ctx, x - spread, y - 1, 2, 1, color);
+    rect(ctx, x + spread - 1, y + 1, 2, 1, color);
+    rect(ctx, x + 1, y - spread, 1, 2, color);
+    rect(ctx, x - 1, y + spread - 1, 1, 2, color);
+    if (spread <= 3) rect(ctx, x - 1, y - 1, 3, 3, "#fff1df");
+    return;
+  }
+  for (let i = 3; i > 0; i--) {
+    const trail = progress - i / shot.duration;
+    if (trail < 0) continue;
+    rect(ctx, Math.round(shot.x + shot.dx * trail), Math.round(shot.y + shot.dy * trail - cam),
+      i === 1 ? 2 : 1, 1, i === 1 ? "#ecc5b5" : "#a85063");
+  }
+  const sprite = SHURIKEN_FRAMES[age % SHURIKEN_FRAMES.length];
+  for (let row = 0; row < sprite.length; row++) {
+    for (let col = 0; col < sprite[row].length; col++) {
+      const color = SHURIKEN_COLORS[sprite[row][col]];
+      if (color) rect(ctx, x + col - 4, y + row - 4, 1, 1, color);
+    }
+  }
+}
+function drawAbilityShot(ctx: Ctx, shot: any, cam: number, tick: number) {
+  var age = tick - shot.tick, t = clamp(age / shot.duration, 0, 1);
+  if (age < 0) return;
+  var x = Math.round(shot.x + shot.dx * t), y = Math.round(shot.y + shot.dy * t - cam);
+  if (y < viewY0() - 7 || y > viewY1() + 7) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(NINJA_WALL_WIDTH, viewY0(), LW - NINJA_WALL_WIDTH * 2, viewY1() - viewY0());
+  ctx.clip();
+  drawShuriken(ctx, shot, cam, age, t, x, y);
+  ctx.restore();
+}
 function drawBullet(ctx: Ctx, b: any, cam: number) {
   var y = Math.round(b.y - cam), x = Math.round(b.x);
   if (y < -8 || y > LH + 8 || b.life <= 0) return;
@@ -1254,7 +1307,7 @@ function drawNinjaWallCol(ctx: Ctx, left: boolean, y0: number, y1: number, camI:
   if (y1 <= y0) return;
   ctx.save();
   if (!left) { ctx.translate(LW, 0); ctx.scale(-1, 1); }
-  ctx.beginPath(); ctx.rect(0, y0, 8, y1 - y0); ctx.clip();
+  ctx.beginPath(); ctx.rect(0, y0, NINJA_WALL_WIDTH, y1 - y0); ctx.clip();
   if (tile) {
     var sy = Math.floor((y0 + camI) / 16) * 16 - camI;
     while (sy < y1) { ctx.drawImage(tile, 0, sy); sy += 16; }
@@ -1263,10 +1316,10 @@ function drawNinjaWallCol(ctx: Ctx, left: boolean, y0: number, y1: number, camI:
     var yy = y0;
     while (yy < y1) {
       var wy = yy + camI, seg = Math.floor(wy / 4), next = Math.min(y1, (seg + 1) * 4 - camI);
-      rect(ctx, 0, yy, 8, next - yy, (seg & 1) ? "#d82a2a" : C.cream);
+      rect(ctx, 0, yy, NINJA_WALL_WIDTH, next - yy, (seg & 1) ? "#d82a2a" : C.cream);
       yy = next;
     }
-    rect(ctx, 0, y0, 1, y1 - y0, INK); rect(ctx, 7, y0, 1, y1 - y0, INK);
+    rect(ctx, 0, y0, 1, y1 - y0, INK); rect(ctx, NINJA_WALL_WIDTH - 1, y0, 1, y1 - y0, INK);
   }
   ctx.restore();
   if (withCaps) {

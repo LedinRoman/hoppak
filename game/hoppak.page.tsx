@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "grok/canvas";
-var GAME_I18N_BUILTIN = {"ru": {"campaign.reach": "ДОЙДИ ДО ЦЕЛИ →", "campaign.title": "КАМПАНИЯ", "campaign.unlock": "ОТКРОЙ ЗА МОНЕТЫ", "common.back": "НАЗАД", "common.close": "ЗАКРЫТЬ", "common.menu": "МЕНЮ", "common.off": "ВЫКЛ", "common.on": "ВКЛ", "common.retry": "ЕЩЁ РАЗ", "common.soon": "СКОРО", "death.black_hole": "ДЫРА", "death.detail": "{name} · {n} М", "death.fall": "СОРВАЛСЯ · {n} М", "death.hole": "ЗАТЯНУЛА ДЫРА · {n} М", "death.whirl": "ЗАТЯНУЛ ВОДОВОРОТ · {n} М", "death.left": "ВЫШЕЛ · {n} М", "death.mob": "МОБ", "death.mob_f": "СБИЛА {name} · {n} М", "death.mob_m": "СБИЛ {name} · {n} М", "death.shot": "СБИЛ ВЫСТРЕЛ · {n} М", "death.spirit": "ДУХ", "death.vine": "ЗМЕЯ", "debug.font": "ШРИФТ", "err.bad_map": "НЕТ ТАКОЙ КАРТЫ", "err.bad_pid": "НЕКОГО ВЫГНАТЬ", "err.busy": "СЕРВЕР ЗАНЯТ", "err.connection": "НЕТ СВЯЗИ", "err.connection_lost": "СВЯЗЬ ПОТЕРЯНА", "err.full": "КОМНАТА ЗАПОЛНЕНА", "err.generic": "ОШИБКА", "err.in_game": "ЗАБЕГ УЖЕ ИДЁТ", "err.internal": "ОШИБКА СЕРВЕРА", "err.invalid_name": "ТАКИЕ БУКВЫ НЕ ПОДХОДЯТ", "err.kicked": "ТЕБЯ ВЫГНАЛИ", "err.no_connection": "НЕТ СЕТИ", "err.no_room": "ТЫ НЕ В КОМНАТЕ", "err.not_found": "КОМНАТА НЕ НАЙДЕНА", "err.not_host": "ТОЛЬКО ХОСТ", "err.not_ready": "НЕ ВСЕ ГОТОВЫ", "err.reload": "ОБНОВИ СТРАНИЦУ", "err.reload_line1": "ОБНОВИ", "err.reload_line2": "СТРАНИЦУ", "err.room_closed": "КОМНАТА ЗАКРЫТА", "err.unsupported": "МУЛЬТИПЛЕЕР НЕДОСТУПЕН В ЭТОЙ ВЕРСИИ", "err.unsupported_line1": "МУЛЬТИПЛЕЕР НЕДОСТУПЕН", "err.unsupported_line2": "В ЭТОЙ ВЕРСИИ", "floor.break": "ЛОМАЕТСЯ ПОСЛЕ ПРЫЖКА", "floor.goal": "ДОПРЫГНИ ДО ЦЕЛИ", "floor.record": "ТВОЙ РЕКОРД - ПОБЕЙ!", "hero.knight.ability": "ТАРАН", "hero.knight.dive_charges": "ПИКЕ, ДО {n} ЗАРЯДОВ", "hero.knight.description2": "С ПЛАТФОРМЫ СУПЕРПРЫЖОК", "hero.knight.destination": "РЫЦАРЯ", "hero.knight.name": "Рыцарь", "hero.knight.type": "АТАКА", "hero.mage.ability": "ТЕЛЕПОРТ", "hero.mage.description1": "МИГОМ НА НАДЁЖНУЮ", "hero.mage.description2": "ПЛАТФОРМУ ВЫШЕ", "hero.mage.destination": "МАГА", "hero.mage.name": "Маг", "hero.mage.type": "ТЕЛЕПОРТ", "hero.ninja.ability": "СТЕНЫ", "hero.ninja.description1": "6 СЕК ЦЕПЛЯЕТСЯ ЗА КРАЙ,", "hero.ninja.description2": "ТАП - ПРЫЖОК ОТ СТЕНЫ", "hero.ninja.destination": "НИНДЗЯ", "hero.ninja.name": "Ниндзя", "hero.ninja.type": "ПАРКУР", "hero.pilot.ability": "РЫВОК", "hero.pilot.description1": "КОРОТКИЙ БЫСТРЫЙ", "hero.pilot.description2": "ВЗЛЁТ НА РАНЦЕ", "hero.pilot.destination": "КАПИТАНА", "hero.pilot.name": "Капитан", "hero.pilot.type": "БАЗОВЫЙ", "hero.pirate.ability": "КРЮК", "hero.pirate.hook_mob": "МОБ ВЫШЕ: УДАР, ОТСКОК", "hero.pirate.hook_platform": "ИНАЧЕ К ВЕРХНЕЙ ПЛАТФ.", "hero.pirate.destination": "ПИРАТА", "hero.pirate.name": "Пират", "hero.pirate.type": "МАНЁВР", "hero.robot.shield_name": "ЩИТ", "hero.robot.shield_hit": "БЛОКИРУЕТ ОДИН УДАР", "hero.robot.shield_fall": "НЕ СПАСАЕТ ОТ ПАДЕНИЯ", "hero.robot.destination": "РОБОТА", "hero.robot.name": "Робот", "hero.robot.type": "ЗАЩИТА", "kick.locked1": "ВХОД ВЫПОЛНЕН", "kick.locked2": "С ДРУГОГО УСТРОЙСТВА", "kick.takeover1": "ПЕРЕКЛЮЧИТЬСЯ", "kick.takeover2": "НА ЭТО УСТРОЙСТВО", "kick.open_telegram": "ОТКРОЙТЕ В ТЕЛЕГРАМЕ", "kick.retry": "ПЕРЕОТКРОЙТЕ В ТЕЛЕГРАМЕ", "lobby.add_bot": "БОТ +", "lobby.bot": "БОТ", "lobby.bot_number": "БОТ {n}", "lobby.create": "СОЗДАТЬ КОМНАТУ", "lobby.empty": "СВОБОДНО", "lobby.enter_code": "ВОЙТИ ПО КОДУ", "lobby.hero": "ГЕРОЙ: {name} ▶", "lobby.join": "ВОЙТИ", "lobby.leave": "ВЫЙТИ", "lobby.map": "КАРТА: {name}", "lobby.max_players": "ДО 4 ИГРОКОВ НА КАРТЕ", "lobby.name": "ИМЯ: {name}", "lobby.name_prompt": "Имя для друзей (до 10 букв)", "lobby.player": "ИГРОК", "lobby.ready": "ГОТОВ ✓", "lobby.room": "КОМНАТА", "lobby.room_code": "КОД КОМНАТЫ", "lobby.round": "РАУНД {n}", "lobby.set_ready": "Я ГОТОВ", "lobby.share_code": "СКАЖИ КОД ДРУЗЬЯМ", "lobby.start": "НАЧАТЬ", "lobby.start_solo": "НАЧАТЬ ОДНОМУ", "lobby.waiting_ready": "ЖДЁМ ГОТОВНОСТИ", "lobby.with_bots": "ЗАБЕГ С БОТАМИ", "lobby.you": "ТЫ", "map.aqua.destination": "ОКЕАНА", "map.aqua.location": "В ОКЕАНЕ", "map.aqua.name": "ОКЕАН", "map.city.destination": "ГОРОДА", "map.city.location": "В ГОРОДЕ", "map.city.name": "ГОРОД", "map.effect_bounce": "ПРУЖИНЫ ЧАЩЕ", "map.effect_bubble": "ПУЗЫРИ", "map.effect_bubble_lift": "ПУЗЫРЬ-ЛИФТ", "map.effect_gravity": "СЛАБАЯ ГРАВИТАЦИЯ", "map.effect_ice_boost": "ЛЁД: БОКОВОЙ РАЗГОН", "map.effect_lava": "ЖАРКИЕ ПЛАТФОРМЫ", "map.goal_prev": "{n} М НА ПРЕДЫДУЩЕЙ КАРТЕ", "map.ice.destination": "ЛЕДНИКА", "map.ice.location": "В ЛЕДНИКЕ", "map.ice.name": "ЛЕДНИК", "map.jungle.destination": "ДЖУНГЛЕЙ", "map.jungle.location": "В ДЖУНГЛЯХ", "map.jungle.name": "ДЖУНГЛИ", "map.jungle.opened": "ДЖУНГЛИ ОТКРЫТЫ!", "map.lava.destination": "ВУЛКАНА", "map.lava.location": "НА ВУЛКАНЕ", "map.lava.name": "ВУЛКАН", "map.locked": "???", "map.opened": "{name} ОТКРЫТ!", "map.space.destination": "КОСМОСА", "map.space.location": "В КОСМОСЕ", "map.space.name": "КОСМОС", "map.unlock_previous": "СНАЧАЛА ОТКРОЙ ПРЕДЫДУЩУЮ КАРТУ", "menu.choose_hero": "ВЫБРАТЬ ГЕРОЯ", "menu.friends": "ДРУЗЬЯ", "menu.friends_soon": "Скоро в 0.9", "menu.home": "ГЛАВНАЯ", "menu.leagues": "ЛИГИ", "menu.leagues_soon": "Скоро в 0.8", "menu.map_best": "{name} · {n} М", "menu.map_progress": "{name} · {n}/{goal} М", "menu.maps": "КАРТЫ", "menu.multiplayer": "МУЛЬТИПЛЕЕР", "menu.options": "ОПЦИИ", "menu.play": "ИГРАТЬ ▶", "menu.quests_soon": "ЗАДАНИЯ · СКОРО", "menu.tagline": "ПРЫГАЙ ВЫШЕ ВСЕХ", "menu.title": "ХОППАК", "mob.alien": "ПРИШЕЛЕЦ", "mob.bat": "МЫШЬ", "mob.blob": "СЛИЗЕНЬ", "mob.bob": "МЕДУЗА", "mob.comet": "КОМЕТА", "mob.crab": "КРАБ", "mob.armadillo": "БАЗАЛЬТОВЫЙ БРОНЕНОСЕЦ", "mob.ashray": "ПЕПЕЛЬНЫЙ СКАТ", "mob.cinderspirit": "УГОЛЬНЫЙ ДУХ", "mob.ember": "ОГНЕШАР", "mob.firebat": "ОГНЕМЫШЬ", "mob.frog": "ЛЯГУШКА", "mob.frost": "ЛЕДЯНОЙ ДУХ", "mob.hole": "ЧЁРНАЯ ДЫРА", "mob.magma": "ЛАВОСЛИЗЬ", "mob.monkey": "ОБЕЗЬЯНА", "mob.owl": "СОВА", "mob.parrot": "ПОПУГАЙ", "mob.penguin": "ПИНГВИН", "mob.puffer": "РЫБА-ЁЖ", "mob.ray": "СКАТ", "mob.snake": "ЗМЕЯ", "mob.salamander": "САЛАМАНДРА", "mob.spitter": "ПЛЕВУН", "mob.ufo": "НЛО", "mob.whirl": "ВОДОВОРОТ", "mob.wind": "ВЬЮГА", "net.connecting": "ПОДКЛЮЧАЕМСЯ...", "net.online": "СЕРВЕР НА СВЯЗИ", "net.host": "ХОСТ", "net.ready": "ГОТОВ", "net.wait": "ЖДЁМ", "net.reconnecting": "ПЕРЕПОДКЛЮЧАЕМСЯ...", "pickup.collected": "{name}!", "pickup.magnet": "МАГНИТ", "pickup.rocket": "РАКЕТА", "pickup.shield": "ЩИТ", "pickup.treasure": "КЛАД +{n}", "play.desktop_ability_hint": "← → / A D — движение · ↑ / Пробел — способность · F — кино · Esc — пауза", "play.desktop_hint": "← → / A D — движение · F — кино · Esc — пауза", "play.dome_saved": "КОСМОЩИТ СПАС!", "play.eliminated": "ВЫБЫЛ", "play.frozen": "ЗАМОРОЗКА!", "play.go": "ВПЕРЁД", "play.no_platform": "НЕТ ПЛАТФОРМЫ", "play.no_target": "НЕТ ЦЕЛИ", "play.pause": "ПАУЗА", "play.player_eliminated": "{name} ВЫБЫЛ", "play.resume": "ПРОДОЛЖИТЬ", "play.rotate": "ПОВЕРНИ ТЕЛЕФОН", "play.shield_saved": "ЩИТ СПАС!", "play.snake_caught": "ЗМЕЯ СХВАТИЛА!", "play.spectating": "СМОТРИМ {name}", "play.waiting": "ЖДЁМ ОСТАЛЬНЫХ", "profile.guest": "ВХОД: ГОСТЕВОЙ", "profile.local_progress": "ПРОГРЕСС НА УСТРОЙСТВЕ", "profile.login_failed": "НЕ УДАЛОСЬ ВОЙТИ", "profile.login_telegram": "ВОЙТИ ЧЕРЕЗ ТЕЛЕГРАМ", "profile.login_unavailable": "ВХОД НЕДОСТУПЕН", "profile.logout": "ВЫЙТИ", "profile.merged": "ПРОГРЕСС ОБЪЕДИНЁН", "profile.telegram": "ВХОД: TELEGRAM", "profile.title": "ПРОФИЛЬ", "results.again": "ЕЩЁ РАЗ ▶", "results.collected": "СОБРАНО", "results.height": "ВЫСОТА {n} М", "results.hero_available": "ХВАТАЕТ НА {name}!", "results.hero_progress": "ДО {name} ● {n}", "results.hero_remaining": "ДО {name} ОСТАЛОСЬ ● {n}", "results.map_available": "ДОСТУПНА НОВАЯ КАРТА", "results.map_record": "РЕКОРД КАРТЫ {n} М", "results.new_record": "НОВЫЙ РЕКОРД КАРТЫ {n} М", "results.to_next_map": "ДО СЛЕДУЮЩЕЙ КАРТЫ", "results.rematch": "РЕВАНШ ▶", "results.round": "СЧЁТ ВЕЧЕРА · РАУНД {n}", "results.round_short": "СЧЁТ · РАУНД {n}", "results.runs_left": {"one": "ЕЩЁ {n} ЗАБЕГ", "few": "ЕЩЁ {n} ЗАБЕГА", "many": "ЕЩЁ {n} ЗАБЕГОВ", "other": "ЕЩЁ {n} ЗАБЕГОВ"}, "results.summary": "{wins}П  {best}М", "results.title": "ИТОГИ", "results.treasures": "КЛАДЫ", "results.you": " (ТЫ)", "reward.bonus_cap": "БОНУС СРЕЗАН", "reward.coins_cap": "МОНЕТЫ СРЕЗАНЫ", "reward.duplicate": "УЖЕ ЗАСЧИТАН", "reward.fast": "СЛИШКОМ БЫСТРО", "reward.height_cap": "ВЫСОТА СРЕЗАНА", "reward.height_min": "ЗА ВЫСОТУ · С 100 М", "reward.rejected": "НЕ ПРИНЯТО", "score.goal": "ЦЕЛЬ {n} М", "score.record": "РЕКОРД {n} М", "score.record_line": "РЕКОРД {n}", "settings.ability_gesture": "ЖЕСТ СПОСОБНОСТИ", "settings.cinema": "Кино", "settings.double_tap": "ДВОЙНОЙ ТАП", "settings.en": "EN", "settings.language": "ЯЗЫК: {mode}", "settings.ru": "RU", "settings.swipe_up": "СВАЙП ВВЕРХ", "settings.tilt": "НАКЛОН: {state}", "settings.tilt_unavailable": "НАКЛОН НЕДОСТУПЕН", "settings.title": "НАСТРОЙКИ", "settings.vibration": "ВИБРО: {state}", "settings.volume": "ГРОМКОСТЬ", "shop.buy": "КУПИТЬ ● {n}", "shop.charge": "ЗАРЯД: ", "shop.confirm": "ТОЧНО? ● {n}", "shop.need": "НУЖНО ЕЩЁ ● {n}", "shop.purchased": "КУПЛЕНО!", "shop.select": "ВЫБРАТЬ", "shop.selected": "ВЫБРАН", "shop.title": "МАГАЗИН", "unit.coins": {"one": "{n} МОНЕТА", "few": "{n} МОНЕТЫ", "many": "{n} МОНЕТ", "other": "{n} МОНЕТ"}, "unit.meter_progress": "{n}/{goal} М", "unit.meters": "{n} М", "unit.mobs": {"one": "{n} МОБ", "few": "{n} МОБА", "many": "{n} МОБОВ", "other": "{n} МОБОВ"}, "unit.seconds": "{n} СЕК", "menu.play_label": "ИГРАТЬ", "mob.trash": "БАЧОК", "menu.encyclopedia": "СПРАВОЧНИК", "ency.short.armadillo": "БРОНЕНОСЕЦ", "ency.short.ashray": "СКАТ", "ency.short.cinderspirit": "ДУХ УГЛЯ", "ency.short.frost": "ДУХ ЛЬДА", "ency.short.hole": "Ч. ДЫРА", "ency.title": "СПРАВОЧНИК", "ency.heroes": "ГЕРОИ", "ency.mobs": "МОБЫ", "ency.maps": "КАРТЫ", "ency.bonuses": "БОНУСЫ", "ency.bonus.bigcoin": "КЛАД", "ency.bonus.bigcoin_effect": "ДАЁТ {n} МОНЕТ.", "ency.bonus.shield_effect": "БЛОКИРУЕТ ОДИН УДАР. НЕ СПАСАЕТ ОТ ПАДЕНИЯ.", "ency.bonus.magnet_effect": "ПРИТЯГИВАЕТ МОНЕТЫ ПОБЛИЗОСТИ.", "ency.bonus.rocket_effect": "ПОДНИМАЕТ ГЕРОЯ И ЗАЩИЩАЕТ В ПОЛЁТЕ.", "ency.bonus.duration": "{n} СЕК", "ency.appears": "{name} · С {n} М", "ency.opened": "ОТКРЫТО {n}/{total}", "ency.meet": "ВСТРЕТЬ В ИГРЕ, ЧТОБЫ ОТКРЫТЬ", "ency.map.need_m": "{n} М", "ency.map.need_prev": "НА ПРОШЛОЙ КАРТЕ"}, "en": {"campaign.reach": "REACH THE GOAL →", "campaign.title": "CAMPAIGN", "campaign.unlock": "UNLOCK WITH COINS", "common.back": "BACK", "common.close": "CLOSE", "common.menu": "MENU", "common.off": "OFF", "common.on": "ON", "common.retry": "RETRY", "common.soon": "SOON", "death.black_hole": "HOLE", "death.detail": "{name} · {n} M", "death.fall": "FELL · {n} M", "death.hole": "BLACK HOLE · {n} M", "death.whirl": "WHIRLPOOL · {n} M", "death.left": "LEFT · {n} M", "death.mob": "MOB", "death.mob_f": "HIT BY {name} · {n} M", "death.mob_m": "HIT BY {name} · {n} M", "death.shot": "SHOT · {n} M", "death.spirit": "SPIRIT", "death.vine": "SNAKE", "debug.font": "FONT", "err.bad_map": "UNKNOWN MAP", "err.bad_pid": "NO PLAYER TO KICK", "err.busy": "SERVER BUSY", "err.connection": "NO CONNECTION", "err.connection_lost": "CONNECTION LOST", "err.full": "ROOM FULL", "err.generic": "ERROR", "err.in_game": "RACE IN PROGRESS", "err.internal": "SERVER ERROR", "err.invalid_name": "INVALID LETTERS", "err.kicked": "YOU WERE KICKED", "err.no_connection": "OFFLINE", "err.no_room": "NOT IN A ROOM", "err.not_found": "ROOM NOT FOUND", "err.not_host": "HOST ONLY", "err.not_ready": "PLAYERS NOT READY", "err.reload": "RELOAD THE PAGE", "err.reload_line1": "RELOAD", "err.reload_line2": "THE PAGE", "err.room_closed": "ROOM CLOSED", "err.unsupported": "MULTIPLAYER UNAVAILABLE IN THIS VERSION", "err.unsupported_line1": "MULTIPLAYER UNAVAILABLE", "err.unsupported_line2": "IN THIS VERSION", "floor.break": "BREAKS AFTER A JUMP", "floor.goal": "REACH THE GOAL", "floor.record": "BEAT YOUR RECORD!", "hero.knight.ability": "SLAM", "hero.knight.dive_charges": "DIVE, UP TO {n} CHARGES", "hero.knight.description2": "THEN SUPER JUMP", "hero.knight.destination": "KNIGHT", "hero.knight.name": "Knight", "hero.knight.type": "ATTACK", "hero.mage.ability": "TELEPORT", "hero.mage.description1": "WARP TO A SAFE", "hero.mage.description2": "PLATFORM ABOVE", "hero.mage.destination": "MAGE", "hero.mage.name": "Mage", "hero.mage.type": "TELEPORT", "hero.ninja.ability": "WALLS", "hero.ninja.description1": "GRAB LEDGES FOR 6S", "hero.ninja.description2": "TAP TO WALL JUMP", "hero.ninja.destination": "NINJA", "hero.ninja.name": "Ninja", "hero.ninja.type": "PARKOUR", "hero.pilot.ability": "DASH", "hero.pilot.description1": "SHORT FAST BOOST", "hero.pilot.description2": "WITH A JETPACK", "hero.pilot.destination": "CAPTAIN", "hero.pilot.name": "Captain", "hero.pilot.type": "BASIC", "hero.pirate.ability": "HOOK", "hero.pirate.hook_mob": "HIT A MOB ABOVE, BOUNCE", "hero.pirate.hook_platform": "ELSE TOP PLATFORM", "hero.pirate.destination": "PIRATE", "hero.pirate.name": "Pirate", "hero.pirate.type": "MOBILITY", "hero.robot.shield_name": "SHIELD", "hero.robot.shield_hit": "BLOCKS ONE HIT", "hero.robot.shield_fall": "DOES NOT STOP FALLS", "hero.robot.destination": "ROBOT", "hero.robot.name": "Robot", "hero.robot.type": "DEFENSE", "kick.locked1": "SIGNED IN", "kick.locked2": "ON ANOTHER DEVICE", "kick.takeover1": "SWITCH TO", "kick.takeover2": "THIS DEVICE", "kick.open_telegram": "OPEN IN TELEGRAM", "kick.retry": "REOPEN IN TELEGRAM", "lobby.add_bot": "BOT +", "lobby.bot": "BOT", "lobby.bot_number": "BOT {n}", "lobby.create": "CREATE ROOM", "lobby.empty": "EMPTY", "lobby.enter_code": "JOIN WITH CODE", "lobby.hero": "HERO: {name} ▶", "lobby.join": "JOIN", "lobby.leave": "LEAVE", "lobby.map": "MAP: {name}", "lobby.max_players": "UP TO 4 PLAYERS", "lobby.name": "NAME: {name}", "lobby.name_prompt": "Name for friends (up to 10 letters)", "lobby.player": "PLAYER", "lobby.ready": "READY ✓", "lobby.room": "ROOM", "lobby.room_code": "ROOM CODE", "lobby.round": "ROUND {n}", "lobby.set_ready": "I AM READY", "lobby.share_code": "SHARE CODE WITH FRIENDS", "lobby.start": "START", "lobby.start_solo": "START SOLO", "lobby.waiting_ready": "WAITING FOR READY", "lobby.with_bots": "BOT RACE", "lobby.you": "YOU", "map.aqua.destination": "OCEAN", "map.aqua.location": "IN OCEAN", "map.aqua.name": "OCEAN", "map.city.destination": "CITY", "map.city.location": "IN CITY", "map.city.name": "CITY", "map.effect_bounce": "MORE SPRINGS", "map.effect_bubble": "BUBBLES", "map.effect_bubble_lift": "BUBBLE LIFT", "map.effect_gravity": "LOW GRAVITY", "map.effect_ice_boost": "ICE: SIDE BOOST", "map.effect_lava": "HOT PLATFORMS", "map.goal_prev": "REACH {n} M ON THE PREVIOUS MAP", "map.ice.destination": "GLACIER", "map.ice.location": "IN GLACIER", "map.ice.name": "GLACIER", "map.jungle.destination": "JUNGLE", "map.jungle.location": "IN JUNGLE", "map.jungle.name": "JUNGLE", "map.jungle.opened": "JUNGLE UNLOCKED!", "map.lava.destination": "VOLCANO", "map.lava.location": "ON VOLCANO", "map.lava.name": "VOLCANO", "map.locked": "???", "map.opened": "{name} UNLOCKED!", "map.space.destination": "SPACE", "map.space.location": "IN SPACE", "map.space.name": "SPACE", "map.unlock_previous": "UNLOCK THE PREVIOUS MAP FIRST", "menu.choose_hero": "CHOOSE HERO", "menu.friends": "FRIENDS", "menu.friends_soon": "Soon in 0.9", "menu.home": "HOME", "menu.leagues": "LEAGUES", "menu.leagues_soon": "Soon in 0.8", "menu.map_best": "{name} · {n} M", "menu.map_progress": "{name} · {n}/{goal} M", "menu.maps": "MAPS", "menu.multiplayer": "MULTIPLAYER", "menu.options": "OPTIONS", "menu.play": "PLAY ▶", "menu.quests_soon": "QUESTS · SOON", "menu.tagline": "JUMP THE HIGHEST", "menu.title": "HOPPAK", "mob.alien": "ALIEN", "mob.bat": "BAT", "mob.blob": "SLIME", "mob.bob": "JELLYFISH", "mob.comet": "COMET", "mob.crab": "CRAB", "mob.armadillo": "BASALT ARMADILLO", "mob.ashray": "ASH RAY", "mob.cinderspirit": "CINDER SPIRIT", "mob.ember": "FIREBALL", "mob.firebat": "FIREBAT", "mob.frog": "FROG", "mob.frost": "ICE SPIRIT", "mob.hole": "BLACK HOLE", "mob.magma": "LAVA SLIME", "mob.monkey": "MONKEY", "mob.owl": "OWL", "mob.parrot": "PARROT", "mob.penguin": "PENGUIN", "mob.puffer": "PUFFER", "mob.ray": "RAY", "mob.snake": "SNAKE", "mob.salamander": "SALAMANDER", "mob.spitter": "SPITTER", "mob.ufo": "UFO", "mob.whirl": "WHIRLPOOL", "mob.wind": "BLIZZARD", "net.connecting": "CONNECTING...", "net.online": "SERVER ONLINE", "net.host": "HOST", "net.ready": "READY", "net.wait": "WAIT", "net.reconnecting": "RECONNECTING...", "pickup.collected": "{name}!", "pickup.magnet": "MAGNET", "pickup.rocket": "ROCKET", "pickup.shield": "SHIELD", "pickup.treasure": "TREASURE +{n}", "play.desktop_ability_hint": "← → / A D — move · ↑ / Space — ability · F — cinema · Esc — pause", "play.desktop_hint": "← → / A D — move · F — cinema · Esc — pause", "play.dome_saved": "SHIELD SAVED YOU!", "play.eliminated": "OUT", "play.frozen": "FROZEN!", "play.go": "GO", "play.no_platform": "NO PLATFORM", "play.no_target": "NO TARGET", "play.pause": "PAUSE", "play.player_eliminated": "{name} IS OUT", "play.resume": "RESUME", "play.rotate": "ROTATE PHONE", "play.shield_saved": "SHIELD SAVED YOU!", "play.snake_caught": "SNAKE CAUGHT YOU!", "play.spectating": "WATCHING {name}", "play.waiting": "WAITING FOR OTHERS", "profile.guest": "LOGIN: GUEST", "profile.local_progress": "PROGRESS ON DEVICE", "profile.login_failed": "LOGIN FAILED", "profile.login_telegram": "LOG IN WITH TELEGRAM", "profile.login_unavailable": "LOGIN UNAVAILABLE", "profile.logout": "LOG OUT", "profile.merged": "PROGRESS MERGED", "profile.telegram": "LOGIN: TELEGRAM", "profile.title": "PROFILE", "results.again": "AGAIN ▶", "results.collected": "COLLECTED", "results.height": "HEIGHT {n} M", "results.hero_available": "CAN BUY {name}!", "results.hero_progress": "TO {name} ● {n}", "results.hero_remaining": "{name}: ● {n} LEFT", "results.map_available": "NEW MAP AVAILABLE", "results.map_record": "MAP BEST {n} M", "results.new_record": "MAP BEST: {n} M", "results.to_next_map": "TO THE NEXT MAP", "results.rematch": "REMATCH ▶", "results.round": "SCORES · ROUND {n}", "results.round_short": "SCORES · ROUND {n}", "results.runs_left": {"one": "{n} RUN LEFT", "other": "{n} RUNS LEFT"}, "results.summary": "{wins}W  {best}M", "results.title": "RESULTS", "results.treasures": "TREASURES", "results.you": " (YOU)", "reward.bonus_cap": "BONUS CAPPED", "reward.coins_cap": "COINS CAPPED", "reward.duplicate": "ALREADY COUNTED", "reward.fast": "TOO FAST", "reward.height_cap": "HEIGHT CAPPED", "reward.height_min": "HEIGHT BONUS AT 100 M", "reward.rejected": "REJECTED", "score.goal": "GOAL {n} M", "score.record": "BEST {n} M", "score.record_line": "BEST {n}", "settings.ability_gesture": "ABILITY GESTURE", "settings.cinema": "Cinema", "settings.double_tap": "DOUBLE TAP", "settings.en": "EN", "settings.language": "LANGUAGE: {mode}", "settings.ru": "RU", "settings.swipe_up": "SWIPE UP", "settings.tilt": "TILT: {state}", "settings.tilt_unavailable": "TILT UNAVAILABLE", "settings.title": "SETTINGS", "settings.vibration": "VIBRATE: {state}", "settings.volume": "VOLUME", "shop.buy": "BUY ● {n}", "shop.charge": "CHARGE: ", "shop.confirm": "SURE? ● {n}", "shop.need": "NEED ● {n} MORE", "shop.purchased": "BOUGHT!", "shop.select": "SELECT", "shop.selected": "SELECTED", "shop.title": "SHOP", "unit.coins": {"one": "{n} COIN", "other": "{n} COINS"}, "unit.meter_progress": "{n}/{goal} M", "unit.meters": "{n} M", "unit.mobs": {"one": "{n} MOB", "other": "{n} MOBS"}, "unit.seconds": "{n} SEC", "menu.play_label": "PLAY", "mob.trash": "TRASH CAN", "menu.encyclopedia": "GUIDE", "ency.short.armadillo": "ARMADILLO", "ency.short.ashray": "ASH RAY", "ency.short.cinderspirit": "CINDER", "ency.short.frost": "ICE SPIRIT", "ency.short.hole": "BLACK HOLE", "ency.title": "GUIDE", "ency.heroes": "HEROES", "ency.mobs": "MOBS", "ency.maps": "MAPS", "ency.bonuses": "BONUSES", "ency.bonus.bigcoin": "TREASURE", "ency.bonus.bigcoin_effect": "GIVES {n} COINS.", "ency.bonus.shield_effect": "BLOCKS ONE HIT. DOES NOT STOP FALLS.", "ency.bonus.magnet_effect": "PULLS IN NEARBY COINS.", "ency.bonus.rocket_effect": "LIFTS AND PROTECTS THE HERO IN FLIGHT.", "ency.bonus.duration": "{n} SEC", "ency.appears": "{name} · FROM {n} M", "ency.opened": "OPEN {n}/{total}", "ency.meet": "MEET IT IN A RUN TO UNLOCK", "ency.map.need_m": "{n} M", "ency.map.need_prev": "ON THE PREVIOUS MAP"}};
+var GAME_I18N_BUILTIN = {"ru": {"campaign.reach": "ДОЙДИ ДО ЦЕЛИ →", "campaign.title": "КАМПАНИЯ", "campaign.unlock": "ОТКРОЙ ЗА МОНЕТЫ", "common.back": "НАЗАД", "common.close": "ЗАКРЫТЬ", "common.menu": "МЕНЮ", "common.off": "ВЫКЛ", "common.on": "ВКЛ", "common.retry": "ЕЩЁ РАЗ", "common.soon": "СКОРО", "death.black_hole": "ДЫРА", "death.detail": "{name} · {n} М", "death.fall": "СОРВАЛСЯ · {n} М", "death.hole": "ЗАТЯНУЛА ДЫРА · {n} М", "death.whirl": "ЗАТЯНУЛ ВОДОВОРОТ · {n} М", "death.left": "ВЫШЕЛ · {n} М", "death.mob": "МОБ", "death.mob_f": "СБИЛА {name} · {n} М", "death.mob_m": "СБИЛ {name} · {n} М", "death.shot": "СБИЛ ВЫСТРЕЛ · {n} М", "death.spirit": "ДУХ", "death.vine": "ЗМЕЯ", "debug.font": "ШРИФТ", "err.bad_map": "НЕТ ТАКОЙ КАРТЫ", "err.bad_pid": "НЕКОГО ВЫГНАТЬ", "err.busy": "СЕРВЕР ЗАНЯТ", "err.connection": "НЕТ СВЯЗИ", "err.connection_lost": "СВЯЗЬ ПОТЕРЯНА", "err.full": "КОМНАТА ЗАПОЛНЕНА", "err.generic": "ОШИБКА", "err.in_game": "ЗАБЕГ УЖЕ ИДЁТ", "err.internal": "ОШИБКА СЕРВЕРА", "err.invalid_name": "ТАКИЕ БУКВЫ НЕ ПОДХОДЯТ", "err.kicked": "ТЕБЯ ВЫГНАЛИ", "err.no_connection": "НЕТ СЕТИ", "err.no_room": "ТЫ НЕ В КОМНАТЕ", "err.not_found": "КОМНАТА НЕ НАЙДЕНА", "err.not_host": "ТОЛЬКО ХОСТ", "err.not_ready": "НЕ ВСЕ ГОТОВЫ", "err.reload": "ОБНОВИ СТРАНИЦУ", "err.reload_line1": "ОБНОВИ", "err.reload_line2": "СТРАНИЦУ", "err.room_closed": "КОМНАТА ЗАКРЫТА", "err.unsupported": "МУЛЬТИПЛЕЕР НЕДОСТУПЕН В ЭТОЙ ВЕРСИИ", "err.unsupported_line1": "МУЛЬТИПЛЕЕР НЕДОСТУПЕН", "err.unsupported_line2": "В ЭТОЙ ВЕРСИИ", "floor.break": "ЛОМАЕТСЯ ПОСЛЕ ПРЫЖКА", "floor.goal": "ДОПРЫГНИ ДО ЦЕЛИ", "floor.record": "ТВОЙ РЕКОРД - ПОБЕЙ!", "hero.knight.ability": "ТАРАН", "hero.knight.dive_charges": "ПИКЕ, ДО {n} ЗАРЯДОВ", "hero.knight.description2": "С ПЛАТФОРМЫ СУПЕРПРЫЖОК", "hero.knight.destination": "РЫЦАРЯ", "hero.knight.name": "Рыцарь", "hero.knight.type": "АТАКА", "hero.mage.ability": "ТЕЛЕПОРТ", "hero.mage.description1": "МИГОМ НА НАДЁЖНУЮ", "hero.mage.description2": "ПЛАТФОРМУ ВЫШЕ", "hero.mage.destination": "МАГА", "hero.mage.name": "Маг", "hero.mage.type": "ТЕЛЕПОРТ", "hero.ninja.ability": "СТЕНЫ", "hero.ninja.description1": "6 СЕК ЦЕПЛЯЕТСЯ ЗА КРАЙ,", "hero.ninja.description2": "ТАП - ПРЫЖОК ОТ СТЕНЫ", "hero.ninja.destination": "НИНДЗЯ", "hero.ninja.name": "Ниндзя", "hero.ninja.type": "ПАРКУР", "hero.pilot.ability": "РЫВОК", "hero.pilot.description1": "КОРОТКИЙ БЫСТРЫЙ", "hero.pilot.description2": "ВЗЛЁТ НА РАНЦЕ", "hero.pilot.destination": "КАПИТАНА", "hero.pilot.name": "Капитан", "hero.pilot.type": "БАЗОВЫЙ", "hero.pirate.ability": "КРЮК", "hero.pirate.hook_mob": "МОБ ВЫШЕ: УДАР, ОТСКОК", "hero.pirate.hook_platform": "ИНАЧЕ К ВЕРХНЕЙ ПЛАТФ.", "hero.pirate.destination": "ПИРАТА", "hero.pirate.name": "Пират", "hero.pirate.type": "МАНЁВР", "hero.robot.shield_name": "ЩИТ", "hero.robot.shield_hit": "БЛОКИРУЕТ ОДИН УДАР", "hero.robot.shield_fall": "НЕ СПАСАЕТ ОТ ПАДЕНИЯ", "hero.robot.destination": "РОБОТА", "hero.robot.name": "Робот", "hero.robot.type": "ЗАЩИТА", "kick.locked1": "ВХОД ВЫПОЛНЕН", "kick.locked2": "С ДРУГОГО УСТРОЙСТВА", "kick.takeover1": "ПЕРЕКЛЮЧИТЬСЯ", "kick.takeover2": "НА ЭТО УСТРОЙСТВО", "kick.open_telegram": "ОТКРОЙТЕ В ТЕЛЕГРАМЕ", "kick.retry": "ПЕРЕОТКРОЙТЕ В ТЕЛЕГРАМЕ", "lobby.add_bot": "БОТ +", "lobby.bot": "БОТ", "lobby.bot_number": "БОТ {n}", "lobby.create": "СОЗДАТЬ КОМНАТУ", "lobby.empty": "СВОБОДНО", "lobby.enter_code": "ВОЙТИ ПО КОДУ", "lobby.hero": "ГЕРОЙ: {name} ▶", "lobby.join": "ВОЙТИ", "lobby.leave": "ВЫЙТИ", "lobby.map": "КАРТА: {name}", "lobby.max_players": "ДО 4 ИГРОКОВ НА КАРТЕ", "lobby.name": "ИМЯ: {name}", "lobby.name_prompt": "Имя для друзей (до 10 букв)", "lobby.player": "ИГРОК", "lobby.ready": "ГОТОВ ✓", "lobby.room": "КОМНАТА", "lobby.room_code": "КОД КОМНАТЫ", "lobby.round": "РАУНД {n}", "lobby.set_ready": "Я ГОТОВ", "lobby.share_code": "СКАЖИ КОД ДРУЗЬЯМ", "lobby.start": "НАЧАТЬ", "lobby.start_solo": "НАЧАТЬ ОДНОМУ", "lobby.waiting_ready": "ЖДЁМ ГОТОВНОСТИ", "lobby.with_bots": "ЗАБЕГ С БОТАМИ", "lobby.you": "ТЫ", "map.aqua.destination": "ОКЕАНА", "map.aqua.location": "В ОКЕАНЕ", "map.aqua.name": "ОКЕАН", "map.city.destination": "ГОРОДА", "map.city.location": "В ГОРОДЕ", "map.city.name": "ГОРОД", "map.effect_bounce": "ПРУЖИНЫ ЧАЩЕ", "map.effect_bubble": "ПУЗЫРИ", "map.effect_bubble_lift": "ПУЗЫРЬ-ЛИФТ", "map.effect_gravity": "СЛАБАЯ ГРАВИТАЦИЯ", "map.effect_ice_boost": "ЛЁД: БОКОВОЙ РАЗГОН", "map.effect_lava": "ЖАРКИЕ ПЛАТФОРМЫ", "map.goal_prev": "{n} М НА ПРЕДЫДУЩЕЙ КАРТЕ", "map.ice.destination": "ЛЕДНИКА", "map.ice.location": "В ЛЕДНИКЕ", "map.ice.name": "ЛЕДНИК", "map.jungle.destination": "ДЖУНГЛЕЙ", "map.jungle.location": "В ДЖУНГЛЯХ", "map.jungle.name": "ДЖУНГЛИ", "map.jungle.opened": "ДЖУНГЛИ ОТКРЫТЫ!", "map.lava.destination": "ВУЛКАНА", "map.lava.location": "НА ВУЛКАНЕ", "map.lava.name": "ВУЛКАН", "map.locked": "???", "map.opened": "{name} ОТКРЫТ!", "map.space.destination": "КОСМОСА", "map.space.location": "В КОСМОСЕ", "map.space.name": "КОСМОС", "map.unlock_previous": "СНАЧАЛА ОТКРОЙ ПРЕДЫДУЩУЮ КАРТУ", "menu.choose_hero": "ВЫБРАТЬ ГЕРОЯ", "menu.friends": "ДРУЗЬЯ", "menu.friends_soon": "Скоро в 0.9", "menu.home": "ГЛАВНАЯ", "menu.leagues": "ЛИГИ", "menu.leagues_soon": "Скоро в 0.8", "menu.map_best": "{name} · {n} М", "menu.map_progress": "{name} · {n}/{goal} М", "menu.maps": "КАРТЫ", "menu.multiplayer": "МУЛЬТИПЛЕЕР", "menu.options": "ОПЦИИ", "menu.play": "ИГРАТЬ ▶", "menu.quests_soon": "ЗАДАНИЯ · СКОРО", "menu.tagline": "ПРЫГАЙ ВЫШЕ ВСЕХ", "menu.title": "ХОППАК", "mob.alien": "ПРИШЕЛЕЦ", "mob.bat": "МЫШЬ", "mob.blob": "СЛИЗЕНЬ", "mob.bob": "МЕДУЗА", "mob.comet": "КОМЕТА", "mob.crab": "КРАБ", "mob.armadillo": "БАЗАЛЬТОВЫЙ БРОНЕНОСЕЦ", "mob.ashray": "ПЕПЕЛЬНЫЙ СКАТ", "mob.cinderspirit": "УГОЛЬНЫЙ ДУХ", "mob.ember": "ОГНЕШАР", "mob.firebat": "ОГНЕМЫШЬ", "mob.frog": "ЛЯГУШКА", "mob.frost": "ЛЕДЯНОЙ ДУХ", "mob.hole": "ЧЁРНАЯ ДЫРА", "mob.magma": "ЛАВОСЛИЗЬ", "mob.monkey": "ОБЕЗЬЯНА", "mob.owl": "СОВА", "mob.parrot": "ПОПУГАЙ", "mob.penguin": "ПИНГВИН", "mob.puffer": "РЫБА-ЁЖ", "mob.ray": "СКАТ", "mob.snake": "ЗМЕЯ", "mob.salamander": "САЛАМАНДРА", "mob.spitter": "ПЛЕВУН", "mob.ufo": "НЛО", "mob.whirl": "ВОДОВОРОТ", "mob.wind": "ВЬЮГА", "net.connecting": "ПОДКЛЮЧАЕМСЯ...", "net.online": "СЕРВЕР НА СВЯЗИ", "net.host": "ХОСТ", "net.ready": "ГОТОВ", "net.wait": "ЖДЁМ", "net.reconnecting": "ПЕРЕПОДКЛЮЧАЕМСЯ...", "pickup.collected": "{name}!", "pickup.magnet": "МАГНИТ", "pickup.rocket": "РАКЕТА", "pickup.shield": "ЩИТ", "pickup.treasure": "КЛАД +{n}", "play.desktop_ability_hint": "← → / A D — движение · ↑ / Пробел — способность · F — кино · Esc — пауза", "play.desktop_hint": "← → / A D — движение · F — кино · Esc — пауза", "play.dome_saved": "КОСМОЩИТ СПАС!", "play.eliminated": "ВЫБЫЛ", "play.frozen": "ЗАМОРОЗКА!", "play.go": "ВПЕРЁД", "play.no_platform": "НЕТ ПЛАТФОРМЫ", "play.no_target": "НЕТ ЦЕЛИ", "play.pause": "ПАУЗА", "play.player_eliminated": "{name} ВЫБЫЛ", "play.resume": "ПРОДОЛЖИТЬ", "play.rotate": "ПОВЕРНИ ТЕЛЕФОН", "play.shield_saved": "ЩИТ СПАС!", "play.snake_caught": "ЗМЕЯ СХВАТИЛА!", "play.spectating": "СМОТРИМ {name}", "play.waiting": "ЖДЁМ ОСТАЛЬНЫХ", "profile.guest": "ВХОД: ГОСТЕВОЙ", "profile.local_progress": "ПРОГРЕСС НА УСТРОЙСТВЕ", "profile.login_failed": "НЕ УДАЛОСЬ ВОЙТИ", "profile.login_telegram": "ВОЙТИ ЧЕРЕЗ ТЕЛЕГРАМ", "profile.login_unavailable": "ВХОД НЕДОСТУПЕН", "profile.logout": "ВЫЙТИ", "profile.merged": "ПРОГРЕСС ОБЪЕДИНЁН", "profile.telegram": "ВХОД: TELEGRAM", "profile.title": "ПРОФИЛЬ", "results.again": "ЕЩЁ РАЗ ▶", "results.collected": "СОБРАНО", "results.height": "ВЫСОТА {n} М", "results.hero_available": "ХВАТАЕТ НА {name}!", "results.hero_progress": "ДО {name} ● {n}", "results.hero_remaining": "ДО {name} ОСТАЛОСЬ ● {n}", "results.map_available": "ДОСТУПНА НОВАЯ КАРТА", "results.map_record": "РЕКОРД КАРТЫ {n} М", "results.new_record": "НОВЫЙ РЕКОРД КАРТЫ {n} М", "results.to_next_map": "ДО СЛЕДУЮЩЕЙ КАРТЫ", "results.rematch": "РЕВАНШ ▶", "results.round": "СЧЁТ ВЕЧЕРА · РАУНД {n}", "results.round_short": "СЧЁТ · РАУНД {n}", "results.runs_left": {"one": "ЕЩЁ {n} ЗАБЕГ", "few": "ЕЩЁ {n} ЗАБЕГА", "many": "ЕЩЁ {n} ЗАБЕГОВ", "other": "ЕЩЁ {n} ЗАБЕГОВ"}, "results.summary": "{wins}П  {best}М", "results.title": "ИТОГИ", "results.treasures": "КЛАДЫ", "results.you": " (ТЫ)", "reward.bonus_cap": "БОНУС СРЕЗАН", "reward.coins_cap": "МОНЕТЫ СРЕЗАНЫ", "reward.duplicate": "УЖЕ ЗАСЧИТАН", "reward.fast": "СЛИШКОМ БЫСТРО", "reward.height_cap": "ВЫСОТА СРЕЗАНА", "reward.height_min": "ЗА ВЫСОТУ · С 100 М", "reward.rejected": "НЕ ПРИНЯТО", "score.goal": "ЦЕЛЬ {n} М", "score.record": "РЕКОРД {n} М", "score.record_line": "РЕКОРД {n}", "second_life.buy_failed": "ПОКУПКА НЕ ПОДТВЕРЖДЕНА", "second_life.buying": "ПОКУПАЕМ…", "second_life.checking": "ВТОРАЯ ЖИЗНЬ…", "second_life.description": "АВТОМАТИЧЕСКИ СПАСАЕТ ПРИ ПЕРВОМ ПОРАЖЕНИИ В ОДИНОЧНОМ ЗАБЕГЕ. МОНЕТЫ ЗАБЕГА СОХРАНЯЮТСЯ.", "second_life.stock": "В ЗАПАСЕ · {n}", "second_life.title": "ВТОРАЯ ЖИЗНЬ", "second_life.unavailable": "ПОКУПКА НЕДОСТУПНА", "settings.ability_gesture": "ЖЕСТ СПОСОБНОСТИ", "settings.cinema": "Кино", "settings.double_tap": "ДВОЙНОЙ ТАП", "settings.en": "EN", "settings.language": "ЯЗЫК: {mode}", "settings.ru": "RU", "settings.swipe_up": "СВАЙП ВВЕРХ", "settings.tilt": "НАКЛОН: {state}", "settings.tilt_unavailable": "НАКЛОН НЕДОСТУПЕН", "settings.title": "НАСТРОЙКИ", "settings.vibration": "ВИБРО: {state}", "settings.volume": "ГРОМКОСТЬ", "shop.buy": "КУПИТЬ ● {n}", "shop.charge": "ЗАРЯД: ", "shop.confirm": "ТОЧНО? ● {n}", "shop.need": "НУЖНО ЕЩЁ ● {n}", "shop.purchased": "КУПЛЕНО!", "shop.select": "ВЫБРАТЬ", "shop.selected": "ВЫБРАН", "shop.title": "МАГАЗИН", "unit.coins": {"one": "{n} МОНЕТА", "few": "{n} МОНЕТЫ", "many": "{n} МОНЕТ", "other": "{n} МОНЕТ"}, "unit.meter_progress": "{n}/{goal} М", "unit.meters": "{n} М", "unit.mobs": {"one": "{n} МОБ", "few": "{n} МОБА", "many": "{n} МОБОВ", "other": "{n} МОБОВ"}, "unit.seconds": "{n} СЕК", "menu.play_label": "ИГРАТЬ", "mob.trash": "БАЧОК", "menu.encyclopedia": "СПРАВОЧНИК", "ency.short.armadillo": "БРОНЕНОСЕЦ", "ency.short.ashray": "СКАТ", "ency.short.cinderspirit": "ДУХ УГЛЯ", "ency.short.frost": "ДУХ ЛЬДА", "ency.short.hole": "Ч. ДЫРА", "ency.title": "СПРАВОЧНИК", "ency.heroes": "ГЕРОИ", "ency.mobs": "МОБЫ", "ency.maps": "КАРТЫ", "ency.bonuses": "БОНУСЫ", "ency.bonus.bigcoin": "КЛАД", "ency.bonus.bigcoin_effect": "ДАЁТ {n} МОНЕТ.", "ency.bonus.shield_effect": "БЛОКИРУЕТ ОДИН УДАР. НЕ СПАСАЕТ ОТ ПАДЕНИЯ.", "ency.bonus.magnet_effect": "ПРИТЯГИВАЕТ МОНЕТЫ ПОБЛИЗОСТИ.", "ency.bonus.rocket_effect": "ПОДНИМАЕТ ГЕРОЯ И ЗАЩИЩАЕТ В ПОЛЁТЕ.", "ency.bonus.duration": "{n} СЕК", "ency.appears": "{name} · С {n} М", "ency.opened": "ОТКРЫТО {n}/{total}", "ency.meet": "ВСТРЕТЬ В ИГРЕ, ЧТОБЫ ОТКРЫТЬ", "ency.map.need_m": "{n} М", "ency.map.need_prev": "НА ПРОШЛОЙ КАРТЕ"}, "en": {"campaign.reach": "REACH THE GOAL →", "campaign.title": "CAMPAIGN", "campaign.unlock": "UNLOCK WITH COINS", "common.back": "BACK", "common.close": "CLOSE", "common.menu": "MENU", "common.off": "OFF", "common.on": "ON", "common.retry": "RETRY", "common.soon": "SOON", "death.black_hole": "HOLE", "death.detail": "{name} · {n} M", "death.fall": "FELL · {n} M", "death.hole": "BLACK HOLE · {n} M", "death.whirl": "WHIRLPOOL · {n} M", "death.left": "LEFT · {n} M", "death.mob": "MOB", "death.mob_f": "HIT BY {name} · {n} M", "death.mob_m": "HIT BY {name} · {n} M", "death.shot": "SHOT · {n} M", "death.spirit": "SPIRIT", "death.vine": "SNAKE", "debug.font": "FONT", "err.bad_map": "UNKNOWN MAP", "err.bad_pid": "NO PLAYER TO KICK", "err.busy": "SERVER BUSY", "err.connection": "NO CONNECTION", "err.connection_lost": "CONNECTION LOST", "err.full": "ROOM FULL", "err.generic": "ERROR", "err.in_game": "RACE IN PROGRESS", "err.internal": "SERVER ERROR", "err.invalid_name": "INVALID LETTERS", "err.kicked": "YOU WERE KICKED", "err.no_connection": "OFFLINE", "err.no_room": "NOT IN A ROOM", "err.not_found": "ROOM NOT FOUND", "err.not_host": "HOST ONLY", "err.not_ready": "PLAYERS NOT READY", "err.reload": "RELOAD THE PAGE", "err.reload_line1": "RELOAD", "err.reload_line2": "THE PAGE", "err.room_closed": "ROOM CLOSED", "err.unsupported": "MULTIPLAYER UNAVAILABLE IN THIS VERSION", "err.unsupported_line1": "MULTIPLAYER UNAVAILABLE", "err.unsupported_line2": "IN THIS VERSION", "floor.break": "BREAKS AFTER A JUMP", "floor.goal": "REACH THE GOAL", "floor.record": "BEAT YOUR RECORD!", "hero.knight.ability": "SLAM", "hero.knight.dive_charges": "DIVE, UP TO {n} CHARGES", "hero.knight.description2": "THEN SUPER JUMP", "hero.knight.destination": "KNIGHT", "hero.knight.name": "Knight", "hero.knight.type": "ATTACK", "hero.mage.ability": "TELEPORT", "hero.mage.description1": "WARP TO A SAFE", "hero.mage.description2": "PLATFORM ABOVE", "hero.mage.destination": "MAGE", "hero.mage.name": "Mage", "hero.mage.type": "TELEPORT", "hero.ninja.ability": "WALLS", "hero.ninja.description1": "GRAB LEDGES FOR 6S", "hero.ninja.description2": "TAP TO WALL JUMP", "hero.ninja.destination": "NINJA", "hero.ninja.name": "Ninja", "hero.ninja.type": "PARKOUR", "hero.pilot.ability": "DASH", "hero.pilot.description1": "SHORT FAST BOOST", "hero.pilot.description2": "WITH A JETPACK", "hero.pilot.destination": "CAPTAIN", "hero.pilot.name": "Captain", "hero.pilot.type": "BASIC", "hero.pirate.ability": "HOOK", "hero.pirate.hook_mob": "HIT A MOB ABOVE, BOUNCE", "hero.pirate.hook_platform": "ELSE TOP PLATFORM", "hero.pirate.destination": "PIRATE", "hero.pirate.name": "Pirate", "hero.pirate.type": "MOBILITY", "hero.robot.shield_name": "SHIELD", "hero.robot.shield_hit": "BLOCKS ONE HIT", "hero.robot.shield_fall": "DOES NOT STOP FALLS", "hero.robot.destination": "ROBOT", "hero.robot.name": "Robot", "hero.robot.type": "DEFENSE", "kick.locked1": "SIGNED IN", "kick.locked2": "ON ANOTHER DEVICE", "kick.takeover1": "SWITCH TO", "kick.takeover2": "THIS DEVICE", "kick.open_telegram": "OPEN IN TELEGRAM", "kick.retry": "REOPEN IN TELEGRAM", "lobby.add_bot": "BOT +", "lobby.bot": "BOT", "lobby.bot_number": "BOT {n}", "lobby.create": "CREATE ROOM", "lobby.empty": "EMPTY", "lobby.enter_code": "JOIN WITH CODE", "lobby.hero": "HERO: {name} ▶", "lobby.join": "JOIN", "lobby.leave": "LEAVE", "lobby.map": "MAP: {name}", "lobby.max_players": "UP TO 4 PLAYERS", "lobby.name": "NAME: {name}", "lobby.name_prompt": "Name for friends (up to 10 letters)", "lobby.player": "PLAYER", "lobby.ready": "READY ✓", "lobby.room": "ROOM", "lobby.room_code": "ROOM CODE", "lobby.round": "ROUND {n}", "lobby.set_ready": "I AM READY", "lobby.share_code": "SHARE CODE WITH FRIENDS", "lobby.start": "START", "lobby.start_solo": "START SOLO", "lobby.waiting_ready": "WAITING FOR READY", "lobby.with_bots": "BOT RACE", "lobby.you": "YOU", "map.aqua.destination": "OCEAN", "map.aqua.location": "IN OCEAN", "map.aqua.name": "OCEAN", "map.city.destination": "CITY", "map.city.location": "IN CITY", "map.city.name": "CITY", "map.effect_bounce": "MORE SPRINGS", "map.effect_bubble": "BUBBLES", "map.effect_bubble_lift": "BUBBLE LIFT", "map.effect_gravity": "LOW GRAVITY", "map.effect_ice_boost": "ICE: SIDE BOOST", "map.effect_lava": "HOT PLATFORMS", "map.goal_prev": "REACH {n} M ON THE PREVIOUS MAP", "map.ice.destination": "GLACIER", "map.ice.location": "IN GLACIER", "map.ice.name": "GLACIER", "map.jungle.destination": "JUNGLE", "map.jungle.location": "IN JUNGLE", "map.jungle.name": "JUNGLE", "map.jungle.opened": "JUNGLE UNLOCKED!", "map.lava.destination": "VOLCANO", "map.lava.location": "ON VOLCANO", "map.lava.name": "VOLCANO", "map.locked": "???", "map.opened": "{name} UNLOCKED!", "map.space.destination": "SPACE", "map.space.location": "IN SPACE", "map.space.name": "SPACE", "map.unlock_previous": "UNLOCK THE PREVIOUS MAP FIRST", "menu.choose_hero": "CHOOSE HERO", "menu.friends": "FRIENDS", "menu.friends_soon": "Soon in 0.9", "menu.home": "HOME", "menu.leagues": "LEAGUES", "menu.leagues_soon": "Soon in 0.8", "menu.map_best": "{name} · {n} M", "menu.map_progress": "{name} · {n}/{goal} M", "menu.maps": "MAPS", "menu.multiplayer": "MULTIPLAYER", "menu.options": "OPTIONS", "menu.play": "PLAY ▶", "menu.quests_soon": "QUESTS · SOON", "menu.tagline": "JUMP THE HIGHEST", "menu.title": "HOPPAK", "mob.alien": "ALIEN", "mob.bat": "BAT", "mob.blob": "SLIME", "mob.bob": "JELLYFISH", "mob.comet": "COMET", "mob.crab": "CRAB", "mob.armadillo": "BASALT ARMADILLO", "mob.ashray": "ASH RAY", "mob.cinderspirit": "CINDER SPIRIT", "mob.ember": "FIREBALL", "mob.firebat": "FIREBAT", "mob.frog": "FROG", "mob.frost": "ICE SPIRIT", "mob.hole": "BLACK HOLE", "mob.magma": "LAVA SLIME", "mob.monkey": "MONKEY", "mob.owl": "OWL", "mob.parrot": "PARROT", "mob.penguin": "PENGUIN", "mob.puffer": "PUFFER", "mob.ray": "RAY", "mob.snake": "SNAKE", "mob.salamander": "SALAMANDER", "mob.spitter": "SPITTER", "mob.ufo": "UFO", "mob.whirl": "WHIRLPOOL", "mob.wind": "BLIZZARD", "net.connecting": "CONNECTING...", "net.online": "SERVER ONLINE", "net.host": "HOST", "net.ready": "READY", "net.wait": "WAIT", "net.reconnecting": "RECONNECTING...", "pickup.collected": "{name}!", "pickup.magnet": "MAGNET", "pickup.rocket": "ROCKET", "pickup.shield": "SHIELD", "pickup.treasure": "TREASURE +{n}", "play.desktop_ability_hint": "← → / A D — move · ↑ / Space — ability · F — cinema · Esc — pause", "play.desktop_hint": "← → / A D — move · F — cinema · Esc — pause", "play.dome_saved": "SHIELD SAVED YOU!", "play.eliminated": "OUT", "play.frozen": "FROZEN!", "play.go": "GO", "play.no_platform": "NO PLATFORM", "play.no_target": "NO TARGET", "play.pause": "PAUSE", "play.player_eliminated": "{name} IS OUT", "play.resume": "RESUME", "play.rotate": "ROTATE PHONE", "play.shield_saved": "SHIELD SAVED YOU!", "play.snake_caught": "SNAKE CAUGHT YOU!", "play.spectating": "WATCHING {name}", "play.waiting": "WAITING FOR OTHERS", "profile.guest": "LOGIN: GUEST", "profile.local_progress": "PROGRESS ON DEVICE", "profile.login_failed": "LOGIN FAILED", "profile.login_telegram": "LOG IN WITH TELEGRAM", "profile.login_unavailable": "LOGIN UNAVAILABLE", "profile.logout": "LOG OUT", "profile.merged": "PROGRESS MERGED", "profile.telegram": "LOGIN: TELEGRAM", "profile.title": "PROFILE", "results.again": "AGAIN ▶", "results.collected": "COLLECTED", "results.height": "HEIGHT {n} M", "results.hero_available": "CAN BUY {name}!", "results.hero_progress": "TO {name} ● {n}", "results.hero_remaining": "{name}: ● {n} LEFT", "results.map_available": "NEW MAP AVAILABLE", "results.map_record": "MAP BEST {n} M", "results.new_record": "MAP BEST: {n} M", "results.to_next_map": "TO THE NEXT MAP", "results.rematch": "REMATCH ▶", "results.round": "SCORES · ROUND {n}", "results.round_short": "SCORES · ROUND {n}", "results.runs_left": {"one": "{n} RUN LEFT", "other": "{n} RUNS LEFT"}, "results.summary": "{wins}W  {best}M", "results.title": "RESULTS", "results.treasures": "TREASURES", "results.you": " (YOU)", "reward.bonus_cap": "BONUS CAPPED", "reward.coins_cap": "COINS CAPPED", "reward.duplicate": "ALREADY COUNTED", "reward.fast": "TOO FAST", "reward.height_cap": "HEIGHT CAPPED", "reward.height_min": "HEIGHT BONUS AT 100 M", "reward.rejected": "REJECTED", "score.goal": "GOAL {n} M", "score.record": "BEST {n} M", "score.record_line": "BEST {n}", "second_life.buy_failed": "PURCHASE UNCONFIRMED", "second_life.buying": "BUYING…", "second_life.checking": "SECOND LIFE…", "second_life.description": "AUTO-REVIVES ON YOUR FIRST DEFEAT IN A SOLO RUN. YOU KEEP THE COINS YOU COLLECTED.", "second_life.stock": "IN STOCK · {n}", "second_life.title": "SECOND LIFE", "second_life.unavailable": "PURCHASE UNAVAILABLE", "settings.ability_gesture": "ABILITY GESTURE", "settings.cinema": "Cinema", "settings.double_tap": "DOUBLE TAP", "settings.en": "EN", "settings.language": "LANGUAGE: {mode}", "settings.ru": "RU", "settings.swipe_up": "SWIPE UP", "settings.tilt": "TILT: {state}", "settings.tilt_unavailable": "TILT UNAVAILABLE", "settings.title": "SETTINGS", "settings.vibration": "VIBRATE: {state}", "settings.volume": "VOLUME", "shop.buy": "BUY ● {n}", "shop.charge": "CHARGE: ", "shop.confirm": "SURE? ● {n}", "shop.need": "NEED ● {n} MORE", "shop.purchased": "BOUGHT!", "shop.select": "SELECT", "shop.selected": "SELECTED", "shop.title": "SHOP", "unit.coins": {"one": "{n} COIN", "other": "{n} COINS"}, "unit.meter_progress": "{n}/{goal} M", "unit.meters": "{n} M", "unit.mobs": {"one": "{n} MOB", "other": "{n} MOBS"}, "unit.seconds": "{n} SEC", "menu.play_label": "PLAY", "mob.trash": "TRASH CAN", "menu.encyclopedia": "GUIDE", "ency.short.armadillo": "ARMADILLO", "ency.short.ashray": "ASH RAY", "ency.short.cinderspirit": "CINDER", "ency.short.frost": "ICE SPIRIT", "ency.short.hole": "BLACK HOLE", "ency.title": "GUIDE", "ency.heroes": "HEROES", "ency.mobs": "MOBS", "ency.maps": "MAPS", "ency.bonuses": "BONUSES", "ency.bonus.bigcoin": "TREASURE", "ency.bonus.bigcoin_effect": "GIVES {n} COINS.", "ency.bonus.shield_effect": "BLOCKS ONE HIT. DOES NOT STOP FALLS.", "ency.bonus.magnet_effect": "PULLS IN NEARBY COINS.", "ency.bonus.rocket_effect": "LIFTS AND PROTECTS THE HERO IN FLIGHT.", "ency.bonus.duration": "{n} SEC", "ency.appears": "{name} · FROM {n} M", "ency.opened": "OPEN {n}/{total}", "ency.meet": "MEET IT IN A RUN TO UNLOCK", "ency.map.need_m": "{n} M", "ency.map.need_prev": "ON THE PREVIOUS MAP"}};
 /* Built-in dictionaries are inserted here by build.sh. */
 type GameLanguage = "ru" | "en";
 type GameMessage = string | Record<string, string>;
@@ -132,6 +132,7 @@ var HURT_PAD_X = 1;
 var HURT_H = 24;
 var GRAVITY = 0.19;
 var JUMP_V = -5.55;
+var SECOND_LIFE_KEY = "item:second-life", SECOND_LIFE_PRICE = 250;
 var BUBBLE_LIFT_TICKS = 35, BUBBLE_LIFT_SPEED = 2.8;
 var PLAYER_FREEZE_TICKS = 75, PLAYER_FROST_GROW = 7, PLAYER_FROST_THAW = 10;
 var PLAYER_STATE_BUBBLE_LIFT = 32768;
@@ -2895,14 +2896,72 @@ function botDir(p: any, w: any) {
   return p.botDir;
 }
 
+function deathEffect(w: any, p: any) {
+  spawnParts(w, p.x + 6, p.y + 8, 14, p.look.hood, 2.8, 0.1);
+  if (p.id === 0) { w.shake = 8; hopSfx("death"); }
+}
+function revivePlayer(w: any, p: any) {
+  var feet = p.y + PH, center = p.x + PW / 2;
+  var platform = null, best = Infinity;
+  for (var i = 0; i < w.platforms.length; i++) {
+    var pl = w.platforms[i];
+    if (pl.broken || pl.lifeT > 0 || !isStableType(pl.type) || pl.y < feet || pl.y > feet + 80) continue;
+    var mid = pl.x + pl.w / 2;
+    var blocked = w.monsters.some(function (m: any) {
+      var reach = m.b === "pull" ? (m.kind === "hole" ? m.w * HOLE_PULL_RANGE_MUL / 2 : WHIRL_RANGE) : 24;
+      return m.alive && m.b !== "wind" && Math.abs(wrapDx(m.x + m.w / 2 - mid)) < reach && Math.abs(m.y + m.h / 2 - pl.y + PH / 2) < reach;
+    });
+    var score = pl.y - feet + Math.abs(wrapDx(mid - center)) * 0.4;
+    if (!blocked && score < best) { platform = pl; best = score; }
+  }
+  if (!platform) {
+    var width = 44;
+    platform = mkPlat(clamp(center - width / 2, 2, LW - width - 2), Math.min(0, Math.round(feet + 18)), width, "normal", -1);
+    platform.lifeT = 180;
+    w.platforms.push(platform);
+  }
+  p.alive = true;
+  p.why = "";
+  p.x = platform.x + platform.w / 2 - PW / 2;
+  p.y = p.prevY = platform.y - PH;
+  p.baseY = platform.y;
+  p.vx = 0;
+  p.vy = JUMP_V;
+  p.iceT = p.gravT = p.freezeT = p.teleN = p.hookN = p.dashT = p.poundT = p.ramFx = p.hookFx = p.teleFx = 0;
+  p.hookPl = p.hookMob = p.grabMob = null;
+  p.invT = 75;
+  p.squash = 6;
+  p.stallT = 0;
+  p.stallH = p.maxH;
+  p.camY = Math.max(p.camY, Math.round(p.y - LH * 0.58));
+  w.cameraY = p.camY;
+  w.finishWait = w.fallWarn = w.liftWarn = 0;
+  w.secondLifeFlash = w.tick + 55;
+  spawnParts(w, p.x + PW / 2, p.y + PH, 12, C.mint, 2.5, 0.05, 2);
+  hopSfx("shield");
+}
 function killPlayer(w: any, p: any, why: string) {
   if (!p.alive) return;
   p.alive = false;
   p.vy = -2.5;
   p.why = why;
   p.grabT = 0; p.wallT = 0; p.wall = 0; p.bubbleLiftT = 0;
-  spawnParts(w, p.x + 6, p.y + 8, 14, p.look.hood, 2.8, 0.1);
-  if (p.id === 0) { w.shake = 8; hopSfx("death"); }
+  if (p.id === 0 && w.mode === "solo" && !w.net && w.useSecondLife) {
+    var claim = w.useSecondLife();
+    w.useSecondLife = null;
+    if (claim) {
+      w.secondLifePending = true;
+      var finishClaim = function (used: boolean) {
+        w.secondLifePending = false;
+        if (w.phase !== "play" || w.paid) return;
+        if (used) revivePlayer(w, p);
+        else deathEffect(w, p);
+      };
+      Promise.resolve(claim).then(finishClaim, function () { finishClaim(false); });
+      return;
+    }
+  }
+  deathEffect(w, p);
 }
 function invuln(p: any) { return p.invT > 0 || p.rocketT > 0 || p.dashT > 0 || p.poundT > 0 || p.domeT > 0; }
 function useShield(w: any, p: any) {
@@ -3260,6 +3319,7 @@ function heatRingHits(mo: any, x: number, y: number, w: number, h: number) {
   return nx * nx + ny * ny <= r * r && fx * fx + fy * fy >= (r - HEAT_RING_WIDTH) ** 2;
 }
 function tickWorld(w: any, inputs: any) {
+  if (w.secondLifePending) return;
   w.tick++;
   if (w.shake > 0) w.shake--;
   if (w.toastT > 0) w.toastT--;
@@ -7220,6 +7280,38 @@ var PROFILE: any = (function () {
     return id;
   };
 
+  P.buySecondLife = function () {
+    return enqueue(function () {
+      var tok = getToken();
+      if (isLocked() || (!tok && !hasCookieSession())) return false;
+      return req("POST", "/api/profile/buy", { key: SECOND_LIFE_KEY }, tok).then(function (res: any) {
+        if (handleStatus(res) && res.data.profile) {
+          applyProfile(res.data.profile);
+          return !!(res.data.profile.purchases || {})[SECOND_LIFE_KEY];
+        }
+        return false;
+      });
+    });
+  };
+
+  P.useSecondLife = function (w: any, hero: number) {
+    return enqueue(function () {
+      var tok = getToken();
+      if (isLocked() || !w.runId || (!tok && !hasCookieSession())) return false;
+      return ensureStart({ runId: w.runId, map: w.map, hero: hero }, tok).then(function (status: string) {
+        if (status !== "ok" || isLocked() || w.paid) return false;
+        var body = { runId: w.runId };
+        return req("POST", "/api/run/second-life", body, tok).then(function (res: any) {
+          return res.status === 0 && !isLocked() && !w.paid ? req("POST", "/api/run/second-life", body, tok) : res;
+        }).then(function (res: any) {
+          if (!handleStatus(res) || !res.data.profile) return false;
+          applyProfile(res.data.profile);
+          return res.data.used === true;
+        });
+      });
+    });
+  };
+
   P.finishRun = function (height: number, runCoins: number, bonusCoins: number, worldRef?: any, meta?: any) {
     var h = Math.max(0, Math.floor(Number(height) || 0));
     var c = Math.max(0, Math.floor(Number(runCoins) || 0));
@@ -7362,13 +7454,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   if (!raw) return { destroy: noop };
   var ctx: Ctx = raw;
   var wrap = canvas.parentElement;
-  var phase = "menu"; /* menu | shop | camp | ency | lobby | play | results | font */
+  var phase = "menu"; /* menu | shop | items | camp | ency | lobby | play | results | font */
   var world: any = null;
   var save = loadSave();
   if (typeof PROFILE !== "undefined" && PROFILE.apiOrigin()) save.coins = PROFILE.cachedCoins();
   var mode = "solo";
   var room: any = { round: 0 };
   var shopHero = save.char;
+  var buyingSecondLife = false;
   var abHintRun = false;
   var abTap = false;
   var lastAbilityTap: any = null;
@@ -8068,6 +8161,32 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (confirmId === id && Date.now() < confirmAt) { confirmId = null; apply(); writeSave(save); }
     else { confirmId = id; confirmAt = Date.now() + 2000; }
   }
+  function usesProfileWallet() { return typeof PROFILE !== "undefined" && !!PROFILE.apiOrigin(); }
+  function secondLifePrice() {
+    return usesProfileWallet() ? Number(PROFILE.profile && PROFILE.profile.secondLifePrice) || 0 : SECOND_LIFE_PRICE;
+  }
+  function secondLifeStock() {
+    if (!usesProfileWallet()) return save.secondLife === 1 ? 1 : 0;
+    var purchases = PROFILE.profile && PROFILE.profile.purchases;
+    return purchases ? Math.max(0, Math.floor(Number(purchases[SECOND_LIFE_KEY]) || 0)) : 0;
+  }
+  function buySecondLife() {
+    var price = secondLifePrice();
+    if (!price || secondLifeStock() || buyingSecondLife) return;
+    tryBuy("items:second-life", price, function () {
+      if (!usesProfileWallet()) {
+        save.coins -= price;
+        save.secondLife = 1;
+        return;
+      }
+      buyingSecondLife = true;
+      var onBought = function (ok: boolean) {
+        buyingSecondLife = false;
+        if (!ok && phase === "items") say(t('second_life.buy_failed'));
+      };
+      PROFILE.buySecondLife().then(onBought, function () { onBought(false); });
+    });
+  }
   function abBar() {
     var coinW = 28;
     try { if (world) coinW = textWidth(String(world.runCoins || 0), TYPE.M) + 19; } catch (_e) {}
@@ -8083,6 +8202,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     mode = "solo"; resize();
     startRun(info.seed, info.map);
     NET.attachWorld(world, info);
+    world.useSecondLife = null;
     stampRunMode(world);
   }
   function startRun(seed?: number, mapId?: string) {
@@ -8106,6 +8226,16 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     try { canvas.focus(); } catch (_e) {}
     VIEW_SHIFT = 0;
     if (typeof PROFILE !== "undefined" && PROFILE && PROFILE.beginRun) world.runId = PROFILE.beginRun(world.map, save.char);
+    if (mode === "solo") {
+      var run = world, hero = save.char;
+      world.useSecondLife = function () {
+        if (!secondLifeStock()) return false;
+        if (usesProfileWallet()) return PROFILE.useSecondLife(run, hero);
+        save.secondLife = 0;
+        writeSave(save);
+        return true;
+      };
+    }
     stampRunMode(world);
     abHintRun = !!(world.players[0] && heroHasAb(world.players[0]) && !(save.seen && save.seen.abHint));
     if (abHintRun) {
@@ -8207,11 +8337,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var om = openMaps(), li = Math.max(0, om.indexOf(lobbyMap));
       lobbyMap = om[mod(li + (id === "lmap:next" ? 1 : -1), om.length)]; return;
     }
-    if (id === "shop" || id === "hero:menu") { showSet = false; showProf = false; phase = "shop"; return; }
+    if (id === "shop" || id === "tab:shop") { showSet = false; showProf = false; phase = "items"; return; }
+    if (id === "items:second-life") { buySecondLife(); return; }
     if (id === "ency") { showSet = false; showProf = false; phase = "ency"; encyCard = -1; encyPage = 0; encyScroll = 0; return; }
     if (id.indexOf("ency:tab:") === 0) { encyTab = id.slice(9); encyCard = -1; encyPage = 0; encyScroll = 0; return; }
     if (id.indexOf("ency:card:") === 0) { var ei = parseInt(id.slice(10), 10); if (!isNaN(ei)) encyCard = ei; return; }
-    if (id === "soon" || id === "tab:shop") { say(t('common.soon')); return; }
+    if (id === "soon") { say(t('common.soon')); return; }
     if (id === "tab:leagues") { say(t('menu.leagues_soon')); return; }
     if (id === "tab:friends") { say(t('menu.friends_soon')); return; }
     if (id === "tab:home") { showSet = false; showProf = false; if (phase !== "menu") goMenu(); return; }
@@ -8255,7 +8386,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       showSet = false; campCard = -1; encyCard = -1; phase = "menu"; return;
     }
     if (id === "go") { startSquad(); return; }
-    if (id === "pause") { if (phase === "play" && !paused) { paused = true; manualPause = true; acc = 0; uiAcc = 0; lastT = -1; } return; }
+    if (id === "pause") { if (phase === "play" && !paused && !world.secondLifePending) { paused = true; manualPause = true; lastAbilityTap = null; acc = 0; uiAcc = 0; lastT = -1; } return; }
     if (id === "resume") { startResumeCountdown(); return; }
     if (id === "font") { phase = "font"; return; }
     if (id === "rematch") {
@@ -8470,7 +8601,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       e.preventDefault(); return;
     }
     if (phase === "play" && (k === " " || k === "ArrowUp" || k === "w" || k === "W" || k === "ц" || k === "Ц" || k === "Shift")) { requestAbility(); e.preventDefault(); return; }
-    if (k === "Escape" && phase === "play") { paused = true; manualPause = true; lastAbilityTap = null; acc = 0; uiAcc = 0; lastT = -1; return; }
+    if (k === "Escape" && phase === "play") { activate("pause"); return; }
     if (k === "Escape" && phase !== "menu" && phase !== "play") activate(phase === "results" ? "menu" : "back");
     if (phase === "shop" && (k === "ArrowLeft" || k === "ArrowRight")) activate(k === "ArrowLeft" ? "hero:prev" : "hero:next");
     if ((k === "Enter" || k === " ") && phase === "menu") activate("start");
@@ -8502,7 +8633,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function belowBand() { return bandBottom() + 4; }
   /* Coins + account only on the main menu; coins also on the shop. Other screens hide the bar so titles can move up. */
   function showWalletChip() { return phase === "menu"; }
-  function showWalletCoins() { return phase === "menu" || phase === "shop"; }
+  function showWalletCoins() { return phase === "menu" || phase === "shop" || phase === "items"; }
   function contentTop() {
     if (showWalletChip() || showWalletCoins()) return belowBand();
     return menuTop() + 4;
@@ -8824,7 +8955,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     drawGridCell("ency", x, gy2, gw, L.gridH, "grid_encyclopedia", t('menu.encyclopedia'));
     drawGridCell("soon", gx2, gy2, gw, L.gridH, "grid_quests", t('menu.quests_soon'), true);
     var tabs = [
-      { id: "tab:shop", key: "shop", label: t('shop.title'), lock: true },
+      { id: "tab:shop", key: "shop", label: t('shop.title'), lock: false },
       { id: "tab:leagues", key: "leagues", label: t('menu.leagues'), lock: true },
       { id: "tab:home", key: "home", label: t('menu.home'), lock: false },
       { id: "tab:friends", key: "friends", label: t('menu.friends'), lock: true },
@@ -8999,6 +9130,27 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if ((ctx as any).webkitImageSmoothingEnabled !== undefined) (ctx as any).webkitImageSmoothingEnabled = false;
     ctx.drawImage(im, 0, 0, sw, sh, dx, dy, dw, dh);
     ctx.restore();
+  }
+  function drawItemShop() {
+    drawBg(ctx, MENU_CAM(), ui, save.bg, true);
+    dimView(ctx, "rgba(18,14,44,0.32)");
+    var headerBox = header(t('shop.title'), TYPE.L);
+    var x = colX(), y = headerBox.bottom + 12;
+    var price = secondLifePrice(), count = secondLifeStock();
+    var description = typeLines(t('second_life.description'), "M", 136);
+    var buttonY = y + Math.max(73, 36 + description.length * 9);
+    box(ctx, x, y, 152, buttonY - y + 32, C.navy, C.cream);
+    drawText(ctx, t('second_life.title'), LW / 2, y + 8, TYPECOL.accent, TYPE.L, "center");
+    for (var i = 0; i < description.length; i++) drawText(ctx, description[i], LW / 2, y + 32 + i * 9, TYPECOL.primary, TYPE.M, "center");
+    if (price && !count && !buyingSecondLife) drawBuy("items:second-life", x + 10, buttonY, 132, 22, price);
+    else {
+      var label = count ? t('second_life.stock', { n: count }) : t(buyingSecondLife ? 'second_life.buying' : 'second_life.unavailable');
+      box(ctx, x + 10, buttonY, 132, 22, count ? "#183d46" : "#342b4b", count ? C.mint : "#685b79");
+      drawText(ctx, label, LW / 2, buttonY + 8, count ? TYPECOL.mint : TYPECOL.muted, TYPE.M, "center");
+    }
+    var bottomInset = Math.round(insetBottomUiCss() / Math.max(0.01, cssScale || 1));
+    btn("back", x + 26, LH - 34 - bottomInset, 100, 22, C.navy, t('common.back'));
+    drawFlash();
   }
   function drawShop() {
     drawBg(ctx, MENU_CAM(), ui, save.bg, true);
@@ -10108,6 +10260,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     drawBonusHud(me);
     drawAbRing(me);
+    if (w.secondLifePending || w.secondLifeFlash > w.tick) {
+      var label = t(w.secondLifePending ? 'second_life.checking' : 'second_life.title');
+      var labelWidth = textWidth(label, TYPE.M) + 12, labelY = hudY(28);
+      box(ctx, Math.round((LW - labelWidth) / 2), labelY, labelWidth, 15, C.navy, C.mint);
+      drawText(ctx, label, LW / 2, labelY + 4, TYPECOL.mint, TYPE.M, "center");
+    }
     /* Floating/intro hint plaques (break, ability names, tap tutorial) are disabled for v1.0. */
     if ((w.fallWarn || w.liftWarn) && !paused) {
       if ((ui >> 2) % 2) {
@@ -10708,6 +10866,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     screenLay = [];
     if (phase === "menu") drawMenu();
     else if (phase === "shop") drawShop();
+    else if (phase === "items") drawItemShop();
     else if (phase === "camp") drawCamp();
     else if (phase === "ency") drawEncy();
     else if (phase === "lobby") drawLobby();
@@ -10787,7 +10946,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         for (var ek in prof.encyclopedia.mobs) if (prof.encyclopedia.mobs[ek]) save.ency.mobs[ek] = 1;
       }
       if (prof.purchases && typeof prof.purchases === "object") {
-        for (var k in prof.purchases) if (prof.purchases[k]) save.owned[k] = 1;
+        for (var k in prof.purchases) if (k !== SECOND_LIFE_KEY && prof.purchases[k]) save.owned[k] = 1;
         var pend: any = {};
         try { if (typeof PROFILE !== "undefined" && PROFILE && PROFILE.pendingBuyKeys) pend = PROFILE.pendingBuyKeys() || {}; } catch (_e) {}
         for (var ok in save.owned) {

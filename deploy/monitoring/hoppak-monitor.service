@@ -1,0 +1,14 @@
+[Unit]
+Description=Collect Hoppak operational metrics
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/hoppak-monitor/monitor.py collect
+StateDirectory=hoppak-monitor
+StateDirectoryMode=0700
+UMask=0077
+TimeoutStartSec=25s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict

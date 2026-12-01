@@ -1,4 +1,4 @@
-name: Deploy staging client
+name: Deploy staging
 
 on:
   push:
@@ -7,11 +7,21 @@ on:
       - 'game/**'
       - 'scripts/deploy-stage.sh'
       - 'scripts/publish-prod-client.py'
+      - 'scripts/deploy-prod-profile.sh'
       - 'deploy/releases/**'
       - 'deploy/caddy/**'
       - '.github/workflows/deploy-staging.yml'
       - '.github/workflows/deploy-prod.yml'
   workflow_dispatch:
+    inputs:
+      deploy_profile:
+        description: 'Also update the staging profile API and apply migrations'
+        type: boolean
+        default: false
+      deploy_rooms:
+        description: 'Also update the staging multiplayer servers'
+        type: boolean
+        default: false
 
 concurrency:
   group: deploy-hoppak-staging
@@ -35,7 +45,7 @@ jobs:
       - name: Build site
         env:
           HOP_SERVER: https://staging.76-13-250-251.sslip.io
-          HOP_BUILD_LABEL: v0.91
+          HOP_BUILD_LABEL: v0.96
         run: |
           export ESB=/tmp/esb/node_modules/.bin/esbuild
           bash game/build.sh staging
@@ -49,6 +59,65 @@ jobs:
           chmod 644 ~/.ssh/known_hosts
           printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
+
+      - name: Deploy staging services
+        if: ${{ github.event_name == 'workflow_dispatch' && (inputs.deploy_profile || inputs.deploy_rooms) }}
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PROFILE: ${{ inputs.deploy_profile }}
+          DEPLOY_ROOMS: ${{ inputs.deploy_rooms }}
+        run: |
+          set -euo pipefail
+          PROFILE_IMAGE=hoppak-staging-profile:${GITHUB_SHA:0:12}
+          ROOM_IMAGE=hoppak-staging:0.96-${GITHUB_SHA:0:12}
+          docker build --target profile -f server/Dockerfile -t "$PROFILE_IMAGE" -t "$ROOM_IMAGE" .
+          ssh_stage=(ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes
+            -o UserKnownHostsFile=~/.ssh/known_hosts "$DEPLOY_USER@$DEPLOY_HOST")
+          docker save "$PROFILE_IMAGE" "$ROOM_IMAGE" | gzip | "${ssh_stage[@]}" docker load
+          if [[ "$DEPLOY_PROFILE" == true ]]; then
+            "${ssh_stage[@]}" "bash -se -- $PROFILE_IMAGE" < scripts/deploy-stage-profile.sh
+          fi
+          if [[ "$DEPLOY_ROOMS" == true ]]; then
+            "${ssh_stage[@]}" "bash -se -- $ROOM_IMAGE" < scripts/deploy-stage-rooms.sh
+          fi
+
+      - name: Verify staging profile API
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_profile }}
+        run: |
+          set -e
+          for path in stats social; do
+            code=$(curl -sS -m 20 -o /dev/null -w '%{http_code}' \
+              "https://staging.76-13-250-251.sslip.io/api/profile/$path")
+            test "$code" = 401
+          done
+          code=$(curl -sS -m 20 -o /dev/null -w '%{http_code}' -X POST \
+            "https://staging.76-13-250-251.sslip.io/api/profile/ranked")
+          test "$code" = 401
+          code=$(curl -sS -m 20 -o /dev/null -w '%{http_code}' -X POST \
+            "https://staging.76-13-250-251.sslip.io/api/profile/shop/ad-clicks")
+          test "$code" = 401
+          curl -fsS -m 20 "https://staging.76-13-250-251.sslip.io/api/profile/ranked/minimums" \
+            | jq -e '.ok and (.minimums | length == 6)'
+
+      - name: Verify staging friends and multiplayer
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_profile && inputs.deploy_rooms }}
+        run: node scripts/verify-stage-093.cjs
+
+      - name: Install host monitoring
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_profile }}
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          set -euo pipefail
+          tar -C deploy/monitoring -cf - install.sh monitor.py hoppak-monitor.service hoppak-monitor.timer |
+            ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile=~/.ssh/known_hosts "$DEPLOY_USER@$DEPLOY_HOST" 'set -eu
+                incoming=$(mktemp -d /tmp/hoppak-monitor.XXXXXX)
+                trap "rm -rf \"$incoming\"" EXIT
+                tar -xf - -C "$incoming"
+                bash "$incoming/install.sh"'
 
       - name: Publish /stage/ on the VPS
         run: |
@@ -89,6 +158,44 @@ jobs:
           test "$code" = 200
           grep -q '<title>Хоппак' /tmp/stage.html
           curl -sfS -m 20 https://staging.76-13-250-251.sslip.io/api/health >/dev/null
+
+      - name: Publish the staging changelog
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          STAGE_ORIGIN: https://staging.76-13-250-251.sslip.io
+        run: |
+          set -euo pipefail
+          version=$(jq -er '.version | ltrimstr("v")' game/site/versions.json)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+$ ]] || exit 0
+          release="deploy/releases/$version"
+          [[ -f "$release/release.json" ]] || exit 0
+          sha=$(jq -er '.sha' game/site/versions.json)
+          previous="$RUNNER_TEMP/staging-versions.json"
+          code=$(curl -sS -m 20 -o "$previous" -w '%{http_code}' "$STAGE_ORIGIN/v/versions.json")
+          if [[ "$code" == 404 ]]; then cp deploy/versions.staging.json "$previous"; else test "$code" = 200; fi
+          bundle="$RUNNER_TEMP/staging-changelog"
+          mkdir -p "$bundle/versions" "$bundle/v/changelog/$version"
+          jq --arg version "$version" --arg sha "$sha" --slurpfile release "$release/release.json" '
+            map(select(.channel != "staging" or .version != $version)
+              | if .channel == "staging" and .path == "/stage/" then del(.path) else . end
+              | .current = false)
+            + [$release[0] + {version: $version, current: true, channel: "staging", label: "Стейдж", path: "/stage/", client: ("staging@" + $sha)}]
+          ' "$previous" > "$bundle/v/versions.json"
+          cp game/versions/versions.html "$bundle/versions/index.html"
+          cp "$release/worlds.webp" "$bundle/v/changelog/$version/worlds.webp"
+          chmod 644 "$bundle/versions/index.html" "$bundle/v/versions.json" "$bundle/v/changelog/$version/worlds.webp"
+          tar -C "$bundle" -czf - versions/index.html v/versions.json "v/changelog/$version/worlds.webp" |
+            ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile=~/.ssh/known_hosts "$DEPLOY_USER@$DEPLOY_HOST" "set -eu
+                cd /srv/hopper-staging/site
+                incoming=\$(mktemp -d .changelog.XXXXXX)
+                trap 'rm -rf \"\$incoming\"' EXIT
+                tar -xzf - -C \"\$incoming\"
+                mkdir -p versions 'v/changelog/$version'
+                mv \"\$incoming/v/changelog/$version/worlds.webp\" 'v/changelog/$version/worlds.webp'
+                mv \"\$incoming/v/versions.json\" v/versions.json
+                mv \"\$incoming/versions/index.html\" versions/index.html"
 
       - name: Clean up SSH key
         if: always()

@@ -5,6 +5,7 @@ import { PlayerRun } from './player-run.entity';
 import { PlayerTelegram } from './player-telegram.entity';
 import { PlayerGeo } from './player-geo.entity';
 import { RunStart } from './run-start.entity';
+import { ConsumablePurchase } from './consumable-purchase.entity';
 import { RulesPlausibility } from './rules-plausibility.entity';
 import { SuspiciousRun } from './suspicious-run.entity';
 import { PlayerAuth } from './player-auth.entity';
@@ -17,27 +18,32 @@ import { ProfileService } from './profile.service';
 import { GameSetting } from '../db/game-setting.entity';
 import { VisualConfigController } from '../admin/visual-config.controller';
 import { OnlineService } from '../online.service';
+import { SocialController } from './social.controller';
+import { SocialService } from './social.service';
+import { RankedService } from './ranked.service';
+import { ShopAnalyticsController } from './shop-analytics.controller';
 
-const ENTITIES = [Player, PlayerRun, PlayerTelegram, PlayerGeo, RunStart, RulesPlausibility, SuspiciousRun, PlayerAuth, PlayerStats, PlayerPresence, OnlineSnapshot, GameSetting];
+const ENTITIES = [Player, PlayerRun, PlayerTelegram, PlayerGeo, RunStart, ConsumablePurchase, RulesPlausibility, SuspiciousRun, PlayerAuth, PlayerStats, PlayerPresence, OnlineSnapshot, GameSetting];
 
 @Module({})
 export class ProfileModule {
   static forRoot(): DynamicModule {
-    const controllers = [ProfileController, TelemetryController, VisualConfigController];
+    const controllers = [ProfileController, TelemetryController, VisualConfigController, SocialController, ShopAnalyticsController];
+    const providers = [ProfileService, OnlineService, SocialService, RankedService];
     if (!process.env.DATABASE_URL) {
       return {
         module: ProfileModule,
         controllers,
-        providers: [ProfileService, OnlineService],
-        exports: [ProfileService, OnlineService],
+        providers,
+        exports: [ProfileService, OnlineService, RankedService],
       };
     }
     return {
       module: ProfileModule,
       imports: [TypeOrmModule.forFeature(ENTITIES)],
       controllers,
-      providers: [ProfileService, OnlineService],
-      exports: [ProfileService, OnlineService, TypeOrmModule],
+      providers,
+      exports: [ProfileService, OnlineService, RankedService, TypeOrmModule],
     };
   }
 }

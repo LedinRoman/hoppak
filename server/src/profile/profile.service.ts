@@ -1,10 +1,11 @@
-import { HttpException, HttpStatus, Injectable, Optional } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable, OnModuleInit, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, Repository } from 'typeorm';
 import { Player } from './player.entity';
 import { PlayerRun } from './player-run.entity';
 import { PlayerGeo } from './player-geo.entity';
 import { RunStart } from './run-start.entity';
+import { ConsumablePurchase } from './consumable-purchase.entity';
 import { RulesPlausibility } from './rules-plausibility.entity';
 import { SuspiciousRun } from './suspicious-run.entity';
 import { hashToken, newGuestToken } from './auth';
@@ -16,24 +17,51 @@ import { kickAccount } from '../session-kick';
 import { publishAccountKick } from '../account-kick-bus';
 import { randomUUID } from 'crypto';
 import { parseRunMode } from './run-mode';
+import { SocialService } from './social.service';
+import { registrationUtm } from './registration-utm';
+import { creditReferral, registrationReferrer } from './referral';
+import { dailyTasks, dailyRunEvents, dailyProgressForRun } from './daily-tasks';
 import {
-  ITEM_PRICES, MAP_IDS, RUN_HEIGHT_MAX, WALLET_COINS_MAX,
+  DAILY_XP, LEVEL_REWARDS, grantXp, mergedXpTotal, progressionStartedAt,
+  progressionSummary, readProgression, runXp, runXpReceipt,
+} from './progression';
+import {
+  ITEM_PRICES, MAP_IDS, RUN_HEIGHT_MAX, WALLET_COINS_MAX, SECOND_LIFE_KEY, SECOND_LIFE_PRICE,
+  START_BOOST_KEY, START_BOOST_PRICE, START_BOOST_HEIGHT, COOLANT_KEY, COOLANT_PRICE, CONSUMABLE_KEYS, consumableStock,
   awardForRun, clamp, emptyCampaign, mapPurchaseBlock, mergeCampaign, mergePurchases,
   purchasesWithoutMaps, sanitizeMapBest, sanitizePurchases, sanitizeRunId, Campaign,
 } from './limits';
+
+const ENCYCLOPEDIA_MOBS = new Set([
+  'blob', 'trash', 'bat', 'hole', 'ufo', 'frog', 'parrot', 'snake', 'monkey',
+  'penguin', 'owl', 'frost', 'wind', 'armadillo', 'salamander', 'ashray', 'cinderspirit',
+  'crab', 'ray', 'bob', 'puffer', 'whirl', 'alien', 'comet',
+]);
+
+const STARTING_BONUS_KEYS = [START_BOOST_KEY, COOLANT_KEY] as const;
+
+function encyclopediaOf(player: Player) {
+  return { mobs: Object.fromEntries(player.encyclopediaMobs.map(kind => [kind, 1])) };
+}
 
 export type PublicProfile = {
   id: string;
   coins: number;
   best: number;
   purchases: Record<string, number>;
+  secondLifePrice: number;
+  startBoostPrice: number;
+  coolantPrice: number;
   campaign: Campaign;
   /** Server campaign-reset epoch. Client overwrites local mapBest when this is newer. */
   campaignEpoch: number;
+  encyclopedia: ReturnType<typeof encyclopediaOf>;
+  needsTutorial: boolean;
   migratedAt: string | null;
   createdAt: string;
   telegramId: string | null;
   displayName: string;
+  progression?: ReturnType<typeof progressionSummary>;
   /** How this profile is signed in. Client must use this, not Telegram.WebApp. */
   auth: 'telegram' | 'guest';
 };
@@ -51,8 +79,10 @@ export type TelegramAuthResult = {
 };
 
 @Injectable()
-export class ProfileService {
+export class ProfileService implements OnModuleInit {
+  private progressionStartsAt: number | null = null;
   private ruleCache: { at: number; rows: PlausRule[] } | null = null;
+  private ruleLoad: Promise<PlausRule[]> | null = null;
   private fallbackLogged = false;
 
   constructor(
@@ -62,7 +92,17 @@ export class ProfileService {
     @Optional() @InjectRepository(RunStart) private readonly starts?: Repository<RunStart>,
     @Optional() @InjectRepository(RulesPlausibility) private readonly rules?: Repository<RulesPlausibility>,
     @Optional() @InjectRepository(SuspiciousRun) private readonly suspicious?: Repository<SuspiciousRun>,
+    @Optional() private readonly social?: SocialService,
   ) {}
+
+  async onModuleInit() {
+    const manager = this.players?.manager;
+    if (manager?.connection?.isInitialized) this.progressionStartsAt = await progressionStartedAt(manager);
+  }
+
+  private progressionActive(at = Date.now()): boolean {
+    return this.progressionStartsAt !== null && at >= this.progressionStartsAt;
+  }
 
   enabled(): boolean {
     return !!this.players;
@@ -75,19 +115,35 @@ export class ProfileService {
     return this.players;
   }
 
+  async saveFeedback(playerId: string, rawMessage: unknown, rawRequestId: unknown): Promise<void> {
+    const message = typeof rawMessage === 'string' ? rawMessage.trim() : '';
+    const requestId = sanitizeRunId(rawRequestId);
+    if (!message || message.length > 2000 || message.includes('\0') || !requestId) {
+      throw new HttpException({ ok: false, error: 'INVALID_FEEDBACK' }, HttpStatus.BAD_REQUEST);
+    }
+    await this.requireDb().query(`INSERT INTO player_feedback (player_id, request_id, message)
+      VALUES ($1, $2, $3) ON CONFLICT (player_id, request_id) DO NOTHING`, [playerId, requestId, message]);
+  }
+
   toPublic(p: Player): PublicProfile {
     return {
       id: p.id,
       coins: p.coins,
       best: p.best || 0,
       purchases: p.purchases || {},
+      secondLifePrice: SECOND_LIFE_PRICE,
+      startBoostPrice: START_BOOST_PRICE,
+      coolantPrice: COOLANT_PRICE,
       campaign: mergeCampaign(p.campaign, emptyCampaign()),
       campaignEpoch: Math.max(0, Math.floor(Number(p.campaignEpoch) || 0)),
+      encyclopedia: encyclopediaOf(p),
+      needsTutorial: !p.tutorialResolvedAt,
       migratedAt: p.migratedAt ? p.migratedAt.toISOString() : null,
       createdAt: p.createdAt ? p.createdAt.toISOString() : new Date().toISOString(),
       telegramId: p.telegramId ? String(p.telegramId) : null,
       displayName: displayName(p.tg?.firstName ?? null, p.tg?.username ?? null, p.id),
       auth: p.telegramId ? 'telegram' : 'guest',
+      ...(this.progressionActive() ? { progression: progressionSummary(p.xpTotal) } : {}),
     };
   }
 
@@ -97,12 +153,134 @@ export class ProfileService {
     return this.toPublic(p);
   }
 
-  async createGuest(): Promise<{ token: string; profile: PublicProfile }> {
+  async createGuest(utm?: unknown, startParam?: unknown): Promise<{ token: string; profile: PublicProfile }> {
     const repo = this.requireDb();
     const token = newGuestToken();
     const p = Player.make({ guestTokenHash: hashToken(token) });
+    p.registrationUtm = registrationUtm(utm, startParam);
+    p.registrationReferrer = registrationReferrer(startParam);
     await repo.save(p);
     return { token, profile: this.toPublic(p) };
+  }
+
+  dailyTasks(player: Player) {
+    return dailyTasks(this.requireDb().manager, player.id);
+  }
+
+  async resolveTutorial(player: Player, owner: unknown): Promise<void> {
+    if (player.id !== owner) throw new HttpException('PROFILE_CHANGED', HttpStatus.CONFLICT);
+    await this.requireDb().query(`
+      UPDATE player SET tutorial_resolved_at = now()
+      WHERE id = $1 AND tutorial_resolved_at IS NULL AND merged_into IS NULL
+    `, [player.id]);
+  }
+
+  claimDaily(player: Player, day: unknown, taskId: unknown) {
+    return this.requireDb().manager.transaction(async em => {
+      const fresh = await this.loadLocked(em.getRepository(Player), player.id);
+      if (!fresh || fresh.mergedInto) throw new HttpException('PROFILE_UNAVAILABLE', 409);
+      const tasks = await dailyTasks(em, fresh.id);
+      const task = tasks.find(t => t.id === taskId && t.day === day);
+      if (!task || task.progress < task.target) throw new HttpException('DAILY_TASK_NOT_READY', 409);
+      let xpGained = 0;
+      if (!task.claimed) {
+        if (fresh.coins + task.reward_coins > WALLET_COINS_MAX) throw new HttpException('WALLET_FULL', 409);
+        await em.query('INSERT INTO daily_task_claim(player_id,task_day,task_id,coins) VALUES($1,$2,$3,$4)',
+          [fresh.id, task.day, task.id, task.reward_coins]);
+        fresh.coins += task.reward_coins;
+        if (this.progressionActive()) {
+          xpGained = await grantXp(em, fresh.id, 'daily', `${task.day}:${task.id}`, DAILY_XP);
+          fresh.xpTotal += xpGained;
+        }
+        if (xpGained) await em.getRepository(Player).save(fresh);
+        else await em.getRepository(Player).update(fresh.id, { coins: fresh.coins });
+        task.claimed = true;
+      }
+      return { ok: true, tasks, profile: this.toPublic(fresh), xpGained };
+    });
+  }
+
+  private requireProgression() {
+    if (!this.progressionActive()) {
+      throw new HttpException({ ok: false, error: 'PROGRESSION_UNAVAILABLE' }, HttpStatus.NOT_FOUND);
+    }
+    return this.requireDb();
+  }
+
+  async progression(player: Player) {
+    const { manager } = this.requireProgression();
+    return { ok: true, progression: await readProgression(manager, player.id) };
+  }
+
+  claimLevel(player: Player, level: unknown) {
+    const { manager } = this.requireProgression();
+    const reward = LEVEL_REWARDS.find(row => row.level === level);
+    if (!reward) throw new HttpException({ ok: false, error: 'INVALID_LEVEL' }, HttpStatus.BAD_REQUEST);
+    return manager.transaction(async em => {
+      const repo = em.getRepository(Player);
+      const fresh = await this.loadLocked(repo, player.id);
+      if (!fresh || fresh.mergedInto) throw new HttpException('PROFILE_UNAVAILABLE', HttpStatus.CONFLICT);
+      const progression = await readProgression(em, fresh.id);
+      const status = progression.rewards[reward.level - 2].status;
+      if (status === 'claimed') {
+        return { ok: true, alreadyClaimed: true, progression, profile: this.toPublic(fresh) };
+      }
+      if (status === 'locked') throw new HttpException({ ok: false, error: 'LEVEL_LOCKED' }, HttpStatus.CONFLICT);
+      if (fresh.coins + reward.coins > WALLET_COINS_MAX) {
+        throw new HttpException({ ok: false, error: 'WALLET_FULL' }, HttpStatus.CONFLICT);
+      }
+      fresh.coins += reward.coins;
+      if (reward.item) {
+        fresh.purchases = { ...fresh.purchases, [reward.item]: consumableStock(fresh.purchases, reward.item) + 1 };
+      }
+      await em.query(`INSERT INTO player_level_claim (player_id, level, coins, item) VALUES ($1, $2, $3, $4)`,
+        [fresh.id, reward.level, reward.coins, reward.item]);
+      await repo.update(fresh.id, { coins: fresh.coins, purchases: fresh.purchases });
+      return { ok: true, progression: await readProgression(em, fresh.id), profile: this.toPublic(fresh) };
+    });
+  }
+
+  async runStats(player: Player) {
+    if (!this.runs) throw new HttpException({ ok: false, error: 'PROFILE_UNAVAILABLE' }, HttpStatus.SERVICE_UNAVAILABLE);
+    const [totals] = await this.runs.query(`
+      SELECT COUNT(DISTINCT run_id)::int AS runs, MAX(active_duration_ms) AS "longestMs"
+      FROM player_run
+      WHERE finished_at IS NOT NULL AND player_id IN (
+        SELECT $1::uuid UNION ALL SELECT id FROM player WHERE merged_into = $1
+      )
+    `, [player.id]);
+    return { runs: totals.runs, best: player.best || 0, longestMs: totals.longestMs };
+  }
+
+  async leaderboard(player: Player, map: unknown = 'all') {
+    if (map !== 'all' && (typeof map !== 'string' || !(MAP_IDS as readonly string[]).includes(map))) {
+      throw new HttpException({ ok: false, error: 'INVALID_LEADERBOARD_MAP' }, HttpStatus.BAD_REQUEST);
+    }
+    if (map !== 'all' && map !== MAP_IDS[0] && !player.purchases?.[`map:${map}`]) {
+      throw new HttpException({ ok: false, error: 'LEADERBOARD_MAP_LOCKED' }, HttpStatus.FORBIDDEN);
+    }
+    const limit = 50;
+    // Use accepted finishes, since campaign and profile records can include progress imported from local saves.
+    const rows: { id: string; height: number; place: number; position: number; first_name: string | null; username: string | null }[] =
+      await this.requireDb().manager.query(`WITH best AS (
+        SELECT COALESCE(source.merged_into, source.id) AS id, MAX(run.height_m) AS height
+        FROM player_run run JOIN player source ON source.id = run.player_id
+        WHERE run.finished_at IS NOT NULL AND run.height_m > 0 AND ($2::text IS NULL OR run.map = $2)
+        GROUP BY 1
+      ), ranked AS (
+        SELECT best.id, best.height, (RANK() OVER (ORDER BY best.height DESC))::int AS place,
+          (ROW_NUMBER() OVER (ORDER BY best.height DESC, best.id))::int AS position
+        FROM best JOIN player active ON active.id = best.id AND active.merged_into IS NULL
+      )
+      SELECT ranked.*, tg.first_name, tg.username FROM ranked
+      LEFT JOIN player_telegram tg ON tg.player_id = ranked.id
+      WHERE ranked.position <= $3 OR ranked.id = $1 ORDER BY ranked.position`,
+      [player.id, map === 'all' ? null : map, limit]);
+    const entry = (row: typeof rows[number]) => ({
+      place: row.place, height: row.height, name: displayName(row.first_name, row.username, row.id), me: row.id === player.id,
+    });
+    const self = rows.find(row => row.id === player.id);
+    return { map, entries: rows.filter(row => row.position <= limit).map(entry), self: self ? entry(self) : null };
   }
 
   async findByToken(token: string): Promise<Player | null> {
@@ -184,39 +362,186 @@ export class ProfileService {
     return execute(repo);
   }
 
-  async buy(p: Player, rawKey: unknown): Promise<{ profile: PublicProfile; alreadyOwned?: boolean }> {
+  async buy(p: Player, rawKey: unknown, rawQuantity?: unknown, rawRequestId?: unknown): Promise<{ profile: PublicProfile; alreadyOwned?: boolean }> {
     const repo = this.requireDb();
     const key = typeof rawKey === 'string' ? rawKey.trim() : '';
     if (!Object.prototype.hasOwnProperty.call(ITEM_PRICES, key)) {
       throw new HttpException({ ok: false, error: 'INVALID_ITEM' }, HttpStatus.BAD_REQUEST);
     }
     const price = ITEM_PRICES[key];
-    const runBuy = async (playerRepo: Repository<Player>): Promise<{ profile: PublicProfile; alreadyOwned?: boolean }> => {
+    const bulk = rawQuantity !== undefined || rawRequestId !== undefined;
+    const quantity = bulk && typeof rawQuantity === 'number' ? rawQuantity : 1;
+    const requestId = bulk ? sanitizeRunId(rawRequestId) : null;
+    if (bulk && (!CONSUMABLE_KEYS.some(item => item === key) || !requestId ||
+        typeof rawQuantity !== 'number' || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > Math.floor(WALLET_COINS_MAX / price))) {
+      throw new HttpException({ ok: false, error: 'INVALID_PURCHASE' }, HttpStatus.BAD_REQUEST);
+    }
+
+    const runBuy = async (playerRepo: Repository<Player>, orders?: Repository<ConsumablePurchase>) => {
       const fresh = (await this.loadLocked(playerRepo, p.id)) || p;
+      if (fresh.mergedInto) throw new HttpException({ ok: false, error: 'UNAUTHORIZED' }, HttpStatus.UNAUTHORIZED);
       const owned = fresh.purchases || {};
-      if (owned[key]) {
+      if (requestId && orders) {
+        const order = await orders.findOne({ where: { playerId: fresh.id, requestId } });
+        if (order) {
+          if (order.key !== key || order.quantity !== quantity) {
+            throw new HttpException({ ok: false, error: 'INVALID_PURCHASE' }, HttpStatus.BAD_REQUEST);
+          }
+          return { profile: this.toPublic(fresh) };
+        }
+      } else if (owned[key]) {
         return { alreadyOwned: true, profile: this.toPublic(fresh) };
       }
+
       const blocked = mapPurchaseBlock(key, fresh.campaign);
-      if (blocked) {
-        throw new HttpException({ ok: false, ...blocked }, HttpStatus.BAD_REQUEST);
-      }
-      /* coins>=price is checked under the row lock, so two buys cannot both pass. */
-      if ((fresh.coins || 0) < price) {
+      if (blocked) throw new HttpException({ ok: false, ...blocked }, HttpStatus.BAD_REQUEST);
+      const cost = price * quantity;
+      if ((fresh.coins || 0) < cost) {
         throw new HttpException(
-          { ok: false, error: 'INSUFFICIENT_COINS', needed: price, coins: fresh.coins || 0 },
+          { ok: false, error: 'INSUFFICIENT_COINS', needed: cost, coins: fresh.coins || 0 },
           HttpStatus.BAD_REQUEST,
         );
       }
-      fresh.coins = (fresh.coins || 0) - price;
-      fresh.purchases = { ...owned, [key]: 1 };
+      fresh.coins = (fresh.coins || 0) - cost;
+      fresh.purchases = { ...owned, [key]: bulk ? (Number(owned[key]) || 0) + quantity : 1 };
       await playerRepo.save(fresh);
+      if (requestId && orders) await orders.insert({ playerId: fresh.id, requestId, quantity, key });
       return { profile: this.toPublic(fresh) };
     };
     if (repo.manager && typeof repo.manager.transaction === 'function') {
-      return repo.manager.transaction(async (em) => runBuy(em.getRepository(Player)));
+      return repo.manager.transaction(async (em) => {
+        if (requestId) await this.armFinishTx(em);
+        return runBuy(em.getRepository(Player), requestId ? em.getRepository(ConsumablePurchase) : undefined);
+      });
     }
+    if (bulk) throw new HttpException({ ok: false, error: 'PROFILE_UNAVAILABLE' }, HttpStatus.SERVICE_UNAVAILABLE);
     return runBuy(repo);
+  }
+
+  async useSecondLife(p: Player, rawId: unknown) {
+    return this.useRunConsumable(p, rawId, SECOND_LIFE_KEY);
+  }
+
+  async useStartBoost(p: Player, rawId: unknown) {
+    const result = await this.useRunConsumable(p, rawId, START_BOOST_KEY);
+    return { ...result, startHeightM: result.used ? START_BOOST_HEIGHT : 0 };
+  }
+
+  async useCoolant(p: Player, rawId: unknown) {
+    return this.useRunConsumable(p, rawId, COOLANT_KEY);
+  }
+
+  private withLockedRunStart<T>(p: Player, rawId: unknown,
+    operation: (em: EntityManager, fresh: Player, start: RunStart | null, runId: string) => Promise<T>,
+  ): Promise<T> {
+    const runId = sanitizeRunId(rawId);
+    if (!runId) throw new HttpException({ ok: false, error: 'INVALID_RUN_ID' }, HttpStatus.BAD_REQUEST);
+    return this.requireDb().manager.transaction(async (em) => {
+      await this.armFinishTx(em);
+      // A concurrent beginRun may be taking a KEY SHARE lock for the run_start foreign key.
+      const fresh = await this.loadLocked(em.getRepository(Player), p.id, true);
+      if (!fresh || fresh.mergedInto) throw new HttpException({ ok: false, error: 'UNAUTHORIZED' }, HttpStatus.UNAUTHORIZED);
+      const start = await em.getRepository(RunStart).findOne({ where: { playerId: fresh.id, runId } });
+      return operation(em, fresh, start, runId);
+    });
+  }
+
+  private startingBonuses(start: RunStart) {
+    return STARTING_BONUS_KEYS.filter(key => key === START_BOOST_KEY ? start.startHeightM > 0 : start.coolantUsed);
+  }
+
+  reserveStartingBonuses(p: Player, rawId: unknown, rawKeys: unknown) {
+    const keys = Array.isArray(rawKeys) ? STARTING_BONUS_KEYS.filter(key => rawKeys.includes(key)) : [];
+    if (!Array.isArray(rawKeys) || !keys.length || keys.length !== rawKeys.length) {
+      throw new HttpException({ ok: false, error: 'INVALID_STARTING_BONUSES' }, HttpStatus.BAD_REQUEST);
+    }
+    return this.withLockedRunStart(p, rawId, async (em, fresh, start, runId) => {
+      const result = (used: typeof keys = []) => ({
+        used, startHeightM: used.includes(START_BOOST_KEY) ? START_BOOST_HEIGHT : 0, profile: this.publicOf(fresh, p),
+      });
+      if (!start || start.startingBonusState === 'cancelled') return result();
+      const active = this.startingBonuses(start);
+      if (start.startingBonusState) {
+        if (active.length !== keys.length || !keys.every(key => active.includes(key))) {
+          throw new HttpException({ ok: false, error: 'STARTING_BONUSES_CHANGED' }, HttpStatus.BAD_REQUEST);
+        }
+        return result(active);
+      }
+      const where = { playerId: fresh.id, runId };
+      if (active.length || start.secondLifeUsed || keys.some(key => !consumableStock(fresh.purchases, key)) ||
+          await em.getRepository(PlayerRun).exists({ where })) return result();
+
+      const purchases = { ...fresh.purchases };
+      for (const key of keys) {
+        const count = consumableStock(purchases, key) - 1;
+        if (count > 0) purchases[key] = count;
+        else delete purchases[key];
+      }
+      fresh.purchases = purchases;
+      await em.getRepository(Player).save(fresh);
+      await em.getRepository(RunStart).update(where, {
+        startingBonusState: 'reserved',
+        startHeightM: keys.includes(START_BOOST_KEY) ? START_BOOST_HEIGHT : 0,
+        coolantUsed: keys.includes(COOLANT_KEY),
+      });
+      return result(keys);
+    });
+  }
+
+  confirmStartingBonuses(p: Player, rawId: unknown) {
+    return this.withLockedRunStart(p, rawId, async (em, fresh, start, runId) => {
+      const state = start?.startingBonusState;
+      if (state === 'reserved') {
+        await em.getRepository(RunStart).update({ playerId: fresh.id, runId }, { startingBonusState: 'confirmed' });
+      }
+      return { confirmed: state === 'reserved' || state === 'confirmed', profile: this.publicOf(fresh, p) };
+    });
+  }
+
+  cancelStartingBonuses(p: Player, rawId: unknown) {
+    return this.withLockedRunStart(p, rawId, async (em, fresh, start, runId) => {
+      const result = (cancelled: boolean) => ({ cancelled, profile: this.publicOf(fresh, p) });
+      const state = start?.startingBonusState;
+      if (state === 'cancelled') return result(true);
+      const keys = start ? this.startingBonuses(start) : [];
+      const where = { playerId: fresh.id, runId };
+      if (state === 'confirmed' || (state !== 'reserved' && (keys.length || start?.secondLifeUsed)) ||
+          await em.getRepository(PlayerRun).exists({ where })) return result(false);
+
+      const starts = em.getRepository(RunStart);
+      // Keep a tombstone even if the original run/start request has yet to arrive.
+      if (!start) {
+        await starts.createQueryBuilder().insert().values({ ...where, map: 'city', startingBonusState: 'cancelled' }).orIgnore().execute();
+      }
+      if (keys.length) {
+        const purchases = { ...fresh.purchases };
+        for (const key of keys) purchases[key] = consumableStock(purchases, key) + 1;
+        fresh.purchases = purchases;
+        await em.getRepository(Player).save(fresh);
+      }
+      await starts.update(where, { startingBonusState: 'cancelled', startHeightM: 0, coolantUsed: false });
+      return result(true);
+    });
+  }
+
+  private async useRunConsumable(p: Player, rawId: unknown, key: typeof CONSUMABLE_KEYS[number]) {
+    return this.withLockedRunStart(p, rawId, async (em, fresh, start, runId) => {
+      const result = (used: boolean) => ({ used, profile: this.publicOf(fresh, p) });
+      const stock = consumableStock(fresh.purchases, key);
+      const field = key === START_BOOST_KEY ? 'startHeightM' : key === COOLANT_KEY ? 'coolantUsed' : 'secondLifeUsed';
+      if (!start || start.startingBonusState === 'cancelled' || start.startingBonusState === 'reserved') return result(false);
+      if (start[field]) return result(true);
+      const where = { playerId: fresh.id, runId };
+      if ((start.startingBonusState && key !== SECOND_LIFE_KEY) || !stock ||
+          await em.getRepository(PlayerRun).exists({ where })) return result(false);
+      const purchases = { ...fresh.purchases };
+      if (stock > 1) purchases[key] = stock - 1;
+      else delete purchases[key];
+      fresh.purchases = purchases;
+      await em.getRepository(Player).save(fresh);
+      await em.getRepository(RunStart).update(where, { [field]: key === START_BOOST_KEY ? START_BOOST_HEIGHT : true });
+      return result(true);
+    });
   }
 
   /**
@@ -250,6 +575,27 @@ export class ProfileService {
     return execute(repo);
   }
 
+  async discoverMobs(p: Player, owner: unknown, kinds: unknown): Promise<PublicProfile['encyclopedia']> {
+    if (owner !== p.id) {
+      throw new HttpException({ ok: false, error: 'PROFILE_CHANGED' }, HttpStatus.CONFLICT);
+    }
+    if (!Array.isArray(kinds) || kinds.length > ENCYCLOPEDIA_MOBS.size ||
+      kinds.some(kind => typeof kind !== 'string' || !ENCYCLOPEDIA_MOBS.has(kind))) {
+      throw new HttpException({ ok: false, error: 'ENCYCLOPEDIA_MOBS_INVALID' }, HttpStatus.BAD_REQUEST);
+    }
+    return this.requireDb().manager.transaction(async em => {
+      const repo = em.getRepository(Player);
+      const fresh = await this.loadLocked(repo, p.id);
+      if (!fresh || fresh.mergedInto) throw new HttpException({ ok: false, error: 'UNAUTHORIZED' }, HttpStatus.UNAUTHORIZED);
+      const mobs = Array.from(new Set([...fresh.encyclopediaMobs, ...kinds]));
+      if (mobs.length !== fresh.encyclopediaMobs.length) {
+        fresh.encyclopediaMobs = mobs;
+        await repo.save(fresh);
+      }
+      return encyclopediaOf(fresh);
+    });
+  }
+
   async finishRun(
     p: Player,
     height: unknown,
@@ -261,7 +607,11 @@ export class ProfileService {
     rawVer?: unknown,
     rawCause?: unknown,
     rawMode?: unknown,
-  ): Promise<{ awarded: number; profile: PublicProfile; limited?: string; duplicate?: boolean }> {
+    rawActiveMs?: unknown,
+    dailyEvents?: unknown,
+    showDailyProgress?: unknown,
+    rawMatchId?: unknown,
+  ) {
     const repo = this.requireDb();
     const runId = sanitizeRunId(rawRunId);
     if (rawRunId !== undefined && rawRunId !== null && rawRunId !== '' && !runId) {
@@ -272,18 +622,25 @@ export class ProfileService {
       throw new HttpException({ ok: false, error: 'INVALID_MODE' }, HttpStatus.BAD_REQUEST);
     }
 
-    const execute = async (
-      em: EntityManager | null,
-    ): Promise<{ awarded: number; profile: PublicProfile; limited?: string; duplicate?: boolean }> => {
+    const matchId = typeof rawMatchId === 'string' &&
+      /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(rawMatchId) ? rawMatchId : undefined;
+    // Refresh the shared rules before taking a transaction connection from the same pool.
+    const rules = runId ? await this.loadRules() : [];
+    const execute = async (em: EntityManager | null) => {
       const playerRepo = em ? em.getRepository(Player) : repo;
       const runRepo = em ? em.getRepository(PlayerRun) : this.runs;
       const startRepo = em ? em.getRepository(RunStart) : this.starts;
       const susRepo = em ? em.getRepository(SuspiciousRun) : this.suspicious;
       const fresh = (await this.loadLocked(playerRepo, p.id)) || p;
+      const progressForRun = () => showDailyProgress === true && runId && em
+        ? dailyProgressForRun(em, fresh.id, runId, matchId) : undefined;
       if (runId && runRepo) {
         const dup = await runRepo.findOne({ where: { playerId: fresh.id, runId } });
         if (dup) {
-          return { awarded: dup.awarded, duplicate: true, limited: 'DUPLICATE', profile: this.toPublic(fresh) };
+          return { awarded: dup.awarded, duplicate: true, limited: 'DUPLICATE', profile: this.toPublic(fresh),
+            dailyProgress: dup.finishedAt ? await progressForRun() : undefined,
+            xpGained: dup.finishedAt && em && this.progressionActive(dup.finishedAt.getTime())
+              ? await runXpReceipt(em, fresh.id, runId) : 0 };
         }
       }
 
@@ -292,10 +649,10 @@ export class ProfileService {
       const claimedB = Math.max(0, Math.floor(Number(bonusCoins) || 0));
       const mapIdEarly = typeof rawMap === 'string' && (MAP_IDS as readonly string[]).indexOf(rawMap) >= 0 ? rawMap : 'city';
       const finishedAt = new Date();
-      const elapsed = await this.checkRunPlausibility(
-        susRepo, startRepo, fresh.id, runId || '', mapIdEarly, claimedH, claimedC, claimedB, rawHero, rawVer, finishedAt,
+      const validated = await this.checkRunPlausibility(
+        susRepo, startRepo, fresh.id, runId || '', mapIdEarly, claimedH, claimedC, claimedB, rawHero, rawVer, finishedAt, rules,
       );
-      if (elapsed === null) {
+      if (validated === null) {
         if (runId && runRepo) {
           try { await runRepo.insert(runRepo.create({ playerId: fresh.id, runId, awarded: 0, mode: runMode })); }
           catch (err: any) {
@@ -305,25 +662,30 @@ export class ProfileService {
             }
           }
         }
-        return { awarded: 0, profile: this.toPublic(fresh), limited: 'REJECTED' };
+        return { awarded: 0, profile: this.toPublic(fresh), limited: 'REJECTED', xpGained: 0 };
       }
 
-      const grant = awardForRun(claimedH, claimedC, claimedB);
+      const climbed = Math.max(0, claimedH - validated.startHeightM);
+      const grant = awardForRun(climbed, claimedC, claimedB);
       const awarded = Math.min(grant.awarded, Math.max(0, WALLET_COINS_MAX - (fresh.coins || 0)));
       const h = clamp(claimedH, 0, RUN_HEIGHT_MAX);
 
       if (runId && runRepo) {
+        await startRepo?.update({ playerId: fresh.id, runId, startingBonusState: 'reserved' }, { startingBonusState: 'confirmed' });
         const rec = runRepo.create({
           playerId: fresh.id,
           runId,
           awarded,
           heightM: h,
+          dailyEvents: dailyRunEvents(claimedC, dailyEvents, validated.duration, ENCYCLOPEDIA_MOBS),
           cause: typeof rawCause === 'string' && /^(?:fall|shot|hole|left|exit|mob:[a-z0-9_-]{1,28})$/.test(rawCause)
             ? rawCause : null,
           map: mapIdEarly,
           hero: clamp(Math.floor(Number(rawHero) || 0), 0, 5),
           mode: runMode,
-          durationS: Math.floor(elapsed),
+          durationS: Math.floor(validated.duration),
+          activeDurationMs: typeof rawActiveMs === 'number' && Number.isInteger(rawActiveMs)
+            && rawActiveMs >= 0 && rawActiveMs <= Math.min(2147483647, Math.ceil(validated.duration * 1000) + 2000) ? rawActiveMs : null,
           clientVersion: typeof rawVer === 'string' ? Array.from(rawVer.replace(/\0/g, '')).slice(0, 16).join('') : null,
           finishedAt,
         });
@@ -338,10 +700,13 @@ export class ProfileService {
         }
       }
 
+      const xpGained = em && runId && runRepo && !fresh.mergedInto && this.progressionActive(finishedAt.getTime())
+        ? await grantXp(em, fresh.id, 'run', runId, runXp(climbed)) : 0;
+      if (xpGained) fresh.xpTotal += xpGained;
       fresh.coins = (fresh.coins || 0) + awarded;
-      fresh.best = Math.max(fresh.best || 0, h);
+      if (climbed > 0) fresh.best = Math.max(fresh.best || 0, h);
       const mapId = typeof rawMap === 'string' && (MAP_IDS as readonly string[]).indexOf(rawMap) >= 0 ? rawMap : '';
-      if (mapId && h > 0) {
+      if (mapId && climbed > 0) {
         fresh.campaign = mergeCampaign(fresh.campaign, { best: { [mapId]: h } });
       }
       await playerRepo.save(fresh);
@@ -349,6 +714,8 @@ export class ProfileService {
         awarded,
         profile: this.toPublic(fresh),
         limited: grant.limited,
+        dailyProgress: await progressForRun(),
+        xpGained,
       };
     };
 
@@ -365,10 +732,11 @@ export class ProfileService {
    * Row lock on the core player row (all writers take it first), then a plain load with the 1:1 rows.
    * FOR UPDATE cannot sit on the nullable side of the eager LEFT JOINs, so the lock is a separate statement.
    */
-  private async loadLocked(playerRepo: Repository<Player>, id: string): Promise<Player | null> {
+  private async loadLocked(playerRepo: Repository<Player>, id: string, allowKeyShare = false): Promise<Player | null> {
     const mgr: any = playerRepo.manager;
     if (mgr && typeof mgr.transaction === 'function' && typeof mgr.query === 'function') {
-      await mgr.query(`SELECT 1 FROM "player" WHERE "id" = $1 FOR UPDATE`, [id]);
+      const lock = allowKeyShare ? 'FOR NO KEY UPDATE' : 'FOR UPDATE';
+      await mgr.query(`SELECT 1 FROM "player" WHERE "id" = $1 ${lock}`, [id]);
     }
     return playerRepo.findOne({ where: { id }, relations: { tg: true, auth: true, stats: true } });
   }
@@ -385,12 +753,19 @@ export class ProfileService {
   }
 
   private applyMerge(target: Player, guest: Player): number {
+    target.tutorialResolvedAt ??= guest.tutorialResolvedAt;
     const balance = target.coins || 0;
     const incoming = Math.min(Math.max(0, guest.coins || 0), Math.max(0, WALLET_COINS_MAX - balance));
     target.coins = balance + incoming;
     target.best = Math.max(target.best || 0, clamp(Math.floor(Number(guest.best) || 0), 0, RUN_HEIGHT_MAX));
-    target.purchases = mergePurchases(sanitizePurchases(target.purchases), sanitizePurchases(guest.purchases));
+    const purchases = mergePurchases(sanitizePurchases(target.purchases), sanitizePurchases(guest.purchases));
+    for (const key of CONSUMABLE_KEYS) {
+      const stock = consumableStock(target.purchases, key) + consumableStock(guest.purchases, key);
+      if (stock) purchases[key] = stock;
+    }
+    target.purchases = purchases;
     target.campaign = mergeCampaign(target.campaign, guest.campaign);
+    target.encyclopediaMobs = Array.from(new Set([...target.encyclopediaMobs, ...guest.encyclopediaMobs]));
     let top = target.best || 0;
     const best = (target.campaign && target.campaign.best) || {};
     for (const id of Object.keys(best)) top = Math.max(top, best[id] || 0);
@@ -446,14 +821,14 @@ export class ProfileService {
     return botToken;
   }
 
-  async authTelegram(guestToken: string | null, initData: unknown): Promise<TelegramAuthResult> {
+  async authTelegram(guestToken: string | null, initData: unknown, utm?: unknown): Promise<TelegramAuthResult> {
     const verified = parseAndVerifyInitData(initData, this.requireBotToken());
-    return this.completeTelegramAuth(guestToken, verified);
+    return this.completeTelegramAuth(guestToken, verified, utm);
   }
 
   async authTelegramWidget(guestToken: string | null, body: unknown): Promise<TelegramAuthResult> {
     const verified = parseAndVerifyWidgetData(body, this.requireBotToken());
-    return this.completeTelegramAuth(guestToken, verified);
+    return this.completeTelegramAuth(guestToken, verified, (body as Record<string, unknown>).utm);
   }
 
   /** Invalidate the current bearer/cookie value. Logout also drops previousTokenHash so the old value cannot finish a run. */
@@ -480,19 +855,31 @@ export class ProfileService {
   private async completeTelegramAuth(
     guestToken: string | null,
     verified: VerifiedTelegramInitData,
+    utm?: unknown,
   ): Promise<TelegramAuthResult> {
     const repo = this.requireDb();
     const { telegramId } = verified;
     const tokenHash = guestToken ? hashToken(guestToken) : null;
+    // Only the launch parameter verified by Telegram can authorise a reward.
+    const referrerId = registrationReferrer(verified.startParam);
 
     const execute = async (playerRepo: Repository<Player>) => {
+      if (playerRepo.manager.queryRunner?.isTransactionActive) {
+        await playerRepo.manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', ['telegram-auth:' + telegramId]);
+      }
       const foundTg = await playerRepo.findOne({ where: { tg: { telegramId } } });
       const foundGuest = tokenHash
         ? await playerRepo.findOne({ where: { auth: { tokenHash } } })
         : null;
+      const mayAward = !foundTg && referrerId && (!foundGuest || foundGuest.registrationReferrer === referrerId);
+      const mayMerge = foundTg && foundGuest && foundTg.id !== foundGuest.id && !foundGuest.telegramId && !foundGuest.mergedInto;
+      if (this.social && (mayAward || mayMerge)) {
+        await this.social.lock(playerRepo.manager);
+      }
+      const inviter = mayAward ? await playerRepo.findOne({ where: { id: referrerId }, loadEagerRelations: false }) : null;
       const locked = await this.lockByIds(
         playerRepo,
-        [foundTg && foundTg.id, foundGuest && foundGuest.id].filter(Boolean) as string[],
+        [foundTg?.id, foundGuest?.id, inviter?.id, inviter?.mergedInto].filter(Boolean) as string[],
       );
       const existingByTg = (foundTg && locked.get(foundTg.id)) || foundTg || null;
       const candidate = foundGuest && locked.get(foundGuest.id);
@@ -510,9 +897,13 @@ export class ProfileService {
         }
         if (guest && guest.id !== existingByTg.id && !guest.telegramId && !guest.mergedInto) {
           const mergedCoins = this.applyMerge(existingByTg, guest);
+          await this.social?.mergeGuest(playerRepo.manager, guest.id, existingByTg.id);
           this.closeGuest(guest, existingByTg.id);
           const nextToken = this.rotateSession(existingByTg);
           await playerRepo.save(guest);
+          if (this.progressionActive()) {
+            existingByTg.xpTotal = await mergedXpTotal(playerRepo.manager, existingByTg.id);
+          }
           await playerRepo.save(existingByTg);
           return {
             token: nextToken,
@@ -536,15 +927,19 @@ export class ProfileService {
         }
         guest.telegramId = telegramId;
         guest.telegramLinkedAt = new Date();
+        guest.registrationUtm ??= registrationUtm(utm, verified.startParam);
         this.updateTelegram(guest, verified);
         await playerRepo.save(guest);
+        if (inviter) await creditReferral(playerRepo.manager, inviter.id, guest.id);
         return { token: guestToken!, profile: this.publicOf(guest), linked: true, merged: false, login: 'linked' as const, playerId: guest.id, replacedSession: null };
       }
 
       const token = newGuestToken();
       const created = Player.make({ guestTokenHash: hashToken(token), telegramId });
+      created.registrationUtm = registrationUtm(utm, verified.startParam);
       this.updateTelegram(created, verified);
       await playerRepo.save(created);
+      if (inviter && !foundGuest) await creditReferral(playerRepo.manager, inviter.id, created.id);
       return { token, profile: this.publicOf(created), linked: true, merged: false, login: 'created' as const, playerId: created.id, replacedSession: null };
     };
 
@@ -631,6 +1026,10 @@ export class ProfileService {
   private async loadRules(): Promise<PlausRule[]> {
     const now = Date.now();
     if (this.ruleCache && now - this.ruleCache.at < 60_000) return this.ruleCache.rows;
+    return this.ruleLoad ??= this.readRules(now).finally(() => { this.ruleLoad = null; });
+  }
+
+  private async readRules(now: number): Promise<PlausRule[]> {
     if (!this.rules) {
       if (!this.fallbackLogged) { this.fallbackLogged = true; console.error('rules_plausibility missing, conservative fallback'); }
       return plausBuckets();
@@ -668,8 +1067,8 @@ export class ProfileService {
     susRepo: Repository<SuspiciousRun> | undefined,
     startRepo: Repository<RunStart> | undefined,
     playerId: string, runId: string, map: string,
-    height: number, coins: number, bonusCoins: number, rawHero: unknown, rawVer: unknown, finishedAt: Date,
-  ): Promise<number | null> {
+    height: number, coins: number, bonusCoins: number, rawHero: unknown, rawVer: unknown, finishedAt: Date, rules: PlausRule[],
+  ): Promise<{ duration: number; startHeightM: number } | null> {
     const treasures = Math.ceil(Math.max(0, bonusCoins) / 25);
     const hero = Math.max(0, Math.min(5, Math.floor(Number(rawHero) || 0)));
     const ver = String(rawVer || '').slice(0, 16);
@@ -704,25 +1103,28 @@ export class ProfileService {
     };
 
     if (!runId) return reject('NO_RUN_ID', 0);
-    let started: Date | null = null;
+    let start: RunStart | null;
     try {
       if (!startRepo) return reject('NO_RUN_START', 0);
-      const row = await startRepo.findOne({ where: { playerId, runId } });
-      started = row ? row.startedAt : null;
+      start = await startRepo.findOne({ where: { playerId, runId } });
     } catch (err) {
       console.error('run start read failed');
       return reject('NO_RUN_START', 0);
     }
-    if (!started) return reject('NO_RUN_START', 0);
-    const duration = Math.max(0, (finishedAt.getTime() - new Date(started).getTime()) / 1000);
-    const rows = await this.loadRules();
-    const rule = bucketFor(rows, map, duration) || bucketFor(plausBuckets(), map, duration);
+    if (!start?.startedAt) return reject('NO_RUN_START', 0);
+    const duration = Math.max(0, (finishedAt.getTime() - new Date(start.startedAt).getTime()) / 1000);
+    if (start.startingBonusState === 'cancelled') return reject('STARTING_BONUSES_CANCELLED', duration);
+    const startHeightM = start.startHeightM || 0;
+    if (startHeightM && (map !== start.map || height < startHeightM)) {
+      return reject('INVALID_BOOSTED_RUN', duration);
+    }
+    const rule = bucketFor(rules, map, duration) || bucketFor(plausBuckets(), map, duration);
     if (!rule) return reject('NO_RUN_START', duration);
     const reasons: string[] = [];
-    if (height > rule.maxHeightM) reasons.push('height');
+    if (height - startHeightM > rule.maxHeightM) reasons.push('height');
     if (coins > rule.maxCoins) reasons.push('coins');
     if (treasures > rule.maxTreasures || bonusCoins > rule.maxTreasures * 25) reasons.push('treasures');
-    if (!reasons.length) return duration;
-    return reject(reasons.join(','), duration, rule);
+    if (!reasons.length) return { duration, startHeightM };
+    return reject(reasons.join(','), duration, { ...rule, maxHeightM: rule.maxHeightM + startHeightM });
   }
 }

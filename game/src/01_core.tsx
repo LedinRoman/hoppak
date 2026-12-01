@@ -20,6 +20,7 @@ var VIEW_TOPPAD = 0; /* v1.0: game px above the view under the phone/Telegram to
 var VIEW_BOT = 0; /* v0.59: world px hidden at the BOTTOM when play fills the phone width; render-only (sim view stays LH) */
 var VIEW_SHIFT = 0; /* v0.59: render-only look-down offset (0..VIEW_BOT) so a falling hero stays on screen until the sim death line */
 function viewBottom() { return LH - VIEW_BOT; } /* screen y (world px) of the visible bottom edge during play */
+function reviveScreenCenterY() { return (viewY0() - VIEW_TOPPAD + viewY1()) / 2; }
 /* Bottom crop cap: with the hero top on the camera line (LH*0.42) a normal bounce lands at most JUMP_H below the apex
    feet; keep that plus 12 px visible without any look-down. Past it the rest is cropped from the top (max TOP_CROP_MAX),
    then narrow side strips. 346 -> bottom <= 91, top <= 80 world px. */
@@ -35,6 +36,7 @@ var PX_PER_M = 8;
 /* Online and bots. Fixed: the staging slider is gone. */
 var REMOTE_ALPHA = 0.84;
 var PW = 12;
+var NINJA_WALL_WIDTH = 8;
 var PH = 16;
 /* Contact with mobs and their projectiles uses a 10×24 box anchored to the feet.
    PW×PH still controls wrapping, landing, and the sprite anchor. */
@@ -43,6 +45,12 @@ var HURT_PAD_X = 1;
 var HURT_H = 24;
 var GRAVITY = 0.19;
 var JUMP_V = -5.55;
+var KNIGHT_RAM_V = JUMP_V * 1.42;
+var SECOND_LIFE_KEY = "item:second-life", SECOND_LIFE_PRICE = 250;
+var START_BOOST_KEY = "item:start-boost", START_BOOST_PRICE = 200, START_BOOST_HEIGHT = 500;
+var COOLANT_KEY = "item:coolant", COOLANT_PRICE = 150;
+var START_BOOST_FLIGHT_TICKS = 200, START_BOOST_LAND_TICKS = 5;
+var SECOND_LIFE_WINDUP = 25, SECOND_LIFE_ANIM = SECOND_LIFE_WINDUP + 22; /* Half a second before takeoff at 50 Hz. */
 var BUBBLE_LIFT_TICKS = 35, BUBBLE_LIFT_SPEED = 2.8;
 var PLAYER_FREEZE_TICKS = 75, PLAYER_FROST_GROW = 7, PLAYER_FROST_THAW = 10;
 var PLAYER_STATE_BUBBLE_LIFT = 32768;
@@ -53,6 +61,7 @@ var MAX_VX = 2.7;
 var ACCEL = 0.16;
 var TURN_ACCEL = 0.24;
 var AIR_FRIC = 0.91;
+var NINJA_WALL_KICK_MUL = 1.15;
 var WIND_HALF_H = 48;
 var WIND_MIN_GAP = 600;
 var WIND_PUSH = 0.1275;
@@ -77,6 +86,8 @@ var STEP = 1 / 50; /* slowed in v0.1.1, keep */
 var ROW_SEP = 28; /* min vertical distance between platform rows */
 var GAP_CAP = Math.floor(JUMP_H - 6); /* hard max gap, ~75 px: still one-jump reachable */
 var X_SEP = 10; /* min horizontal gap between platforms of one row */
+var BALANCED_WORLD_GEN = "1.0.5";
+var WORLD_GEN = "1.0.6";
 var INK = "#0c0818";
 
 var C: any = {
@@ -112,6 +123,14 @@ function buildSha() {
   try { if (typeof HOP_BUILD_SHA !== "undefined" && HOP_BUILD_SHA) return String(HOP_BUILD_SHA); } catch (_e) {}
   return "";
 }
+
+function buildClientVersion() {
+  if (typeof HOP_BUILD_LABEL === "undefined" || !HOP_BUILD_LABEL) return "";
+  var label = buildLabel();
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,15}$/.test(label)) return "";
+  var sha = buildSha().slice(0, 7).toLowerCase();
+  return /^[0-9a-f]{7}$/.test(sha) && label.length + 1 + sha.length <= 16 ? label + "+" + sha : label;
+}
 function buildVersionText() {
   var sha = buildSha();
   return sha ? (buildLabel() + " · " + sha) : buildLabel();
@@ -123,11 +142,11 @@ var ROBOT_OLD_DOME = false;
 /* Heroes: look + ability. Each ability has its own TYPE (no repeats) and its own CHARGE:
    charge: time (ticks, 50/s) | coins (coins picked) | height (metres climbed) | kills (mobs stomped) */
 var CHARS: any[] = [
-  { id: "pilot", get name() { return t('hero.pilot.name'); }, hood: "#2c3a5c", price: 0, ab: "dash", get abName() { return t('hero.pilot.ability'); }, get type() { return t('hero.pilot.type'); }, get abDesc() { return [t('hero.pilot.description1'), t('hero.pilot.description2')]; }, charge: "time", need: 400 },
+  { id: "pilot", get name() { return t('hero.pilot.name'); }, hood: "#2c3a5c", price: 0, ab: "dash", get abName() { return t('hero.pilot.ability'); }, get type() { return t('hero.pilot.type'); }, get abDesc() { return [t('hero.pilot.description1'), t('hero.pilot.description2')]; }, charge: "time", need: 4 / STEP },
   { id: "pirate", get name() { return t('hero.pirate.name'); }, hood: "#a8282c", price: 150, ab: "hook", get abName() { return t('hero.pirate.ability'); }, get type() { return t('hero.pirate.type'); }, get abDesc() { return [t('hero.pirate.hook_mob'), t('hero.pirate.hook_platform')]; }, charge: "time", need: 500 },
-  { id: "ninja", get name() { return t('hero.ninja.name'); }, hood: "#26305a", price: 200, ab: "wall", get abName() { return t('hero.ninja.ability'); }, get type() { return t('hero.ninja.type'); }, get abDesc() { return [t('hero.ninja.description1'), t('hero.ninja.description2')]; }, charge: "time", need: 500 },
+  { id: "ninja", get name() { return t('hero.ninja.name'); }, hood: "#26305a", price: 200, ab: "wall", get abName() { return t('hero.ninja.ability'); }, get type() { return t('hero.ninja.type'); }, get abDesc() { return [t('hero.ninja.description1'), t('hero.ninja.description2')]; }, charge: "time", need: 400 },
   { id: "robot", get name() { return t('hero.robot.name'); }, hood: "#d8dce8", price: 240, ab: ROBOT_OLD_DOME ? "dome" : "shield", get abName() { return t('hero.robot.shield_name'); }, get type() { return t('hero.robot.type'); }, get abDesc() { return [t('hero.robot.shield_hit'), t('hero.robot.shield_fall')]; }, charge: "height", need: 200 },
-  { id: "mage", get name() { return t('hero.mage.name'); }, hood: "#7a3ac8", price: 280, ab: "tele", get abName() { return t('hero.mage.ability'); }, get type() { return t('hero.mage.type'); }, get abDesc() { return [t('hero.mage.description1'), t('hero.mage.description2')]; }, charge: "coins", need: 5 },
+  { id: "mage", get name() { return t('hero.mage.name'); }, hood: "#7a3ac8", price: 280, ab: "tele", get abName() { return t('hero.mage.ability'); }, get type() { return t('hero.mage.type'); }, get abDesc() { return [t('hero.mage.description1'), t('hero.mage.description2')]; }, charge: "coins", need: 6 },
   { id: "knight", get name() { return t('hero.knight.name'); }, hood: "#c02a2a", price: 320, ab: "pound", get abName() { return t('hero.knight.ability'); }, get type() { return t('hero.knight.type'); }, get abDesc() { return [t('hero.knight.dive_charges', { n: this.charges }), t('hero.knight.description2')]; }, charge: "kills", need: 1, charges: 2 }
 ];
 /* Hero sprite sheets (made by /workspace/jumper/sprites_tool: make_sheet.py + unify.py).
@@ -540,37 +559,40 @@ var PUFFER_CYCLE = 170, PUFFER_INFLATE = 110, PUFFER_RELEASE = 155;
 var WHIRL_CORE = 6, WHIRL_RANGE = 36;
 var COMET_WARN_TICKS = 20, COMET_TRAVEL_TICKS = 80;
 
+/* X11 Fixed 6x10, public domain bitmap glyphs. Adapted to the game cell. */
 var FONT: any = {
-  "0": [14, 17, 19, 21, 25, 17, 14], "1": [4, 12, 4, 4, 4, 4, 14], "2": [14, 17, 1, 2, 4, 8, 31],
-  "3": [14, 17, 1, 6, 1, 17, 14], "4": [2, 6, 10, 18, 31, 2, 2], "5": [31, 16, 30, 1, 1, 17, 14],
-  "6": [14, 16, 16, 30, 17, 17, 14], "7": [31, 1, 2, 4, 8, 8, 8], "8": [14, 17, 17, 14, 17, 17, 14],
-  "9": [14, 17, 17, 15, 1, 1, 14],
-  "A": [14, 17, 17, 31, 17, 17, 17], "B": [30, 17, 17, 30, 17, 17, 30], "C": [14, 17, 16, 16, 16, 17, 14],
-  "D": [30, 17, 17, 17, 17, 17, 30], "E": [31, 16, 16, 30, 16, 16, 31], "F": [31, 16, 16, 30, 16, 16, 16],
-  "G": [14, 17, 16, 23, 17, 17, 14], "H": [17, 17, 17, 31, 17, 17, 17], "I": [14, 4, 4, 4, 4, 4, 14],
-  "J": [7, 2, 2, 2, 18, 18, 12], "K": [17, 18, 20, 24, 20, 18, 17], "L": [16, 16, 16, 16, 16, 16, 31],
-  "M": [17, 27, 21, 21, 17, 17, 17], "N": [17, 25, 21, 19, 17, 17, 17], "O": [14, 17, 17, 17, 17, 17, 14],
-  "P": [30, 17, 17, 30, 16, 16, 16], "Q": [14, 17, 17, 17, 21, 18, 13], "R": [30, 17, 17, 30, 20, 18, 17],
+  "A": [4, 10, 17, 17, 31, 17, 17], "B": [30, 9, 9, 14, 9, 9, 30], "C": [14, 17, 16, 16, 16, 17, 14],
+  "D": [30, 9, 9, 9, 9, 9, 30], "E": [31, 16, 16, 30, 16, 16, 31], "F": [31, 16, 16, 30, 16, 16, 16],
+  "G": [14, 17, 16, 16, 19, 17, 14], "H": [17, 17, 17, 31, 17, 17, 17], "I": [14, 4, 4, 4, 4, 4, 14],
+  "J": [7, 2, 2, 2, 2, 18, 12], "K": [17, 18, 20, 24, 20, 18, 17], "L": [16, 16, 16, 16, 16, 16, 31],
+  "M": [17, 17, 27, 21, 17, 17, 17], "N": [17, 17, 25, 21, 19, 17, 17], "O": [14, 17, 17, 17, 17, 17, 14],
+  "P": [30, 17, 17, 30, 16, 16, 16], "Q": [14, 17, 17, 17, 21, 14, 1], "R": [30, 17, 17, 30, 20, 18, 17],
   "S": [14, 17, 16, 14, 1, 17, 14], "T": [31, 4, 4, 4, 4, 4, 4], "U": [17, 17, 17, 17, 17, 17, 14],
-  "V": [17, 17, 17, 17, 17, 10, 4], "W": [17, 17, 17, 21, 21, 27, 17], "X": [17, 17, 10, 4, 10, 17, 17],
-  "Y": [17, 17, 10, 4, 4, 4, 4], "Z": [31, 1, 2, 4, 8, 16, 31],
-  " ": [0, 0, 0, 0, 0, 0, 0], ".": [0, 0, 0, 0, 0, 12, 12],
-  ":": [0, 12, 12, 0, 12, 12, 0], ",": [0, 0, 0, 0, 12, 4, 8], "-": [0, 0, 0, 14, 0, 0, 0],
-  "+": [0, 4, 4, 31, 4, 4, 0], "?": [14, 17, 1, 2, 4, 0, 4], "!": [4, 4, 4, 4, 4, 0, 4],
-  "<": [1, 2, 4, 8, 4, 2, 1], ">": [16, 8, 4, 2, 4, 8, 16], "/": [1, 1, 2, 4, 8, 16, 16], "(": [2, 4, 8, 8, 8, 4, 2], ")": [8, 4, 2, 2, 2, 4, 8],
-  "А": [14, 17, 17, 31, 17, 17, 17], "Б": [30, 16, 16, 30, 17, 17, 30], "В": [30, 17, 17, 30, 17, 17, 30],
-  "Г": [31, 16, 16, 16, 16, 16, 16], "Д": [15, 9, 9, 9, 9, 31, 17], "Е": [31, 16, 16, 30, 16, 16, 31],
-  "Ё": [10, 31, 16, 30, 16, 16, 31], "Ж": [21, 21, 14, 4, 14, 21, 21], "З": [14, 17, 1, 6, 1, 17, 14],
-  "И": [17, 17, 19, 21, 25, 17, 17], "Й": [10, 17, 19, 21, 25, 17, 17], "К": [17, 18, 20, 24, 20, 18, 17],
-  "Л": [7, 9, 9, 9, 9, 9, 17], "М": [17, 27, 21, 21, 17, 17, 17], "Н": [17, 17, 17, 31, 17, 17, 17],
-  "О": [14, 17, 17, 17, 17, 17, 14], "П": [31, 17, 17, 17, 17, 17, 17], "Р": [30, 17, 17, 30, 16, 16, 16],
-  "С": [14, 17, 16, 16, 16, 17, 14], "Т": [31, 4, 4, 4, 4, 4, 4], "У": [17, 17, 17, 15, 1, 17, 14],
-  "Ф": [4, 14, 21, 21, 14, 4, 4], "Х": [17, 17, 10, 4, 10, 17, 17], "Ц": [17, 17, 17, 17, 17, 31, 1],
-  "Ч": [17, 17, 17, 15, 1, 1, 1], "Ш": [17, 17, 17, 21, 21, 21, 31], "Щ": [21, 21, 21, 21, 21, 31, 3],
-  "Ъ": [24, 8, 14, 9, 9, 9, 14], "Ы": [17, 17, 17, 29, 19, 19, 29], "Ь": [16, 16, 16, 30, 17, 17, 30],
-  "Э": [14, 17, 1, 7, 1, 17, 14], "Ю": [23, 21, 21, 27, 21, 21, 23], "Я": [15, 17, 17, 15, 5, 9, 17],
-  "%": [25, 21, 2, 4, 8, 21, 19], "●": [0, 14, 31, 31, 31, 14, 0], "→": [0, 4, 2, 31, 2, 4, 0], "←": [0, 4, 8, 31, 8, 4, 0],
-  "✓": [0, 1, 2, 18, 8, 4, 0], "▶": [16, 24, 28, 30, 28, 24, 16], "↑": [4, 14, 21, 4, 4, 4, 4], "·": [0, 0, 0, 12, 12, 0, 0], "▼": [0, 0, 31, 14, 4, 0, 0]
+  "V": [17, 17, 17, 10, 10, 10, 4], "W": [17, 17, 17, 21, 21, 27, 17], "X": [17, 17, 10, 4, 10, 17, 17],
+  "Y": [17, 17, 10, 4, 4, 4, 4], "Z": [31, 1, 2, 4, 8, 16, 31], "А": [4, 10, 17, 17, 31, 17, 17],
+  "Б": [30, 16, 16, 30, 17, 17, 30], "В": [30, 17, 17, 30, 17, 17, 30], "Г": [31, 16, 16, 16, 16, 16, 16],
+  "Д": [3, 5, 5, 9, 9, 31, 17], "Е": [31, 16, 16, 30, 16, 16, 31], "Ё": [10, 31, 16, 30, 16, 16, 31],
+  "Ж": [21, 21, 21, 14, 21, 21, 21], "З": [14, 17, 1, 6, 1, 17, 14], "И": [17, 17, 19, 21, 25, 17, 17],
+  "Й": [10, 4, 17, 19, 21, 25, 17], "К": [17, 18, 20, 24, 20, 18, 17], "Л": [7, 9, 9, 9, 9, 9, 17],
+  "М": [17, 17, 27, 21, 17, 17, 17], "Н": [17, 17, 17, 31, 17, 17, 17], "О": [14, 17, 17, 17, 17, 17, 14],
+  "П": [31, 17, 17, 17, 17, 17, 17], "Р": [30, 17, 17, 30, 16, 16, 16], "С": [14, 17, 16, 16, 16, 17, 14],
+  "Т": [31, 4, 4, 4, 4, 4, 4], "У": [17, 17, 17, 10, 4, 8, 16], "Ф": [4, 14, 21, 21, 21, 14, 4],
+  "Х": [17, 17, 10, 4, 10, 17, 17], "Ц": [18, 18, 18, 18, 18, 31, 1], "Ч": [17, 17, 17, 15, 1, 1, 1],
+  "Ш": [21, 21, 21, 21, 21, 21, 31], "Щ": [21, 21, 21, 21, 21, 31, 1], "Ъ": [24, 8, 8, 14, 9, 9, 14],
+  "Ы": [17, 17, 17, 29, 19, 19, 29], "Ь": [8, 8, 8, 14, 9, 9, 14], "Э": [14, 17, 1, 7, 1, 17, 14],
+  "Ю": [18, 21, 21, 29, 21, 21, 18], "Я": [15, 17, 17, 15, 5, 9, 17], "0": [4, 10, 17, 17, 17, 10, 4],
+  "1": [4, 12, 20, 4, 4, 4, 31], "2": [14, 17, 1, 6, 8, 16, 31], "3": [31, 1, 2, 6, 1, 17, 14],
+  "4": [2, 6, 10, 18, 31, 2, 2], "5": [31, 16, 22, 25, 1, 17, 14], "6": [6, 8, 16, 22, 25, 17, 14],
+  "7": [31, 1, 2, 2, 4, 8, 8], "8": [14, 17, 17, 14, 17, 17, 14], "9": [14, 17, 19, 13, 1, 2, 12],
+  " ": [0, 0, 0, 0, 0, 0, 0], ".": [0, 0, 0, 0, 0, 4, 14], ":": [0, 4, 14, 4, 0, 4, 14],
+  ",": [0, 0, 0, 0, 6, 4, 8], "-": [0, 0, 0, 31, 0, 0, 0], "+": [0, 4, 4, 31, 4, 4, 0],
+  "?": [14, 17, 2, 4, 4, 0, 4], "!": [4, 4, 4, 4, 4, 0, 4], "<": [1, 2, 4, 8, 4, 2, 1],
+  ">": [8, 4, 2, 1, 2, 4, 8], "/": [1, 1, 2, 4, 8, 16, 16], "(": [2, 4, 8, 8, 8, 4, 2],
+  ")": [8, 4, 2, 2, 2, 4, 8], "%": [9, 21, 10, 4, 10, 21, 18], "·": [0, 0, 0, 4, 0, 0, 0],
+  "…": [0, 0, 0, 0, 0, 21, 0], "—": [0, 0, 0, 31, 0, 0, 0], "−": [0, 0, 0, 31, 0, 0, 0],
+  "●": [0, 14, 31, 31, 31, 14, 0], "→": [0, 4, 2, 31, 2, 4, 0], "←": [0, 4, 8, 31, 8, 4, 0],
+  "✓": [0, 1, 2, 18, 8, 4, 0], "▶": [16, 24, 28, 30, 28, 24, 16], "↑": [4, 14, 21, 4, 4, 4, 4],
+  "▼": [0, 0, 31, 14, 4, 0, 0]
 };
 
 
@@ -645,8 +667,6 @@ function loadSave() {
   /* Earlier saves wrote the old default even without an explicit choice. */
   if (!(s.abilityGestureChosen === true && s.abilityGesture === "doubleTap")) s.abilityGesture = "swipe";
   if (!s.seen || typeof s.seen !== "object") s.seen = {};
-  if (!s.ency || typeof s.ency !== "object") s.ency = {};
-  if (!s.ency.mobs || typeof s.ency.mobs !== "object") s.ency.mobs = {};
   vibOn = !!s.vib;
   /* One slider. Old music and sfx volumes become the louder of the two. */
   if (typeof s.vol !== "number") {
@@ -676,8 +696,9 @@ function writeSave(s: any) {
 var audioCtx: any = null, sfxOn = true, vibOn = true, sfxVol = 0.8, musicOn = true, musicVol = 0.55;
 var masterVol = 0.8, audioOn = true;
 var audioUnlocked = false, audioExt = "";
-/* Relative loudness. Jump and the results tick fire constantly, so they stay quieter than a coin. */
-var SFX_GAIN: any = { jump: 0.32, coin: 0.7, bonus: 0.75, shield: 0.7, death: 0.8, warn: 0.5, deny: 0.48, tick: 0.22, hit: 0.6 };
+var AUDIO_OUTPUT_GAIN = 0.8;
+/* Targets before the master slider. Balance decoded MP3 and Ogg to the same level. */
+var SFX_PEAK: Record<string, number> = { jump: 0.11, coin: 0.13, bonus: 0.16, shield: 0.17, death: 0.19, warn: 0.14, deny: 0.10, tick: 0.07, hit: 0.15 };
 /* Track id -> files. Add a row here, then a row in MUSIC_CUES, to bring in another loop. */
 var MUSIC_TRACKS: any = {
   hush: { ogg: "audio/hush.ogg", mp3: "audio/hush.mp3" }
@@ -692,6 +713,7 @@ var musicBuf: any = {}, musicLoading: any = {};
 var audioProbe: any = { sfxToMaster: false, musicToMaster: false };
 
 var sfxBuf: any = {}, sfxLoading: any = {}, sfxLive: any[] = [];
+var sfxGain: Record<string, number> = {};
 var sfxStat: any = { calls: {}, sources: {} };
 var SFX_CAP = 6;
 function ensureCtx() {
@@ -711,14 +733,14 @@ function ensureMaster() {
   if (!ctx) return null;
   if (!masterGain) {
     masterGain = ctx.createGain();
-    masterGain.gain.value = audioOn ? masterVol : 0;
+    masterGain.gain.value = audioOn ? masterVol * AUDIO_OUTPUT_GAIN : 0;
     masterGain.connect(ctx.destination);
   }
   return masterGain;
 }
 function applyMaster() {
   var g = ensureMaster();
-  if (g) g.gain.value = audioOn ? masterVol : 0;
+  if (g) g.gain.value = audioOn ? masterVol * AUDIO_OUTPUT_GAIN : 0;
 }
 function ensureMusicGain() {
   var m = ensureMaster();
@@ -726,8 +748,15 @@ function ensureMusicGain() {
   if (!ctx || !m) return null;
   if (!musicGain) {
     musicGain = ctx.createGain();
-    musicGain.gain.value = 1;
-    musicGain.connect(m);
+    musicGain.gain.value = 0.85;
+    var compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.value = -18;
+    compressor.knee.value = 12;
+    compressor.ratio.value = 2.5;
+    compressor.attack.value = 0.02;
+    compressor.release.value = 0.25;
+    musicGain.connect(compressor);
+    compressor.connect(m);
     audioProbe.musicToMaster = true;
   }
   return musicGain;
@@ -741,6 +770,12 @@ function loadSfx(kind: string) {
     if (!r.ok) throw 0;
     return r.arrayBuffer();
   }).then(function (b: any) { return ctx.decodeAudioData(b); }).then(function (buf: any) {
+    var peak = 0;
+    for (var channel = 0; channel < buf.numberOfChannels; channel++) {
+      var samples = buf.getChannelData(channel);
+      for (var i = 0; i < samples.length; i++) peak = Math.max(peak, Math.abs(samples[i]));
+    }
+    sfxGain[kind] = peak ? Math.min(2, (SFX_PEAK[kind] ?? 0.13) / peak) : 0;
     sfxBuf[kind] = buf;
     sfxLoading[kind] = 0;
   }).catch(function () { sfxLoading[kind] = 0; });
@@ -810,6 +845,7 @@ function hopSfx(kind: string) {
   /* A fresh buffer source per play. iOS will not reliably rewind one HTMLAudioElement. */
   var now = ctx.currentTime, i;
   for (i = sfxLive.length - 1; i >= 0; i--) if (sfxLive[i].until <= now) sfxLive.splice(i, 1);
+  if (kind === "jump" && sfxLive.some(function (sound) { return sound.kind === "jump"; })) return;
   if (sfxLive.length >= SFX_CAP) {
     if (kind !== "jump") return;
     var idx = 0;
@@ -821,7 +857,7 @@ function hopSfx(kind: string) {
     var node = ctx.createBufferSource();
     var g = ctx.createGain();
     node.buffer = buf;
-    var vol = clamp(SFX_GAIN[kind] != null ? SFX_GAIN[kind] : 0.5, 0, 1);
+    var vol = sfxGain[kind];
     g.gain.setValueAtTime(Math.max(0.0001, vol), now);
     node.connect(g); g.connect(ensureMaster() || ctx.destination);
     if (masterGain) audioProbe.sfxToMaster = true;
@@ -831,7 +867,7 @@ function hopSfx(kind: string) {
   } catch (_e2) { beepFallback(kind); }
 }
 function beepFallback(kind: string) {
-  if (kind === "jump") beep(200, 0.045, 0.045, "sine", 40);
+  if (kind === "jump") beep(200, 0.045, 0.085, "sine", 40);
   else if (kind === "coin") { beep(880, 0.04, 0.05, "square"); beep(1170, 0.06, 0.04, "square"); }
   else if (kind === "bonus" || kind === "shield") beep(520, 0.06, 0.06, "triangle", 200);
   else if (kind === "hit") beep(140, 0.1, 0.08, "sawtooth", -80);
@@ -924,21 +960,112 @@ var FIRST_TOAST: any = {
 };
 
 
-/* Uppercase, then drop any glyph the font does not have. Never substitute '?'. */
+function localizedTextEnabled() {
+  var locale = typeof gameLanguage === "function" ? gameLanguage() : "en";
+  return locale !== "en" && locale !== "ru";
+}
+var localeFontFiles: Record<string, string> = { ar: "arabic", fa: "arabic", hi: "devanagari", th: "thai", zh: "chinese", ja: "japanese", ko: "korean" };
+var loadingLocaleFonts = new Set<string>();
+var localizedMeasure: Ctx | null = null;
+var localizedWidths = new Map<string, number>();
+var localizedSegmenters = new Map<string, any>();
+
+function localeFontFile() { return localeFontFiles[gameLanguage()] || "european"; }
+function localeFont(size: number) {
+  return "600 " + size + "px Hoppak-" + localeFontFile() + ", system-ui, sans-serif";
+}
+function loadLocaleFont() {
+  if (typeof FontFace === "undefined" || !document.fonts) return;
+  var family = localeFontFile();
+  if (loadingLocaleFonts.has(family)) return;
+  loadingLocaleFonts.add(family);
+  var face = new FontFace("Hoppak-" + family, "url(ui/fonts/" + family + ".woff2)", { weight: "600" });
+  face.load().then(function (font) {
+    document.fonts.add(font);
+    localizedWidths.clear();
+  }).catch(function () { loadingLocaleFonts.delete(family); });
+}
+function localizedWidth(s: string, size: number) {
+  if (!localizedMeasure) localizedMeasure = document.createElement("canvas").getContext("2d");
+  if (!localizedMeasure) return s.length * size;
+  var font = localeFont(size), key = gameLanguage() + "\n" + font + "\n" + s;
+  var saved = localizedWidths.get(key);
+  if (saved !== undefined) return saved;
+  localizedMeasure.font = font;
+  localizedMeasure.direction = gameDirection();
+  var width = localizedMeasure.measureText(s).width;
+  if (localizedWidths.size >= 1600) localizedWidths.clear();
+  localizedWidths.set(key, width);
+  return width;
+}
+function drawLocalized(ctx: Ctx, s: string, x: number, y: number, color: string, size: number, align?: string, maxW?: number, outline?: string) {
+  var width = localizedWidth(s, size);
+  if (maxW !== undefined && maxW <= 0) return 0;
+  ctx.save();
+  ctx.font = localeFont(size);
+  ctx.direction = gameDirection();
+  ctx.textAlign = align === "right" || align === "center" ? align : "left";
+  ctx.textBaseline = "middle";
+  var limit = maxW === undefined ? Math.max(1, width + 1) : maxW;
+  var center = y + size * 0.43;
+  if (outline) {
+    ctx.strokeStyle = outline;
+    ctx.lineJoin = "round";
+    ctx.lineWidth = Math.max(1, size / 5);
+    ctx.strokeText(s, x, center, limit);
+  }
+  ctx.fillStyle = color;
+  ctx.fillText(s, x, center, limit);
+  ctx.restore();
+  return Math.min(width, limit);
+}
+function localizedSegments(s: string, granularity: "word" | "grapheme") {
+  var Segmenter = (Intl as any).Segmenter;
+  if (!Segmenter) return granularity === "word" ? s.split(/(\s+)/) : Array.from(s);
+  var key = gameLanguage() + ":" + granularity;
+  var segmenter = localizedSegmenters.get(key);
+  if (!segmenter) {
+    segmenter = new Segmenter(gameLanguage(), { granularity: granularity });
+    localizedSegmenters.set(key, segmenter);
+  }
+  return Array.from(segmenter.segment(s), (part: any) => part.segment as string);
+}
+function localizedLines(s: string, maxW: number, measure: (s: string) => number, breakLongWords = true) {
+  if (measure(s) <= maxW) return [s];
+  var lines: string[] = [], line = "";
+  function add(part: string) {
+    if (line && measure((line + part).trimEnd()) > maxW) {
+      lines.push(line.trimEnd());
+      line = "";
+    }
+    line += line ? part : part.trimStart();
+  }
+  for (var word of localizedSegments(s, "word")) {
+    if (!breakLongWords || measure(word) <= maxW) add(word);
+    else for (var letter of localizedSegments(word, "grapheme")) add(letter);
+  }
+  if (line) lines.push(line.trimEnd());
+  return lines.length ? lines : [s];
+}
+
+/* Use the original bitmap alphabet for the two legacy locales. */
 function drawableChars(s: string) {
+  if (localizedTextEnabled()) return String(s);
   s = String(s).toUpperCase();
   var out = "";
   for (var i = 0; i < s.length; i++) if (FONT[s[i]]) out += s[i];
   return out;
 }
 function textWidth(s: string, sc: number) {
+  if (localizedTextEnabled()) return localizedWidth(String(s), 9 * sc);
   var n = drawableChars(s).length;
   return n ? n * 6 * sc : 0;
 }
-function drawText(ctx: Ctx, s: string, x: number, y: number, color: string, sc?: number, align?: string) {
+function drawText(ctx: Ctx, s: string, x: number, y: number, color: string, sc?: number, align?: string, maxW?: number) {
   var k = sc || 1;
+  if (localizedTextEnabled()) return drawLocalized(ctx, String(s), x, y, color, 9 * k, align, maxW);
   s = drawableChars(s);
-  var w = s.length ? textWidth(s, k) - k : 0;
+  var w = s.length ? (s.length * 6 - 1) * k : 0;
   var xx = Math.round(align === "center" ? x - w / 2 : align === "right" ? x - w : x);
   y = Math.round(y);
   ctx.fillStyle = color;
@@ -949,37 +1076,56 @@ function drawText(ctx: Ctx, s: string, x: number, y: number, color: string, sc?:
   }
   return w;
 }
-/* 3×5 caps for tight UI labels (tab bar, grid). Pitch 4, no word-wrap needed at 32px tabs. */
+/* X11 Fixed 4x6, public domain bitmap glyphs. Adapted to the game cell. */
 var TINY: any = {
-  "А": [2,5,7,5,5], "Б": [6,4,6,5,6], "В": [6,5,6,5,6], "Г": [7,4,4,4,4], "Д": [3,5,5,5,7],
-  "Е": [7,4,6,4,7], "Ё": [5,7,4,6,7], "Ж": [5,7,2,7,5], "З": [6,1,2,1,6], "И": [5,7,7,5,5],
-  "Й": [2,5,7,5,5], "К": [5,6,4,6,5], "Л": [3,5,5,5,5], "М": [5,7,5,5,5], "Н": [5,5,7,5,5],
-  "О": [2,5,5,5,2], "П": [7,5,5,5,5], "Р": [6,5,6,4,4], "С": [3,4,4,4,3], "Т": [7,2,2,2,2],
-  "У": [5,5,5,1,6], "Ф": [2,7,2,2,2], "Х": [5,2,2,2,5], "Ц": [5,5,5,5,7], "Ч": [5,5,3,1,1],
-  "Ш": [5,5,7,5,7], "Щ": [5,5,7,7,1], "Ъ": [6,2,6,2,6], "Ы": [5,5,7,5,7], "Ь": [4,4,6,5,6],
-  "Э": [7,1,3,1,7], "Ю": [5,7,7,5,5], "Я": [3,5,3,6,5],
-  "A": [2,5,7,5,5], "B": [6,5,6,5,6], "C": [3,4,4,4,3], "D": [6,5,5,5,6],
-  "E": [7,4,6,4,7], "F": [7,4,6,4,4], "G": [3,4,5,5,3], "H": [5,5,7,5,5],
-  "I": [7,2,2,2,7], "J": [1,1,1,5,2], "K": [5,6,4,6,5], "L": [4,4,4,4,7],
-  "M": [5,7,5,5,5], "N": [5,6,5,5,5], "O": [2,5,5,5,2], "P": [6,5,6,4,4],
-  "Q": [2,5,5,6,3], "R": [6,5,6,6,5], "S": [3,4,2,1,6], "T": [7,2,2,2,2],
-  "U": [5,5,5,5,2], "V": [5,5,5,5,2], "W": [5,5,5,7,5], "X": [5,2,2,2,5],
-  "Y": [5,5,2,2,2], "Z": [7,1,2,4,7],
-  " ": [0,0,0,0,0], "·": [0,0,2,0,0], "-": [0,0,7,0,0], ".": [0,0,0,2,2], "/": [1,1,2,4,4],
-  "0": [7,5,5,5,7], "1": [2,6,2,2,7], "2": [6,1,2,4,7], "3": [6,1,6,1,6], "4": [5,5,7,1,1],
-  "5": [7,4,6,1,6], "6": [3,4,6,5,2], "7": [7,1,2,2,2], "8": [2,5,2,5,2], "9": [2,5,3,1,6]
+  "A": [4, 10, 14, 10, 10], "B": [12, 10, 12, 10, 12], "C": [4, 10, 8, 10, 4],
+  "D": [12, 10, 10, 10, 12], "E": [14, 8, 12, 8, 14], "F": [14, 8, 12, 8, 8],
+  "G": [6, 8, 10, 10, 6], "H": [10, 10, 14, 10, 10], "I": [14, 4, 4, 4, 14],
+  "J": [2, 2, 2, 10, 4], "K": [10, 10, 12, 10, 10], "L": [8, 8, 8, 8, 14],
+  "M": [10, 14, 14, 10, 10], "N": [2, 10, 14, 10, 8], "O": [4, 10, 10, 10, 4],
+  "P": [12, 10, 12, 8, 8], "Q": [4, 10, 10, 4, 2], "R": [12, 10, 12, 10, 10],
+  "S": [6, 8, 4, 2, 12], "T": [14, 4, 4, 4, 4], "U": [10, 10, 10, 10, 14],
+  "V": [10, 10, 10, 14, 4], "W": [10, 10, 14, 14, 10], "X": [10, 10, 4, 10, 10],
+  "Y": [10, 10, 4, 4, 4], "Z": [14, 2, 4, 8, 14], "А": [4, 10, 14, 10, 10],
+  "Б": [14, 8, 12, 10, 12], "В": [12, 10, 12, 10, 12], "Г": [14, 8, 8, 8, 8],
+  "Д": [14, 6, 10, 14, 10], "Е": [14, 8, 12, 8, 14], "Ё": [10, 14, 12, 8, 14],
+  "Ж": [10, 14, 4, 14, 10], "З": [12, 2, 4, 2, 12], "И": [8, 10, 14, 10, 2],
+  "Й": [6, 10, 14, 10, 2], "К": [10, 10, 12, 10, 10], "Л": [6, 10, 10, 10, 10],
+  "М": [10, 14, 10, 10, 10], "Н": [10, 10, 14, 10, 10], "О": [4, 10, 10, 10, 4],
+  "П": [14, 10, 10, 10, 10], "Р": [12, 10, 12, 8, 8], "С": [4, 10, 8, 10, 4],
+  "Т": [14, 4, 4, 4, 4], "У": [10, 10, 10, 4, 8], "Ф": [4, 14, 10, 14, 4],
+  "Х": [10, 10, 4, 10, 10], "Ц": [10, 10, 10, 10, 14], "Ч": [10, 10, 6, 2, 2],
+  "Ш": [10, 10, 14, 14, 14], "Щ": [10, 14, 14, 15, 1], "Ъ": [12, 4, 6, 5, 6],
+  "Ы": [9, 9, 13, 11, 13], "Ь": [8, 8, 12, 10, 12], "Э": [12, 2, 6, 2, 12],
+  "Ю": [10, 13, 13, 13, 10], "Я": [6, 10, 6, 10, 10], "0": [4, 10, 14, 10, 4],
+  "1": [4, 12, 4, 4, 14], "2": [4, 10, 2, 4, 14], "3": [14, 2, 4, 2, 12],
+  "4": [10, 10, 14, 2, 2], "5": [14, 8, 12, 2, 12], "6": [6, 8, 12, 10, 4],
+  "7": [14, 2, 4, 8, 8], "8": [6, 10, 4, 10, 12], "9": [4, 10, 6, 2, 12],
+  " ": [0, 0, 0, 0, 0], ".": [0, 0, 0, 0, 4], ":": [0, 4, 0, 0, 4],
+  ",": [0, 0, 0, 4, 8], "-": [0, 0, 14, 0, 0], "+": [4, 4, 14, 4, 4],
+  "?": [12, 2, 4, 0, 4], "!": [4, 4, 4, 0, 4], "/": [2, 2, 4, 8, 8],
+  "(": [2, 4, 4, 4, 4], ")": [8, 4, 4, 4, 4], "%": [8, 2, 4, 8, 2],
+  "·": [0, 0, 4, 0, 0], "—": [0, 0, 15, 0, 0], "−": [0, 0, 14, 0, 0]
 };
 function tinyChars(s: string) {
+  if (localizedTextEnabled()) return String(s);
   s = String(s).toUpperCase();
   var out = "";
   for (var i = 0; i < s.length; i++) if (TINY[s[i]]) out += s[i];
   return out;
 }
 function tinyWidth(s: string) {
-  var n = tinyChars(s).length;
-  return n ? n * 4 - 1 : 0;
+  if (localizedTextEnabled()) return localizedWidth(String(s), 6.5);
+  s = tinyChars(s);
+  var width = 0;
+  for (var i = 0; i < s.length; i++) width += TINY_ADVANCE[s[i]];
+  return Math.max(0, width - 1);
 }
-function drawTiny(ctx: Ctx, s: string, x: number, y: number, color: string, align?: string) {
+var TINY_ADVANCE = Object.fromEntries(Object.keys(TINY).map(function (ch) {
+  return [ch, TINY[ch].some(function (row: number) { return row & 1; }) ? 5 : 4];
+}));
+function drawTiny(ctx: Ctx, s: string, x: number, y: number, color: string, align?: string, maxW?: number) {
+  if (localizedTextEnabled()) return drawLocalized(ctx, String(s), x, y, color, 6.5, align, maxW);
   s = tinyChars(s);
   var w = s.length ? tinyWidth(s) : 0;
   var xx = Math.round(align === "center" ? x - w / 2 : align === "right" ? x - w : x);
@@ -987,8 +1133,8 @@ function drawTiny(ctx: Ctx, s: string, x: number, y: number, color: string, alig
   ctx.fillStyle = color;
   for (var i = 0; i < s.length; i++) {
     var g = TINY[s[i]];
-    for (var r = 0; r < 5; r++) for (var c = 0; c < 3; c++) if (g[r] & (1 << (2 - c))) ctx.fillRect(xx + c, y + r, 1, 1);
-    xx += 4;
+    for (var r = 0; r < 5; r++) for (var c = 0; c < 4; c++) if (g[r] & (1 << (3 - c))) ctx.fillRect(xx + c, y + r, 1, 1);
+    xx += TINY_ADVANCE[s[i]];
   }
   return w;
 }
@@ -999,6 +1145,7 @@ function uiWidth(s: string, role: string) {
 }
 function typeLines(s: string, role: string, maxW: number) {
   s = String(s || "");
+  if (localizedTextEnabled()) return localizedLines(s, maxW, word => uiWidth(word, role));
   if (uiWidth(s, role) <= maxW) return [s];
   if (role === "S") return tinyLines(s, maxW);
   var parts = s.split(" ");
@@ -1238,8 +1385,8 @@ function applyContrast(ctx: Ctx, pct: number, fn: any) {
   st.pct = pct;
   try { fn(); } finally { st.pct = prev; ctx.restore(); }
 }
-function applyBgContrast(ctx: Ctx, fn: any, mapId: string) {
-  applyContrast(ctx, VISUAL_CONTRAST.bg + (mapId === "lava" ? 5 : 0), fn);
+function applyBgContrast(ctx: Ctx, fn: any, mapId: string, contrastBonus: number) {
+  applyContrast(ctx, VISUAL_CONTRAST.bg + (mapId === "lava" ? 5 : 0) + contrastBonus, fn);
 }
 var LAVA_CONTRAST_BONUS = 7, OCEAN_MOB_CONTRAST_BONUS = 10;
 function applyPlatContrast(ctx: Ctx, fn: any, mapId?: string) {
@@ -1253,6 +1400,7 @@ function applyMobContrast(ctx: Ctx, fn: any, mapId?: string) {
 function applyCoinContrast(ctx: Ctx, fn: any) { applyContrast(ctx, VISUAL_CONTRAST.coins, fn); }
 function applyShieldContrast(ctx: Ctx, fn: any) { applyContrast(ctx, VISUAL_CONTRAST.shield, fn); }
 function tinyLines(s: string, maxW: number) {
+  if (localizedTextEnabled()) return localizedLines(String(s), maxW, tinyWidth);
   s = tinyChars(s);
   if (tinyWidth(s) <= maxW) return [s];
   var parts = s.split(" ");
@@ -1274,10 +1422,20 @@ function tinyLines(s: string, maxW: number) {
 }
 
 var UI_IMGS: any = {};
-function loadUiImage(key: string, src: string) {
+function loadUiImage(key: string, src: string, onError?: () => void) {
   var im = new Image();
   im.onload = function () { UI_IMGS[key] = im; };
+  if (onError) im.onerror = onError;
   im.src = src;
+}
+var requestedLeagueArt = new Set<string>();
+function loadLeagueArt(tier: string) {
+  if (requestedLeagueArt.has(tier)) return;
+  requestedLeagueArt.add(tier);
+  var sha = buildSha();
+  var version = sha ? "?v=" + encodeURIComponent(sha) : "";
+  loadUiImage("menu_league_" + tier, "ui/menu/league_" + tier + ".png" + version,
+    function () { requestedLeagueArt.delete(tier); });
 }
 function warmUiImages() {
   var tabs = ["shop", "leagues", "home", "friends", "settings"];
@@ -1296,7 +1454,7 @@ function warmUiImages() {
     "panel", "cell_idle", "cell_dim",
     "tab_normal", "tab_active", "tab_locked",
     "slot_idle", "slot_active", "name_row",
-    "logo", "logo_x2", "icon_lock", "icon_profile", "icon_wallet",
+    "logo", "logo_x2", "icon_lock", "icon_profile", "icon_wallet", "icon_ticket",
     "icon_tab_home", "icon_tab_shop", "icon_tab_leagues", "icon_tab_friends", "icon_tab_settings",
     "icon_grid_map", "icon_grid_multiplayer", "icon_grid_encyclopedia", "icon_grid_quests"
   ];
@@ -1313,7 +1471,7 @@ function warmUiImages() {
     loadUiImage("mapdetail_" + mapIds[i] + "_locked", "ui/map_detail/" + mapIds[i] + "_locked.png");
     loadUiImage("mapdetail_" + mapIds[i] + "_open", "ui/map_detail/" + mapIds[i] + "_open.png");
   }
-  var encyIds = ["pilot", "pirate", "ninja", "robot", "mage", "knight", "blob", "frog", "parrot", "bat", "trash", "hole", "ufo", "snake", "monkey"];
+  var encyIds = ["pilot", "pirate", "ninja", "robot", "mage", "knight", "blob", "frog", "parrot", "bat"];
   for (i = 0; i < encyIds.length; i++) loadUiImage("ency_" + encyIds[i], "ui/ency/" + encyIds[i] + ".png");
 }
 warmUiImages();
@@ -1614,10 +1772,16 @@ function bigGlyph(ch: string, k: number) {
   BIGF[k][ch] = out; return out;
 }
 function bigWidth(s: string, k: number) {
+  if (localizedTextEnabled()) return localizedWidth(String(s), 9 * k);
   var n = drawableChars(s).length;
   return n ? n * 6 * k - k : 0;
 }
 function drawBig(ctx: Ctx, s: string, x: number, y: number, face: string, k: number, align: string, outline?: string, shadow?: string) {
+  if (localizedTextEnabled()) {
+    var available = align === "center" ? Math.min(x, LW - x) * 2 - 4 : align === "right" ? x - 2 : LW - x - 2;
+    if (shadow) drawLocalized(ctx, s, x, y + 2, shadow, 9 * k, align, available, shadow);
+    return drawLocalized(ctx, s, x, y, face, 9 * k, align, available, outline);
+  }
   s = drawableChars(s);
   var w = bigWidth(s, k);
   var x0 = Math.round(align === "center" ? x - w / 2 : align === "right" ? x - w : x); y = Math.round(y);

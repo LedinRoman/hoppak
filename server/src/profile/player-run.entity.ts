@@ -2,6 +2,9 @@ import { Column, Entity, PrimaryColumn } from 'typeorm';
 
 @Entity({ name: 'player_run', comment: 'Журнал забегов для идемпотентности POST /api/run/finish: одна запись на пару игрок + run_id.' })
 export class PlayerRun {
+  @Column({ name: 'daily_events', type: 'jsonb', nullable: true })
+  dailyEvents: { coins: number; kills: number; abilityKills: number; mobs: Record<string, number> } | null;
+
   @PrimaryColumn({ name: 'player_id', type: 'uuid', comment: 'UUID игрока, часть первичного ключа, внешний ключ на player.id (ON DELETE CASCADE).' })
   playerId: string;
 
@@ -31,6 +34,9 @@ export class PlayerRun {
 
   @Column({ name: 'duration_s', type: 'int', nullable: true })
   durationS: number | null;
+
+  @Column({ name: 'active_duration_ms', type: 'int', nullable: true })
+  activeDurationMs: number | null;
 
   @Column({ name: 'client_version', type: 'varchar', length: 16, nullable: true })
   clientVersion: string | null;

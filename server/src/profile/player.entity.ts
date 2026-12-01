@@ -29,6 +29,15 @@ export class Player {
   @Column({ name: 'created_at', type: 'timestamptz', default: () => 'now()', comment: 'timestamptz создания строки, по умолчанию now().' })
   createdAt: Date;
 
+  @Column({ name: 'registration_utm', type: 'jsonb', nullable: true })
+  registrationUtm: Record<string, string> | null;
+
+  @Column({ name: 'registration_referrer', type: 'uuid', nullable: true })
+  registrationReferrer: string | null;
+
+  @Column({ name: 'tutorial_resolved_at', type: 'timestamptz', nullable: true })
+  tutorialResolvedAt: Date | null;
+
   /** Set when this guest row was folded into an existing Telegram player. Its token is revoked. */
   @Column({ name: 'merged_into', type: 'uuid', nullable: true, comment: 'UUID игрока, в которого слили эту гостевую строку. Токен строки при слиянии отзывается.' })
   mergedInto: string | null;
@@ -54,7 +63,7 @@ export class Player {
   }
 
   private ensureStats(): PlayerStats {
-    if (!this.stats) this.stats = Object.assign(new PlayerStats(), { playerId: this.id, best: 0, campaign: { best: {} }, campaignEpoch: 0 });
+    if (!this.stats) this.stats = Object.assign(new PlayerStats(), { playerId: this.id, best: 0, campaign: { best: {} }, campaignEpoch: 0, encyclopediaMobs: [] });
     return this.stats;
   }
 
@@ -70,6 +79,9 @@ export class Player {
   get previousTokenAt(): Date | null { return this.auth ? this.auth.previousTokenAt : null; }
   set previousTokenAt(v: Date | null) { if (v != null || this.auth) this.ensureAuth().previousTokenAt = v; }
 
+  get xpTotal(): number { return this.stats?.xpTotal ?? 0; }
+  set xpTotal(v: number) { this.ensureStats().xpTotal = v; }
+
   get best(): number { return this.stats ? this.stats.best : 0; }
   set best(v: number) { this.ensureStats().best = v; }
   get campaign(): { best: Record<string, number> } { return this.stats ? this.stats.campaign : { best: {} }; }
@@ -80,6 +92,8 @@ export class Player {
       : 0;
   }
   set campaignEpoch(v: number) { this.ensureStats().campaignEpoch = Math.max(0, Math.floor(Number(v) || 0)); }
+  get encyclopediaMobs(): string[] { return this.stats?.encyclopediaMobs || []; }
+  set encyclopediaMobs(v: string[]) { this.ensureStats().encyclopediaMobs = v; }
 
   get telegramId(): string | null { return this.tg ? this.tg.telegramId : null; }
   set telegramId(v: string | null) { if (v != null || this.tg) this.ensureTg().telegramId = v as string; }

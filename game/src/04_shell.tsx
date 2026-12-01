@@ -6,27 +6,49 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   if (!raw) return { destroy: noop };
   var ctx: Ctx = raw;
   var wrap = canvas.parentElement;
-  var phase = "menu"; /* menu | shop | camp | ency | lobby | play | results | font */
+  var phase = "menu"; /* menu | shop | items | camp | ency | lobby | play | results | font */
   var world: any = null;
+  var tutorialKey = "hoppak_tutorial_v1";
+  var tutorialState = storageGet(tutorialKey);
+  var tutorialFirstVisit = tutorialState === "pending" ||
+    (!tutorialState && storageGet("hoppak_save") == null && storageGet("hoppak_char") == null);
+  var initialProfileReady = typeof PROFILE === "undefined" || !PROFILE.apiOrigin();
+  var playAfterProfile = false;
+  var tutorial: { lesson: number; retry: boolean; used: boolean; stompAt: number; target: ReturnType<typeof setUpTutorialLesson> } | null = null;
   var save = loadSave();
   if (typeof PROFILE !== "undefined" && PROFILE.apiOrigin()) save.coins = PROFILE.cachedCoins();
   var mode = "solo";
   var room: any = { round: 0 };
   var shopHero = save.char;
+  var buyingItem = "";
+  var shopQuantities: Record<string, number> = {};
+  type RunBonuses = Record<string, boolean>;
+  var bonusPicker: { selection: RunBonuses; label: string; accept: (selection: RunBonuses) => void } | null = null;
   var abHintRun = false;
   var abTap = false;
   var lastAbilityTap: any = null;
   var AB_TAP_DURATION = 180, AB_TAP_INTERVAL = 260, AB_TAP_MOVE = 16, AB_TAP_DISTANCE = 32;
   var lobbyMap = save.bg;
   var flash = "", flashT = 0, flashPh = "";
-  var tiltOn = false, tiltDenied = false, tiltAx = 0;
-  var tiltAvail = typeof window.DeviceOrientationEvent !== "undefined";
   var autoPlay = false;
   var held: any = { left: false, right: false, kl: false, kr: false };
   var pointers: any = {};
   var simHold = false; /* test hook: sim frozen (no overlay), stepped with simTicks */
   var acc = 0, uiAcc = 0, UI_STEP = 1 / 60, lastT = -1, raf = 0, running = true, driving = false, ui = 0;
-  var hits: any[] = [];
+  var androidCanvas = false, androidDprLimit = 2, androidLateFrames = 0;
+  var hits: CanvasHit[] = [];
+  const canvasControls = createCanvasControls(canvas, (id, value) => {
+    audioUnlock();
+    if (value == null) activate(id);
+    else setSlider(id, volGeom.x + volGeom.w * value / 100);
+  }, id => {
+    if (!languageOpen || !id.startsWith("language:option:")) return;
+    languageCursor = Number(id.slice("language:option:".length));
+    const top = languageCursor * languageRowH;
+    const lower = Math.min(languageScrollMax, Math.max(0, top + 2 * languageRowH - languageListH));
+    const upper = Math.max(0, top - languageRowH);
+    languageScroll = clamp(languageScroll, lower, upper);
+  });
   var SCALE = 1, pScale = 1, pScaleY = 1, cssScale = 1, isWide = false, isPhone = false, phoneLand = false, lastBackdropMap = "";
   var cinemaOn = false, cinemaBtn: any = null;
   var fieldLocked = false, landPause = false, manualPause = false, lastFill = false;
@@ -43,11 +65,58 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var encyScrollMax = 0;
   var encyDrag: any = null;
   var showSet = false;
+  var activeDialog: HTMLDialogElement | null = null;
+  var languageOptions = Object.entries(GAME_I18N_LANGUAGES);
+  var languageRowH = 22;
+  var languageListH = 132;
+  var languageScrollMax = languageOptions.length * languageRowH - languageListH;
+  var languageOpen = false;
+  var languageScroll = 0;
+  var languageCursor = 0;
+  var languageDrag: { pointer: number; y: number; start: number; moved: boolean } | null = null;
+  var languagePickerBounds: { x: number; y: number; w: number; h: number } | null = null;
   var menuLay: any = null;
   var screenLay: any[] = [];
   var resultLay: any[] = [];
   var pauseLay: any[] = [];
   var showProf = false;
+  var runStats: any = null, runStatsOwner = "";
+  type CareerReward = { level: number; atXp: number; coins: number; item: string | null };
+  type CareerProgress = { level: number; xp: number; maxLevel: number; nextReward: CareerReward | null;
+    xpInLevel: number; xpForNextLevel: number | null };
+  type Career = CareerProgress & {
+    rewards: (CareerReward & { status: "claimed" | "available" | "locked" })[];
+  };
+  let career: Career | null = null, careerOwner = "", careerRequest = 0, careerLoading = false;
+  let careerClaiming: number | null = null, careerError = "", careerReturn = "menu", careerReturnProfile = false;
+  let careerScroll = 0;
+  let careerList: { x: number; y: number; width: number; height: number; max: number; thumb: number } | null = null;
+  let careerDrag: { pointer: number; y: number; start: number; moved: boolean; scrollbar: boolean } | null = null;
+  const careerRowHeight = 26;
+  var boardMap = 0, boardPage = 0, boardRequest = 0, boardLoading = false, boardOwner = "", boardData: any = null;
+  var dailyRows: any[] = [], dailyBusy = false, dailyClaiming: string | null = null, dailyOwner = "", dailyRequest = 0, dailyExpires = 0;
+  var dailyClaimError: { key: string; until: number } | null = null;
+  var leagueData: any = null, leagueOwner = "", leagueLoading = false, leagueError = "", leagueRefreshAt = 0;
+  var leagueRows: any[] = [], leagueRefreshPending = false;
+  let leagueRefilling = false, leagueRefillMessage = "";
+  var leagueScroll = 0, leagueScrollMax = 0, leagueListTop = 0, leagueListBottom = 0;
+  var leagueDrag: { y: number; start: number; moved: boolean } | null = null;
+  var leagueThresholds: Record<string, number> | null = null, leagueThresholdsLoading = false;
+  var leagueThemes: Record<string, { base: string; accent: string }> = {
+    wood: { base: "#4e2d1b", accent: "#efbb77" },
+    stone: { base: "#3b3c49", accent: "#cbc2cb" },
+    copper: { base: "#663a29", accent: "#ffab80" },
+    silver: { base: "#535e71", accent: "#d7edff" },
+    gold: { base: "#665021", accent: "#ffdf7c" },
+    diamond: { base: "#23395b", accent: "#a4f6fc" }
+  };
+  var menuTabLayer: Ctx | null = null;
+  var menuTabBase = "#18172a";
+  var socialModel: any = null, socialOwner = "", socialLoading = false, socialReload = false, socialMissing = false, socialBusy = false;
+  var inviteOwner = "", closedInvites = new Set<string>();
+  var inviteNotice: { id: string; name: string; playUntil: number } | null = null;
+  const inviteNoticeHeight = 25;
+  var socialPane = "friends", socialPage = 0, socialReturn = "menu";
   /* Tab/grid/portrait files live in game/ui/{tab,grid,portrait}. Replacing an icon is replacing that file. */
   var photoSlot: any = { url: "", cv: null, fail: false };
   var tgInsetBound = false;
@@ -65,15 +134,20 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   function syncBackdrop(mapId: string) {
     if (!wrap) return;
-    if (mapId === lastBackdropMap) return;
-    lastBackdropMap = mapId || "";
+    var theme = phase === "league" ? currentLeagueTheme() : null;
+    var backdropKey = theme ? theme.base : mapId;
+    if (backdropKey === lastBackdropMap) return;
+    lastBackdropMap = backdropKey || "";
+    if (theme) { wrap.style.background = theme.base; return; }
     var cols = skyAt(mapId, 0);
-    wrap.style.background = "linear-gradient(" + cols[0] + " 0%, " + cols[1] + " 50%, " + cols[2] + " 100%)";
+    var gradient = "linear-gradient(" + cols[0] + " 0%, " + cols[1] + " 50%, " + cols[2] + " 100%)";
+    wrap.style.background = gradient;
   }
   /* Menu / lobby sky follows the map that is actually selected on this screen. */
   function menuMap() {
     if (world && (phase === "play" || phase === "results")) return world.map || save.bg;
     if (phase === "lobby") return lobbyMap || save.bg;
+    if (phase === "leaderboard" && boardMap > 0) return MAPS[boardMap - 1].id;
     if (phase === "net" && typeof NET !== "undefined" && NET && NET.room && NET.room.map) return NET.room.map;
     return save.bg;
   }
@@ -152,13 +226,63 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     g.fillRect(13, 17, 5, 1); g.fillRect(17, 13, 1, 5);
   }
   function updateDesktopLanguage() {
-    try { document.documentElement.lang = gameLanguage(); } catch (_e) {}
+    document.documentElement.lang = gameLanguage();
+    loadLocaleFont();
     var hintEl = document.getElementById("desk-hint");
     if (hintEl) {
       var deskHasAb = !!(CHARS[save.char] && CHARS[save.char].ab);
       hintEl.textContent = deskHasAb ? t('play.desktop_ability_hint') : t('play.desktop_hint');
     }
     if (cinemaBtn) cinemaBtn.setAttribute("aria-label", t('settings.cinema'));
+  }
+  function refreshGameTranslations() {
+    if (typeof PROFILE === "undefined" || !PROFILE || !PROFILE.apiOrigin) return;
+    loadGameTranslations(PROFILE.apiOrigin(), function () { if (running) { updateDesktopLanguage(); resize(); } });
+  }
+  function chooseLanguage(locale: string) {
+    languageOpen = false;
+    if (locale === gameLanguage()) return;
+    setGameLanguage(locale);
+    updateDesktopLanguage();
+    resize();
+    refreshGameTranslations();
+  }
+  function drawLanguagePicker() {
+    var anchor = languagePickerBounds;
+    if (!languageOpen) return;
+    if (!anchor || sessionNote || bonusPicker || phoneLand) { languageOpen = false; return; }
+    var height = languageListH + 4;
+    var below = anchor.y + anchor.h + 2;
+    var bottom = viewY1() - 8;
+    var y = clamp(below + height <= bottom ? below : anchor.y - height - 2, contentTop(), bottom - height);
+    var x = anchor.x, w = anchor.w;
+    var top = y + 2, end = top + languageListH;
+    hits = [];
+    addHit("language:close", -FIELD_OX / pScale, -FIELD_OY / pScaleY, canvas.width / pScale, canvas.height / pScaleY);
+    addHit("language:panel", x, y, w, height);
+    markBox("language:panel", x, y, w, height);
+    box(ctx, x, y, w, height, C.navy, C.cream);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x + 2, top, w - 7, languageListH);
+    ctx.clip();
+    var first = Math.floor(languageScroll / languageRowH);
+    for (var i = first; i < languageOptions.length; i++) {
+      var rowY = top + i * languageRowH - languageScroll;
+      if (rowY >= end) break;
+      var [locale, label] = languageOptions[i];
+      var selected = locale === gameLanguage();
+      var rowFill = selected ? C.mint : (i === languageCursor ? "#32355a" : C.navy);
+      rect(ctx, x + 2, rowY, w - 7, languageRowH - 1, rowFill);
+      drawLocalized(ctx, label, x + 7, rowY + 6, selected ? TYPECOL.ink : TYPECOL.primary, 10, "left", w - 18);
+      var id = "language:option:" + i;
+      var hitY = Math.max(top, rowY), hitH = Math.min(end, rowY + languageRowH) - hitY;
+      addHit(id, x + 2, hitY, w - 7, hitH, label);
+      markBox(id, x + 2, hitY, w - 7, hitH);
+    }
+    ctx.restore();
+    var thumb = Math.max(10, Math.round(languageListH * languageListH / (languageOptions.length * languageRowH)));
+    rect(ctx, x + w - 4, top + Math.round((languageListH - thumb) * languageScroll / languageScrollMax), 2, thumb, C.gold);
   }
   function ensureCinemaBtn() {
     var show = cinemaAllowed() && isWide;
@@ -211,6 +335,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     resize();
   }
   function toggleCinema() { if (cinemaOn) exitCinema(); else enterCinema(); }
+  function androidNetPlay() { return androidCanvas && phase === "play" && world && world.net; }
   function resize() {
     var vs = viewSize();
     var cssW = Math.max(1, vs.w), cssH = Math.max(1, vs.h);
@@ -219,6 +344,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
        would treat a landscape phone (844×390) as a desktop. */
     isPhone = isCoarsePointer() && Math.min(cssW, cssH) < 540;
     isWide = cssW >= 540 && !isPhone;
+    var tgPlatform = (window as any).Telegram?.WebApp?.platform;
+    androidCanvas = !isWide && (tgPlatform === "android" || /\bAndroid\b/i.test(navigator.userAgent));
+    if (androidCanvas) dpr = Math.min(dpr, androidDprLimit);
     phoneLand = isPhone && cssW > cssH;
     var frameX = isWide ? 24 : 0;
     var frameY = isWide ? (cssH >= 740 ? 16 : 4) : 0;
@@ -302,12 +430,17 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         cssWpx = (lw + 2 * VIEW_PAD) * cssScale;
         cssHpx = lh * cssScale;
       }
-      var pxW = Math.max(1, Math.round(cssWpx * dpr));
-      var pxH = Math.max(1, Math.round(cssHpx * dpr));
-      canvas.width = pxW;
-      canvas.height = pxH;
       var worldW = lw + 2 * VIEW_PAD;
       var worldH = lh - VIEW_CROP - VIEW_BOT + VIEW_TOPPAD;
+      // In Android matches, rasterize each game pixel once and let the browser upscale the canvas.
+      // The controls and safe-area layout still use CSS coordinates.
+      var nativePixels = androidNetPlay();
+      // Keep both source art pixels per game pixel on Glacier without rasterizing extra device pixels.
+      var rasterDpr = androidCanvas && fillWidth && world?.map === "ice" ? Math.min(dpr, 2 / cssScale) : dpr;
+      var pxW = Math.max(1, Math.round(nativePixels ? worldW : cssWpx * rasterDpr));
+      var pxH = Math.max(1, Math.round(nativePixels ? worldH : cssHpx * rasterDpr));
+      canvas.width = pxW;
+      canvas.height = pxH;
       pScale = pxW / worldW;
       pScaleY = pxH / Math.max(1e-6, worldH);
       sx = pScale;
@@ -350,7 +483,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       lastBackdropMap = "";
       syncBackdrop(menuMap());
     }
-    if (fieldLocked && phase === "play" && phoneLand) {
+    if (fieldLocked && phase === "play" && phoneLand && !(world && world.netRanked)) {
       if (!landPause || resumeCd > 0) { paused = true; landPause = true; resumeCd = 0; acc = 0; uiAcc = 0; lastT = -1; }
     } else if (landPause && !phoneLand) {
       landPause = false;
@@ -359,6 +492,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
   }
   function startResumeCountdown() {
+    if (phoneLand) return;
     landPause = false;
     manualPause = false;
     paused = true;
@@ -375,6 +509,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (world) { toast(world, text || FIRST_TOAST[id] || id); world.toastT = 150; }
   }
   function requestAbility() {
+    if (tutorial && (tutorialModal() || TUTORIAL_STEPS[tutorial.lesson] !== "ability")) return;
     audioUnlock();
     if (!world || !world.players || !world.players[0] || !world.players[0].alive) return;
     if (!heroHasAb(world.players[0])) return;
@@ -398,6 +533,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function mapOpen(i: number) { return i === 0 || !!save.owned["map:" + MAPS[i].id]; }
   function mapBest(i: number) { return save.mapBest[MAPS[i].id] || 0; }
   function mapGoalMet(i: number) { return i > 0 && mapOpen(i - 1) && mapBest(i - 1) >= MAPS[i - 1].goal; }
+  function campaignComplete() {
+    return MAPS.every(function (_map: any, i: number) { return mapOpen(i); });
+  }
   /* Campaign 2000 m line and results goal are solo-only. Co-op (online or bots) must not show it. */
   function showRunGoal() { return mode !== "squad" && !(world && world.net); }
   function openMaps() { var o: string[] = []; for (var i = 0; i < MAPS.length; i++) if (mapOpen(i)) o.push(MAPS[i].id); return o; }
@@ -408,20 +546,22 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   function mapOpened(M: any) { return M.id === "jungle" ? t('map.jungle.opened') : t('map.opened', { name: M.name }); }
   function say(s: string) { flash = s; flashT = 90; flashPh = phase; }
-  function addHit(id: string, x: number, y: number, w: number, h: number) { hits.push({ id: id, x: x, y: y, w: w, h: h }); }
+  function addHit(id: string, x: number, y: number, w: number, h: number, label?: string, value?: number) {
+    hits.push({ id, x, y, w, h, label, value });
+  }
   function hitAt(x: number, y: number) {
     for (var i = hits.length - 1; i >= 0; i--) { var h = hits[i]; if (x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) return h.id; }
     return null;
   }
-  function btn(id: string, x: number, y: number, w: number, h: number, fill: string, label: string, tcol?: string, sc?: number, border?: string) {
-    addHit(id, x, y, w, h);
+  function btn(id: string, x: number, y: number, w: number, h: number, fill: string, label: string, tcol?: string, sc?: number, border?: string, controlLabel = label) {
+    addHit(id, x, y, w, h, controlLabel);
     markBox(id, x, y, w, h);
     var on = pressId === id;
     var fill2 = on ? mixHex(fill, "#ffffff", 0.2) : fill;
     box(ctx, x, y, w, h, fill2, border || C.cream);
     if (on) rect(ctx, x + 1, y + h - 2, w - 2, 1, "rgba(0,0,0,0.35)");
     var s = sc == null ? TYPE.M : sc;
-    drawText(ctx, label, x + w / 2, y + Math.round((h - 7 * s) / 2) + (on ? 1 : 0), tcol || TYPECOL.primary, s, "center");
+    drawText(ctx, label, x + w / 2, y + Math.round((h - 7 * s) / 2) + (on ? 1 : 0), tcol || TYPECOL.primary, s, "center", w - 6);
   }
   function telegramLinked(): boolean {
     try {
@@ -690,51 +830,185 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var hitW = Math.min(coinX - 2, nickX + Math.max(0, nickW));
     var logoTop = phase === "menu" && menuLay && menuLay.logo ? menuLay.logo.y : belowBand();
     var hitH = Math.max(24, Math.min(minSide, logoTop - top));
-    addHit("acct", 0, top, Math.max(hitH, hitW), hitH);
+    addHit("acct", 0, top, Math.max(hitH, hitW), hitH, showSet ? undefined : t('profile.title'));
     menuLay.chip = { x: 3, y: rowY, w: CHIP, h: CHIP };
     menuLay.hit = { x: 0, y: top, w: Math.max(hitH, hitW), h: hitH };
   }
+  function drawPrice(x: number, y: number, amount: number, color: string, align: string, label?: string, maxWidth = Infinity) {
+    var marker = "\ue000";
+    // Older server catalogs still put a bullet before the coin amount.
+    var caption = label ? t(label, { n: marker }).replace(/●/g, " ") : marker;
+    var pieces = caption.split(marker), prefix = pieces[0].trim(), suffix = (pieces[1] || "").trim();
+    var prefixW = prefix ? textWidth(prefix, TYPE.M) + 4 : 0;
+    var suffixW = suffix ? textWidth(suffix, TYPE.M) + 4 : 0;
+    var coin = 12, num = String(amount), numW = textWidth(num, TYPE.M);
+    var width = prefixW + coin + 2 + numW + suffixW;
+    if (width > maxWidth) {
+      prefix = suffix = "";
+      prefixW = suffixW = 0;
+      width = coin + 2 + numW;
+    }
+    var left = Math.round(align === "right" ? x - width : x - width / 2);
+    if (prefix) drawText(ctx, prefix, left, y, color, TYPE.M, "left");
+    if (!drawCoin64Ui(ctx, left + prefixW, y - 2, coin)) drawCoin(ctx, left + prefixW + 3, y, 0);
+    drawText(ctx, num, left + prefixW + coin + 2, y, color, TYPE.M, "left");
+    if (suffix) drawText(ctx, suffix, left + width - suffixW + 4, y, color, TYPE.M, "left");
+  }
+  function drawAdButton(id: string, x: number, y: number, w: number, h: number) {
+    var label = t('shop.watch_ad');
+    if (textWidth(label, TYPE.M) > w - 10) label = t('shop.ad_short');
+    btn("shop:ad:" + id, x, y, w, h, "#24384c", label, TYPECOL.primary, TYPE.M, C.mint);
+  }
   function drawBuy(id: string, x: number, y: number, w: number, h: number, price: number) {
-    addHit(id, x, y, w, h);
-    markBox(id, x, y, w, h);
-    var on = pressId === id;
     var lack = save.coins < price;
+    if (lack && (phase === "shop" || phase === "items")) {
+      drawAdButton(id, x, y, w, h);
+      return;
+    }
+    var on = pressId === id;
     var wait = !lack && confirmId === id && Date.now() < confirmAt;
+    var lab = lack ? (w < 100 ? 'shop.need_short' : 'shop.need') : wait ? 'shop.confirm' : 'shop.buy';
+    addHit(id, x, y, w, h, t(lab, { n: lack ? price - save.coins : price }).replace(/●/g, "").trim());
+    markBox(id, x, y, w, h);
     var fill = lack ? "#5a5668" : C.mint;
     if (on) fill = mixHex(fill, "#ffffff", 0.2);
     box(ctx, x, y, w, h, fill, lack ? "#8a8498" : C.cream);
     if (on) rect(ctx, x + 1, y + h - 2, w - 2, 1, "rgba(0,0,0,0.35)");
-    var lab = lack ? t('shop.need', { n: price - save.coins }) : wait ? t('shop.confirm', { n: price }) : t('shop.buy', { n: price });
-    drawText(ctx, lab, x + w / 2, y + Math.round((h - 7 * TYPE.M) / 2) + (on ? 1 : 0), lack ? TYPECOL.muted : TYPECOL.ink, TYPE.M, "center");
+    drawPrice(x + w / 2, y + Math.round((h - 7 * TYPE.M) / 2) + (on ? 1 : 0),
+              lack ? price - save.coins : price, lack ? TYPECOL.muted : TYPECOL.ink, "center", lab, w - 6);
   }
   function tryBuy(id: string, price: number, apply: any) {
     if (save.coins < price) return;
     if (confirmId === id && Date.now() < confirmAt) { confirmId = null; apply(); writeSave(save); }
     else { confirmId = id; confirmAt = Date.now() + 2000; }
   }
+  function usesProfileWallet() { return typeof PROFILE !== "undefined" && !!PROFILE.apiOrigin(); }
+  var SECOND_LIFE_ITEM = { id: "second-life", key: SECOND_LIFE_KEY, stock: "secondLife", price: SECOND_LIFE_PRICE, text: "second_life" };
+  var START_BOOST_ITEM = { id: "start-boost", key: START_BOOST_KEY, stock: "startBoost", price: START_BOOST_PRICE, text: "start_boost" };
+  var COOLANT_ITEM = { id: "coolant", key: COOLANT_KEY, stock: "coolant", price: COOLANT_PRICE, text: "coolant" };
+  var SHOP_ITEMS = [START_BOOST_ITEM, SECOND_LIFE_ITEM, COOLANT_ITEM];
+  type ShopItem = typeof SECOND_LIFE_ITEM;
+
+  function shopItemPrice(item: ShopItem) {
+    return usesProfileWallet() ? Number(PROFILE.profile && PROFILE.profile[item.stock + "Price"]) || 0 : item.price;
+  }
+  function shopItemStock(item: ShopItem) {
+    var purchases = usesProfileWallet() && PROFILE.profile && PROFILE.profile.purchases;
+    return Math.max(0, Math.floor(Number(usesProfileWallet() ? purchases && purchases[item.key] : save[item.stock]) || 0));
+  }
+  function shopItemQuantity(item: ShopItem, price: number) {
+    var max = price ? Math.max(1, Math.floor(save.coins / price)) : 1;
+    return clamp(shopQuantities[item.id] || 1, 1, max);
+  }
+  function buyShopItem(item: ShopItem) {
+    var price = shopItemPrice(item);
+    if (!price || buyingItem) return;
+    var quantity = shopItemQuantity(item, price);
+    var submit = function () {
+      if (!usesProfileWallet()) {
+        save.coins -= price * quantity;
+        save[item.stock] = shopItemStock(item) + quantity;
+        shopQuantities[item.id] = 1;
+        return;
+      }
+      buyingItem = item.id;
+      var onBought = function (ok: boolean) {
+        buyingItem = "";
+        if (ok) shopQuantities[item.id] = 1;
+        else if (phase === "items") say(t('shop.item_buy_failed'));
+      };
+      PROFILE.buyConsumable(item.key, quantity).then(onBought, function () { onBought(false); });
+    };
+    if (usesProfileWallet() && PROFILE.pendingConsumable(item.key)) submit();
+    else tryBuy("items:" + item.id, price * quantity, submit);
+  }
+  function chooseRunBonuses(label: string, accept: (selection: RunBonuses) => void) {
+    if (!SHOP_ITEMS.some(function (item) { return shopItemStock(item) > 0; })) { accept({}); return; }
+    bonusPicker = { selection: {}, label: label, accept: accept };
+  }
+  function prepareRunBonuses(run: any, selection?: RunBonuses) {
+    if (!selection) return;
+    var hero = run.players[0].kind;
+    if (selection[SECOND_LIFE_ITEM.id] && shopItemStock(SECOND_LIFE_ITEM)) {
+      run.useSecondLife = function () {
+        var stock = shopItemStock(SECOND_LIFE_ITEM);
+        if (!stock) return false;
+        if (usesProfileWallet()) return PROFILE.useSecondLife(run, hero);
+        save.secondLife = stock - 1;
+        writeSave(save);
+        return true;
+      };
+    }
+    var starting = [START_BOOST_ITEM, COOLANT_ITEM].filter(function (item) {
+      return selection[item.id] && shopItemStock(item) > 0;
+    });
+    if (usesProfileWallet()) {
+      if (starting.length) {
+        run.startingItems = starting;
+        requestStartingBonuses(run, hero);
+      }
+    } else if (starting.length) {
+      for (var item of starting) {
+        save[item.stock] = shopItemStock(item) - 1;
+        applyStartingBonus(run, item);
+      }
+      writeSave(save);
+    }
+  }
+  function applyStartingBonus(run: any, item: ShopItem) {
+    if (item.key === COOLANT_KEY) run.players[0].coolant = true;
+    else {
+      applyStartBoost(run);
+      hopSfx("spring");
+    }
+  }
+  function requestStartingBonuses(run: any, hero: number) {
+    run.startBonusesRetry = false;
+    run.startBonusesPending = true;
+    var items: ShopItem[] = run.startingItems;
+    PROFILE.useStartingBonuses(run, hero, items.map(item => item.key)).catch(function () { return null; }).then(function (used: boolean | null) {
+      run.startBonusesPending = false;
+      if (world !== run || phase !== "play" || run.paid) return;
+      if (used !== true) {
+        run.startBonusesRetry = used === null || !!run.startingBonusIntent;
+        return;
+      }
+      PROFILE.settleStartingBonuses(run, true);
+      for (var item of items) applyStartingBonus(run, item);
+    });
+  }
+  function cancelPendingStartingBonuses(run: any) {
+    if (!run || (!run.startBonusesPending && !run.startBonusesRetry)) return false;
+    PROFILE.settleStartingBonuses(run, false);
+    return true;
+  }
+  function runCoinsCollected(w: any) { return (w.runCoins || 0) + (w.bonusCoins || 0); }
   function abBar() {
     var coinW = 28;
-    try { if (world) coinW = textWidth(String(world.runCoins || 0), TYPE.M) + 19; } catch (_e) {}
+    try { if (world) coinW = textWidth(String(runCoinsCollected(world)), TYPE.M) + 19; } catch (_e) {}
     return { x: 4 + coinW, y: hudY(2), w: 21, h: 21 };
   }
-  function startSquad(seed?: number) {
+  function startSquad(seed?: number, bonuses?: RunBonuses) {
     /* Bot-only run. Online rooms will call a net start later; keep this off the lobby draw path. */
     mode = "squad";
-    startRun(seed != null ? seed : (((Date.now() + ((room && room.round) || 0) * 40503) >>> 0)));
+    startRun(seed != null ? seed : (((Date.now() + ((room && room.round) || 0) * 40503) >>> 0)), undefined, bonuses);
   }
-  function startNet(info: any) { /* net: synchronized online run, seed + map come from the server */
+  function startNet(info: any, bonuses?: RunBonuses) { /* net: synchronized online run, seed + map come from the server */
     if (sessionNote) return;
-    mode = "solo"; resize();
-    startRun(info.seed, info.map);
-    NET.attachWorld(world, info);
-    stampRunMode(world);
+    mode = "solo";
+    bonusPicker = null;
+    startRun(info.seed, info.map, bonuses, info);
   }
-  function startRun(seed?: number, mapId?: string) {
+  function startRun(seed?: number, mapId?: string, bonuses?: RunBonuses, netInfo?: any, training = false) {
     if (sessionNote) return;
+    cancelPendingStartingBonuses(world);
     /* Menus may be taller than 346 on tall phones; the field is always FIELD_W×346 before the world exists. */
     phase = "play"; fieldLocked = false; resize();
     var s = seed != null ? seed : ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
-    world = createWorld(s, mode, save.char, lookNow(), mapId || (mode === "squad" ? lobbyMap : save.bg));
+    world = createWorld(s, mode, training ? 0 : save.char, training ? makeLook(0, "base", "none") : lookNow(),
+      mapId || (mode === "squad" ? lobbyMap : save.bg), netInfo ? netInfo.g || "" : WORLD_GEN, !!netInfo);
+    world.training = training;
+    if (netInfo) NET.attachWorld(world, netInfo);
     var mi = mapIdx(world.map);
     world.recM = mapBest(mi);
     world.goalM = MAPS[mi].goal || 0;
@@ -749,8 +1023,15 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     resumeCd = 0; landPause = false; manualPause = false; abDenyT = 0; refuseT = 0; popT = -1; wasReady = false; coinT0 = -1; coinSkip = false;
     try { canvas.focus(); } catch (_e) {}
     VIEW_SHIFT = 0;
+    if (training) {
+      abHintRun = false;
+      held.kl = held.kr = false;
+      resize();
+      return;
+    }
     if (typeof PROFILE !== "undefined" && PROFILE && PROFILE.beginRun) world.runId = PROFILE.beginRun(world.map, save.char);
     stampRunMode(world);
+    prepareRunBonuses(world, bonuses);
     abHintRun = !!(world.players[0] && heroHasAb(world.players[0]) && !(save.seen && save.seen.abHint));
     if (abHintRun) {
       if (!save.seen) save.seen = {};
@@ -760,16 +1041,18 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     resize();
   }
   function payout() {
-    if (!world || world.paid) return;
+    if (!world || world.paid || world.training) return;
     world.paid = true;
+    if (cancelPendingStartingBonuses(world)) return;
     var me = world.players[0];
     var mtr = metersOf(me);
     var runC = world.runCoins || 0;
     var bonC = world.bonusCoins || 0;
+    var climbed = Math.max(0, mtr - (world.startHeightM || 0));
     var plan = (typeof PROFILE !== "undefined" && PROFILE && PROFILE.computeAward)
-      ? PROFILE.computeAward(mtr, runC, bonC)
-      : { awarded: (mtr >= 100 ? Math.floor(Math.max(0, Math.min(20000, mtr)) / 25) : 0) + Math.max(0, runC) + Math.max(0, bonC), limited: mtr < 100 ? "HEIGHT_MIN" : "" };
-    world.earnH = mtr >= 100 ? Math.floor(Math.max(0, Math.min(20000, mtr)) / 25) : 0;
+      ? PROFILE.computeAward(climbed, runC, bonC)
+      : { awarded: (climbed >= 100 ? Math.floor(Math.max(0, Math.min(20000, climbed)) / 25) : 0) + Math.max(0, runC) + Math.max(0, bonC), limited: climbed < 100 ? "HEIGHT_MIN" : "" };
+    world.earnH = climbed >= 100 ? Math.floor(Math.max(0, Math.min(20000, climbed)) / 25) : 0;
     var roomLeft = Math.max(0, plan.awarded - world.earnH);
     world.earnB = Math.min(Math.max(0, bonC), roomLeft);
     world.earnC = Math.max(0, roomLeft - world.earnB);
@@ -778,18 +1061,19 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     world.coinFrom = save.coins;
     var mi = mapIdx(world.map);
     world.prevMapBest = mapBest(mi);
-    world.newBest = mtr > (world.prevMapBest || 0);
-    if (mtr > world.prevMapBest) save.mapBest[world.map] = mtr;
+    world.newBest = climbed > 0 && mtr > (world.prevMapBest || 0);
+    if (world.newBest) save.mapBest[world.map] = mtr;
     save.coins += world.earned;
     coinT0 = -1; coinSkip = false;
-    if (mtr > save.best) save.best = mtr;
+    if (climbed > 0 && mtr > save.best) save.best = mtr;
     world.best = save.best;
     writeSave(save);
     if (typeof PROFILE !== "undefined" && PROFILE) {
-      PROFILE.finishRun(mtr, runC, bonC, world, {
+      /* Exiting mid-flight still closes the consumed boost at its recorded starting height. */
+      PROFILE.finishRun(Math.max(mtr, world.startHeightM || 0), runC, bonC, world, {
         mode: world.runMode || "solo",
         map: world.map,
-        ver: "1.0",
+        ver: buildClientVersion(),
         awarded: world.earned,
         runId: world.runId || "",
         hero: me ? me.kind : save.char,
@@ -800,6 +1084,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var sessionNote = false;
   function onSessionReplaced() {
     sessionNote = true;
+    bonusPicker = null;
     pressId = null;
     held.kl = held.kr = false;
     NET.leave();
@@ -811,9 +1096,101 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     resize();
   }
   function goMenu() {
+    NET.cancelRanked();
     /* Same payout as a finished run: map record, profile best, and the usual coins. No second pay once world.paid. */
-    if (phase === "play" && world && !world.paid) payout();
+    if (phase === "play" && world && !cancelPendingStartingBonuses(world) && !world.netRanked) payout();
+    bonusPicker = null; tutorial = null;
     phase = "menu"; world = null; showSet = false; showProf = false; campCard = -1; encyCard = -1; paused = false; landPause = false; manualPause = false; fieldLocked = false; resize();
+    offerTutorial();
+  }
+
+  function showTutorialLesson(lesson: number) {
+    mode = "solo";
+    startRun(325, "city", undefined, undefined, true);
+    var step = TUTORIAL_STEPS[lesson];
+    tutorial = { lesson, retry: false, used: false, stompAt: 0, target: setUpTutorialLesson(world, step) };
+    if (step) world.players[0].vy = JUMP_V;
+  }
+  function offerTutorial() {
+    if (!initialProfileReady || !running || phase !== "menu" || showSet || showProf ||
+        sessionNote || NET.st === "reconnecting" || NET.room) return false;
+    var pending = typeof PROFILE !== "undefined" ? PROFILE.tutorialPending() : null;
+    if (!(pending ?? (tutorialFirstVisit && save.best === 0 && !Object.keys(save.owned).length))) return false;
+    storageSet(tutorialKey, "pending");
+    tutorialFirstVisit = false;
+    showTutorialLesson(-1);
+    return true;
+  }
+  function tutorialModal() {
+    return tutorial && (tutorial.retry || tutorial.lesson < 0 || tutorial.lesson >= TUTORIAL_STEPS.length);
+  }
+  function tutorialAction(id: string) {
+    if (id === "tutorial:open" && phase === "menu" && showSet) {
+      showSet = false;
+      showTutorialLesson(-1);
+    } else if (tutorial && id === "tutorial:next" && tutorialModal()) {
+      showTutorialLesson(tutorial.retry ? tutorial.lesson : 0);
+    } else if (tutorial && (id === "tutorial:exit" || id === "tutorial:play")) {
+      storageSet(tutorialKey, tutorial.lesson === TUTORIAL_STEPS.length ? "completed" : "skipped");
+      if (typeof PROFILE !== "undefined") PROFILE.resolveTutorial();
+      tutorialFirstVisit = false;
+      goMenu();
+      if (id === "tutorial:play") activate("start");
+    }
+  }
+  function updateTutorial() {
+    if (!tutorial) return;
+    var p = world.players[0], step = TUTORIAL_STEPS[tutorial.lesson], target = tutorial.target?.target;
+    if (!p.alive || (step === "stomp" && !target.alive && !p.kills)) { tutorial.retry = true; return; }
+    if (step === "stomp" && p.kills && !tutorial.stompAt) tutorial.stompAt = world.tick;
+    if (step === "ability" && p.dashT > 0) tutorial.used = true;
+    var done = step === "coin" ? target.taken :
+      step === "stomp" ? tutorial.stompAt > 0 && world.tick - tutorial.stompAt >= 24 :
+      step === "ability" ? tutorial.used && p.dashT === 0 :
+      p.baseY === target.y;
+    if (done) showTutorialLesson(tutorial.lesson + 1);
+  }
+  function drawTutorial() {
+    if (!tutorial || paused) return;
+    var count = TUTORIAL_STEPS.length, step = TUTORIAL_STEPS[tutorial.lesson];
+    var intro = tutorial.lesson < 0, finished = tutorial.lesson === count;
+    var modal = intro || finished || tutorial.retry;
+    var title = intro ? t('settings.tutorial') : finished ? t('tutorial.ready') : t('tutorial.' + step + '.title');
+    var body = intro ? t('tutorial.intro') : finished ? t('tutorial.finish') : tutorial.retry ? t('tutorial.fallen') : t('tutorial.' + step + '.body');
+    if (!modal && step === "ability") body += " " + (save.abilityGesture === "doubleTap" ? t('tutorial.double_tap') : t('tutorial.swipe'));
+    var lines = typeLines(body, "M", 132);
+    var lineHeight = localizedTextEnabled() ? 11 : 10;
+    var x = colX(), h = 29 + lines.length * lineHeight + (modal ? 27 : 0);
+    var y = modal ? Math.round((Math.max(hudY(24), viewY0()) + viewY1() - h) / 2) : hudY(29);
+    if (modal) {
+      hits = [];
+      dimView(ctx, "rgba(8,6,20,0.55)");
+    }
+    box(ctx, x, y, 152, h, C.navy, C.gold);
+    if (!intro && !finished) drawTiny(ctx, (tutorial.lesson + 1) + "/" + count, x + 145, y + 6, C.gold, "right");
+    var align = gameDirection() === "rtl" ? "right" : "left";
+    var textX = align === "right" ? x + 144 : x + 8;
+    drawText(ctx, title, textX, y + (intro || finished ? 9 : 15), TYPECOL.accent, TYPE.M, align, 136);
+    lines.forEach(function (line, i) {
+      drawText(ctx, line, textX, y + 26 + i * lineHeight, TYPECOL.primary, TYPE.M, align, 136);
+    });
+    if (modal) {
+      var buttons = y + h - 23;
+      btn(finished ? "tutorial:play" : "tutorial:next", x + 6, buttons, 68, 17, C.mint,
+        finished ? t('menu.play_label') : tutorial.retry ? t('tutorial.retry') : t('tutorial.start'), TYPECOL.ink);
+      btn("tutorial:exit", x + 78, buttons, 68, 17, C.navy, finished ? t('common.menu') : t('tutorial.skip'));
+    } else {
+      var target = tutorial.target;
+      if (target && !tutorial.stompAt) {
+        var markerY = Math.round(target.y - world.cameraY - VIEW_SHIFT) - 9;
+        if (markerY > y + h + 2 && markerY < viewY1() - 12) {
+          rect(ctx, target.x - 4, markerY, 9, 2, C.gold);
+          rect(ctx, target.x - 2, markerY + 2, 5, 2, C.gold);
+          rect(ctx, target.x, markerY + 4, 1, 2, C.gold);
+        }
+      }
+      btn("tutorial:exit", x + 99, Math.floor(viewY1() - 24), 53, 17, C.navy, t('tutorial.exit'));
+    }
   }
 
   function shopTap(key: string) {
@@ -827,15 +1204,60 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     });
   }
 
+  function openGameDialog(dialog: HTMLDialogElement) {
+    if (activeDialog?.open) return;
+    const opener = document.activeElement;
+    activeDialog = dialog;
+    dialog.addEventListener("close", function () {
+      dialog.remove();
+      if (activeDialog === dialog) activeDialog = null;
+      if (running) (opener instanceof HTMLElement && opener.isConnected ? opener : canvas).focus({ preventScroll: true });
+    }, { once: true });
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+
   function activate(id: string | null) {
     if (!id) return;
     if (sessionNote) {
       if (id === "session:takeover" && typeof PROFILE !== "undefined" && PROFILE) PROFILE.takeOver();
       return;
     }
+    if (id.startsWith("tutorial:")) { tutorialAction(id); return; }
+    if (id === "set:feedback" && phase === "menu" && showSet) {
+      openGameDialog(createFeedbackDialog());
+      return;
+    }
+    if (bonusPicker) {
+      var picker = bonusPicker;
+      if (id === "bonus:cancel") bonusPicker = null;
+      else if (id === "bonus:confirm") {
+        bonusPicker = null;
+        picker.accept(picker.selection);
+      } else if (id.indexOf("bonus:toggle:") === 0) {
+        var bonus = SHOP_ITEMS.find(function (item) { return "bonus:toggle:" + item.id === id; });
+        if (bonus && shopItemStock(bonus) > 0) picker.selection[bonus.id] = !picker.selection[bonus.id];
+      }
+      return;
+    }
     if (id.indexOf("net:") === 0) { NET.tap(id, netApi); return; }
+    if (id === "invite:close" && inviteNotice && !socialBusy) { dismissGameInvite(inviteNotice.id); return; }
+    if (id === "invite:join" && inviteNotice && !socialBusy && phase !== "play") { acceptGameInvite(inviteNotice.id); return; }
+    if (id.indexOf("friend:") === 0 && phase === "friends") { friendTap(id); return; }
+    if (id.indexOf("board:") === 0 && phase === "leaderboard") { boardTap(id); return; }
+    if (id.indexOf("league:") === 0 && phase === "league") { leagueTap(id); return; }
+    if (id === "rematch" && world && world.netRanked) { NET.leave(); goMenu(); openLeague(); return; }
     if (world && world.netRound && (id === "rematch" || id === "menu")) { if (id === "menu") { NET.leave(); goMenu(); } else NET.tap("net:rematch", netApi); return; }
-    if (id === "start") { mode = "solo"; startRun(); return; }
+    if (id === "start") {
+      if (!initialProfileReady) {
+        playAfterProfile = true;
+        say(t('net.connecting'));
+        return;
+      }
+      if (offerTutorial()) return;
+      chooseRunBonuses(t('menu.play_label'), function (bonuses) { mode = "solo"; startRun(undefined, undefined, bonuses); });
+      return;
+    }
     if (id === "camp") { phase = "camp"; campCard = -1; return; }
     if (id.indexOf("camp:") === 0) { campTap(id.slice(5)); return; }
     if (id === "hero:prev") { shopHero = mod(shopHero - 1, CHARS.length); return; }
@@ -851,20 +1273,76 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var om = openMaps(), li = Math.max(0, om.indexOf(lobbyMap));
       lobbyMap = om[mod(li + (id === "lmap:next" ? 1 : -1), om.length)]; return;
     }
-    if (id === "shop" || id === "hero:menu") { showSet = false; showProf = false; phase = "shop"; return; }
+    if (id === "shop" || id === "tab:shop") { showSet = false; showProf = false; phase = "items"; return; }
+    if (id.startsWith("shop:ad:") && (phase === "shop" || phase === "items")) {
+      var offer = id.slice("shop:ad:".length);
+      if (offer === "hero:act") offer = "hero:" + CHARS[shopHero].id;
+      else offer = offer.replace(/^items:/, "item:");
+      PROFILE.recordShopAdClick(offer);
+      say(t('shop.ads_soon'));
+      return;
+    }
+    if (id.indexOf("items:") === 0 && phase === "items") {
+      var parts = id.split(":"), item = SHOP_ITEMS.find(function (it) { return it.id === parts[1]; });
+      if (!item || buyingItem) return;
+      if (!parts[2]) buyShopItem(item);
+      else {
+        var price = shopItemPrice(item);
+        var qty = shopItemQuantity(item, price);
+        shopQuantities[item.id] = Math.max(1, qty + (parts[2] === "more" ? 1 : -1));
+        shopQuantities[item.id] = shopItemQuantity(item, price);
+        confirmId = null;
+      }
+      return;
+    }
+    if (id === "bonuses:retry" && phase === "play" && world.startBonusesRetry) { requestStartingBonuses(world, world.players[0].kind); return; }
     if (id === "ency") { showSet = false; showProf = false; phase = "ency"; encyCard = -1; encyPage = 0; encyScroll = 0; return; }
-    if (id.indexOf("ency:tab:") === 0) { encyTab = id.slice(9); encyCard = -1; encyPage = 0; encyScroll = 0; return; }
+    if (id.indexOf("ency:tab:") === 0) {
+      encyTab = id.slice(9); encyCard = -1; encyPage = 0; encyScroll = 0;
+      if (encyTab === "leagues") loadLeagueThresholds();
+      return;
+    }
+    if (id === "ency:league-retry") { loadLeagueThresholds(); return; }
     if (id.indexOf("ency:card:") === 0) { var ei = parseInt(id.slice(10), 10); if (!isNaN(ei)) encyCard = ei; return; }
-    if (id === "soon" || id === "tab:shop") { say(t('common.soon')); return; }
-    if (id === "tab:leagues") { say(t('menu.leagues_soon')); return; }
-    if (id === "tab:friends") { say(t('menu.friends_soon')); return; }
+    if (id === "daily") {
+      phase = "daily";
+      if (dailyOwner !== profileOwner() || !dailyExpires || Date.now() >= dailyExpires) dailyRows = [];
+      refreshDaily();
+      return;
+    }
+    if (phase === "daily" && id === "daily:reload") { refreshDaily(); return; }
+    if (phase === "daily" && id.startsWith("daily:claim:")) {
+      const task = dailyRows.find(row => id === dailyClaimButtonId(row));
+      if (!dailyBusy && task && !task.claimed && task.progress >= task.target) refreshDaily({ day: task.day, id: task.id });
+      return;
+    }
+    if (id === "tab:leagues") {
+      if (campaignComplete()) openLeague();
+      else say(t('league.campaign_required'));
+      return;
+    }
+    if (id === "prof:progression" || id === "results:progression") { openCareer(); return; }
+    if (phase === "progression" && id.startsWith("progression:")) { careerTap(id); return; }
+    if (id === "prof:leaderboard") { openLeaderboard(); return; }
+    if (id === "tab:friends") { openFriends(); return; }
     if (id === "tab:home") { showSet = false; showProf = false; if (phase !== "menu") goMenu(); return; }
     if (id === "mp" || id === "create") {
       if (openMaps().indexOf(lobbyMap) < 0) lobbyMap = save.bg;
       room = room || { round: 0 }; phase = "lobby"; return;
     }
-    if (id === "acct") { showSet = false; showProf = !showProf; return; }
-    if (id === "set:language") { toggleGameLanguage(); try { document.documentElement.lang = gameLanguage(); } catch (_e) {} updateDesktopLanguage(); resize(); return; }
+    if (id === "acct") { showSet = false; showProf = !showProf; if (showProf) { updateRunStats(); refreshCareer(); } return; }
+    if (id === "set:language" && phase === "menu" && showSet) {
+      languageOpen = true;
+      languageCursor = Math.max(0, languageOptions.findIndex(option => option[0] === gameLanguage()));
+      languageScroll = clamp(languageCursor * languageRowH, 0, languageScrollMax);
+      return;
+    }
+    if (languageOpen && id === "language:close") { languageOpen = false; return; }
+    if (languageOpen && id.startsWith("language:option:")) {
+      var locale = languageOptions[Number(id.slice("language:option:".length))]?.[0];
+      if (locale) chooseLanguage(locale);
+      return;
+    }
     if (id === "set:gesture:swipe" || id === "set:gesture:doubleTap") {
       save.abilityGesture = id === "set:gesture:swipe" ? "swipe" : "doubleTap";
       save.abilityGestureChosen = true;
@@ -872,7 +1350,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       writeSave(save);
       return;
     }
-    if (id === "set:prof") { showSet = false; showProf = true; return; }
+    if (id === "set:prof") { showSet = false; showProf = true; updateRunStats(); refreshCareer(); return; }
     if (id === "prof:close" || id === "prof:out") { showProf = false; return; }
     if (id === "prof:login") {
       if (typeof PROFILE !== "undefined" && PROFILE && PROFILE.startTelegramWebLogin) PROFILE.startTelegramWebLogin();
@@ -884,7 +1362,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     if (id === "prof:card") return;
     if (id === "set") { showSet = !showSet; showProf = false; return; }
-    if (id === "tilt") { toggleTilt(); return; }
     if (id === "vol:mute") {
       setAudioOn(!audioOn);
       save.audioOn = audioOn; save.musicOn = audioOn; save.sfx = audioOn; save.vol = masterVol;
@@ -898,13 +1375,24 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (phase === "ency" && encyCard >= 0) { encyCard = -1; return; }
       showSet = false; campCard = -1; encyCard = -1; phase = "menu"; return;
     }
-    if (id === "go") { startSquad(); return; }
-    if (id === "pause") { if (phase === "play" && !paused) { paused = true; manualPause = true; acc = 0; uiAcc = 0; lastT = -1; } return; }
+    if (id === "go") { chooseRunBonuses(t('lobby.start'), function (bonuses) { startSquad(undefined, bonuses); }); return; }
+    if (id === "pause") {
+      if (phase === "play" && world.netRanked) {
+        if (window.confirm(t('league.leave_confirm'))) { NET.leave(); goMenu(); }
+      } else if (phase === "play" && !paused && !world.secondLifePending && !world.startBonusesPending && !world.startBonusesRetry) {
+        paused = true; manualPause = true; lastAbilityTap = null; acc = 0; uiAcc = 0; lastT = -1;
+      }
+      return;
+    }
     if (id === "resume") { startResumeCountdown(); return; }
     if (id === "font") { phase = "font"; return; }
     if (id === "rematch") {
-      if (mode === "squad") { room.round = (room.round || 0) + 1; startSquad((((Date.now() + room.round * 40503) >>> 0))); }
-      else startRun();
+      chooseRunBonuses(t('results.again'), function (bonuses) {
+        if (mode === "squad") {
+          room.round = (room.round || 0) + 1;
+          startSquad((Date.now() + room.round * 40503) >>> 0, bonuses);
+        } else startRun(undefined, undefined, bonuses);
+      });
     }
   }
   function campTap(key: string) {
@@ -936,25 +1424,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (typeof PROFILE !== "undefined" && PROFILE) PROFILE.buy("map:" + M.id, M.price);
     });
   }
-  function stagingBuild(): boolean {
-    try { return typeof HOP_STAGING !== "undefined" && !!HOP_STAGING; } catch (_e) { return false; }
-  }
   function remoteAlpha(): number { return REMOTE_ALPHA; }
-  function toggleTilt() {
-    if (!tiltAvail || tiltDenied) { say(t('settings.tilt_unavailable')); return; }
-    if (tiltOn) { tiltOn = false; tiltAx = 0; return; }
-    var ok = function () { tiltOn = true; };
-    var fail = function () { tiltOn = false; tiltDenied = true; say(t('settings.tilt_unavailable')); };
-    try {
-      var DOE: any = window.DeviceOrientationEvent;
-      if (DOE && typeof DOE.requestPermission === "function") DOE.requestPermission().then(function (s: string) { if (s === "granted") ok(); else fail(); }).catch(fail);
-      else ok();
-    } catch (_e) { fail(); }
-  }
-  function onOrient(e: any) {
-    if (!tiltOn || e.gamma == null || isNaN(e.gamma)) return;
-    tiltAx = clamp(e.gamma / 22, -1, 1);
-  }
   function recomputeHold() {
     var l = false, r = false;
     if (phase === "play" && !paused) for (var k in pointers) {
@@ -976,9 +1446,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   function volRow(id: string, x: number, y: number, w: number, label: string, vol: number, on: boolean) {
     drawText(ctx, label, x, y, on ? TYPECOL.primary : TYPECOL.muted, TYPE.M, "left");
-    btn(id + ":mute", x + w - 36, y - 2, 36, 12, on ? C.mint : "#1a1430", on ? t('common.on') : t('common.off'), on ? TYPECOL.ink : TYPECOL.primary);
+    var state = on ? t('common.on') : t('common.off');
+    btn(id + ":mute", x + w - 36, y - 2, 36, 12, on ? C.mint : "#1a1430", state, on ? TYPECOL.ink : TYPECOL.primary,
+      undefined, undefined, label + " " + state);
     var bx = x, bw = w, by = y + 12;
-    addHit(id, bx, by, bw, 8);
+    addHit(id, bx, by, bw, 8, label, Math.round((on ? vol : 0) * 100));
     volGeom = { x: bx, w: bw };
     rect(ctx, bx, by, bw, 5, "#120c28");
     var fw = Math.max(0, Math.round(bw * (on ? vol : 0)));
@@ -988,20 +1460,45 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   function onPtrDown(e: any) {
     e.preventDefault();
+    const pointer = e.pointerId ?? 1;
+    if (phase === "progression" && careerDrag && careerDrag.pointer !== pointer) return;
+    canvasControls.blur();
     audioUnlock();
     try { canvas.focus(); } catch (_e) {}
     try { if (e.pointerId != null) (e.currentTarget || ptrRoot).setPointerCapture(e.pointerId); } catch (_e) {}
     var loc = toLogic(e.clientX, e.clientY);
     var id = hitAt(loc.x, loc.y);
     pressId = id;
+    if (languageOpen) {
+      if (id !== "language:close") languageDrag = { pointer: e.pointerId, y: loc.y, start: languageScroll, moved: false };
+      return;
+    }
     if (phase !== "play" || paused || id === "ab" || id === "pause") lastAbilityTap = null;
     if (id === "vol") { setSlider(id, loc.x); return; }
     if (phase === "results") coinSkip = true;
-    if (phase === "ency" && encyCard < 0 && id !== "back" && !(id && id.indexOf("ency:tab:") === 0)) {
+    if (phase === "progression" && careerList?.max && careerListContains(loc)) {
+      const list = careerList;
+      const scrollbar = loc.x >= list.x + list.width - 6;
+      if (scrollbar) {
+        const travel = list.height - list.thumb;
+        const thumbY = list.y + travel * careerScroll / list.max;
+        if (loc.y < thumbY || loc.y > thumbY + list.thumb) {
+          setCareerScroll((loc.y - list.y - list.thumb / 2) * list.max / Math.max(1, travel));
+        }
+        pressId = null;
+      }
+      careerDrag = { pointer, y: loc.y, start: careerScroll, moved: scrollbar, scrollbar };
+      return;
+    }
+    if (phase === "ency" && encyTab !== "leagues" && encyCard < 0 && id !== "back" && !(id && id.indexOf("ency:tab:") === 0)) {
       encyDrag = { y: loc.y, s0: encyScroll, moved: false };
     }
+    if (phase === "league" && leagueScrollMax && loc.y >= leagueListTop && loc.y < leagueListBottom) {
+      leagueDrag = { y: loc.y, start: leagueScroll, moved: false };
+    }
     if (phase !== "play") return;
-    if (paused) return;
+    if (tutorialModal() || id?.startsWith("tutorial:")) return;
+    if (paused || world.startBonusesRetry) return;
     if (id === "ab" || id === "pause") return;
     var active = Object.keys(pointers);
     if (active.length) {
@@ -1024,11 +1521,35 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   function onPtrMove(e: any) {
     var loc = toLogic(e.clientX, e.clientY);
+    if (languageOpen) {
+      if (languageDrag?.pointer === e.pointerId) {
+        var distance = languageDrag.y - loc.y;
+        if (Math.abs(distance) > 3) languageDrag.moved = true;
+        if (languageDrag.moved) languageScroll = clamp(languageDrag.start + distance, 0, languageScrollMax);
+      }
+      return;
+    }
     if (pressId === "vol") { setSlider(pressId, loc.x); return; }
+    if (phase === "progression" && careerDrag && careerList) {
+      if (careerDrag.pointer !== (e.pointerId ?? 1)) return;
+      const distance = loc.y - careerDrag.y;
+      if (Math.abs(distance) > 3) careerDrag.moved = true;
+      if (careerDrag.moved) {
+        const list = careerList;
+        const offset = careerDrag.scrollbar ? distance * list.max / Math.max(1, list.height - list.thumb) : -distance;
+        setCareerScroll(careerDrag.start + offset);
+      }
+      return;
+    }
     if (phase === "ency" && encyDrag && encyCard < 0) {
       var ddy = encyDrag.y - loc.y;
       if (Math.abs(ddy) > 3) encyDrag.moved = true;
       encyScroll = Math.max(0, Math.min(encyScrollMax, encyDrag.s0 + ddy));
+    }
+    if (phase === "league" && leagueDrag) {
+      var dy = leagueDrag.y - loc.y;
+      if (Math.abs(dy) > 3) leagueDrag.moved = true;
+      leagueScroll = clamp(leagueDrag.start + dy, 0, leagueScrollMax);
     }
     if (phase !== "play" || paused) return;
     var pid = e.pointerId != null ? e.pointerId : 1;
@@ -1044,10 +1565,22 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   function onPtrUp(e: any) {
     var pid = e.pointerId != null ? e.pointerId : 1;
+    if (languageOpen) {
+      if (languageDrag && languageDrag.pointer !== e.pointerId) return;
+      var loc = toLogic(e.clientX, e.clientY);
+      var id = hitAt(loc.x, loc.y);
+      if (e.type !== "pointercancel" && id && id === pressId && !languageDrag?.moved) activate(id);
+      languageDrag = null;
+      pressId = null;
+      return;
+    }
+    if (phase === "progression" && careerDrag && careerDrag.pointer !== pid) return;
     if (e.type === "pointercancel") {
+      careerDrag = null;
       delete pointers[pid];
       recomputeHold();
       lastAbilityTap = encyDrag = pressId = null;
+      leagueDrag = null;
       return;
     }
     var loc = toLogic(e.clientX, e.clientY);
@@ -1058,7 +1591,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         var sdx = loc.x - sw.sx, sdy = loc.y - sw.sy;
         if (Math.abs(sdx) >= 18 && Math.abs(sdx) > Math.abs(sdy)) NET.cycleWatch(world, sdx < 0 ? -1 : 1);
       }
-      if (paused) { if (id === "resume" || id === "menu" || (id === "vol:mute" && pressId === id)) activate(id); }
+      if (tutorial && id?.startsWith("tutorial:") && pressId === id) activate(id);
+      else if (world.startBonusesRetry && !paused) { if ((id === "bonuses:retry" || id === "menu") && pressId === id) activate(id); }
+      else if (paused) { if (id === "resume" || id === "menu" || (id === "vol:mute" && pressId === id)) activate(id); }
       else if (id === "pause" && pressId === "pause") activate("pause");
       else if (id === "ab" && pressId === "ab") requestAbility();
       else if (sw) {
@@ -1080,16 +1615,45 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       recomputeHold();
     } else if (pressId === "vol") {
       if (id === pressId) setSlider(pressId, loc.x);
-    } else if (phase === "ency" && encyDrag && encyDrag.moved) {
-      /* Drag was a scroll, not a tap. */
-    } else if (id && id === pressId) activate(id);
+    } else if (id && id === pressId && !encyDrag?.moved && !leagueDrag?.moved && !careerDrag?.moved) activate(id);
+    careerDrag = null;
     encyDrag = null;
+    leagueDrag = null;
     pressId = null;
   }
   function onKey(e: any, down: boolean) {
+    if (activeDialog?.open) return;
     var k = e.key;
     if (sessionNote) {
       if (down && !e.repeat && (k === "Enter" || k === " ")) activate("session:takeover");
+      return;
+    }
+    if (bonusPicker) {
+      if (down && !e.repeat && (k === "Enter" || k === "Escape")) {
+        activate(k === "Enter" ? "bonus:confirm" : "bonus:cancel");
+        e.preventDefault();
+      }
+      return;
+    }
+    if (languageOpen) {
+      if (down && (k === "Escape" || k === "ArrowDown" || k === "ArrowUp" || k === "Enter" || k === " ")) {
+        e.preventDefault();
+        if (k === "Escape") languageOpen = false;
+        else if (k === "Enter" || k === " ") chooseLanguage(languageOptions[languageCursor][0]);
+        else {
+          languageCursor = clamp(languageCursor + (k === "ArrowDown" ? 1 : -1), 0, languageOptions.length - 1);
+          var row = languageCursor * languageRowH;
+          languageScroll = clamp(languageScroll, Math.max(0, row + languageRowH - languageListH), row);
+          requestAnimationFrame(() => { if (languageOpen) canvasControls.focus("language:option:" + languageCursor); });
+        }
+      }
+      return;
+    }
+    if (phase === "menu" && (showSet || showProf)) {
+      if (down && k === "Escape") {
+        activate(showSet ? "set" : "prof:close");
+        e.preventDefault();
+      }
       return;
     }
     if ((k === "f" || k === "F" || k === "а" || k === "А") && !typingTarget(e)) {
@@ -1101,6 +1665,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       return;
     }
     if (down) audioUnlock();
+    if (tutorial && down && !e.repeat && (k === "Escape" || (tutorialModal() && k === "Enter"))) {
+      tutorialAction(k === "Escape" ? "tutorial:exit" : tutorial.lesson === TUTORIAL_STEPS.length ? "tutorial:play" : "tutorial:next");
+      e.preventDefault();
+      return;
+    }
     if (phase === "play" && world && world.net && world.players[0] && !world.players[0].alive && (k === "ArrowLeft" || k === "ArrowRight") && typeof NET !== "undefined" && NET.cycleWatch) {
       if (down) NET.cycleWatch(world, k === "ArrowLeft" ? -1 : 1);
       e.preventDefault();
@@ -1114,8 +1683,29 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       e.preventDefault(); return;
     }
     if (phase === "play" && (k === " " || k === "ArrowUp" || k === "w" || k === "W" || k === "ц" || k === "Ц" || k === "Shift")) { requestAbility(); e.preventDefault(); return; }
-    if (k === "Escape" && phase === "play") { paused = true; manualPause = true; lastAbilityTap = null; acc = 0; uiAcc = 0; lastT = -1; return; }
-    if (k === "Escape" && phase !== "menu" && phase !== "play") activate(phase === "results" ? "menu" : "back");
+    if (k === "Escape" && phase === "play") { activate("pause"); return; }
+    if (k === "Escape" && phase !== "menu" && phase !== "play") {
+      const onlineBack = NET.sub === "code" ? "net:home" : NET.room ? "net:leave" : "net:back";
+      const back: Record<string, string> = {
+        results: "menu", league: "league:back", leaderboard: "board:back", friends: "friend:back", net: onlineBack,
+        progression: "progression:back"
+      };
+      activate(back[phase] || "back");
+      e.preventDefault();
+      return;
+    }
+    if (phase === "progression" && careerList?.max) {
+      const page = Math.max(careerRowHeight, careerList.height - careerRowHeight);
+      const steps: Record<string, number> = {
+        ArrowUp: -careerRowHeight, ArrowDown: careerRowHeight, PageUp: -page, PageDown: page,
+        Home: -careerList.max, End: careerList.max,
+      };
+      if (typeof steps[k] === "number") {
+        setCareerScroll(careerScroll + steps[k]);
+        e.preventDefault();
+        return;
+      }
+    }
     if (phase === "shop" && (k === "ArrowLeft" || k === "ArrowRight")) activate(k === "ArrowLeft" ? "hero:prev" : "hero:next");
     if ((k === "Enter" || k === " ") && phase === "menu") activate("start");
     if ((k === "Enter" || k === " ") && phase === "results") activate("rematch");
@@ -1128,11 +1718,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var inputs: any = {};
     for (var i = 0; i < world.players.length; i++) {
       var p = world.players[i];
-      if (p.isBot || autoPlay) inputs[p.id] = { dir: botDir(p, world), ax: 0, ab: botWantsAb(world, p) };
-      else {
-        var d = dirNow();
-        inputs[p.id] = tiltOn && d === 0 ? { dir: 0, ax: tiltAx } : { dir: d, ax: 0 };
-      }
+      if (p.isBot || autoPlay) inputs[p.id] = { dir: botDir(p, world), ab: botWantsAb(world, p) };
+      else inputs[p.id] = { dir: dirNow() };
       if (!p.isBot && abTap) { inputs[p.id].ab = true; abTap = false; }
     }
     return inputs;
@@ -1146,7 +1733,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function belowBand() { return bandBottom() + 4; }
   /* Coins + account only on the main menu; coins also on the shop. Other screens hide the bar so titles can move up. */
   function showWalletChip() { return phase === "menu"; }
-  function showWalletCoins() { return phase === "menu" || phase === "shop"; }
+  function showWalletCoins() { return phase === "menu" || phase === "shop" || phase === "items"; }
   function contentTop() {
     if (showWalletChip() || showWalletCoins()) return belowBand();
     return menuTop() + 4;
@@ -1154,8 +1741,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function markBox(id: string, x: number, y: number, w: number, h: number) {
     screenLay.push({ id: id, x: x, y: y, w: w, h: h });
   }
-  function header(title: string, sc: number) {
-    var y = contentTop();
+  function header(title: string, sc: number, offset = 0) {
+    var y = contentTop() + offset;
     var h = 7 * sc + 10;
     var w = textWidth(title, sc) + 16;
     var x = Math.round(LW / 2 - w / 2);
@@ -1175,7 +1762,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     drawText(ctx, t('kick.locked1'), LW / 2, y + 8, TYPECOL.accent, TYPE.M, "center");
     drawText(ctx, t('kick.locked2'), LW / 2, y + 19, TYPECOL.accent, TYPE.M, "center");
     drawText(ctx, accountName(true), LW / 2, y + 34, TYPECOL.primary, TYPE.M, "center");
-    btn("session:takeover", x + 8, y + 50, w - 16, 28, C.navy, "");
+    btn("session:takeover", x + 8, y + 50, w - 16, 28, C.navy, "", undefined, undefined, undefined,
+      t('kick.takeover1') + " " + t('kick.takeover2'));
     drawText(ctx, t('kick.takeover1'), LW / 2, y + 55, TYPECOL.primary, TYPE.M, "center");
     drawText(ctx, t('kick.takeover2'), LW / 2, y + 66, TYPECOL.primary, TYPE.M, "center");
     drawFlash();
@@ -1217,6 +1805,191 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       return !!(st && st.plainBrowser && st.cookieSession && (st.telegramId || st.auth === "telegram"));
     } catch (_e) { return false; }
   }
+  function profileOwner(): string { return PROFILE && PROFILE.profile && PROFILE.profile.id || ""; }
+  function updateRunStats() {
+    PROFILE.runStats().then(function (res: any) {
+      if (res.ok && res.data && res.data.stats) { runStats = res.data.stats; runStatsOwner = profileOwner(); }
+    });
+  }
+  function runTimeText(ms: number | null) {
+    if (ms == null) return "-";
+    var s = Math.floor(ms / 1000), hours = Math.floor(s / 3600), mins = Math.floor(s / 60) % 60;
+    var sec = ("0" + s % 60).slice(-2);
+    return hours ? hours + ":" + ("0" + mins).slice(-2) + ":" + sec : mins + ":" + sec;
+  }
+  function profileCareer(): CareerProgress | null { return PROFILE.profile?.progression || null; }
+  function careerForOwner(): Career | null { return careerOwner === profileOwner() ? career : null; }
+  function careerFraction(progress: CareerProgress): number {
+    return progress.xpForNextLevel ? progress.xpInLevel / progress.xpForNextLevel : 1;
+  }
+  function careerXpLabel(progress: CareerProgress): string {
+    return progress.xpForNextLevel ? progress.xpInLevel + "/" + progress.xpForNextLevel + " XP" : t("progression.max");
+  }
+  function rewardItem(reward: CareerReward) { return SHOP_ITEMS.find(item => item.key === reward.item); }
+
+  function setCareerScroll(value: number) { careerScroll = clamp(value, 0, careerList?.max ?? 0); }
+  function careerListContains({ x, y }: { x: number; y: number }): boolean {
+    const list = careerList;
+    return !!list && x >= list.x && x < list.x + list.width && y >= list.y && y < list.y + list.height;
+  }
+
+  async function refreshCareer(level?: number, focusReward = false) {
+    const owner = profileOwner();
+    if (!owner || !profileCareer() || (careerOwner === owner && careerClaiming !== null)) return;
+    const request = ++careerRequest;
+    if (careerOwner !== owner) { career = null; careerScroll = 0; }
+    const initialScroll = careerScroll;
+    careerOwner = owner;
+    careerLoading = true;
+    careerClaiming = level ?? null;
+    careerError = "";
+    try {
+      const res = await PROFILE.progression(level).catch(() => null);
+      if (request !== careerRequest || owner !== profileOwner()) return;
+      if (res?.ok && res.data?.progression) {
+        const fresh: Career = res.data.progression;
+        career = fresh;
+        if (focusReward && initialScroll === careerScroll) {
+          const target = fresh.rewards.findIndex(reward => reward.status === "available");
+          careerScroll = (target >= 0 ? target : (fresh.nextReward?.level ?? fresh.maxLevel) - 2) * careerRowHeight;
+        }
+      } else {
+        careerError = !level ? "shop.unavailable_short" :
+          res?.data?.error === "WALLET_FULL" ? "daily.wallet_full" : "daily.claim_failed";
+      }
+    } finally {
+      if (request === careerRequest) { careerLoading = false; careerClaiming = null; }
+    }
+  }
+
+  function openCareer() {
+    if (!profileCareer()) return;
+    careerReturn = phase;
+    careerReturnProfile = showProf;
+    showProf = false;
+    phase = "progression";
+    refreshCareer(undefined, true);
+  }
+
+  function careerTap(id: string) {
+    if (id === "progression:back") {
+      careerDrag = null;
+      phase = careerReturn;
+      showProf = careerReturnProfile;
+      return;
+    }
+    if (id === "progression:retry") { refreshCareer(undefined, true); return; }
+    const model = careerForOwner();
+    if (!model) return;
+    if (id.startsWith("progression:claim:")) {
+      const level = Number(id.slice("progression:claim:".length));
+      if (!careerLoading && model.rewards.some(reward => reward.level === level && reward.status === "available")) {
+        refreshCareer(level);
+      }
+    }
+  }
+
+  function drawProfileCareer(progress: CareerProgress, x: number, y: number) {
+    const level = t("progression.level", { n: progress.level });
+    const label = t("progression.title") + " " + level;
+    addHit("prof:progression", x, y, 136, 45, label);
+    markBox("prof:progression", x, y, 136, 45);
+    box(ctx, x, y, 136, 45, pressId === "prof:progression" ? "#332645" : "#211b36", C.gold);
+    drawText(ctx, level, x + 5, y + 4, TYPECOL.primary, TYPE.M, "left", 56);
+    drawText(ctx, careerXpLabel(progress), x + 131, y + 4, TYPECOL.accent, TYPE.M, "right", 71);
+    bar(x + 5, y + 15, 126, 2, careerFraction(progress), C.gold);
+    if (progress.nextReward) {
+      drawTiny(ctx, t("progression.next_reward"), x + 5, y + 22, TYPECOL.muted, "left", 79);
+      coinsLabel(x + 131, y + 21, progress.nextReward.coins, "right");
+      const item = rewardItem(progress.nextReward);
+      if (item) drawItemIcon64(item.stock, x + 82, y + 19, 10);
+    } else {
+      drawTiny(ctx, progress.xp + " XP", x + 5, y + 22, TYPECOL.muted, "left");
+    }
+    drawTiny(ctx, t("progression.title"), x + 5, y + 33, TYPECOL.mint, "left", 112);
+    drawText(ctx, ">", x + 129, y + 32, TYPECOL.accent, TYPE.M, "right");
+  }
+
+  function drawCareer() {
+    careerList = null;
+    drawBg(ctx, MENU_CAM(), ui, menuMap(), true);
+    dimView(ctx, "rgba(18,14,44,0.48)");
+    const x = colX();
+    let y = header(t("progression.title"), TYPE.M).bottom + 6;
+    const backY = Math.min(viewY1() - 24, LH - 34 - Math.round(insetBottomUiCss() / Math.max(.01, cssScale || 1)));
+    btn("progression:back", x + 26, backY, 100, 22, C.navy, t("common.back"));
+    const model = careerForOwner();
+    if (!model) {
+      drawText(ctx, careerLoading ? "…" : t("shop.unavailable_short"), LW / 2, y + 10, TYPECOL.muted, TYPE.M, "center");
+      if (!careerLoading) btn("progression:retry", x + 26, y + 28, 100, 22, C.navy, t("common.retry"));
+      return;
+    }
+    box(ctx, x, y, 152, 33, C.navy, C.gold);
+    drawText(ctx, t("progression.level", { n: model.level }), x + 6, y + 5, TYPECOL.primary, TYPE.M, "left", 80);
+    drawText(ctx, model.xp + " XP", x + 146, y + 5, TYPECOL.accent, TYPE.M, "right", 61);
+    bar(x + 6, y + 17, 140, 3, careerFraction(model), C.gold);
+    drawTiny(ctx, careerXpLabel(model), LW / 2, y + 23, TYPECOL.primary, "center", 140);
+    y += 39;
+    drawText(ctx, t("progression.rewards"), x + 2, y, TYPECOL.accent, TYPE.M, "left", 148);
+    y += 12;
+    const total = model.rewards.length * careerRowHeight;
+    const height = Math.min(total, backY - y - (careerError ? 17 : 6));
+    if (careerError) drawTiny(ctx, t(careerError), LW / 2, backY - 13, TYPECOL.danger, "center", 146);
+    if (height <= 0) return;
+    const max = total - height;
+    const thumb = Math.min(height, Math.max(14, Math.round(height * height / total)));
+    const rowWidth = max ? 145 : 152;
+    careerList = { x, y, width: 152, height, max, thumb };
+    setCareerScroll(careerScroll);
+    markBox("progression:list", x, y, 152, height);
+    const bottom = y + height;
+    const first = Math.floor(careerScroll / careerRowHeight);
+    const last = Math.min(model.rewards.length, Math.ceil((careerScroll + height) / careerRowHeight));
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, rowWidth, height);
+    ctx.clip();
+    for (let i = first; i < last; i++) {
+      const rowY = y + i * careerRowHeight - Math.round(careerScroll);
+      const reward = model.rewards[i];
+      const available = reward.status === "available";
+      const claimed = reward.status === "claimed";
+      const level = t("progression.level", { n: reward.level });
+      const item = rewardItem(reward);
+      const cardHeight = careerRowHeight - 2;
+      box(ctx, x, rowY, rowWidth, cardHeight, C.navy, available ? C.mint : "#6d5a80");
+      const visibleTop = Math.max(rowY, y);
+      const visibleBottom = Math.min(rowY + cardHeight, bottom);
+      if (visibleBottom > visibleTop) {
+        markBox("progression:reward:" + reward.level, x, visibleTop, rowWidth, visibleBottom - visibleTop);
+      }
+      drawTiny(ctx, level, x + 5, rowY + 3, claimed ? TYPECOL.muted : TYPECOL.primary, "left", 85);
+      coinsLabel(x + 35, rowY + 12, reward.coins, "right");
+      if (item) {
+        drawItemIcon64(item.stock, x + 39, rowY + 10, 11);
+        drawTiny(ctx, t(item.text + ".title"), x + 51, rowY + 12, TYPECOL.primary, "left", 38);
+      }
+      const actionY = rowY + 3, actionHeight = careerRowHeight - 8;
+      if (available && !careerLoading && actionY >= y && actionY + actionHeight <= bottom) {
+        const claim = t("daily.claim");
+        const controlLabel = claim + " " + level + (item ? " " + t(item.text + ".title") : "");
+        btn("progression:claim:" + reward.level, x + rowWidth - 52, actionY, 47, actionHeight, C.mint, claim,
+          TYPECOL.ink, TYPE.M, C.mint, controlLabel);
+      } else {
+        const status = claimed ? t("daily.claimed") : careerClaiming === reward.level ? "…" :
+          available ? t("daily.claim") : reward.atXp + " XP";
+        drawTiny(ctx, status, x + rowWidth - 5, rowY + 7, claimed ? TYPECOL.mint : TYPECOL.muted, "right", 48);
+      }
+    }
+    ctx.restore();
+
+    if (max) {
+      rect(ctx, x + 148, y, 4, height, "#211b36");
+      rect(ctx, x + 148, y + Math.round((height - thumb) * careerScroll / max), 4, thumb, C.gold);
+    }
+  }
+
   function drawProfileCard() {
     hits = [];
     screenLay = [];
@@ -1226,8 +1999,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var linked = telegramLinked();
     var webLogin = !linked && webLoginAvailable();
     var webLogout = linked && webLogoutAvailable();
-    var h = (linked ? 118 : 132) + (webLogin || webLogout ? 22 : 0);
-    var y = Math.max(belowBand(), menuTop() + 28, 70);
+    const progress = profileCareer();
+    var h = (linked ? 162 : 174) + (webLogin || webLogout ? 22 : 0) + (progress ? 46 : 0);
+    var y = Math.min(Math.max(belowBand(), menuTop() + 28, 70), Math.max(belowBand(), viewY1() - h - 5));
     addHit("prof:card", x, y, 152, h);
     box(ctx, x, y, 152, h, C.navy, C.cream);
     markBox("profile", x, y, 152, h);
@@ -1253,39 +2027,667 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var entryY = y + 54;
     drawText(ctx, linked ? t('profile.telegram') : t('profile.guest'), x + 8, entryY, TYPECOL.primary, TYPE.M, "left");
     if (!linked) drawText(ctx, t('profile.local_progress'), x + 8, entryY + 12, TYPECOL.muted, TYPE.M, "left");
-    var extraY = (webLogin || webLogout) ? 20 : 0;
-    drawText(ctx, t('score.record', { n: save.best || 0 }), x + 8, y + h - 36 - extraY, TYPECOL.accent, TYPE.M, "left");
+    var stats = runStatsOwner === profileOwner() ? runStats : null;
+    var sy = entryY + (linked ? 16 : 26);
+    var measures = [[t('profile.runs'), stats ? String(stats.runs) : "-"],
+      [t('profile.record'), t('unit.meters', { n: stats ? stats.best : save.best || 0 })],
+      [t('profile.longest'), runTimeText(stats && stats.longestMs)]];
+    rect(ctx, x + 8, sy, 136, 36, "#211b36");
+    rect(ctx, x + 8, sy, 136, 1, "#5a4a72");
+    markBox("profileStats", x + 8, sy, 136, 36);
+    for (var i = 0; i < measures.length; i++) {
+      var rowY = sy + 5 + i * 10;
+      drawText(ctx, measures[i][0], x + 13, rowY, TYPECOL.primary, TYPE.M, "left");
+      drawText(ctx, measures[i][1], x + 139, rowY, i === 1 ? TYPECOL.accent : C.mint, TYPE.M, "right");
+    }
+    if (progress) drawProfileCareer(progress, x + 8, sy + 40);
+    btn("prof:leaderboard", x + 8, y + h - (webLogin || webLogout ? 60 : 40), 136, 16, C.navy, t('leaderboard.title'));
     if (webLogin) btn("prof:login", x + 8, y + h - 40, 136, 16, C.gold, t('profile.login_telegram'));
     if (webLogout) btn("prof:logout", x + 8, y + h - 40, 136, 16, C.navy, t('profile.logout'));
     btn("prof:close", x + 26, y + h - 22, 100, 16, C.navy, t('common.close'));
+  }
+  function openLeaderboard() {
+    showProf = showSet = false;
+    phase = "leaderboard";
+    boardMap = boardPage = 0;
+    loadLeaderboard();
+  }
+  function dailyClaimButtonId(task: { day: string; id: number }) {
+    return "daily:claim:" + task.day + ":" + task.id;
+  }
+  async function refreshDaily(claim?: { day: string; id: number }) {
+    const request = ++dailyRequest, owner = profileOwner();
+    const isCurrent = () => request === dailyRequest && phase === "daily" && owner === profileOwner();
+    dailyOwner = owner; dailyBusy = true; dailyClaiming = claim ? dailyClaimButtonId(claim) : null;
+    dailyClaimError = null;
+    if (!claim) dailyExpires = 0;
+    try {
+      let res = await PROFILE.dailyTasks(claim).catch(() => null);
+      if (!isCurrent()) return;
+      const error = res?.data?.error || res?.data?.message;
+      if (claim && !res?.ok && error === "DAILY_TASK_NOT_READY") {
+        res = await PROFILE.dailyTasks().catch(() => null);
+        if (!isCurrent()) return;
+      }
+      if (res?.ok && Array.isArray(res.data?.tasks)) {
+        dailyRows = res.data.tasks;
+        dailyExpires = dailyRows.length ? Date.parse(dailyRows[0].day + "T00:00:00+03:00") + 86400000 : 0;
+        if (claim && res.data.xpGained > 0) say("+" + res.data.xpGained + " XP");
+      } else if (claim) {
+        dailyClaimError = {
+          key: error === "WALLET_FULL" ? "daily.wallet_full" : "daily.claim_failed",
+          until: Date.now() + 6500
+        };
+      } else dailyRows = [];
+    } finally {
+      if (request === dailyRequest) { dailyBusy = false; dailyClaiming = null; }
+    }
+  }
+
+  function dailyTimeLeft(now: number) {
+    const day = 24 * 60 * 60;
+    const moscowSeconds = Math.floor(now / 1000) + 3 * 60 * 60;
+    const seconds = day - moscowSeconds % day;
+    return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+      .map(value => String(value).padStart(2, "0")).join(":");
+  }
+
+  function dailyTitle(task: any) {
+    if (gameLanguage() === "ru") return task.title_ru;
+    const parts = [t("daily." + task.objective), String(task.target) + (task.objective === "height" ? " m" : "")];
+    if (task.mob_id) parts.push(t("mob." + task.mob_id));
+    if (task.hero_id) parts.push(t("hero." + task.hero_id + ".name"));
+    if (task.map_id) parts.push(t("map." + task.map_id + ".name"));
+    if (task.booster_key) parts.push(t(task.booster_key.slice(5).replace(/-/g, "_") + ".title"));
+    if (task.scope === "run") parts.push(t("daily.run"));
+    return parts.join(" · ");
+  }
+
+  function drawDaily() {
+    drawBg(ctx, MENU_CAM(), ui, menuMap(), true);
+    dimView(ctx, "rgba(18,14,44,0.45)");
+    const x = colX(), width = 152;
+    let y = header(t("daily.title"), TYPE.M).bottom + 6;
+    const backY = Math.min(viewY1() - 24, LH - 34 - Math.round(insetBottomUiCss() / Math.max(.01, cssScale || 1)));
+    btn("back", x + 26, backY, 100, 22, C.navy, t("common.back"));
+    const now = Date.now();
+    if (dailyOwner !== profileOwner() || (!dailyBusy && dailyExpires && now >= dailyExpires)) {
+      dailyRows = []; refreshDaily();
+    }
+    if (dailyClaimError && now < dailyClaimError.until) {
+      const lines = typeLines(t(dailyClaimError.key), "S", width - 8);
+      markBox("daily:claim-error", x, y, width, 14);
+      lines.forEach((line, i) => drawTiny(ctx, line, LW / 2, y + i * 7, TYPECOL.danger, "center"));
+    } else {
+      drawText(ctx, t("daily.refresh_in", { time: dailyTimeLeft(now) }),
+        LW / 2, y, TYPECOL.accent, TYPE.M, "center", width - 8);
+    }
+    y += 14;
+    if (!dailyRows.length) {
+      drawText(ctx, dailyBusy ? "…" : t("shop.unavailable_short"), LW / 2, y + 10, TYPECOL.muted, TYPE.M, "center");
+      if (!dailyBusy) btn("daily:reload", x + 26, y + 25, 100, 22, C.navy, t("common.retry"));
+      return;
+    }
+    const left = x + 8, right = x + width - 8;
+    const titles = dailyRows.map(dailyTitle);
+    function layout(role: string) {
+      const lineH = typeH(role) + 4;
+      const rows = titles.map(title => typeLines(title, role, right - left));
+      const heights = rows.map(lines => lines.length * lineH + (role === "M" ? 42 : 38));
+      return { role, lineH, rows, heights, height: heights.reduce((a, b) => a + b, 0) };
+    }
+    let list = layout("M");
+    if (list.height > backY - y - 4) list = layout("S");
+    box(ctx, x, y, width, list.height, C.navy, C.cream);
+    dailyRows.forEach((task, i) => {
+      const h = list.heights[i], bottom = y + h;
+      if (i) rect(ctx, left, y, right - left, 1, "#51415f");
+      markBox("daily:task:" + task.id, x, y, width, h);
+      list.rows[i].forEach((line, j) => uiText(ctx, line, left, y + 6 + j * list.lineH, TYPECOL.primary, list.role));
+      const actionY = bottom - 20, statsY = actionY - 10;
+      uiText(ctx, task.progress + " / " + task.target, left, statsY, TYPECOL.muted, "M");
+      coinsLabel(right, statsY, task.reward_coins, "right");
+      const complete = task.progress >= task.target;
+      const barW = complete ? 66 : right - left;
+      rect(ctx, left, actionY + 7, barW, 3, "#534567");
+      rect(ctx, left, actionY + 7, Math.round(barW * task.progress / task.target), 3, C.mint);
+      if (task.claimed) {
+        drawText(ctx, t("daily.claimed"), right, actionY + 4, TYPECOL.mint, TYPE.M, "right", 64);
+      } else if (complete) {
+        const id = dailyClaimButtonId(task);
+        const claiming = dailyClaiming === id;
+        btn(id, right - 65, actionY, 65, 16, claiming ? "#534567" : C.mint,
+          claiming ? "…" : t("daily.claim"), claiming ? TYPECOL.primary : TYPECOL.ink);
+      }
+      y = bottom;
+    });
+  }
+  function loadLeaderboard() {
+    if (boardMap && !mapOpen(boardMap - 1)) boardMap = boardPage = 0;
+    var owner = profileOwner(), request = ++boardRequest;
+    boardOwner = owner;
+    boardData = null;
+    boardLoading = true;
+    PROFILE.leaderboard(boardMap ? MAPS[boardMap - 1].id : "all").then(function (res: any) {
+      if (request !== boardRequest) return;
+      boardLoading = false;
+      if (phase !== "leaderboard" || owner !== profileOwner()) return;
+      if (res.ok && res.data) boardData = res.data.leaderboard;
+      else if (boardMap && res.data?.error === "LEADERBOARD_MAP_LOCKED") {
+        boardMap = boardPage = 0;
+        loadLeaderboard();
+      }
+    });
+  }
+  function boardTap(id: string) {
+    if (id === "board:back") goMenu();
+    else if (id === "board:reload") loadLeaderboard();
+    else if (id === "board:map-prev" || id === "board:map-next") {
+      var step = id === "board:map-next" ? 1 : -1;
+      do { boardMap = mod(boardMap + step, MAPS.length + 1); }
+      while (boardMap && !mapOpen(boardMap - 1));
+      boardPage = 0;
+      loadLeaderboard();
+    } else if (id === "board:prev" || id === "board:next") {
+      boardPage = Math.max(0, boardPage + (id === "board:next" ? 1 : -1));
+    }
+  }
+  function drawLeaderboardRow(row: any, x: number, y: number) {
+    box(ctx, x, y, 152, 16, row.me ? "#243b4b" : C.navy, row.me ? C.mint : "#5a4a72");
+    drawText(ctx, String(row.place), x + 38, y + 4, TYPECOL.accent, TYPE.M, "right");
+    drawText(ctx, glyphsOf(row.name, 10), x + 45, y + 4, TYPECOL.primary, TYPE.M, "left");
+    drawText(ctx, t('unit.meters', { n: row.height }), x + 147, y + 4, TYPECOL.primary, TYPE.M, "right");
+  }
+  function drawLeaderboard() {
+    drawBg(ctx, MENU_CAM(), ui, menuMap(), true);
+    dimView(ctx, "rgba(18,14,44,0.32)");
+    var x = colX(), y = header(t('leaderboard.title'), TYPE.L).bottom + 4;
+    var backY = Math.min(viewY1() - 24, LH - 34 - Math.round(insetBottomUiCss() / Math.max(0.01, cssScale || 1)));
+    btn("board:back", x + 26, backY, 100, 22, C.navy, t('common.back'));
+    btn("board:map-prev", x, y, 20, 20, C.navy, "<");
+    btn("board:map-next", x + 132, y, 20, 20, C.navy, ">");
+    box(ctx, x + 24, y, 104, 20, C.navy, C.cream);
+    drawText(ctx, boardMap ? MAPS[boardMap - 1].name : t('leaderboard.overall'), LW / 2, y + 7, TYPECOL.accent, TYPE.M, "center");
+    y += 24;
+    var board = boardOwner === profileOwner() ? boardData : null;
+    if (!board) {
+      drawText(ctx, t(boardLoading ? 'leaderboard.loading' : 'leaderboard.unavailable'), LW / 2, y + 8, TYPECOL.muted, TYPE.M, "center");
+      if (!boardLoading) btn("board:reload", x + 26, y + 24, 100, 19, C.navy, t('common.retry'));
+      return;
+    }
+    if (!board.entries.length) {
+      drawText(ctx, t('leaderboard.empty'), LW / 2, y + 8, TYPECOL.muted, TYPE.M, "center");
+      return;
+    }
+    var listEnd = backY - (board.self ? 42 : 22);
+    var pageSize = Math.max(1, Math.floor((listEnd - y) / 18));
+    var pages = Math.max(1, Math.ceil(board.entries.length / pageSize));
+    boardPage = Math.min(boardPage, pages - 1);
+    var selfVisible = false;
+    for (var i = boardPage * pageSize; i < Math.min(board.entries.length, (boardPage + 1) * pageSize); i++, y += 18) {
+      var row = board.entries[i];
+      drawLeaderboardRow(row, x, y);
+      if (row.me) selfVisible = true;
+    }
+    if (pages > 1) {
+      if (boardPage > 0) btn("board:prev", x + 24, listEnd, 22, 15, C.navy, "<");
+      if (boardPage + 1 < pages) btn("board:next", x + 106, listEnd, 22, 15, C.navy, ">");
+      drawText(ctx, (boardPage + 1) + "/" + pages, LW / 2, listEnd + 4, TYPECOL.primary, TYPE.M, "center");
+    }
+    if (board.self && !selfVisible) drawLeaderboardRow(board.self, x, backY - 20);
+  }
+  function openLeague() {
+    if (!campaignComplete()) { say(t('league.campaign_required')); return; }
+    showProf = showSet = false;
+    phase = "league";
+    NET.err = "";
+    leagueScroll = 0;
+    loadLeague();
+  }
+  function currentLeagueTheme() {
+    return leagueOwner === profileOwner() && leagueData ? leagueThemes[leagueData.tier] : null;
+  }
+  function leagueArt(): HTMLImageElement | undefined {
+    return currentLeagueTheme() ? UI_IMGS["menu_league_" + leagueData.tier] : undefined;
+  }
+  function loadLeague() {
+    if (leagueLoading || leagueRefilling) return;
+    var owner = profileOwner();
+    if (owner !== leagueOwner) { leagueData = null; leagueRows = []; leagueOwner = owner; leagueRefillMessage = ""; }
+    leagueLoading = true;
+    leagueError = "";
+    leagueRefreshAt = Date.now() + (leagueData?.cycleUpdating ? 3000 : 10000);
+    PROFILE.ranked().then(function (res: any) {
+      leagueLoading = false;
+      var refresh = leagueRefreshPending;
+      leagueRefreshPending = false;
+      if (owner !== profileOwner()) return;
+      if (res.ok && res.data && res.data.ranked) {
+        leagueData = res.data.ranked;
+        if (currentLeagueTheme()) loadLeagueArt(leagueData.tier);
+        if (!leagueCycleUpdating(leagueData, Date.now()) && NET.err === t('league.rollover')) NET.err = "";
+        var byPlace = new Map<number, any>();
+        for (var entry of [...leagueData.entries, ...(leagueData.bottom || leagueData.demotions || [])]) byPlace.set(entry.place, entry);
+        leagueRows = Array.from(byPlace.values()).sort(function (a, b) { return a.place - b.place; });
+        leagueThresholds = leagueData.minimums;
+      }
+      else leagueError = res.data && res.data.error === "RANKED_CAMPAIGN" ? t('league.campaign_required') : t('league.unavailable');
+      if (refresh && phase === "league") loadLeague();
+    });
+  }
+  async function refillLeagueTickets() {
+    const offer = leagueData?.refill;
+    const owner = profileOwner();
+    if (!offer || owner !== leagueOwner || leagueLoading || leagueRefilling || save.coins < offer.coins) return;
+    leagueRefilling = true;
+    leagueRefillMessage = "";
+    try {
+      const res = await PROFILE.refillRanked(offer.day, offer.coins).catch(() => null);
+      if (owner !== profileOwner() || owner !== leagueOwner) return;
+      if (res?.ok && res.data) {
+        leagueData.tickets = res.data.tickets;
+        leagueData.refill = null;
+      } else {
+        const error = res?.data?.error;
+        leagueRefillMessage = error === "NOT_ENOUGH_COINS" ? t("shop.need", { n: Math.max(0, offer.coins - save.coins) }) :
+          error === "RANKED_REFILL_PRICE_CHANGED" ? t("err.reload") : t("league.unavailable");
+      }
+    } finally {
+      leagueRefilling = false;
+      if (phase === "league") loadLeague();
+    }
+  }
+
+  function leagueTap(id: string) {
+    if (id === "league:back") goMenu();
+    else if (id === "league:cancel") { NET.cancelRanked(); loadLeague(); }
+    else if (id === "league:retry") loadLeague();
+    else if (id === "league:refill") refillLeagueTickets();
+    else if (id === "league:search" && leagueData && leagueData.tickets && !leagueError && !leagueCycleUpdating(leagueData, Date.now())) {
+      chooseRunBonuses(t('league.play'), NET.searchRanked);
+    }
+  }
+  function leagueCycleUpdating(data: any, now: number) { return data.cycleUpdating || now >= data.cycleEndsAt; }
+  function leagueTime(ms: number, now: number) {
+    var minutes = Math.max(0, Math.ceil((ms - now) / 60000));
+    var days = Math.floor(minutes / 1440);
+    var hours = Math.floor(minutes / 60) % 24;
+    var parts = [];
+    if (days) parts.push(t('league.time_days', { n: days }));
+    if (hours) parts.push(t('league.time_hours', { n: hours }));
+    if (!days) parts.push(t('league.time_minutes', { n: minutes % 60 }));
+    return parts.join(" ");
+  }
+  function leagueUpArrow(x: number, y: number, color: string) {
+    rect(ctx, x + 2, y, 1, 1, color);
+    rect(ctx, x + 1, y + 1, 3, 1, color);
+    rect(ctx, x, y + 2, 5, 1, color);
+    rect(ctx, x + 2, y + 3, 1, 3, color);
+  }
+  function drawLeagueRow(entry: any, x: number, y: number, h: number, accent: string) {
+    var up = entry.movement > 0, green = "#abff95";
+    var rim = up ? green : entry.movement < 0 ? TYPECOL.danger : entry.me ? C.gold : "#5a4a72";
+    var fill = up ? "#185b35" : entry.movement < 0 ? "#4d2535" : entry.me ? "#243b4b" : C.navy;
+    box(ctx, x, y, 152, h, fill, rim);
+    var ty = y + Math.floor((h - typeH("M")) / 2);
+    if (up) leagueUpArrow(x + 4, y + Math.floor((h - 6) / 2), green);
+    if (entry.me) drawText(ctx, "▶", x + 28, ty, C.gold, TYPE.M, "left");
+    drawText(ctx, entry.place, x + 27, ty, up ? green : accent, TYPE.M, "right");
+    drawText(ctx, glyphsOf(entry.name, 12), x + 34, ty, TYPECOL.primary, TYPE.M, "left");
+    drawText(ctx, entry.rating, x + 146, ty, up ? green : TYPECOL.primary, TYPE.M, "right");
+  }
+  function drawLeague() {
+    var theme = currentLeagueTheme();
+    var art = leagueArt();
+    if (art) {
+      var scale = Math.max(canvas.width / art.naturalWidth, canvas.height / art.naturalHeight);
+      var w = Math.ceil(art.naturalWidth * scale), h = Math.ceil(art.naturalHeight * scale);
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(art, Math.floor((canvas.width - w) / 2), Math.floor((canvas.height - h) / 2), w, h);
+      ctx.restore();
+    } else if (theme) dimView(ctx, theme.base);
+    else drawBg(ctx, MENU_CAM(), ui, menuMap(), true);
+    dimView(ctx, theme ? "rgba(17,14,25,0.24)" : "rgba(18,14,44,0.32)");
+    leagueScrollMax = 0;
+    var x = colX();
+    var data = leagueOwner === profileOwner() ? leagueData : null;
+    if (data) {
+      var tickets = data.tickets + "/" + data.ticketLimit;
+      var right = x + 152, top = menuTop();
+      var ticket = UI_IMGS.menu_icon_ticket;
+      if (ticket) drawUiPx(ctx, "menu_icon_ticket", right - textWidth(tickets, TYPE.M) - ticket.naturalWidth - 3, top);
+      drawTextO(ctx, tickets, right, top + 4, TYPECOL.accent, "right", "#1a1030");
+    }
+    var y = header(t('menu.leagues'), TYPE.L, data ? 15 : 0).bottom + 4;
+    var backY = Math.min(viewY1() - 24, LH - 34 - Math.round(insetBottomUiCss() / Math.max(0.01, cssScale || 1)));
+    btn("league:back", x + 26, backY, 100, 22, C.navy, t('common.back'));
+    if (!data) {
+      drawText(ctx, leagueLoading ? t('league.loading') : (leagueError || t('league.unavailable')),
+        LW / 2, y + 8, TYPECOL.muted, TYPE.M, "center");
+      if (!leagueLoading) btn("league:retry", x + 26, y + 24, 100, 19, C.navy, t('common.retry'));
+      return;
+    }
+    var now = Date.now();
+    var cycleUpdating = leagueCycleUpdating(data, now);
+    if (!NET.rankedSearching && now >= leagueRefreshAt) loadLeague();
+    var accent = theme ? theme.accent : TYPECOL.accent;
+    box(ctx, x, y, 152, 32, C.navy, accent);
+    drawText(ctx, t('league.' + data.tier) + "-" + data.group, x + 5, y + 4, accent, TYPE.M, "left");
+    drawText(ctx, String(data.rating), x + 146, y + 4, accent, TYPE.M, "right");
+    drawTiny(ctx, t('league.ticket_refill'), x + 5, y + 15, TYPECOL.primary, "left");
+    drawText(ctx, leagueTime(data.ticketsResetAt, now), x + 146, y + 14, accent, TYPE.M, "right");
+    drawTiny(ctx, t('league.standings_update'), x + 5, y + 23, TYPECOL.primary, "left");
+    drawText(ctx, leagueTime(data.cycleEndsAt, now), x + 146, y + 22, accent, TYPE.M, "right");
+    y += 36;
+    if (NET.rankedSearching) {
+      box(ctx, x, y, 152, 28, C.navy, C.gold);
+      var elapsed = NET.rankedTime();
+      drawText(ctx, t('league.searching', { n: elapsed }), x + 7, y + 10, TYPECOL.primary, TYPE.M, "left");
+      drawText(ctx, NET.rankedSeats + "/4", x + 145, y + 10, accent, TYPE.M, "right");
+      btn("league:cancel", x + 20, y + 34, 112, 22, C.navy, t('league.cancel'));
+      return;
+    }
+    if (data.tickets && !leagueError && !cycleUpdating) {
+      btn("league:search", x, y, 152, 25, C.mint, t('league.play'), INK);
+    } else if (data.refill && !leagueError && !cycleUpdating) {
+      drawTiny(ctx, t("league.no_tickets"), LW / 2, y + 1, TYPECOL.primary, "center", 146);
+      y += 10;
+      const { tickets, coins } = data.refill;
+      const offer = t("league.refill_offer", { n: tickets, coins });
+      if (leagueRefilling || save.coins < coins) {
+        box(ctx, x, y, 152, 25, C.navy, C.cream);
+        drawText(ctx, leagueRefilling ? "…" : offer, LW / 2, y + 5, TYPECOL.muted, TYPE.M, "center", 142);
+        if (!leagueRefilling) drawTiny(ctx, t("shop.need", { n: coins - save.coins }), LW / 2, y + 15,
+          TYPECOL.muted, "center", 142);
+      } else {
+        btn("league:refill", x, y, 152, 25, C.gold, offer, TYPECOL.ink, TYPE.M, C.gold);
+      }
+    } else {
+      box(ctx, x, y, 152, 25, C.navy, C.cream);
+      drawText(ctx, cycleUpdating ? t('league.rollover') : (leagueError || t('league.no_tickets')), LW / 2, y + 9, TYPECOL.muted, TYPE.M, "center");
+    }
+    y += 29;
+    if (leagueRefillMessage) {
+      drawTiny(ctx, leagueRefillMessage, x + 5, y, TYPECOL.danger, "left", 142);
+      y += 9;
+    }
+    if (NET.err && !(cycleUpdating && NET.err === t('league.rollover'))) {
+      drawTiny(ctx, NET.err.slice(0, 34), x + 5, y, TYPECOL.danger, "left");
+      y += 9;
+    }
+    var rows = leagueRows;
+    var rowStep = clamp(Math.floor((backY - 5 - y) / Math.max(1, rows.length)), 12, 16);
+    var rowsH = rows.length * rowStep;
+    leagueListTop = y;
+    leagueListBottom = Math.max(y, Math.min(y + rowsH, backY - 5));
+    leagueScrollMax = Math.max(0, rowsH - (leagueListBottom - y));
+    leagueScroll = clamp(leagueScroll, 0, leagueScrollMax);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x, y, 153, leagueListBottom - y); ctx.clip();
+    var rowY = y - Math.round(leagueScroll);
+    for (var i = 0; i < rows.length; i++) {
+      if (rowY + rowStep > y && rowY < leagueListBottom) drawLeagueRow(rows[i], x, rowY, rowStep - 2, accent);
+      rowY += rowStep;
+    }
+    ctx.restore();
+    if (leagueScrollMax && leagueListBottom > y) {
+      var visible = leagueListBottom - y;
+      var thumb = Math.max(5, Math.floor(visible * visible / rowsH));
+      rect(ctx, x + 151, y + Math.round((visible - thumb) * leagueScroll / leagueScrollMax), 1, thumb, accent);
+    }
+  }
+  function socialView() { return socialOwner === profileOwner() ? socialModel : null; }
+  function syncInvites(owner: string, invites: any[]) {
+    if (inviteOwner !== owner) {
+      inviteOwner = owner;
+      inviteNotice = null;
+      closedInvites.clear();
+    }
+    closedInvites.forEach(function (id) {
+      if (!invites.some(function (invite: any) { return invite.id === id; })) closedInvites.delete(id);
+    });
+    var next = invites.find(function (invite: any) { return !closedInvites.has(invite.id); });
+    if (next && inviteNotice && next.id === inviteNotice.id) return;
+    inviteNotice = next ? { id: next.id, name: next.name, playUntil: Date.now() + 15000 } : null;
+  }
+  function refreshFriends(force?: boolean, inboxOnly?: boolean) {
+    if (socialLoading) { if (force) socialReload = true; return; }
+    if (!PROFILE.live) return;
+    var owner = profileOwner();
+    socialLoading = true;
+    PROFILE.social(inboxOnly ? "invites" : undefined).then(function (res: any) {
+      if (owner !== profileOwner()) return;
+      if (inboxOnly) {
+        if (res.ok && res.data && Array.isArray(res.data.invites)) syncInvites(owner, res.data.invites);
+        return;
+      }
+      socialMissing = res.status === 404;
+      if (!res.ok || !res.data || !res.data.social) return;
+      var data = res.data.social;
+      syncInvites(owner, data.invites);
+      data.requests = data.incoming.map(function (p: any) { return { ...p, kind: "incoming" }; })
+        .concat(data.outgoing.map(function (p: any) { return { ...p, kind: "outgoing" }; }));
+      socialModel = data;
+      socialOwner = owner;
+    }).finally(function () {
+      socialLoading = false;
+      if (socialReload) { socialReload = false; refreshFriends(); }
+    });
+  }
+  function openFriends() {
+    socialReturn = phase === "net" && NET.room ? "net" : "menu";
+    showProf = showSet = false;
+    phase = "friends";
+    socialPane = "friends";
+    socialPage = 0;
+    refreshFriends();
+  }
+  function showInvitedRoom() { showProf = showSet = false; phase = "net"; NET.sub = "room"; resize(); }
+  function socialFailure(code: string) {
+    switch (code) {
+      case "SOCIAL_LIMIT": return t('social.limit');
+      case "SOCIAL_REQUEST_LIMIT": return t('social.request_limit');
+      case "SOCIAL_INVALID_CODE": return t('social.invalid_code');
+      case "SOCIAL_NOT_FOUND": return t('social.not_found');
+      case "SOCIAL_SELF": return t('social.self');
+      case "SOCIAL_INVITE_EXPIRED": return t('social.expired');
+      case "SOCIAL_NOT_FRIEND": return t('social.not_friend');
+      case "SOCIAL_OFFLINE": return t('social.friend_offline');
+      default: return t('social.unavailable');
+    }
+  }
+  function sendSocial(action: string, body: any): Promise<any> {
+    return PROFILE.social(action, body).then(function (res: any) {
+      if (res.ok && res.data && res.data.ok) return res.data;
+      say(socialFailure(res.data && res.data.error));
+      return null;
+    });
+  }
+  function runSocial(action: string, body: any, success?: string) {
+    socialBusy = true;
+    sendSocial(action, body).then(function (data: any) {
+      if (data && success) say(t(data.accepted ? 'social.accepted' : success));
+      refreshFriends(true);
+    }).finally(function () { socialBusy = false; });
+  }
+  function inviteFriend(peer: string) {
+    var data = socialView();
+    if (!data || !data.friends.some(function (p: any) { return p.id === peer && p.online; })) return;
+    socialBusy = true;
+    function sendToRoom(room: any) {
+      if (!room || !room.instance || room.phase !== "lobby" || room.players.length >= 4) {
+        socialBusy = false;
+        say(t('social.room_unavailable'));
+        return;
+      }
+      socialReturn = "net";
+      sendSocial("invite", { peer: peer, roomCode: room.code, roomInstance: room.instance }).then(function (data: any) {
+        if (data && phase === "friends") { showInvitedRoom(); say(t('social.invited')); }
+        else if (!data) refreshFriends(true);
+      }).finally(function () { socialBusy = false; });
+    }
+    if (NET.room) sendToRoom(NET.room);
+    else NET.create(sendToRoom);
+  }
+  function dismissGameInvite(invite: string) {
+    closedInvites.add(invite);
+    if (inviteNotice && inviteNotice.id === invite) inviteNotice = null;
+    PROFILE.social("invite/dismiss", { invite: invite }).then(function () { refreshFriends(true); });
+  }
+  function acceptGameInvite(invite: string) {
+    var from = phase, owner = profileOwner();
+    socialBusy = true;
+    sendSocial("invite/open", { invite: invite }).then(function (data: any) {
+      if (!data || phase !== from || owner !== profileOwner()) { socialBusy = false; refreshFriends(); return; }
+      function joined(room: any) {
+        socialBusy = false;
+        if (phase !== from || owner !== profileOwner()) return;
+        if (!room) { say(t('social.room_unavailable')); return; }
+        showInvitedRoom();
+        dismissGameInvite(invite);
+      }
+      if (NET.room && NET.room.instance === data.roomInstance) joined(NET.room);
+      else NET.join(data.roomCode, data.roomInstance, joined);
+    });
+  }
+  function friendTap(id: string) {
+    var parts = id.split(":"), action = parts[1], peer = parts[2], data = socialView();
+    if (action === "back") { if (!socialBusy) { if (socialReturn === "net" && NET.room) showInvitedRoom(); else goMenu(); } return; }
+    if (action === "retry") { refreshFriends(true); return; }
+    if (action === "friends" || action === "requests") { socialPane = action; socialPage = 0; refreshFriends(); return; }
+    if (action === "prev" || action === "next") { socialPage = Math.max(0, socialPage + (action === "next" ? 1 : -1)); return; }
+    if (!data || socialBusy) return;
+    if (action === "add") {
+      var code = window.prompt && window.prompt(t('social.code_prompt'), "");
+      if (code && code.trim()) {
+        socialPane = "requests"; socialPage = 0;
+        runSocial("request", { code: code }, 'social.requested');
+      }
+    } else if (action === "referral" && data.referral) {
+      openGameDialog(createReferralDialog(data.referral));
+    } else if (action === "copy") {
+      var showCode = function () { if (window.prompt) window.prompt(t('social.your_code'), data.code); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(data.code).then(function () { say(t('social.copied')); }, showCode);
+      } else showCode();
+    } else if (action === "invite") inviteFriend(peer);
+    else if (action === "accept") runSocial("accept", { peer: peer }, 'social.accepted');
+    else if (action === "remove") {
+      if (data.friends.some(function (p: any) { return p.id === peer; }) && !window.confirm(t('social.remove_confirm'))) return;
+      runSocial("remove", { peer: peer });
+    }
+  }
+  function drawFriends() {
+    drawBg(ctx, MENU_CAM(), ui, menuMap(), true);
+    dimView(ctx, "rgba(18,14,44,0.32)");
+    var x = colX(), head = header(t('menu.friends'), TYPE.L), y = head.bottom + 4;
+    const invite = visibleInviteNotice();
+    if (invite) {
+      drawInviteNotice(invite, y);
+      y += inviteNoticeHeight + 4;
+    }
+    var backY = Math.min(viewY1() - 24, LH - 34 - Math.round(insetBottomUiCss() / Math.max(0.01, cssScale || 1)));
+    var data = socialView(), busy = socialBusy || socialLoading;
+    btn("friend:back", x + 26, backY, 100, 22, C.navy, t('common.back'));
+    if (!data) {
+      drawText(ctx, t(busy ? 'social.loading' : 'social.unavailable'), LW / 2, y + 16, TYPECOL.primary, TYPE.M, "center");
+      if (!busy) btn("friend:retry", x + 26, y + 34, 100, 22, C.navy, t('common.retry'));
+      drawFlash();
+      return;
+    }
+    box(ctx, x, y, 152, 27, C.navy, C.cream);
+    drawTiny(ctx, t('social.your_code'), x + 6, y + 4, TYPECOL.muted, "left");
+    drawText(ctx, data.code, x + 6, y + 13, TYPECOL.accent, TYPE.M, "left");
+    btn("friend:copy", x + 76, y + 5, 70, 17, C.navy, t('social.copy'));
+    btn("friend:add", x, y + 31, 152, 19, C.mint, t('social.add'), INK);
+    y += 54;
+    if (data.referral) {
+      btn("friend:referral", x, y, 152, 19, C.navy, t('social.referral'));
+      y += 23;
+    }
+    var friends = socialPane === "friends", requests = data.incoming.length;
+    btn("friend:friends", x, y, 74, 19, friends ? "#2a2050" : C.navy, data.friends.length + "/" + data.limit, friends ? TYPECOL.accent : TYPECOL.primary);
+    var requestLabel = t('social.requests') + (requests ? " " + requests : "");
+    btn("friend:requests", x + 78, y, 74, 19, friends ? C.navy : "#2a2050", requestLabel, requests || !friends ? TYPECOL.accent : TYPECOL.primary);
+    y += 23;
+    var rows = friends ? data.friends : data.requests;
+    var pageSize = Math.max(1, Math.floor((backY - y - 21) / 27));
+    var pages = Math.max(1, Math.ceil(rows.length / pageSize));
+    socialPage = Math.min(socialPage, pages - 1);
+    if (!rows.length) drawText(ctx, t(friends ? 'social.no_friends' : 'social.no_requests'), LW / 2, y + 10, TYPECOL.muted, TYPE.M, "center");
+    for (var i = socialPage * pageSize; i < Math.min(rows.length, (socialPage + 1) * pageSize); i++, y += 27) {
+      var row = rows[i], kind = row.kind || "friend";
+      box(ctx, x, y, 152, 24, C.navy, "#5a4a72");
+      drawText(ctx, glyphsOf(row.name, 13), x + 5, y + 5, TYPECOL.primary, TYPE.M, "left");
+      var status = kind === "friend" ? (row.online ? "online" : "offline") : "row_" + kind;
+      drawTiny(ctx, t('social.' + status), x + 5, y + 15, row.online ? TYPECOL.mint : TYPECOL.muted, "left");
+      var action = kind === "incoming" ? "accept" : "invite";
+      if (kind === "incoming" || row.online) btn("friend:" + action + ":" + row.id, x + 88, y + 4, 43, 16, C.mint,
+        t('social.' + action), INK, undefined, undefined, t('social.' + action) + " " + row.name);
+      btn("friend:remove:" + row.id, x + 134, y + 4, 14, 16, C.navy, "X", undefined, undefined, undefined,
+        t('social.remove_confirm') + " " + row.name);
+    }
+    if (pages > 1) {
+      var navY = backY - 20;
+      if (socialPage > 0) btn("friend:prev", x + 24, navY, 22, 15, C.navy, "<");
+      if (socialPage + 1 < pages) btn("friend:next", x + 106, navY, 22, 15, C.navy, ">");
+      drawText(ctx, (socialPage + 1) + "/" + pages, LW / 2, navY + 4, TYPECOL.primary, TYPE.M, "center");
+    }
+    drawFlash();
+  }
+  function visibleInviteNotice() {
+    if (inviteOwner !== profileOwner() || showSet || showProf || tutorial || sessionNote || bonusPicker || phoneLand || NET.rankedSearching) return null;
+    return inviteNotice;
+  }
+  function drawInviteNotice(invite: NonNullable<typeof inviteNotice>, y: number, playing = false, height = inviteNoticeHeight) {
+    var x = colX();
+    var width = playing ? 118 : 152;
+    x += Math.round((152 - width) / 2);
+    const compact = height < inviteNoticeHeight;
+    box(ctx, x, y, width, height, C.navy, C.gold);
+    drawText(ctx, glyphsOf(invite.name, 13), x + 5, y + (compact ? 7 : 4), TYPECOL.primary, TYPE.M, "left");
+    if (!compact) drawTiny(ctx, t('social.row_invite'), x + 5, y + 15, TYPECOL.accent, "left");
+    markBox("invite:notice", x, y, width, height);
+    if (playing) return;
+    addHit("invite:notice", x, y, width, height);
+    const actionY = y + Math.floor((height - 17) / 2);
+    btn("invite:join", x + 88, actionY, 43, 17, socialBusy ? C.navy : C.mint, t('social.join'), socialBusy ? TYPECOL.muted : INK,
+      undefined, undefined, t('social.join') + " " + invite.name);
+    btn("invite:close", x + 134, actionY, 14, 17, C.navy, "X", undefined, undefined, undefined,
+      t('common.close') + " " + t('social.row_invite'));
   }
   function uiImgReady(key: string) {
     var im = UI_IMGS[key];
     return !!(im && im.complete && im.naturalWidth);
   }
-  function drawTabIcon(key: string, x: number, y: number, dim?: boolean) {
-    if (dim) ctx.globalAlpha = 0.45;
-    drawUiPx(ctx, uiImgReady("menu_icon_tab_" + key) ? "menu_icon_tab_" + key : "bar_" + key, x, y, 1);
-    if (dim) ctx.globalAlpha = 1;
+  function drawTabIcon(g: Ctx, key: string, x: number, y: number, dim?: boolean) {
+    if (dim) g.globalAlpha = 0.45;
+    drawUiPx(g, uiImgReady("menu_icon_tab_" + key) ? "menu_icon_tab_" + key : "bar_" + key, x, y, 1);
+    if (dim) g.globalAlpha = 1;
   }
   /* 5×7 padlock, meant for the top-right corner of a 16×16 tab icon — not a replacement for it. */
-  function drawTabLock(x: number, y: number) {
+  function drawTabLock(g: Ctx, x: number, y: number) {
     x = Math.round(x); y = Math.round(y);
-    rect(ctx, x + 1, y, 3, 1, INK);
-    rect(ctx, x, y + 1, 1, 2, INK); rect(ctx, x + 4, y + 1, 1, 2, INK);
-    rect(ctx, x, y + 3, 5, 4, INK);
-    rect(ctx, x + 1, y + 4, 3, 2, C.cream);
-    rect(ctx, x + 2, y + 4, 1, 2, INK);
+    rect(g, x + 1, y, 3, 1, INK);
+    rect(g, x, y + 1, 1, 2, INK); rect(g, x + 4, y + 1, 1, 2, INK);
+    rect(g, x, y + 3, 5, 4, INK);
+    rect(g, x + 1, y + 4, 3, 2, C.cream);
+    rect(g, x + 2, y + 4, 1, 2, INK);
+  }
+  function menuLabel(label: string) {
+    var locale = gameLanguage();
+    if (label !== label.toLocaleUpperCase(locale)) return label;
+    return label.charAt(0) + label.slice(1).toLocaleLowerCase(locale);
   }
   function drawGridCell(id: string, x: number, y: number, w: number, h: number, icon: string, label: string, dim?: boolean) {
-    addHit(id, x, y, w, h);
+    addHit(id, x, y, w, h, label);
     markBox(id, x, y, w, h);
     var cellKey = dim ? "menu_cell_dim" : "menu_cell_idle";
     if (!drawNineSlice(ctx, cellKey, x, y, w, h, UI_SLICE.cell)) {
       box(ctx, x, y, w, h, dim ? "#12101c" : C.navy, dim ? "#5a4a72" : C.cream);
     }
-    /* Temporary menu layout (Roman is reworking the HUD). Keep icon/text/tab coords in these helpers so a new set of sprites can drop in without touching hero/platform/bg. 16×16 icon, 6 px gap to the label, 4 px cell padding. */
-    var pad = 4, gap = 6, iconS = 16;
+    var pad = 4, gap = 4, iconS = 16;
     var ix = x + pad, iy = y + Math.floor((h - iconS) / 2);
     var iconKey = "menu_icon_" + icon;
     if (dim) ctx.globalAlpha = 0.45;
@@ -1293,10 +2695,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (dim) ctx.globalAlpha = 1;
     var tx = ix + iconS + gap, tw = (x + w - pad) - tx;
     var col = dim ? TYPECOL.muted : TYPECOL.primary;
-    var lines = tinyLines(label, tw);
-    var block = lines.length * 6 - 1;
-    var ly = y + Math.round((h - block) / 2);
-    for (var i = 0; i < lines.length; i++) drawTiny(ctx, lines[i], tx, ly + i * 6, col, "left");
+    var size = 8.5, lineHeight = 10;
+    label = menuLabel(label);
+    var lines = localizedLines(label, tw, function (line) { return localizedWidth(line, size); }, false);
+    if (lines.length > 2) lines = [label];
+    var ly = y + (h - size * 0.86 - lineHeight * (lines.length - 1)) / 2;
+    for (var i = 0; i < lines.length; i++) drawLocalized(ctx, lines[i], tx, ly + i * lineHeight, col, size, "left", tw);
   }
   /* Visible height of the menu/shop hero at scale `sc` (1 art px = 0.5 game px for 64-px sheets). */
   function heroArtH(id: string, sc: number) {
@@ -1395,41 +2799,55 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     function need() { var f = heroFitHop(1000); return f.h + 26; }
     if (gap() < need()) { logoSc = TYPE.L; L = stack(); }
     if (gap() < need()) { gridGap = 2; pickH = 20; L = stack(); }
-    var g = Math.max(16, gap());
-    var fit = heroFitHop(g);
+    var previewTop = L.tagBot + 2;
+    var fit = heroFitHop(Math.max(16, gap()));
     var hopRoom = fit.hop;
     return {
       top: top, bot: bot, logoY: L.logoY, logoSc: logoSc, tagY: L.tagY, tagBot: L.tagBot,
+      previewTop: previewTop,
       platY: L.platY, heroTop: L.platY - fit.h - hopRoom, heroSc: fit.sc, heroK: fit.k, heroH: fit.h, hopRoom: hopRoom,
       pickY: L.pickY, pickH: pickH, playY: L.playY, playH: playH,
       gridY: L.gridY, gridH: gridH, gridGap: gridGap, tabY: L.tabY, tabH: tabH, playGap: playGap
     };
   }
   function drawMenu() {
-    drawBg(ctx, MENU_CAM(), ui, save.bg, true);
-    dimView(ctx, "rgba(18,14,44,0.14)");
+    drawBg(ctx, MENU_CAM(), ui, save.bg, true, 12);
+    dimView(ctx, "rgba(18,14,44,0.06)");
     var x = colX();
+    const invite = visibleInviteNotice();
     var L = menuFrame();
+    const compactNoticeHeight = 21;
+    const inviteTop = L.top + CHIP + 3;
+    const roomAboveHero = Math.floor(L.heroTop) - inviteTop - 3;
+    const topNoticeHeight = Math.min(inviteNoticeHeight, roomAboveHero);
+    const inviteY = invite && topNoticeHeight >= compactNoticeHeight
+      ? Math.min(L.tagBot + 2, Math.floor(L.heroTop) - topNoticeHeight - 3) : null;
     var logoKey = (L.logoSc === TYPE.XL && uiImgReady("menu_logo_x2")) ? "menu_logo_x2" : (uiImgReady("menu_logo") ? "menu_logo" : "");
     var logoW = logoKey === "menu_logo_x2" ? 136 : logoKey === "menu_logo" ? 68 : bigWidth(t('menu.title'), L.logoSc);
     var logoH = logoKey === "menu_logo_x2" ? 30 : logoKey === "menu_logo" ? 15 : 7 * L.logoSc;
     var logoX = Math.round((LW - logoW) / 2);
     /* Anchor the logo above the existing tagline so hop room / hero / platform stay as they are. */
     var logoY = logoKey ? L.tagY - 3 - logoH : L.logoY;
-    if (logoKey) drawUiPx(ctx, logoKey, logoX, logoY, 1);
-    else drawBig(ctx, t('menu.title'), LW / 2, L.logoY, TITLE.face, L.logoSc, "center", TITLE.outline, TITLE.shadow);
-    drawTextO(ctx, t('menu.tagline'), LW / 2, L.tagY, TYPECOL.primary, "center");
+    const showLogo = inviteY == null || logoY + logoH <= inviteY || logoY >= inviteY + topNoticeHeight;
+    const showTag = inviteY == null || L.tagBot <= inviteY || L.tagY >= inviteY + topNoticeHeight;
+    if (showLogo) {
+      if (logoKey) drawUiPx(ctx, logoKey, logoX, logoY, 1);
+      else drawBig(ctx, t('menu.title'), LW / 2, L.logoY, TITLE.face, L.logoSc, "center", TITLE.outline, TITLE.shadow);
+    }
+    if (showTag) drawTextO(ctx, t('menu.tagline'), LW / 2, L.tagY, TYPECOL.primary, "center");
     menuLay = {
       chip: { x: 3, y: 1 + L.top, w: CHIP, h: CHIP },
       coins: { x: 0, y: 1 + L.top, w: 0, h: CHIP },
-      logo: { x: logoX, y: logoY, w: logoW, h: logoH },
-      tag: { x: Math.round(LW / 2 - textWidth(t('menu.tagline'), TYPE.M) / 2) - 1, y: L.tagY - 1, w: textWidth(t('menu.tagline'), TYPE.M) + 2, h: 9 },
+      logo: { x: logoX, y: logoY, w: logoW, h: showLogo ? logoH : 0 },
+      tag: { x: Math.round(LW / 2 - textWidth(t('menu.tagline'), TYPE.M) / 2) - 1, y: L.tagY - 1, w: textWidth(t('menu.tagline'), TYPE.M) + 2, h: showTag ? 9 : 0 },
       logoSc: L.logoSc,
       safeTop: L.top,
       safeBottom: L.bot
     };
     var mi = mapIdx(save.bg), M = MAPS[mi], bestM = mapBest(mi);
-    var sub = M.goal ? t('menu.map_progress', { name: M.name, n: bestM, goal: M.goal }) : t('menu.map_best', { name: M.name, n: bestM });
+    var sub = M.goal && bestM < M.goal
+      ? t('menu.map_progress', { name: M.name, n: bestM, goal: M.goal })
+      : t('menu.map_best', { name: M.name, n: bestM });
     var platY = L.platY;
     var mPlatW = menuPlatW(L.heroSc), mPlatX = Math.round(LW / 2 - mPlatW / 2), mPlatH = menuPlatBelow();
     drawMenuPlat(mPlatX, platY, mPlatW);
@@ -1437,21 +2855,22 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var mh = demoHop(lookNow(), L.hopRoom), hop = mh.hop, pose = mh.pose;
     var heroY = platY - 16 * L.heroSc - hop;
     drawJumper(ctx, jumperXForCenter(LW / 2, heroId, pose, L.heroSc), heroY, lookNow(), 1, pose, ui % 170 < 6, true, L.heroSc, true);
-    lastHop = { where: "menu", hop: hop, room: L.hopRoom, sc: L.heroSc, k: L.heroK, h: L.heroH, platY: platY, budget: platY - (L.tagBot + 2), platW: mPlatW };
+    lastHop = { where: "menu", hop: hop, room: L.hopRoom, sc: L.heroSc, k: L.heroK, h: L.heroH, platY: platY, budget: platY - L.previewTop, platW: mPlatW };
     markBox("hero", LW / 2 - 18, platY - hop - L.heroH, 36, L.heroH);
     markBox("plat", mPlatX, platY, mPlatW, mPlatH);
+    if (invite && inviteY != null) drawInviteNotice(invite, inviteY, false, topNoticeHeight);
     var pickW = 120;
     var pickX = x + Math.round((152 - pickW) / 2);
     var pickSt = pressId === "hero:menu" ? "pressed" : "idle";
-    addHit("hero:menu", pickX, L.pickY, pickW, L.pickH);
+    addHit("hero:menu", pickX, L.pickY, pickW, L.pickH, t('menu.choose_hero'));
     markBox("hero:menu", pickX, L.pickY, pickW, L.pickH);
     if (!drawNineSlice(ctx, "menu_btn_sec_" + pickSt, pickX, L.pickY, pickW, L.pickH, UI_SLICE.btn_sec)) {
       btn("hero:menu", pickX, L.pickY, pickW, L.pickH, "#1a1430", "", TYPECOL.primary, TYPE.M, C.gold);
     }
     /* Glyph is 7 px; floor so leftover pad sits below and the label is not stuck to the bottom edge. */
-    drawText(ctx, t('menu.choose_hero'), LW / 2, L.pickY + Math.floor((L.pickH - 7) / 2) + (pickSt === "pressed" ? 1 : 0), TYPECOL.primary, TYPE.M, "center");
+    drawText(ctx, t('menu.choose_hero'), pickX + pickW / 2, L.pickY + Math.floor((L.pickH - 7) / 2) + (pickSt === "pressed" ? 1 : 0), TYPECOL.primary, TYPE.M, "center", pickW - 6);
     var playSt = pressId === "start" ? "pressed" : "idle";
-    addHit("start", x, L.playY, 152, L.playH);
+    addHit("start", x, L.playY, 152, L.playH, t('menu.play_label'));
     markBox("start", x, L.playY, 152, L.playH);
     if (!drawNineSlice(ctx, "menu_btn_play_" + playSt, x, L.playY, 152, L.playH, UI_SLICE.btn_play)) {
       box(ctx, x, L.playY, 152, L.playH, C.mint, C.cream);
@@ -1462,73 +2881,111 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var hgap = 4;
     var gw = 74;
     var gx2 = x + gw + hgap;
-    var gy2 = L.gridY + L.gridH + L.gridGap;
-    drawGridCell("camp", x, L.gridY, gw, L.gridH, "grid_map", t('menu.maps'));
-    drawGridCell("net:menu", gx2, L.gridY, gw, L.gridH, "grid_multiplayer", t('menu.multiplayer'));
-    drawGridCell("ency", x, gy2, gw, L.gridH, "grid_encyclopedia", t('menu.encyclopedia'));
-    drawGridCell("soon", gx2, gy2, gw, L.gridH, "grid_quests", t('menu.quests_soon'), true);
+    var gridY = L.gridY, gridH = L.gridH, gridGap = L.gridGap;
+    if (invite && inviteY == null) {
+      // Share the space below Play with the grid while leaving the hero and tabs in place.
+      gridGap = 3;
+      const noticeY = L.playY + L.playH + gridGap;
+      drawInviteNotice(invite, noticeY, false, compactNoticeHeight);
+      gridY = noticeY + compactNoticeHeight + gridGap;
+      gridH = Math.floor((L.tabY - gridY - 2 * gridGap) / 2);
+    }
+    var gy2 = gridY + gridH + gridGap;
+    drawGridCell("camp", x, gridY, gw, gridH, "grid_map", t('menu.maps'));
+    drawGridCell("net:menu", gx2, gridY, gw, gridH, "grid_multiplayer", t('menu.multiplayer'));
+    drawGridCell("ency", x, gy2, gw, gridH, "grid_encyclopedia", t('menu.encyclopedia'));
+    drawGridCell("daily", gx2, gy2, gw, gridH, "grid_quests", t('daily.title'));
     var tabs = [
-      { id: "tab:shop", key: "shop", label: t('shop.title'), lock: true },
-      { id: "tab:leagues", key: "leagues", label: t('menu.leagues'), lock: true },
+      { id: "tab:shop", key: "shop", label: t('shop.title'), lock: false },
+      { id: "tab:leagues", key: "leagues", label: t('menu.leagues'), lock: !campaignComplete() },
       { id: "tab:home", key: "home", label: t('menu.home'), lock: false },
-      { id: "tab:friends", key: "friends", label: t('menu.friends'), lock: true },
+      { id: "tab:friends", key: "friends", label: t('menu.friends'), lock: false },
       { id: "set", key: "settings", label: t('menu.options'), lock: false }
     ];
-    var tw = 32;
-    var homeOn = phase === "menu" && !showSet && !showProf;
+    var activeTab = showSet ? "set" : phase === "menu" && !showProf ? "tab:home" : "";
+    function tabTextColor(tab: typeof tabs[number]) {
+      return tab.lock ? "#a59ab9" : tab.id === activeTab ? TYPECOL.primary : "#d4cadf";
+    }
+    // Compose the strip on one pixel grid, including the side space of short portrait viewports.
+    var fullWidth = isPhone && !phoneLand;
+    var barX = fullWidth ? -FIELD_OX / pScale : 0;
+    var barW = fullWidth ? canvas.width / pScale : LW;
+    var tw = Math.round(barW / tabs.length);
+    var stripW = tw * tabs.length, stripH = LH - L.tabY;
+    var tabScale = barW / stripW;
+    if (!menuTabLayer) menuTabLayer = document.createElement("canvas").getContext("2d");
+    var g = menuTabLayer || ctx;
+    if (menuTabLayer) {
+      if (g.canvas.width !== stripW) g.canvas.width = stripW;
+      if (g.canvas.height !== stripH) g.canvas.height = stripH;
+      g.imageSmoothingEnabled = false;
+    } else {
+      ctx.save();
+      ctx.translate(barX, L.tabY);
+      ctx.scale(tabScale, 1);
+    }
+    rect(g, 0, 0, stripW, stripH, menuTabBase);
     for (var ti = 0; ti < tabs.length; ti++) {
       var tb = tabs[ti];
       var tx = ti * tw;
-      var on = (tb.id === "tab:home" && homeOn) || (tb.id === "set" && showSet);
-      addHit(tb.id, tx, L.tabY, tw, L.tabH);
-      markBox(tb.id === "set" ? "tab:settings" : tb.id, tx, L.tabY, tw, L.tabH);
+      var hitX = barX + tx * tabScale, hitW = tw * tabScale;
+      var on = tb.id === activeTab;
+      addHit(tb.id, hitX, L.tabY, hitW, L.tabH, tb.label);
+      markBox(tb.id === "set" ? "tab:settings" : tb.id, hitX, L.tabY, hitW, L.tabH);
       var tabKey = tb.lock ? "menu_tab_locked" : (on ? "menu_tab_active" : "menu_tab_normal");
-      if (!drawNineSlice(ctx, tabKey, tx, L.tabY, tw, L.tabH, UI_SLICE.tab)) {
-        rect(ctx, tx, L.tabY, tw, LH - L.tabY, on ? "#24356a" : (tb.lock ? "#0c0a14" : "#100c22"));
-        if (on) rect(ctx, tx, L.tabY, tw, 2, C.cream);
-        rect(ctx, tx, L.tabY, tw, 1, INK);
-        if (ti > 0) rect(ctx, tx, L.tabY, 1, LH - L.tabY, INK);
-      } else if (L.tabY + L.tabH < LH) {
-        /* Extend the tab body into the home-indicator inset so the map does not show under the bar. */
-        var fill = on ? "#264575" : (tb.lock ? "#140e1e" : "#18172a");
-        rect(ctx, tx, L.tabY + L.tabH, tw, LH - L.tabY - L.tabH, fill);
+      if (!drawNineSlice(g, tabKey, tx, 0, tw, L.tabH, UI_SLICE.tab)) {
+        rect(g, tx, 0, tw, L.tabH, on ? "#24356a" : (tb.lock ? "#0c0a14" : "#100c22"));
+        if (on) rect(g, tx, 1, tw, 2, C.cream);
+        rect(g, tx, 0, tw, 1, INK);
+        if (ti > 0) rect(g, tx, 0, 1, L.tabH, INK);
       }
-      /* Own tab layout: 16×16 icon centred, label 6 px below it, lock in the top-right. */
-      var labY = L.tabY + 26;
-      var iy = labY - 6 - 16;
-      /* Locked tabs slide the icon 4 px left so the 7×8 lock in the corner does not cover it. */
-      var ix = tb.lock ? tx + 4 : tx + Math.floor((tw - 16) / 2);
-      drawTabIcon(tb.key, ix, iy, !!tb.lock);
-      var tc = tb.lock ? "#6a6080" : (on ? TYPECOL.primary : TYPECOL.muted);
-      var labW = tinyWidth(tb.label);
-      var lx = tx + Math.floor((tw - labW) / 2);
-      drawTiny(ctx, tb.label, lx, labY, tc, "left");
+      drawTabIcon(g, tb.key, tx + Math.floor((tw - 16) / 2), 4, !!tb.lock);
+      if (tb.key === "friends") {
+        var social = socialView();
+        if (social && social.incoming.length) rect(g, tx + tw - 7, 3, 4, 4, C.gold);
+      }
       if (tb.lock) {
-        var lockX = tx + tw - 8, lockY = L.tabY + 2;
-        if (uiImgReady("menu_icon_lock")) drawUiPx(ctx, "menu_icon_lock", lockX, lockY, 1);
-        else drawTabLock(lockX, lockY);
+        var lockX = tx + tw - 8, lockY = 2;
+        if (uiImgReady("menu_icon_lock")) drawUiPx(g, "menu_icon_lock", lockX, lockY, 1);
+        else drawTabLock(g, lockX, lockY);
       }
+    }
+    if (menuTabLayer) ctx.drawImage(g.canvas, barX, L.tabY, barW, stripH);
+    else ctx.restore();
+    // Draw shaped text at the screen canvas scale, after the pixel-art strip.
+    var tabW = barW / tabs.length;
+    for (var ti = 0; ti < tabs.length; ti++) {
+      drawLocalized(ctx, menuLabel(tabs[ti].label), barX + (ti + 0.5) * tabW, L.tabY + 24,
+        tabTextColor(tabs[ti]), 7.5, "center", tabW - 4);
     }
     if (showSet) {
       hits = [];
       screenLay = [];
       dimView(ctx, "rgba(8,6,20,0.62)");
       var py0 = contentTop();
-      var setH = 214;
-      box(ctx, x, py0, 152, setH, C.navy, C.cream);
-      markBox("settings", x, py0, 152, setH);
+      box(ctx, x, py0, 152, 238, C.navy, C.cream);
+      markBox("settings", x, py0, 152, 238);
       drawText(ctx, t('settings.title'), LW / 2, py0 + 6, TYPECOL.accent, TYPE.M, "center");
-      btn("tilt", x + 8, py0 + 20, 136, 20, tiltOn ? C.mint : "#1a1430", t('settings.tilt', { state: tiltOn ? t('common.on') : t('common.off') }), tiltOn ? TYPECOL.ink : TYPECOL.primary);
-      volRow("vol", x + 8, py0 + 44, 136, t('settings.volume'), masterVol, audioOn);
-      btn("vib", x + 8, py0 + 70, 136, 20, vibOn ? C.mint : "#1a1430", t('settings.vibration', { state: vibOn ? t('common.on') : t('common.off') }), vibOn ? TYPECOL.ink : TYPECOL.primary);
-      btn("set:language", x + 8, py0 + 94, 136, 20, C.navy, t('settings.language', { mode: gameLanguageLabel() }));
-      drawText(ctx, t('settings.ability_gesture'), x + 8, py0 + 118, TYPECOL.primary, TYPE.M, "left");
+      volRow("vol", x + 8, py0 + 20, 136, t('settings.volume'), masterVol, audioOn);
+      btn("vib", x + 8, py0 + 46, 136, 20, vibOn ? C.mint : "#1a1430", t('settings.vibration', { state: vibOn ? t('common.on') : t('common.off') }), vibOn ? TYPECOL.ink : TYPECOL.primary);
+      var languageY = py0 + 70;
+      languagePickerBounds = { x: x + 8, y: languageY, w: 136, h: 20 };
+      var languageLabel = t('settings.language', { mode: gameLanguageLabel() });
+      btn("set:language", x + 8, languageY, 136, 20, C.navy, "", undefined, undefined, languageOpen ? C.gold : C.cream, languageLabel);
+      drawText(ctx, languageLabel, x + 15, languageY + 6, TYPECOL.primary, TYPE.M, "left", 110);
+      rect(ctx, x + 132, languageY + 8, 5, 1, TYPECOL.primary);
+      rect(ctx, x + 133, languageY + 9, 3, 1, TYPECOL.primary);
+      rect(ctx, x + 134, languageY + 10, 1, 1, TYPECOL.primary);
+      drawText(ctx, t('settings.ability_gesture'), x + 8, py0 + 94, TYPECOL.primary, TYPE.M, "left");
       var swipeOn = save.abilityGesture === "swipe";
-      btn("set:gesture:swipe", x + 8, py0 + 130, 67, 20, swipeOn ? C.mint : C.navy, t('settings.swipe_up'), swipeOn ? TYPECOL.ink : TYPECOL.primary);
-      btn("set:gesture:doubleTap", x + 77, py0 + 130, 67, 20, swipeOn ? C.navy : C.mint, t('settings.double_tap'), swipeOn ? TYPECOL.primary : TYPECOL.ink);
-      btn("set:prof", x + 8, py0 + 154, 136, 20, "#1a1430", t('profile.title'), TYPECOL.primary);
-      btn("set", x + 26, py0 + 178, 100, 16, C.navy, t('common.close'));
-      uiText(ctx, buildVersionText(), LW / 2, py0 + 200, TYPECOL.muted, "S", "center");
+      btn("set:gesture:swipe", x + 8, py0 + 106, 67, 20, swipeOn ? C.mint : C.navy, t('settings.swipe_up'), swipeOn ? TYPECOL.ink : TYPECOL.primary);
+      btn("set:gesture:doubleTap", x + 77, py0 + 106, 67, 20, swipeOn ? C.navy : C.mint, t('settings.double_tap'), swipeOn ? TYPECOL.primary : TYPECOL.ink);
+      btn("set:prof", x + 8, py0 + 130, 136, 20, "#1a1430", t('profile.title'), TYPECOL.primary);
+      btn("tutorial:open", x + 8, py0 + 154, 136, 20, C.navy, t('settings.tutorial'));
+      var optionY = py0 + 178;
+      btn("set:feedback", x + 8, optionY, 136, 20, C.navy, t('feedback.title'));
+      btn("set", x + 26, optionY + 24, 100, 16, C.navy, t('common.close'));
+      uiText(ctx, buildVersionText(), LW / 2, optionY + 44, TYPECOL.muted, "M", "center");
     }
     drawFlash();
   }
@@ -1603,46 +3060,116 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     box(ctx, x, y, w, h, "transparent", locked ? "#3a3058" : C.cream);
   }
-  /* Encyclopedia detail only. 80×116 Advisor previews, ×4 the 20×29 grid thumbs.
-     Largest integer scale (or exact 1/2, 1/4) that fits; nearest; no smoothing.
-     The grid keeps drawing the 20×29 thumbs via drawMapThumb. */
+  /* Keep the 80×116 detail art at native size where it fits. Shrink smoothly with the available space. */
   function drawMapDetailThumb(x: number, y: number, maxW: number, maxH: number, id: string, locked: boolean) {
-    x = Math.round(x); y = Math.round(y);
-    maxW = Math.round(maxW); maxH = Math.round(maxH);
-    var im = UI_IMGS["mapdetail_" + id + (locked ? "_locked" : "_open")] || null;
+    var w = 80, h = 116;
+    var scale = Math.min(1, maxW / w, maxH / h);
+    var dw = Math.floor(w * scale), dh = Math.floor(h * scale);
+    var dx = x + Math.floor((maxW - dw) / 2), dy = y + Math.floor((maxH - dh) / 2);
+    var im = UI_IMGS["mapdetail_" + id + (locked ? "_locked" : "_open")];
     if (!(im && im.complete && im.naturalWidth)) {
-      /* Image not warm yet: fall back to the grid thumb, still integer-scaled. */
-      var tw = 20, th = 29;
-      var kfb = Math.max(1, Math.floor(Math.min(maxW / tw, maxH / th) + 1e-6));
-      drawMapThumb(x + Math.floor((maxW - tw * kfb) / 2), y + Math.floor((maxH - th * kfb) / 2), tw * kfb, th * kfb, id, locked);
+      drawMapThumb(dx, dy, dw, dh, id, locked);
       return;
     }
-    var sw = im.naturalWidth, sh = im.naturalHeight;
-    var dw, dh, k = Math.floor(Math.min(maxW / sw, maxH / sh) + 1e-6);
-    if (k >= 1) { dw = sw * k; dh = sh * k; }
-    else {
-      var div = 2;
-      while (div <= 8) {
-        if (sw % div === 0 && sh % div === 0) {
-          dw = sw / div; dh = sh / div;
-          if (dw >= 1 && dh >= 1 && dw <= maxW && dh <= maxH) break;
-        }
-        div++;
-        dw = 0; dh = 0;
-      }
-      if (!dw) {
-        var tw2 = 20, th2 = 29;
-        var k2 = Math.max(1, Math.floor(Math.min(maxW / tw2, maxH / th2) + 1e-6));
-        drawMapThumb(x + Math.floor((maxW - tw2 * k2) / 2), y + Math.floor((maxH - th2 * k2) / 2), tw2 * k2, th2 * k2, id, locked);
-        return;
-      }
-    }
-    var dx = x + Math.floor((maxW - dw) / 2), dy = y + Math.floor((maxH - dh) / 2);
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     if ((ctx as any).webkitImageSmoothingEnabled !== undefined) (ctx as any).webkitImageSmoothingEnabled = false;
-    ctx.drawImage(im, 0, 0, sw, sh, dx, dy, dw, dh);
+    ctx.drawImage(im, dx, dy, dw, dh);
     ctx.restore();
+  }
+  function drawItemIcon64(key: string, x: number, y: number, size: number) {
+    var icon = fx64Sheet(key);
+    if (icon) ctx.drawImage(icon, x, y, size, size);
+  }
+  function drawBonusPicker(picker: NonNullable<typeof bonusPicker>) {
+    hits = [];
+    dimView(ctx, "rgba(8,6,20,0.64)");
+    var h = 76 + SHOP_ITEMS.length * 30;
+    var x = colX(), y = Math.round((viewY0() + viewY1() - h) / 2);
+    box(ctx, x, y, 152, h, C.navy, C.gold);
+    drawText(ctx, t('run_bonuses.title'), LW / 2, y + 10, TYPECOL.accent, TYPE.L, "center");
+    for (var i = 0; i < SHOP_ITEMS.length; i++) {
+      var item = SHOP_ITEMS[i], stock = shopItemStock(item), checked = stock > 0 && !!picker.selection[item.id];
+      var rowY = y + 29 + i * 30, id = "bonus:toggle:" + item.id;
+      if (stock) { addHit(id, x + 7, rowY, 138, 26, t(item.text + ".title")); markBox(id, x + 7, rowY, 138, 26); }
+      box(ctx, x + 7, rowY, 138, 26, checked ? "#1a403f" : "#221c38", checked ? C.mint : "#685b79");
+      drawItemIcon64(item.stock, x + 9, rowY + 3, 20);
+      drawText(ctx, t(item.text + ".title"), x + 32, rowY + 4, stock ? TYPECOL.primary : TYPECOL.muted, TYPE.M, "left");
+      drawTiny(ctx, t('shop.stock', { n: stock }), x + 32, rowY + 15, checked ? TYPECOL.mint : TYPECOL.muted, "left");
+      box(ctx, x + 125, rowY + 7, 12, 12, checked ? C.mint : "#1a1430", checked ? C.mint : "#685b79");
+      if (checked) {
+        rect(ctx, x + 128, rowY + 12, 2, 3, INK);
+        rect(ctx, x + 130, rowY + 13, 2, 3, INK);
+        rect(ctx, x + 132, rowY + 10, 2, 4, INK);
+      }
+    }
+    btn("bonus:cancel", x + 7, y + h - 38, 42, 24, C.navy, t('common.back'));
+    btn("bonus:confirm", x + 53, y + h - 38, 92, 24, C.mint, picker.label, TYPECOL.ink);
+  }
+  function drawItemShop() {
+    drawBg(ctx, MENU_CAM(), ui, save.bg, true);
+    dimView(ctx, "rgba(18,14,44,0.32)");
+    var hd = header(t('shop.title'), TYPE.L);
+    var x = colX(), y = hd.bottom + 5;
+    var bottomInset = Math.round(insetBottomUiCss() / Math.max(0.01, cssScale || 1));
+    var backY = LH - 34 - bottomInset;
+    var descriptions = SHOP_ITEMS.map(function (item) { return typeLines(t(item.text + ".shop_description"), "M", 140); });
+    var lineCount = descriptions.reduce((total, lines) => total + lines.length, 0);
+    var gaps = 5 * (SHOP_ITEMS.length - 1), available = backY - y - 4;
+    var compact = 69 * SHOP_ITEMS.length + 9 * lineCount + gaps > available;
+    var dense = compact && 45 * SHOP_ITEMS.length + 8 * lineCount + gaps > available;
+    var row = dense ? 16 : compact ? 18 : 20, lineStep = compact ? 8 : 9;
+    var titleBand = dense ? 20 : 23, cardPad = dense ? 3 : 4, cardGap = dense ? 3 : 5;
+    for (var i = 0; i < SHOP_ITEMS.length; i++) {
+      var item = SHOP_ITEMS[i], id = "items:" + item.id;
+      var description = descriptions[i], price = shopItemPrice(item), count = shopItemStock(item);
+      var pending = usesProfileWallet() && PROFILE.pendingConsumable(item.key);
+      var quantity = String(pending ? pending.quantity : shopItemQuantity(item, price));
+      var quantityY = y + titleBand + description.length * lineStep;
+      var buttonY = compact ? quantityY : quantityY + row + 2;
+      var quantityX = x + (compact ? 6 : 77), controlW = compact ? 16 : 18;
+      var countW = compact ? Math.max(20, tinyWidth(quantity) + 4) : 32;
+      var countX = quantityX + controlW + countW / 2, plusX = quantityX + controlW + countW;
+      var buyX = compact ? plusX + controlW + 4 : x + 6, buyW = x + 146 - buyX;
+      var h = buttonY + row + cardPad - y;
+      box(ctx, x, y, 152, h, C.navy, C.cream);
+      drawItemIcon64(item.stock, x + 5, y + 2, titleBand - 3);
+      var title = t(item.text + ".title"), stock = t('shop.stock', { n: count });
+      var stockTextWidth = Math.max(1, textWidth(stock, TYPE.M));
+      var stockWidth = Math.min(compact ? 53 : 69, stockTextWidth);
+      var titleWidth = compact ? 114 - stockWidth : 118;
+      var titleSize = TYPE.M * Math.min(1, titleWidth / Math.max(1, textWidth(title, TYPE.M)));
+      drawText(ctx, title, x + 28, y + 8 + Math.round(3 * (TYPE.M - titleSize)), TYPECOL.accent, titleSize, "left", titleWidth);
+      for (var n = 0; n < description.length; n++) drawText(ctx, description[n], x + 6, y + titleBand - 1 + n * lineStep, TYPECOL.primary, TYPE.M, "left");
+      var textY = quantityY + Math.floor((row - 7) / 2);
+      var stockSize = TYPE.M * stockWidth / stockTextWidth;
+      var stockY = (compact ? y + 8 : textY) + Math.round(3 * (TYPE.M - stockSize));
+      drawText(ctx, stock, x + (compact ? 146 : 6), stockY, TYPECOL.mint, stockSize, compact ? "right" : "left", stockWidth);
+      var listedPrice = price || item.price;
+      if (!pending && !buyingItem && save.coins < listedPrice) {
+        drawPrice(x + 49, buttonY + Math.floor((row - 7) / 2), listedPrice, TYPECOL.accent, "right");
+        drawAdButton(id, x + 55, buttonY, 91, row);
+      } else if (price && !buyingItem) {
+        if (!pending) {
+          btn(id + ":less", quantityX, quantityY, controlW, row, C.navy, "-", Number(quantity) > 1 ? TYPECOL.primary : TYPECOL.muted);
+          btn(id + ":more", plusX, quantityY, controlW, row, C.navy, "+",
+            save.coins >= (Number(quantity) + 1) * price ? TYPECOL.primary : TYPECOL.muted);
+        }
+        if (textWidth(quantity, TYPE.M) > countW - 2) drawTiny(ctx, quantity, countX, textY + 1, TYPECOL.primary, "center");
+        else drawText(ctx, quantity, countX, textY, TYPECOL.primary, TYPE.M, "center");
+        if (pending) {
+          btn(id, buyX, buttonY, buyW, row, "#183d46", t(compact ? 'shop.retry' : 'shop.retry_purchase'));
+        } else drawBuy(id, buyX, buttonY, buyW, row, price * Number(quantity));
+      } else {
+        var label = buyingItem === item.id ? t('second_life.buying') :
+          !price ? t(compact ? 'shop.unavailable_short' : 'second_life.unavailable') : t('shop.wait');
+        box(ctx, buyX, buttonY, buyW, row, "#342b4b", "#685b79");
+        drawText(ctx, label, buyX + buyW / 2, buttonY + Math.floor((row - 7) / 2), TYPECOL.muted, TYPE.M, "center");
+      }
+      y += h + cardGap;
+    }
+    btn("back", x + 26, backY, 100, 22, C.navy, t('common.back'));
+    drawFlash();
   }
   function drawShop() {
     drawBg(ctx, MENU_CAM(), ui, save.bg, true);
@@ -1662,7 +3189,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var col = k % cols, row = Math.floor(k / cols);
       var bx = sx + col * (pw + gap), by = heroY + row * (pw + gap);
       var H = CHARS[k], own = heroOwned(k), sel = k === shopHero, on = save.char === k;
-      addHit("hero:" + k, bx, by, pw, pw);
+      addHit("hero:" + k, bx, by, pw, pw, CHARS[k].name);
       box(ctx, bx, by, pw, pw, sel ? "#2a2050" : C.navy, sel ? C.gold : own ? C.cream : "#5a4a72");
       ctx.imageSmoothingEnabled = false;
       drawPortrait(ctx, k, bx + 1, by + 1, 1, !own);
@@ -1810,7 +3337,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     for (var i = 0; i < MAPS.length; i++) {
       var M = MAPS[i], y = top + i * rh, open = mapOpen(i), can = !open && mapGoalMet(i), locked = !open && !can;
       var bd = save.bg === M.id ? C.gold : open ? C.cream : can ? C.mint : "#4a3a6a";
-      addHit("camp:" + i, x, y, 152, rh - 3);
+      var mapLabel = open ? M.name : t(locked && !mapOpen(i - 1) ? 'map.unlock_previous' : 'map.goal_prev', { n: MAPS[i - 1]?.goal || 0 });
+      addHit("camp:" + i, x, y, 152, rh - 3, mapLabel);
       markBox("map" + i, x, y, 152, rh - 3);
       box(ctx, x, y, 152, rh - 3, open ? (save.bg === M.id ? "#2a2050" : C.navy) : "#120c1c", bd);
       if (open) {
@@ -1837,7 +3365,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
           for (var gi = 0; gi < gLines.length && gi < 2; gi++) {
             drawText(ctx, gLines[gi], x + 28, y + 13 + gi * 9, TYPECOL.muted, TYPE.M, "left");
           }
-          drawText(ctx, "● " + M.price, x + 148, y + 3, TYPECOL.accent, TYPE.M, "right");
+          drawPrice(x + 148, y + 3, M.price, TYPECOL.accent, "right");
         }
       }
     }
@@ -1851,13 +3379,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var ENCY_MOB_FRAME: any = { blob: 0, trash: 0, bat: 1, hole: 0, ufo: 0, frog: 0, parrot: 1, snake: 1, monkey: 1, owl: 1 };
   var ENCY_ART = 64;
   var encyArtCache: any = {};
-  function encyEnsure() {
-    if (!save.ency || typeof save.ency !== "object") save.ency = {};
-    if (!save.ency.mobs || typeof save.ency.mobs !== "object") save.ency.mobs = {};
-  }
   function encyMobUnlocked(kind: string) {
-    encyEnsure();
-    return !!save.ency.mobs[kind];
+    return typeof PROFILE !== "undefined" && PROFILE && PROFILE.encyMobUnlocked(kind);
   }
   function encyDesc(kind: string, id: string) {
     return (typeof encyBlurbText === "function") ? encyBlurbText(kind, id) : "";
@@ -1871,39 +3394,40 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     return out;
   }
-  function encyMapItems() {
-    return MAPS.map(function (M, i) { return { type: "map", i: i, M: M, open: mapOpen(i) }; });
-  }
   function encyItems() {
+    var prof = typeof PROFILE !== "undefined" && PROFILE && PROFILE.confirmedProfile();
+    var owned = (prof && prof.purchases) || {};
     if (encyTab === "heroes") {
       var hs: any[] = [];
-      for (var i = 0; i < CHARS.length; i++) hs.push({ type: "hero", i: i, open: heroOwned(i) });
+      for (var i = 0; i < CHARS.length; i++) hs.push({ type: "hero", i: i, open: CHARS[i].price === 0 || !!owned["char:" + i] });
       return hs;
     }
-    if (encyTab === "maps") return encyMapItems();
+    if (encyTab === "maps") {
+      var best = (prof && prof.campaign && prof.campaign.best) || {};
+      return MAPS.map(function (M, i) { return { type: "map", i: i, M: M, open: i === 0 || !!owned["map:" + M.id], best: best[M.id] || 0 }; });
+    }
     if (encyTab === "bonuses") return BONUSES.map(function (B) { return { type: "bonus", B: B, open: true }; });
     var ms: any[] = [];
     for (var j = 0; j < ENCY_MOBS.length; j++) ms.push({ type: "mob", kind: ENCY_MOBS[j], i: j, open: encyMobUnlocked(ENCY_MOBS[j]) });
     return ms;
   }
-  /* First encounter: a 0.9 mob is on the visible screen of the current camera (solo or co-op). No spawn or physics changes. */
+  /* Discover mobs when they enter the current camera view. */
   function noteEncyEncounters() {
-    if (!world || !world.monsters) return;
-    encyEnsure();
+    if (!world || !world.monsters || typeof PROFILE === "undefined" || !PROFILE) return;
     var cam = world.cameraY || 0;
-    var changed = false;
     var fw = LW || 160;
+    var encountered: string[] | null = null;
     for (var i = 0; i < world.monsters.length; i++) {
       var mo = world.monsters[i];
       if (!mo || !mo.kind || ENCY_MOBS.indexOf(mo.kind) < 0) continue;
-      if (save.ency.mobs[mo.kind]) continue;
+      if (PROFILE.encyMobSeen(mo.kind)) continue;
       var top = mo.y, bot = mo.y + (mo.h || 0);
       if (bot < cam - 8 || top > cam + LH + 8) continue;
       if (mo.x + (mo.w || 0) < -8 || mo.x > fw + 8) continue;
-      save.ency.mobs[mo.kind] = 1;
-      changed = true;
+      if (!encountered) encountered = [];
+      if (encountered.indexOf(mo.kind) < 0) encountered.push(mo.kind);
     }
-    if (changed) writeSave(save);
+    if (encountered) PROFILE.noteEncyMobs(encountered);
   }
   function encyNoSmooth(g: any) {
     g.imageSmoothingEnabled = false;
@@ -2088,7 +3612,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     ctx.restore();
   }
   function encyBtn(id: string, x: number, y: number, w: number, h: number, label: string) {
-    addHit(id, x, y, w, h);
+    addHit(id, x, y, w, h, label);
     markBox(id, x, y, w, h);
     var on = pressId === id;
     box(ctx, x, y, w, h, on ? mixHex(C.navy, "#ffffff", 0.2) : C.navy, C.cream);
@@ -2149,7 +3673,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function drawEncyCard(it: any, i: number, x: number, y: number, w: number, h: number, nameBand: number) {
     var open = !!it.open;
     var hid = "ency:card:" + i;
-    addHit(hid, x, y, w, h);
+    addHit(hid, x, y, w, h, encyItemName(it));
     markBox(hid, x, y, w, h);
     box(ctx, x, y, w, h, open ? C.navy : "#120c1c", open ? C.cream : "#4a3a6a");
     var artH = Math.max(20, h - nameBand);
@@ -2270,14 +3794,16 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (!open) {
       if (it.type === "map" && it.i > 0) {
         body = hudLines(t('ency.map.need_m', { n: MAPS[it.i - 1].goal }), "S", 152 - pad * 2);
-        extra = hudLines(t('ency.map.need_prev'), "S", 152 - pad * 2);
+        extra.push(t('ency.map.need_prev'));
       } else if (it.type === "mob") {
         body = hudLines(t('ency.meet'), "S", 152 - pad * 2);
+      } else if (it.type === "hero") {
+        body = hudLines(t('ency.hero.unlock'), "S", 152 - pad * 2);
       }
     } else if (it.type === "hero") {
       var H = CHARS[it.i];
       body = hudLines(H.type + " · " + H.abName, "S", 152 - pad * 2);
-      extra = hudLines(encyDesc("hero", H.id), "S", 152 - pad * 2);
+      extra.push(encyDesc("hero", H.id));
     } else if (it.type === "mob") {
       body = hudLines(encyDesc("mob", it.kind), "S", 152 - pad * 2);
       var apps = encyAppearances(it.kind);
@@ -2289,9 +3815,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var md = encyDesc("map", it.M.id);
       if (md) body = hudLines(md, "S", 152 - pad * 2);
       if (it.M.goal) extra.push(t('score.goal', { n: it.M.goal }));
-      extra.push(t('score.record', { n: mapBest(it.i) }));
+      extra.push(t('score.record', { n: it.best }));
     }
+    extra = extra.flatMap(function (line) { return hudLines(line, "S", titleW); });
     var textH = nameLines.length * HUD_M.line + body.length * HUD_S.line + extra.length * HUD_S.line + (extra.length ? 2 : 0);
+    // Map cards share space for the title, four description lines, goal and record.
+    if (it.type === "map") textH = Math.max(textH, HUD_M.line + 6 * HUD_S.line + 2);
     var artBoxH = Math.max(40, h - pad - gap - textH - pad);
     var artBoxW = 152 - pad * 2;
     var artY = top + pad;
@@ -2323,38 +3852,51 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var ty = contentTop();
     var title = t('ency.title');
     var tw = hudWidth(title, "M") + 12;
-    var th = HUD_M.height + 6;
+    var titlePad = localizedTextEnabled() ? 6 : 3;
+    var th = HUD_M.height + 2 * titlePad;
     var hx = Math.round(LW / 2 - tw / 2);
     box(ctx, hx, ty, tw, th, C.navy, C.cream);
-    hudText(ctx, title, LW / 2, ty + 3, HUDCOL.main, "M", "center");
+    hudText(ctx, title, LW / 2, ty + titlePad, HUDCOL.main, "M", "center");
     markBox("header", hx, ty, tw, th);
     var tabs = [
       { id: "heroes", label: t('ency.heroes') },
       { id: "mobs", label: t('ency.mobs') },
       { id: "maps", label: t('ency.maps') },
-      { id: "bonuses", label: t('ency.bonuses') }
+      { id: "bonuses", label: t('ency.bonuses') },
+      { id: "leagues", label: t('menu.leagues') }
     ];
-    var gap = 4, tabY = ty + th + 4, tabH = HUD_S.height + 4;
-    var tabW = Math.floor((152 - gap * (tabs.length - 1)) / tabs.length);
+    var gap = 2, tabY = ty + th + 4;
+    var fullRow = tabs.every(tab => tinyWidth(tab.label) <= Math.floor((152 + gap) / tabs.length) - gap - 4);
+    var tabH = fullRow ? HUD_S.height + 4 : 17;
     for (var ti = 0; ti < tabs.length; ti++) {
       var tb = tabs[ti];
-      var tx = x + ti * (tabW + gap);
+      var lastRow = !fullRow && ti >= 3;
+      var slot = lastRow ? ti - 3 : ti;
+      var step = (152 + gap) / (fullRow ? tabs.length : lastRow ? 2 : 3);
+      var tx = x + Math.round(slot * step), tabW = x + Math.round((slot + 1) * step) - tx - gap;
+      var rowY = tabY + (lastRow ? tabH + gap : 0);
       var on = encyTab === tb.id;
       var hid = "ency:tab:" + tb.id;
-      addHit(hid, tx, tabY, tabW, tabH);
-      markBox(hid, tx, tabY, tabW, tabH);
-      box(ctx, tx, tabY, tabW, tabH, on ? "#2a2050" : "#1a1430", on ? C.gold : C.cream);
-      drawTiny(ctx, tb.label, tx + tabW / 2, tabY + Math.floor((tabH - 5) / 2), on ? HUDCOL.accent : HUDCOL.main, "center");
+      var textColor = on ? HUDCOL.accent : HUDCOL.main;
+      if (!fullRow) {
+        var size = TYPE.M * Math.min(1, (tabW - 6) / Math.max(1, textWidth(tb.label, TYPE.M)));
+        btn(hid, tx, rowY, tabW, tabH, on ? "#2a2050" : "#1a1430", tb.label, textColor, size, on ? C.gold : C.cream);
+      } else {
+        addHit(hid, tx, rowY, tabW, tabH, tb.label);
+        markBox(hid, tx, rowY, tabW, tabH);
+        box(ctx, tx, rowY, tabW, tabH, on ? "#2a2050" : "#1a1430", on ? C.gold : C.cream);
+        drawTiny(ctx, tb.label, tx + tabW / 2, rowY + Math.floor((tabH - 5) / 2), textColor, "center");
+      }
     }
-    var items = encyItems();
-    var top = tabY + tabH + 4;
+    var items = encyTab === "leagues" ? [] : encyItems();
+    var top = tabY + (fullRow ? tabH : 2 * tabH + gap) + 4;
     var hint = encyHintMode();
-    if (encyCard < 0 && encyTab !== "bonuses") {
+    if (encyCard < 0 && encyTab !== "bonuses" && encyTab !== "leagues") {
       if (hint === "G") {
         var vis = (window as any).__encyVis;
         var ga = (vis && vis.a >= 0) ? vis.a + 1 : 1;
         var gb = (vis && vis.b >= 0) ? vis.b + 1 : Math.min(6, items.length);
-        hudText(ctx, ga + "-" + gb + " " + (gameLanguage() === "en" ? "OF" : "ИЗ") + " " + items.length, LW / 2, top, HUDCOL.secondary, "S", "center");
+        hudText(ctx, t('ency.page_count', { from: ga, to: gb, total: items.length }), LW / 2, top, HUDCOL.secondary, "S", "center");
       } else {
         hudText(ctx, t('ency.opened', { n: encyOpenCount(items), total: items.length }), LW / 2, top, HUDCOL.secondary, "S", "center");
       }
@@ -2376,12 +3918,39 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var barY = LH - botPad - barH;
     /* Clip and layout above the Back bar, with a 4 px gap, so the last row never overlaps the button. */
     var bot = barY - 4;
-    if (encyCard >= 0) drawEncyDetail(x, top, bot);
+    if (encyTab === "leagues") drawLeagueThresholds(x, top);
+    else if (encyCard >= 0) drawEncyDetail(x, top, bot);
     else drawEncyGrid(x, top, bot, bot);
     /* The full-width bar is the Back button: one frame, centred label, press on the whole bar.
        The peeking row is clipped under this bar (drawn after the grid). */
     encyBtn("back", x, barY, 152, barH, t('common.back'));
     drawFlash();
+  }
+  function loadLeagueThresholds() {
+    if (leagueThresholds || leagueThresholdsLoading) return;
+    leagueThresholdsLoading = true;
+    PROFILE.rankedMinimums().then(function (res: any) {
+      leagueThresholdsLoading = false;
+      if (res.ok && res.data && res.data.minimums) leagueThresholds = res.data.minimums;
+    });
+  }
+  function drawLeagueThresholds(x: number, y: number) {
+    hudText(ctx, t('league.minimums'), LW / 2, y + 4, HUDCOL.accent, "S", "center");
+    y += 18;
+    if (!leagueThresholds) {
+      drawText(ctx, t(leagueThresholdsLoading ? 'league.loading' : 'league.unavailable'), LW / 2, y + 8, TYPECOL.muted, TYPE.M, "center");
+      if (!leagueThresholdsLoading) btn("ency:league-retry", x + 26, y + 24, 100, 19, C.navy, t('common.retry'));
+      return;
+    }
+    for (var key of Object.keys(leagueThemes)) {
+      box(ctx, x, y, 152, 15, C.navy, leagueThemes[key].accent);
+      drawText(ctx, t('league.' + key), x + 5, y + 4, TYPECOL.primary, TYPE.M, "left");
+      drawText(ctx, String(leagueThresholds[key]), x + 146, y + 4, leagueThemes[key].accent, TYPE.M, "right");
+      y += 17;
+    }
+    var lines = typeLines(t('league.minimum_hint'), "M", 140);
+    box(ctx, x, y + 3, 152, 10 + lines.length * 9, C.navy, "#5a4a72");
+    for (var i = 0; i < lines.length; i++) drawText(ctx, lines[i], LW / 2, y + 8 + i * 9, TYPECOL.primary, TYPE.M, "center");
   }
 
   function drawLobby() { /* UI only: bot lobby now, online room UI can hook here later */
@@ -2466,7 +4035,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
      pirate hook: throw -> grab -> pull -> hit (by hookT/hookN); mage tele: cast -> out -> in (teleT) -> land (teleFx);
      knight pound: ram_up (first ticks) -> ram_dive; on impact ram_hit ~110 ms -> ram_jump while rising (~330 ms). */
   function abSub(p: any) {
-    if (p.remote) return null; /* Remote players only send ability flags, not per-ability timers. */
+    if (p.remote && !p.netPoseKnown) return null; /* Legacy clients relay only the ability flags. */
     var id = p.look && p.look.id;
     if (id === "pirate") {
       if (p.hookN > 0) {
@@ -2612,14 +4181,23 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function drawPlay() {
     hits = [];
     var w = world, i;
+    var reviveAge = w.tick - w.secondLifeAt;
     /* Render-only: snap the camera to a device pixel, as 0.56 did with world-pixel sprite rounds, to avoid shimmer under fractional scale. Physics/camY stay untouched. */
     var me0 = w.players[0];
-    if (VIEW_BOT > 0 && me0) {
+    var flight = me0 && me0.startBoostFlight;
+    var blend = flight && !paused && !simHold ? clamp(acc / STEP, 0, 1) : 1;
+    var reviving = w.tick < w.secondLifeLaunch;
+    if (reviving) VIEW_SHIFT = Math.min(VIEW_BOT, w.secondLifeViewShift);
+    else if (VIEW_BOT > 0 && me0) {
       /* Look-down: keep the hero's feet >= 20 px above the visible bottom; snap down at once, ease back up 2 px/frame. */
       var lookT = Math.max(0, Math.min(VIEW_BOT, me0.y + PH - w.cameraY + 20 - viewBottom()));
       VIEW_SHIFT = lookT >= VIEW_SHIFT ? lookT : Math.max(lookT, VIEW_SHIFT - 2);
     } else VIEW_SHIFT = 0;
-    var cam = Math.round((w.cameraY + VIEW_SHIFT) * pScaleY) / pScaleY;
+    /* Keep the platform fixed in the world even if Telegram changes its insets during the animation. */
+    var eye = reviving ? w.secondLifeY - PH - reviveScreenCenterY() :
+      (flight ? lerp(flight.prevCam, w.cameraY, blend) : w.cameraY) + VIEW_SHIFT;
+    var cam = Math.round(eye * pScaleY) / pScaleY;
+    var viewTop = cam + viewY0(), viewEnd = cam + viewY1();
     THREAT = w.players[0] && w.players[0].alive ? { x: w.players[0].x, y: w.players[0].y, w: PW, h: PH } : null;
     var shx = w.shake > 0 ? (w.tick % 2 ? 1 : -1) * Math.ceil(w.shake / 3) : 0;
     ctx.save();
@@ -2638,7 +4216,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     ctx.clip();
     ctx.setTransform(mclip.a, mclip.b, mclip.c, mclip.d, mclip.e, mclip.f);
     applyPlatContrast(ctx, function () {
-      for (i = 0; i < w.platforms.length; i++) drawPlatform(ctx, w.platforms[i], cam, w.map, w.tick);
+      for (i = 0; i < w.platforms.length; i++) {
+        var pl = w.platforms[i];
+        if (pl.y >= viewTop - 32 && pl.y <= viewEnd + 16) drawPlatform(ctx, pl, cam, w.map, w.tick);
+      }
     }, w.map);
     if (showRunGoal() && w.goalM) goalLine(-w.goalM * PX_PER_M - cam, t('score.goal', { n: w.goalM }));
     if (w.recM) recLine(-w.recM * PX_PER_M - cam, t('score.record_line', { n: w.recM }));
@@ -2661,6 +4242,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     });
     for (i = 0; i < w.items.length; i++) {
       var it = w.items[i];
+      if (it.y < viewTop - 30 || it.y > viewEnd + 29) continue;
       withWrapX(it.x, 14, function (xx: number) {
         var ox = it.x; it.x = xx; drawItem(ctx, it, cam, w.tick); it.x = ox;
       });
@@ -2670,6 +4252,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       for (i = 0; i < w.monsters.length; i++) {
         var mo = w.monsters[i];
         if (mo.b === "wind" && mo !== wind) continue;
+        if (mo.deathFxAt) mo = { ...mo, alive: true };
         var mw = (MOBS[mo.kind] && MOBS[mo.kind].w) || 12;
         withWrapX(mo.x, mw, function (xx: number) {
           var ox = mo.x; mo.x = xx; drawMob(ctx, mo, cam, w.map, w.freezeMobT > 0); mo.x = ox;
@@ -2678,16 +4261,21 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }, w.map);
     for (i = 0; i < w.bullets.length; i++) {
       var bu = w.bullets[i];
+      if (bu.y < viewTop - 9 || bu.y > viewEnd + 9) continue;
       withWrapX(bu.x - 2, 5, function (xx: number) {
         var ox = bu.x; bu.x = xx + 2; drawBullet(ctx, bu, cam); bu.x = ox;
       });
     }
+    if (flight && flight.tick < START_BOOST_FLIGHT_TICKS) drawStartBoostStreaks(cam, -me0.vy);
+    for (var abilityShot of w.abilityShots) drawAbilityShot(ctx, abilityShot, cam, w.tick);
     for (i = 0; i < w.particles.length; i++) {
       var pt = w.particles[i];
+      if (pt.y + pt.s < viewTop || pt.y > viewEnd + 1) continue;
       ctx.globalAlpha = clamp(pt.life / pt.max, 0, 1);
       withWrapX(pt.x, pt.s, function (xx: number) { rect(ctx, xx, pt.y - cam, pt.s, pt.s, pt.col); });
     }
     ctx.globalAlpha = 1;
+    if (reviveAge >= 0 && reviveAge < 20) drawSecondLifeWave(w.secondLifeX, w.secondLifeY - cam, reviveAge);
     for (var wi = 0; wi < w.players.length; wi++) {
       var wp = w.players[wi];
       drawNinjaWalls(ctx, wp, wp.y - cam, cam, w.tick, wp.id === 0 && !wp.remote, LH);
@@ -2695,10 +4283,17 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var tags: any[] = [];
     for (var pi = w.players.length - 1; pi >= 0; pi--) {
       var p = w.players[pi];
-      var sy = p.y - cam;
+      var inFlight = p.id === 0 && flight;
+      var sx = inFlight ? lerp(flight.prevX, p.x, blend) : p.x;
+      var sy = (inFlight ? lerp(p.prevY, p.y, blend) : p.y) - cam;
       if (sy < viewY0() - 22 || sy > viewY1() + 10) continue;
+      if (p.id === 0 && p.alive && reviveAge >= 0 && reviveAge < SECOND_LIFE_ANIM) {
+        drawSecondLifeHero(p, wrapDrawX(p.x, PW), sy, reviveAge);
+        continue;
+      }
       var blink = (w.tick + p.id * 41) % 170 < 6;
-      var pose = p.alive ? animPose(p, w.tick * STEP * 1000) : "fall";
+      var pose = p.alive ? animPose(p, (p.remote && w.peerRenderTime) || w.tick * STEP * 1000) : "fall";
+      if (inFlight) pose = flight.tick < START_BOOST_FLIGHT_TICKS ? "up" : "squash";
       if (p.alive && p.bubbleLiftT > 0 && p.squash <= 3) pose = "idle";
       var drawHeroAt = function (xx: number) {
         var ox = p.x; p.x = xx;
@@ -2713,8 +4308,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         drawFxFront(p, sy, w.tick);
         p.x = ox;
       };
-      drawHeroAt(p.wallT > 0 ? p.x : wrapDrawX(p.x, PW));
-      if (w.mode === "squad") tags.push({ p: p, x: p.x + 6, y: Math.round(sy) - 13 });
+      drawHeroAt(p.wallT > 0 ? sx : wrapDrawX(sx, PW));
+      if (w.mode === "squad") tags.push({ p: p, x: sx + 6, y: Math.round(sy) - 13 });
     }
     tags.sort(function (a: any, b: any) { return b.y - a.y; });
     for (i = 0; i < tags.length; i++) {
@@ -2737,21 +4332,36 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     ctx.restore();
 
     var me = w.players[0];
-    var wantPause = wantTouchPause();
+    var wantPause = !tutorial && !w.startBonusesPending && !w.startBonusesRetry && wantTouchPause();
     var meter = t('unit.meters', { n: metersOf(me) });
     var pb = pauseBox();
-    coinsLabel(5, hudY(6), w.runCoins);
+    coinsLabel(5, hudY(6), runCoinsCollected(w));
     drawTextO(ctx, meter, wantPause ? pb.x - 4 : LW - edgePad("right"), hudY(6), TYPECOL.primary, "right");
     drawRankColumn(w);
     if (wantPause) {
       addHit("pause", pb.x, pb.y, pb.w, pb.h);
       rect(ctx, pb.x + 3, hudY(3), 15, 15, pressId === "pause" ? "#3a4a7a" : INK);
       rect(ctx, pb.x + 4, hudY(4), 13, 13, "#1a1430");
-      rect(ctx, pb.x + 7, hudY(7), 2, 7, C.cream);
-      rect(ctx, pb.x + 12, hudY(7), 2, 7, C.cream);
+      if (w.netRanked) drawTiny(ctx, "X", pb.x + 10, hudY(8), C.cream, "center");
+      else {
+        rect(ctx, pb.x + 7, hudY(7), 2, 7, C.cream);
+        rect(ctx, pb.x + 12, hudY(7), 2, 7, C.cream);
+      }
     }
     drawBonusHud(me);
-    drawAbRing(me);
+    if (!tutorial || TUTORIAL_STEPS[tutorial.lesson] === "ability") drawAbRing(me);
+    var boostNotice = w.startBonusesPending || flight || w.startBoostNotice > w.tick;
+    var coolantPending = w.startBonusesPending && w.startingItems.some(function (item: ShopItem) { return item.key === COOLANT_KEY; });
+    if (w.secondLifePending || w.secondLifeFlash > w.tick || boostNotice) {
+      var reviveNotice = w.secondLifePending || w.secondLifeFlash > w.tick;
+      var label = t(reviveNotice ? (w.secondLifePending ? 'second_life.checking' : 'second_life.title') :
+        (w.startBonusesPending ? (coolantPending ? 'run_bonuses.checking' : 'start_boost.checking') : flight && flight.tick < START_BOOST_FLIGHT_TICKS ? 'start_boost.flying' : 'start_boost.active'));
+      var labelWidth = textWidth(label, TYPE.M) + 25, labelY = hudY(28);
+      var labelX = Math.round((LW - labelWidth) / 2);
+      box(ctx, labelX, labelY, labelWidth, 15, C.navy, C.mint);
+      drawItemIcon64(reviveNotice ? "secondLife" : coolantPending ? "coolant" : "startBoost", labelX + 3, labelY + 2, 11);
+      drawText(ctx, label, labelX + 17, labelY + 4, TYPECOL.mint, TYPE.M, "left");
+    }
     /* Floating/intro hint plaques (break, ability names, tap tutorial) are disabled for v1.0. */
     if ((w.fallWarn || w.liftWarn) && !paused) {
       if ((ui >> 2) % 2) {
@@ -2764,6 +4374,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         ctx.globalAlpha = 1;
       }
       /* liftWarn keeps the edge flash, without the «ЛЕЗЬ ВВЕРХ» text plaque. */
+    }
+    if (w.startBonusesRetry && !paused) {
+      dimView(ctx, "rgba(8,6,20,0.55)");
+      var retryX = colX(), retryY = Math.round((viewY0() + viewY1() - 66) / 2);
+      box(ctx, retryX, retryY, 152, 66, C.navy, C.gold);
+      drawText(ctx, t('run_bonuses.retry_title'), LW / 2, retryY + 9, TYPECOL.primary, TYPE.M, "center");
+      btn("bonuses:retry", retryX + 8, retryY + 23, 136, 17, C.mint, t('shop.retry'), TYPECOL.ink);
+      btn("menu", retryX + 8, retryY + 43, 136, 17, C.navy, t('common.menu'));
     }
     if (paused) {
       dimView(ctx, "rgba(8,6,20,0.55)");
@@ -2783,7 +4401,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       }
       volRow("vol", px + 8, py, 136, t('settings.volume'), masterVol, audioOn);
       py += 28;
-      if (resumeCd > 0) btn("menu", px + 10, py, 132, 22, C.navy, t('common.menu'));
+      if (resumeCd > 0 || land) btn("menu", px + 10, py, 132, 22, C.navy, t('common.menu'));
       else {
         btn("resume", px + 10, py, 132, 22, C.mint, t('play.resume'), TYPECOL.ink);
         btn("menu", px + 10, py + 26, 132, 22, C.navy, t('common.menu'));
@@ -2803,6 +4421,91 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     rect(ctx, hx - 1, hy, 3, 1, "#b8c4d0");
     rect(ctx, hx - 1, hy - 2, 1, 2, "#e5e9ed");
     rect(ctx, hx + 1, hy - 2, 1, 2, "#b8c4d0");
+  }
+  function drawSecondLifeWave(x: number, y: number, age: number) {
+    var r = 8 + age * 18;
+    ctx.save();
+    ctx.globalAlpha = 0.85 * (1 - age / 20);
+    for (var i = 0; i < 60; i++) {
+      var a = i * Math.PI / 30, sx = Math.cos(a), sy = Math.sin(a);
+      var px = x + sx * r, py = y + sy * r;
+      if (px < viewX0() - 8 || px > LW + VIEW_PAD + 8 || py < viewY0() - 8 || py > viewY1() + 8) continue;
+      rect(ctx, px, py, sx * sx > 0.5 ? 2 : 5, sx * sx > 0.5 ? 5 : 2, i % 3 ? "#ffc774" : "#fff0bf");
+      rect(ctx, px - sx * 6, py - sy * 6, 2, 2, "#cd8259");
+    }
+    ctx.restore();
+  }
+  /* Pose changes use the existing PNG frames. Effects are anchored to the feet so the last pose
+     hands back to the normal jump without moving the player sprite or hitbox. */
+  var REVIVE_POSES: Record<string, [number, string][]> = {
+    pilot: [[4, "ko"], [10, "crouch"], [19, "ability"]],
+    pirate: [[4, "ko"], [9, "ability"], [14, "ab2"], [19, "ab3"], [24, "ab4"]],
+    ninja: [[4, "ko"], [11, "crouch"], [18, "ability"]],
+    robot: [[6, "ko"], [11, "crouch"], [18, "ability"]],
+    mage: [[5, "ko"], [12, "ab3"], [14, "ab4"], [19, "ability"]],
+    knight: [[4, "ko"], [10, "crouch"], [14, "ab3"], [20, "ab4"]],
+  };
+  function drawSecondLifeHero(p: any, x: number, y: number, elapsed: number) {
+    var hero = p.look.id, face = p.face < 0 ? -1 : 1;
+    var cx = x + PW / 2, feet = y + PH;
+    /* Stretch the windup poses to the gameplay delay and keep the airborne frames at their original speed. */
+    var poseLaunch = 14;
+    var age = elapsed < SECOND_LIFE_WINDUP ? Math.floor(elapsed * poseLaunch / SECOND_LIFE_WINDUP) : poseLaunch + elapsed - SECOND_LIFE_WINDUP;
+    var poses = REVIVE_POSES[hero] || REVIVE_POSES.pilot;
+    var pose = poses.find(function (frame) { return age < frame[0]; })?.[1] || "up";
+    var lift = Math.max(0, age - poseLaunch);
+    if (hero === "pirate" && age >= 4 && age < 24) {
+      var hand = (PIRATE_HOOK_ART[pose] || PIRATE_HOOK_ART.ability).hand;
+      var reach = Math.min(1, (age - 4) / 7, (24 - age) / 8);
+      var rx = cx + face * (hand[0] * 0.5 - SPR_AX), ry = feet - ART64.cell.h * 0.5 + hand[1] * 0.5;
+      drawHookLine(rx, ry, rx + face * 25 * reach, ry - (7 + age) * reach);
+    } else if (hero === "pilot" && age >= 9 && lift < 13) {
+      var flame = fx64Sheet("rocketFlame");
+      if (flame) {
+        var length = Math.round(2 + 9 * Math.sin(Math.PI * (age - 9) / 18));
+        ctx.drawImage(flame, ((age >> 1) % 4) * 24, 0, 24, 36, Math.round(cx - 6), Math.round(feet - 2), 12, length);
+      }
+    } else if (hero === "ninja" && age >= 6 && lift < 13) {
+      var drift = age - 6;
+      var shadowX = x - face * Math.round(drift * 0.8);
+      ctx.save();
+      ctx.globalAlpha = Math.min(0.7, (13 - lift) / 14);
+      drawJumper(ctx, shadowX, y + Math.min(14, lift * 2), p.look, face, pose, false, true, 1, "play", true);
+      ctx.restore();
+      for (var n = 0; n < 7; n++) {
+        var nx = cx + (n - 3) * (2 + drift * 0.24), ny = feet - ((n * 3 + drift) % 13);
+        rect(ctx, nx, ny, 2, 2, n % 2 ? "#a55d70" : "#e2adac");
+      }
+    } else if (hero === "mage" && age < 27) {
+      var portal = Math.min(1, (age + 1) / 6, (27 - age) / 8);
+      for (var m = 0; m < 22; m++) {
+        var ma = m * Math.PI / 11 + age * 0.13;
+        var mx = cx + Math.cos(ma) * 18 * portal, my = feet - 14 + Math.sin(ma) * 21 * portal;
+        rect(ctx, mx, my, m % 3 ? 1 : 2, 2, m % 3 ? "#bd89eb" : "#f3cef2");
+      }
+    }
+    if (hero === "robot" && age >= 3 && age < 27) {
+      var scan = feet - 30 + Math.min(29, (age - 3) * 2);
+      var spread = 13 + Math.floor(lift * 0.7);
+      rect(ctx, cx - spread, feet - 32, 1, 30, "#775cc1");
+      rect(ctx, cx + spread, feet - 32, 1, 30, "#775cc1");
+      for (var side = -1; side <= 1; side += 2) {
+        var edge = cx + side * spread;
+        rect(ctx, edge - (side < 0 ? 0 : 5), feet - 32, 6, 2, "#a8a0eb");
+        rect(ctx, edge - (side < 0 ? 0 : 5), feet - 3, 6, 2, "#a8a0eb");
+      }
+      drawJumper(ctx, x, y, p.look, face, pose, false, true, 1, "play");
+      if (age < 19) rect(ctx, cx - spread, scan, spread * 2 + 1, 1, "#b3f0ed");
+    } else drawJumper(ctx, x, y, p.look, face, pose, false, true, 1, "play");
+    if (hero === "knight" && age >= 8 && age < 24) {
+      var step = age - 8;
+      for (var k = 0; k < 8; k++) {
+        var dir = k % 2 ? 1 : -1, size = k % 3 ? 2 : 3;
+        var kx = cx + dir * (7 + step * (0.6 + (k % 4) * 0.25));
+        var ky = feet + lift * 3 - (k % 4) * 2 - step * 0.22;
+        rect(ctx, kx, ky, size, 1, k % 3 ? "#d28555" : "#ffe8a0");
+      }
+    }
   }
   function drawPirateHook(p: any, sy: number, cam: number, pose?: string, faceDraw?: number) {
     var art = PIRATE_HOOK_ART[pose || ""] || PIRATE_HOOK_ART.ability;
@@ -2874,7 +4577,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var cx = Math.round(p.x + 6), cy = Math.round(sy + 6);
     /* Robot and bonus share drawShieldAura (activation, idle, blink, break). Old dome ring is unused. */
     if (p.shieldT > 0) drawShieldAura(ctx, p, sy, tick);
-    if (p.rocketT > 0) {
+    var boosting = p.startBoostFlight && p.startBoostFlight.tick < START_BOOST_FLIGHT_TICKS;
+    if (p.rocketT > 0 || boosting) {
       /* v1.0 w13: flame + baked smoke, anchored at the feet. -1 closes a 1 px boot gap. */
       var flame = typeof fx64Sheet === "function" ? fx64Sheet("rocketFlame") : null;
       if (flame) {
@@ -2883,7 +4587,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         ctx.imageSmoothingEnabled = false;
         ctx.translate(Math.round(p.x + PW / 2), Math.round(sy + PH - 1));
         ctx.scale(0.5, 0.5);
-        ctx.drawImage(flame, fi * 24, 0, 24, 36, -12, 0, 24, 36);
+        var flameHeight = boosting ? Math.round(16 + 64 * clamp(-p.vy / 30, 0, 1)) : 36;
+        ctx.drawImage(flame, fi * 24, 0, 24, 36, -12, 0, 24, flameHeight);
         ctx.restore();
       } else {
         var flick = (ui % 3);
@@ -2896,6 +4601,20 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         rect(ctx, cx + 2, sy + PH + 10 + flick, 1, 1, "#5a5a68");
       }
     }
+  }
+  function drawStartBoostStreaks(cam: number, speed: number) {
+    var thrust = clamp((speed - 3) / 24, 0, 1);
+    if (!thrust) return;
+    var top = viewY0(), span = viewY1() - top;
+    ctx.save();
+    ctx.globalAlpha = thrust * 0.48;
+    for (var i = 0; i < 16; i++) {
+      var x = viewX0() + (0.03 + 0.94 * hash(i + 81)) * viewW();
+      var length = Math.round((5 + 18 * hash(i + 104)) * thrust);
+      var y = top - length + mod(hash(i + 43) * span - cam * (1 + i % 3 * 0.1), span + length);
+      rect(ctx, x, y, 1, length, i % 3 ? "#fff0c0" : "#ffb45d");
+    }
+    ctx.restore();
   }
   var BON_HUD: any[] = [["shieldT", "shield", 500], ["magnetT", "magnet", 450], ["rocketT", "rocket", 85]];
   function drawBonusHud(me: any) {
@@ -3030,13 +4749,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     fillDisc(cx, cy, 10, INK);
     fillDisc(cx, cy, 9, "#38486a");
     fillDisc(cx, cy, 7, active ? "#3a2e31" : ready ? "#224039" : "#1d2944");
-    strokeAbProgress(cx, cy, rf > 0 ? "#f3968d" : active ? "#ffe08b" : ready ? "#6fe5bb" : "#87bef2",
+    strokeAbProgress(cx, cy, rf > 0 ? "#f3968d" : active ? "#ffe08b" : ready ? "#6fe5bb" : me.coolant ? "#a4faee" : "#87bef2",
       rf > 0 || ready || active ? 1 : f);
     ctx.globalAlpha = ready || active || rf > 0 ? 1 : 0.8;
     drawAbIcon(H.ab, cx - 6, cy - 6);
     ctx.globalAlpha = 1;
     var pips = (H.charges > 1) ? (H.charges | 0) : 0;
     if (pips > 1) drawAbPips(b.x + b.w + 2, cy, pips, me.abCharge, H.need);
+    if (me.coolant) drawItemIcon64("coolant", b.x + b.w + 1 + pips * 7, cy - 5, 10);
   }
   /* Pixel-safe 3×3 pips with a 1 px outline, integer coordinates only. */
   function drawAbPips(x: number, cy: number, n: number, charge: number, need: number) {
@@ -3056,6 +4776,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   function whyText(p: any) {
     var m = metersOf(p), w = p.why || "";
+    if (w === "ranked_cut") return t('league.eliminated');
     if (w === "fall") return t('death.fall', { n: m });
     if (w === "shot") return t('death.shot', { n: m });
     if (w === "hole") return t('death.hole', { n: m });
@@ -3154,10 +4875,15 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     /* Place-card heroes: keep scale 1, pin feet resPad above the card bottom so the sprite sits fully inside with padding. */
     var resPad = 3;
     var resRow = Math.max(33, Math.ceil(resVis + resPad * 2)), resStep = resRow + 3;
+    const dailyProgress: any[] = world.dailyProgress || [];
+    const progressRows = dailyProgress.map(task => typeLines(dailyTitle(task), "S", 140));
+    const dailyHeight = dailyProgress.length ? 15 + progressRows.reduce((total, lines) => total + lines.length * 8 + 11, 0) : 0;
     var full = list.length * (squad ? Math.max(28, resStep) : resStep) + (whyCount ? 18 + whyExtra : 0) + (hasGoal ? (met ? 26 : 32) : 0) + (note ? 72 : 60) + (evN ? (13 + evN * 11 + 6) : 0) + 16 + (nh ? 26 : 0);
-    var compact = full > btnY - 4 - y0;
+    const careerHeight = world.careerProgress && world.careerXp > 0 ? 20 : 0;
+    var limitY = btnY - (world.netRanked ? 21 : 4) - (dailyHeight ? dailyHeight + 4 : 0)
+      - (careerHeight ? careerHeight + 4 : 0);
+    var compact = full > limitY - y0;
     var y = y0;
-    var limitY = btnY - 4;
     for (var i = 0; i < list.length; i++) {
       var p = list[i];
       var rowH = compact ? 13 : (squad ? Math.max(25, resRow) : resRow);
@@ -3280,7 +5006,42 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         drawText(ctx, t('results.hero_progress', { name: hto(nh.i), n: nh.left }), LW / 2, y + 3, TYPECOL.primary, TYPE.M, "center");
       }
     }
-    var lab = squad ? t('results.rematch') : t('results.again');
+    if (careerHeight) {
+      y = Math.min(y, limitY) + 4;
+      const progress: CareerProgress = world.careerProgress;
+      const gained = "+" + world.careerXp + " XP";
+      const level = t("progression.level", { n: progress.level });
+      addHit("results:progression", x, y, 152, careerHeight, t("progression.title") + " " + gained + " " + level);
+      box(ctx, x, y, 152, careerHeight, C.navy, C.gold);
+      pushRes("results:progression", x, y, 152, careerHeight);
+      drawText(ctx, level, x + 6, y + 3, TYPECOL.primary, TYPE.M, "left", 78);
+      drawText(ctx, gained + " >", x + 146, y + 3, TYPECOL.accent, TYPE.M, "right", 63);
+      bar(x + 6, y + 14, 140, 2, careerFraction(progress), C.gold);
+      y += careerHeight;
+    }
+    if (dailyHeight) {
+      y = careerHeight ? y + 4 : Math.min(y, limitY) + 4;
+      box(ctx, x, y, 152, dailyHeight, C.navy, C.mint);
+      pushRes("daily:progress", x, y, 152, dailyHeight);
+      drawText(ctx, t("daily.title"), LW / 2, y + 4, TYPECOL.mint, TYPE.M, "center", 140);
+      y += 15;
+      dailyProgress.forEach((task, i) => {
+        for (const line of progressRows[i]) {
+          drawTiny(ctx, line, x + 6, y, TYPECOL.primary, "left");
+          y += 8;
+        }
+        drawTiny(ctx, "+" + task.gained, x + 6, y, TYPECOL.mint, "left");
+        drawTiny(ctx, task.progress + " / " + task.target, x + 146, y, TYPECOL.primary, "right");
+        y += 11;
+      });
+    }
+    if (world.netRanked) {
+      box(ctx, x, btnY - 18, 152, 15, C.navy, C.gold);
+      var points = world.rankedPoints;
+      drawText(ctx, points == null ? t('league.points_pending') : t('league.points', { n: points > 0 ? "+" + points : points }),
+        LW / 2, btnY - 14, points < 0 ? TYPECOL.danger : TYPECOL.accent, TYPE.M, "center");
+    }
+    var lab = world.netRanked ? t('menu.leagues') : squad ? t('results.rematch') : t('results.again');
     btn("rematch", x, btnY, 152, 28, C.mint, lab, TYPECOL.ink, TYPE.L);
     btn("menu", x, btnY + 32, 72, 22, C.navy, t('common.menu'));
     btn("shop", x + 80, btnY + 32, 72, 22, C.navy, t('shop.title'));
@@ -3302,10 +5063,45 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     btn("back", colX() + 26, LH - 28, 100, 20, C.navy, t('common.back'));
   }
 
+  const canvasControlTitles: Record<string, string> = {
+    menu: "menu.title", camp: "campaign.title", shop: "menu.choose_hero", items: "shop.title",
+    ency: "ency.title", friends: "menu.friends", league: "menu.leagues", leaderboard: "leaderboard.title",
+    daily: "daily.title", progression: "progression.title", net: "menu.multiplayer", lobby: "menu.multiplayer", results: "results.title",
+    settings: "settings.title", languages: "settings.title", profile: "profile.title", tutorial: "settings.tutorial",
+    replaced: "kick.locked1"
+  };
+  function syncCanvasControls() {
+    // A native modal dialog handles focus and makes the canvas controls inert until it closes.
+    if (activeDialog?.open) return;
+    let view = phase;
+    if (sessionNote) view = "replaced";
+    else if (bonusPicker) view = "bonuses";
+    else if (tutorialModal()) view = "tutorial";
+    else if (showProf) view = "profile";
+    else if (languageOpen) view = "languages";
+    else if (showSet) view = "settings";
+    else if (phase === "play" && paused) view = "paused";
+    const label = bonusPicker?.label || t(canvasControlTitles[view] || "menu.title");
+    const active = view === "play" ? [] : hits;
+    const section = view === "net" ? view + ":" + NET.sub : view;
+    const modal = view !== phase;
+    if (cinemaBtn && cinemaBtn.inert !== modal) cinemaBtn.inert = modal;
+    canvasControls.sync(section, label, modal, active, pScale, pScaleY, FIELD_OX, FIELD_OY);
+  }
+
   function frame(now: number) {
     if (!running) return;
     if (lastT < 0) lastT = now;
-    var dt = Math.min(0.05, Math.max(0, (now - lastT) / 1000));
+    var frameMs = now - lastT;
+    if (androidCanvas && !androidNetPlay() && androidDprLimit > 1.5 && window.devicePixelRatio > 1.5 && !document.hidden && !driving) {
+      androidLateFrames = frameMs > 25 && frameMs < 250 ? androidLateFrames + 1 : Math.max(0, androidLateFrames - 2);
+      /* Keep the lower resolution for the session to avoid resizing back and forth mid-run. */
+      if (androidLateFrames >= 12) {
+        androidDprLimit = 1.5;
+        resize();
+      }
+    }
+    var dt = Math.min(0.05, Math.max(0, frameMs / 1000));
     lastT = now;
     uiAcc += dt;
     var uSteps = 0;
@@ -3334,7 +5130,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     bindTgInsets();
     HUD_INSET = phase === "play" ? Math.max(0, Math.round(insetTopCss() / Math.max(0.01, cssScale || 1)) - VIEW_TOPPAD) : 0;
     syncBackdrop(menuMap());
-    if (phase === "play" && world && world.phase === "play" && !paused && !simHold) {
+    if (phase === "play" && world && world.phase === "play" && !paused && !simHold && !tutorialModal()) {
       acc += dt;
       var steps = 0;
       if (world.net && NET.waiting && NET.waiting(world)) acc = 0;
@@ -3342,33 +5138,57 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         tickWorld(world, collectInputs());
         acc -= STEP;
         steps++;
+        if (tutorial) {
+          var previous = tutorial;
+          updateTutorial();
+          if (tutorial !== previous || tutorial.retry) break;
+        }
       }
       if (world.net && NET.frame) NET.frame(world);
       if (world.phase === "results") { payout(); phase = "results"; }
     } else acc = 0;
-    if (phase === "play" && world) noteEncyEncounters();
+    if (phase === "play" && world && world.netRanked && world.phase === "results") { payout(); phase = "results"; }
+    if (phase === "play" && world && !tutorial) noteEncyEncounters();
     ctx.imageSmoothingEnabled = false;
     hits = [];
     screenLay = [];
+    languagePickerBounds = null;
     if (phase === "menu") drawMenu();
     else if (phase === "shop") drawShop();
+    else if (phase === "items") drawItemShop();
+    else if (phase === "friends") drawFriends();
+    else if (phase === "leaderboard") drawLeaderboard();
+    else if (phase === "daily") drawDaily();
+    else if (phase === "progression") drawCareer();
+    else if (phase === "league") drawLeague();
     else if (phase === "camp") drawCamp();
     else if (phase === "ency") drawEncy();
     else if (phase === "lobby") drawLobby();
     else if (phase === "results") drawResults();
     else if (phase === "font") drawFontSheet();
     else if (phase === "net") { hits = []; NET.draw(netApi); drawFlash(); }
+    if (phase === "daily") drawFlash();
     if (phase !== "play") drawWallet();
-    else { drawPlay(); if (world && world.net) NET.overlay(netApi, world); }
+    else { drawPlay(); if (tutorial) drawTutorial(); if (world && world.net) NET.overlay(netApi, world); }
     if (showProf && phase !== "play") drawProfileCard();
+    if (phase === "play") {
+      const invite = visibleInviteNotice();
+      if (invite && invite.playUntil > Date.now()) {
+        const spectating = world && world.net && (NET.st === "reconnecting" || !world.players[0].alive);
+        drawInviteNotice(invite, spectating ? Math.max(hudY(25), 49) : hudY(25), true);
+      }
+    }
     if (sessionNote) drawSessionNote();
+    else if (bonusPicker) drawBonusPicker(bonusPicker);
     else if (phoneLand && phase !== "play") {
       dimView(ctx, "rgba(8,6,20,0.55)");
       box(ctx, colX(), LH / 2 - 28, 152, 40, C.navy, C.gold);
       drawText(ctx, t('play.rotate'), LW / 2, LH / 2 - 14, TYPECOL.primary, TYPE.M, "center");
       hits = [];
     }
-    if (PHONE_INT && FIELD_OY > 0) {
+    drawLanguagePicker();
+    syncCanvasControls();
+    if (PHONE_INT && FIELD_OY > 0 && !(phase === "league" && currentLeagueTheme())) {
       var lb = mixHex(skyAt(menuMap(), 0)[0], INK, LETTERBOX_MIX);
       ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = lb;
       ctx.fillRect(0, 0, DEV_W, FIELD_OY); ctx.fillRect(0, FIELD_OY + LH * pScale, DEV_W, DEV_H - FIELD_OY - LH * pScale);
@@ -3383,21 +5203,52 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   /* net: what the online module may use from the shell */
   var netApi: any = {
     ctx: ctx, btn: btn, header: header, belowBand: contentTop, markBox: markBox, colX: colX, say: say, openMaps: openMaps, heroOwned: heroOwned, accountName: accountName, relayout: function () { resize(); },
+    drawLobbyInvite: function (y: number) {
+      const invite = visibleInviteNotice();
+      if (!invite) return 0;
+      drawInviteNotice(invite, y, false, 20);
+      return 24;
+    },
+    refreshLeague: function () {
+      if (phase !== "league") return;
+      if (leagueLoading) leagueRefreshPending = true;
+      else loadLeague();
+    },
     sessionReplaced: onSessionReplaced,
     sessionOk: onSessionOk,
     bg: function () { drawBg(ctx, MENU_CAM(), ui, menuMap(), true); dimView(ctx, "rgba(18,14,44,0.32)"); },
     ui: function () { return ui; }, save: function () { return save; }, saveNow: function () { writeSave(save); },
     world: function () { return world; }, phase: function () { return phase; },
     setPhase: function (p: string) { if (!sessionNote) phase = p; }, goMenu: goMenu,
-    bots: function () { activate("mp"); }, startNet: startNet
+    bots: function () { activate("mp"); }, friends: openFriends, startNet: startNet, chooseBonuses: chooseRunBonuses
   };
   NET.bind(netApi);
   var profileApi: any = {
     save: function () { return save; },
     saveNow: function () { writeSave(save); },
+    legacyEncy: function () {
+      var mobs = save.ency && !save.ency.unassigned && save.ency.mobs;
+      return mobs ? ENCY_MOBS.filter(function (kind) { return !!mobs[kind]; }) : [];
+    },
+    clearLegacyEncy: function () {
+      delete save.ency;
+      writeSave(save);
+    },
+    unassignLegacyEncy: function () {
+      save.ency.unassigned = true;
+      writeSave(save);
+    },
     say: function (s: string) { say(s); },
     sessionReplaced: onSessionReplaced,
     sessionOk: onSessionOk,
+    accountChanging: function () {
+      var wasReady = initialProfileReady;
+      initialProfileReady = false;
+      if (activeDialog?.open) activeDialog.close();
+      NET.leave();
+      goMenu();
+      initialProfileReady = wasReady;
+    },
     apply: function (prof: any, wRef?: any, awarded?: number, effectiveCoins?: number, limited?: string) {
       if (!prof) return;
       if (typeof effectiveCoins === "number" && effectiveCoins >= 0) save.coins = effectiveCoins;
@@ -3425,13 +5276,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
           }
         }
       }
-      if (prof.encyclopedia && prof.encyclopedia.mobs && typeof prof.encyclopedia.mobs === "object") {
-        if (!save.ency || typeof save.ency !== "object") save.ency = {};
-        if (!save.ency.mobs || typeof save.ency.mobs !== "object") save.ency.mobs = {};
-        for (var ek in prof.encyclopedia.mobs) if (prof.encyclopedia.mobs[ek]) save.ency.mobs[ek] = 1;
-      }
       if (prof.purchases && typeof prof.purchases === "object") {
-        for (var k in prof.purchases) if (prof.purchases[k]) save.owned[k] = 1;
+        for (var k in prof.purchases) if (k !== SECOND_LIFE_KEY && k !== START_BOOST_KEY && k !== COOLANT_KEY && prof.purchases[k]) save.owned[k] = 1;
         var pend: any = {};
         try { if (typeof PROFILE !== "undefined" && PROFILE && PROFILE.pendingBuyKeys) pend = PROFILE.pendingBuyKeys() || {}; } catch (_e) {}
         for (var ok in save.owned) {
@@ -3440,6 +5286,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         if (!heroOwned(save.char)) save.char = 0;
         var bi = mapIdx(save.bg);
         if (bi > 0 && !mapOpen(bi)) save.bg = MAPS[0].id;
+        if (phase === "leaderboard" && (boardOwner !== profileOwner() || (boardMap && !mapOpen(boardMap - 1)))) loadLeaderboard();
       }
       if (wRef && world === wRef && typeof awarded === "number") {
         wRef.earned = awarded;
@@ -3451,10 +5298,16 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
   };
   if (typeof PROFILE !== "undefined" && PROFILE) {
-    PROFILE.init(profileApi).then(function () {
+    var profileReady = function () {
+      initialProfileReady = true;
       if (running && !sessionNote) NET.tryResume(netApi);
-    });
-  } else NET.tryResume(netApi);
+      if (!offerTutorial() && playAfterProfile && running && phase === "menu" && !showSet && !showProf && !NET.room) activate("start");
+      playAfterProfile = false;
+      if (running && showProf) updateRunStats();
+      if (running && (phase === "menu" || phase === "friends")) refreshFriends();
+    };
+    PROFILE.init(profileApi).then(profileReady, profileReady);
+  } else { NET.tryResume(netApi); offerTutorial(); }
   function onVis() {
     acc = 0; uiAcc = 0; lastT = -1;
     lastAbilityTap = null;
@@ -3462,13 +5315,15 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       ensureCtx();
       if (audioOn && masterVol > 0) {
         var id = musicCur || musicCue(phase === "play" ? "play" : "menu", (save && save.bg) || "city");
-        musicCur = "";
-        stopMusic();
         hopMusic(id);
       } else applyMaster();
     }
-    if (document.hidden && phase === "play") paused = true;
-    if (!document.hidden) syncTgChrome();
+    if (document.hidden && phase === "play" && !world.netRanked) paused = true;
+    if (!document.hidden) {
+      syncTgChrome();
+      if (phase === "league" && !NET.rankedSearching) loadLeague();
+      if (!socialMissing) refreshFriends(false, phase !== "menu" && phase !== "friends");
+    }
   }
   var envSide: any = {};
   var testInsetTop = 0;
@@ -3542,8 +5397,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         var ok = !(tg.isVersionAtLeast) || tg.isVersionAtLeast("7.7");
         if (ok && tg.disableVerticalSwipes) tg.disableVerticalSwipes();
       } catch (_e2) {}
-      if (tg.platform === "ios" && tg.setBottomBarColor && tg.bottomBarColor !== "#18172a" &&
-        (!tg.isVersionAtLeast || tg.isVersionAtLeast("7.10"))) tg.setBottomBarColor("#18172a");
+      if (tg.platform === "ios" && tg.setBottomBarColor && tg.bottomBarColor !== menuTabBase &&
+        (!tg.isVersionAtLeast || tg.isVersionAtLeast("7.10"))) tg.setBottomBarColor(menuTabBase);
     } catch (_e3) {}
   }
   function bindTgInsets() {
@@ -3591,21 +5446,32 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var onCtx = function (e: any) { e.preventDefault(); };
   var onKD = function (e: any) { onKey(e, true); };
   var onKU = function (e: any) { onKey(e, false); };
-  var noScroll = function (e: any) { e.preventDefault(); };
-  function onEncyWheel(e: any) {
-    if (phase !== "ency" || encyCard >= 0 || encyScrollMax <= 0) return;
-    e.preventDefault();
-    encyScroll = Math.max(0, Math.min(encyScrollMax, encyScroll + e.deltaY * 0.25));
+  var noScroll = function (e: any) { if (!activeDialog?.contains(e.target)) e.preventDefault(); };
+  function onListWheel(e: any) {
+    if (languageOpen) {
+      e.preventDefault();
+      var step = e.deltaMode === 1 ? languageRowH : e.deltaMode === 2 ? languageListH : 1 / cssScale;
+      languageScroll = clamp(languageScroll + e.deltaY * step, 0, languageScrollMax);
+    } else if (phase === "progression" && careerList?.max && careerListContains(toLogic(e.clientX, e.clientY))) {
+      e.preventDefault();
+      const step = e.deltaMode === 1 ? careerRowHeight : e.deltaMode === 2 ? careerList.height : 1 / Math.max(0.01, cssScale);
+      setCareerScroll(careerScroll + e.deltaY * step);
+    } else if (phase === "ency" && encyTab !== "leagues" && encyCard < 0 && encyScrollMax > 0) {
+      e.preventDefault();
+      encyScroll = clamp(encyScroll + e.deltaY * 0.25, 0, encyScrollMax);
+    } else if (phase === "league" && leagueScrollMax > 0) {
+      e.preventDefault();
+      leagueScroll = clamp(leagueScroll + e.deltaY * 0.25, 0, leagueScrollMax);
+    }
   }
   ptrRoot.addEventListener("pointerdown", onPtrDown);
   ptrRoot.addEventListener("pointermove", onPtrMove);
   ptrRoot.addEventListener("pointerup", onPtrUp);
   ptrRoot.addEventListener("pointercancel", onPtrUp);
-  ptrRoot.addEventListener("wheel", onEncyWheel, { passive: false } as any);
+  ptrRoot.addEventListener("wheel", onListWheel, { passive: false } as any);
   canvas.addEventListener("contextmenu", onCtx);
   window.addEventListener("keydown", onKD);
   window.addEventListener("keyup", onKU);
-  window.addEventListener("deviceorientation", onOrient);
   document.addEventListener("visibilitychange", onVis);
   document.addEventListener("touchmove", noScroll, { passive: false });
   document.addEventListener("gesturestart", noScroll);
@@ -3621,10 +5487,20 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     });
   } else raf = requestAnimationFrame(frame);
 
-  try { if (typeof PROFILE !== "undefined" && PROFILE && PROFILE.apiOrigin) loadGameTranslations(PROFILE.apiOrigin(), function () { if (running) { updateDesktopLanguage(); resize(); } }); } catch (_e) {}
+  refreshGameTranslations();
+  var socialPollTick = 0;
+  var socialPoll = setInterval(function () {
+    socialPollTick++;
+    if (document.hidden || socialMissing || sessionNote) return;
+    if (phase === "league" && !NET.rankedSearching && socialPollTick % 3 === 0) loadLeague();
+    refreshFriends(false, phase !== "friends" && (phase !== "menu" || socialPollTick % 3 !== 0));
+  }, 5000);
   return {
     destroy: function () {
       running = false;
+      activeDialog?.remove();
+      canvasControls.destroy();
+      clearInterval(socialPoll);
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", resize);
       window.removeEventListener("orientationchange", onOrientationChange);
@@ -3633,12 +5509,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       ptrRoot.removeEventListener("pointermove", onPtrMove);
       ptrRoot.removeEventListener("pointerup", onPtrUp);
       ptrRoot.removeEventListener("pointercancel", onPtrUp);
-      ptrRoot.removeEventListener("wheel", onEncyWheel);
+      ptrRoot.removeEventListener("wheel", onListWheel);
       if (ptrRoot !== canvas) ptrRoot.removeEventListener("touchstart", noScroll);
       canvas.removeEventListener("contextmenu", onCtx);
       window.removeEventListener("keydown", onKD);
       window.removeEventListener("keyup", onKU);
-      window.removeEventListener("deviceorientation", onOrient);
       document.removeEventListener("visibilitychange", onVis);
       document.removeEventListener("touchmove", noScroll);
       document.removeEventListener("gesturestart", noScroll);
@@ -3653,7 +5528,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     net: NET,
     profile: typeof PROFILE !== "undefined" ? PROFILE : null,
     getSave: function () { return save; },
-    getEncy: function () { return { tab: encyTab, card: encyCard, mobs: (save.ency && save.ency.mobs) || {} }; },
+    getEncy: function () {
+      var mobs: any = {};
+      for (var kind of ENCY_MOBS) if (encyMobUnlocked(kind)) mobs[kind] = 1;
+      return { tab: encyTab, card: encyCard, mobs: mobs };
+    },
     getFlash: function () { return flash; },
     getSize: function () { return { lw: LW, lh: LH, scale: SCALE, pScale: pScale, pScaleY: pScaleY, cssScale: cssScale, dpr: Math.max(1, window.devicePixelRatio || 1), isWide: isWide, isPhone: isPhone, phoneLand: phoneLand, paused: paused, landPause: landPause, manualPause: manualPause, resumeCd: resumeCd, cw: canvas.width, ch: canvas.height, viewPad: VIEW_PAD, viewCrop: VIEW_CROP, viewBot: VIEW_BOT, viewShift: VIEW_SHIFT, fieldOx: FIELD_OX, fieldOy: FIELD_OY, viewTopPad: VIEW_TOPPAD, hudInset: HUD_INSET, phoneInt: PHONE_INT, devW: DEV_W, devH: DEV_H }; },
     hopInfo: function () { return lastHop; },
@@ -3814,18 +5693,30 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       }
       return { moves: moves, bad: bad };
     },
-    mageProbe: function () {
+    mageProbe: function (scenario?: string) {
       mode = "solo";
       save.char = 4;
       startRun(7, "city");
       var p = world.players[0];
+      if (scenario) {
+        world.platforms = [];
+        world.monsters = [];
+        world.nextY = -900;
+        if (scenario === "occupied") {
+          world.platforms.push(mkPlat(p.x - 12, -360, 36, "normal", 1));
+          world.monsters.push(mkMob("bat", p.x, -388, 0, {}));
+        }
+      }
       p.abCharge = CHARS[4].need;
       var y0 = p.y;
       tickWorld(world, { 0: { dir: 0, ab: true } });
-      var y1 = p.y, n = p.teleN, tty = p.tty;
+      var y1 = p.y, n = p.teleN;
       for (var i = 0; i < 4; i++) tickWorld(world, { 0: { dir: 0 } });
       var y2 = p.y;
-      return { y0: y0, y1: y1, y2: y2, n: n, tty: tty };
+      for (var i = 5; i < n; i++) tickWorld(world, { 0: { dir: 0 } });
+      var pad = world.platforms.find(function (pl: any) { return pl.lifeT > 0 && pl.y === p.baseY; });
+      return { y0: y0, y1: y1, y2: y2, n: n, rise: (y0 - p.y) / PX_PER_M, landed: p.baseY === p.y + PH,
+        alive: p.alive, charge: p.abCharge, kills: p.kills, padLife: pad ? pad.lifeT : 0 };
     },
     lobbyProbe: function (inset: number) {
       testInsetTop = inset || 0;

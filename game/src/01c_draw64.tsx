@@ -52,19 +52,17 @@ function drawCoin64(ctx: Ctx, x: number, y: number, t: number): boolean {
   var m = ART64.coin, cv = art64Cv("coin", m.src);
   if (!cv) return false;
   var f = Math.floor(t / 7) % m.n;
-  ctx.save();
-  ctx.imageSmoothingEnabled = false;
-  ctx.translate(x + 3 - m.cw / 4, y + 3 - m.ch / 4);
-  ctx.scale(0.5, 0.5);
-  ctx.drawImage(cv, f * m.cw, 0, m.cw, m.ch, 0, 0, m.cw, m.ch);
-  ctx.restore();
+  var smooth = ctx.imageSmoothingEnabled;
+  if (smooth) ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(cv, f * m.cw, 0, m.cw, m.ch, x + 3 - m.cw / 4, y + 3 - m.ch / 4, m.cw / 2, m.ch / 2);
+  if (smooth) ctx.imageSmoothingEnabled = true;
   return true;
 }
 /** UI coin: front face of the 64 px sprite at 0.5 (14×14 game px), never the edge-on frame that looks like "!". */
-function drawCoin64Ui(ctx: Ctx, x: number, y: number): boolean {
+function drawCoin64Ui(ctx: Ctx, x: number, y: number, size?: number): boolean {
   var m = ART64.coin, cv = art64Cv("coin", m.src);
   if (!cv) return false;
-  var dw = m.cw * 0.5, dh = m.ch * 0.5;
+  var dw = size || m.cw * 0.5, dh = m.ch * dw / m.cw;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   if ((ctx as any).webkitImageSmoothingEnabled !== undefined) (ctx as any).webkitImageSmoothingEnabled = false;

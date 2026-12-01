@@ -81,9 +81,11 @@ def verify(origin, version, sha, cover):
         raise RuntimeError('Production API health check failed')
 
 
-def publish(root, payload, version, sha, origin):
+def publish(root, payload, version, sha, origin, replace_current_sha=''):
     if not re.fullmatch(r'[0-9]+\.[0-9]+', version) or not re.fullmatch(r'[0-9a-f]{7,12}', sha):
         raise ValueError('Invalid release version or commit stamp')
+    if replace_current_sha and not re.fullmatch(r'[0-9a-f]{7,12}', replace_current_sha):
+        raise ValueError('Invalid baseline commit stamp')
     site = root / 'site'
     releases = root / 'releases'
     catalog_path = releases / 'versions.json'
@@ -103,18 +105,31 @@ def publish(root, payload, version, sha, origin):
     catalog = json.loads(catalog_path.read_text())
     archive = releases / version
     previous = [entry for entry in catalog if entry['version'] == version]
-    if previous:
+    if previous and (not replace_current_sha or previous[0].get('client') == sha):
         verify(origin, version, sha, cover)
         print(f'Hoppak {version} ({sha}) is already deployed')
         return
-    if archive.exists():
-        raise RuntimeError(f'Archive {archive} already exists')
-    page = versions_page_path(root, (payload / 'live-versions.html').read_bytes())
-    for entry in catalog:
-        entry['current'] = False
-    metadata.update(path=f'/v/{version}/', play='/play/', current=True,
-                    channel='stable', label='Стабильная', client=sha)
-    catalog.append(metadata)
+    page = None
+    if replace_current_sha:
+        if len(previous) != 1 or [entry for entry in catalog if entry.get('current')] != previous:
+            raise RuntimeError('Only the current release can be repaired')
+        live = json.loads(download(f'{origin}/play/versions.json?baseline={sha}'))
+        old_archive = json.loads((archive / 'versions.json').read_text())
+        if (previous[0].get('client') != replace_current_sha or live.get('sha') != replace_current_sha
+                or old_archive.get('sha') != replace_current_sha or live.get('version') != f'v{version}'):
+            raise RuntimeError('Current client, archive and catalog do not match the expected baseline')
+        previous[0]['client'] = sha
+        if 'sections' in metadata:
+            previous[0]['sections'] = metadata['sections']
+    else:
+        if archive.exists():
+            raise RuntimeError(f'Archive {archive} already exists')
+        page = versions_page_path(root, (payload / 'live-versions.html').read_bytes())
+        for entry in catalog:
+            entry['current'] = False
+        metadata.update(path=f'/v/{version}/', play='/play/', current=True,
+                        channel='stable', label='Стабильная', client=sha)
+        catalog.append(metadata)
     pending_catalog = payload / 'versions.json'
     pending_catalog.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + '\n')
 
@@ -123,6 +138,7 @@ def publish(root, payload, version, sha, origin):
     backup = Path(tempfile.mkdtemp(prefix=f'client-{version}-{sha}-', dir=backups))
     updates = []
     archived = False
+    archive_backup = backup / 'release-archive'
 
     def install(source, destination):
         if destination.exists():
@@ -138,6 +154,8 @@ def publish(root, payload, version, sha, origin):
         with tempfile.TemporaryDirectory(prefix='.client-', dir=releases) as pending:
             archived_build = Path(pending) / 'build'
             shutil.copytree(build, archived_build)
+            if replace_current_sha:
+                archive.rename(archive_backup)
             archived_build.rename(archive)
             archived = True
         for source in sorted(build.rglob('*')):
@@ -145,8 +163,9 @@ def publish(root, payload, version, sha, origin):
             if source.is_file() and relative != Path('index.html'):
                 install(source, site / relative)
         install(build / 'index.html', site / 'index.html')
-        install(release / 'worlds.webp', releases / 'changelog' / version / 'worlds.webp')
-        install(payload / 'game/versions/versions.html', page)
+        if page:
+            install(release / 'worlds.webp', releases / 'changelog' / version / 'worlds.webp')
+            install(payload / 'game/versions/versions.html', page)
         install(pending_catalog, catalog_path)
         verify(origin, version, sha, cover)
     except Exception:
@@ -157,6 +176,8 @@ def publish(root, payload, version, sha, origin):
                 atomic_copy(old, destination)
         if archived:
             shutil.rmtree(archive)
+        if archive_backup.exists():
+            archive_backup.rename(archive)
         raise
     print(f'Hoppak {version} ({sha}) verified on production. Previous files: {backup}')
 
@@ -168,5 +189,6 @@ if __name__ == '__main__':
     parser.add_argument('--version', required=True)
     parser.add_argument('--sha', required=True)
     parser.add_argument('--origin', required=True)
+    parser.add_argument('--replace-current-sha', default='')
     args = parser.parse_args()
-    publish(args.root, args.payload, args.version, args.sha, args.origin)
+    publish(args.root, args.payload, args.version, args.sha, args.origin, args.replace_current_sha)

@@ -12,6 +12,7 @@ const { PlayerRun } = require('../dist/profile/player-run.entity');
 const { PlayerTelegram } = require('../dist/profile/player-telegram.entity');
 const { PlayerGeo } = require('../dist/profile/player-geo.entity');
 const { RunStart } = require('../dist/profile/run-start.entity');
+const { ConsumablePurchase } = require('../dist/profile/consumable-purchase.entity');
 const { SuspiciousRun } = require('../dist/profile/suspicious-run.entity');
 const { plausBuckets, bucketFor } = require('../dist/profile/plausibility');
 const { clientAddress } = require('../dist/profile/client-ip');
@@ -116,10 +117,23 @@ function makeMemoryRepos() {
     },
     create(obj) { return Object.assign(new RunStart(), obj); },
     async findOne({ where }) { return starts.get(`${where.playerId}:${where.runId}`) || null; },
+    async update(where, values) {
+      const row = await startRepo.findOne({ where });
+      if (row) Object.assign(row, values);
+    },
     async save(row) {
       const rec = Object.assign(new RunStart(), row);
       starts.set(`${rec.playerId}:${rec.runId}`, rec);
       return rec;
+    },
+  };
+  const orders = new Map();
+  const orderRepo = {
+    async findOne({ where }) { return orders.get(`${where.playerId}:${where.requestId}`) || null; },
+    async insert(order) {
+      const id = `${order.playerId}:${order.requestId}`;
+      assert.ok(!orders.has(id), 'duplicate order insert');
+      orders.set(id, {...order});
     },
   };
   const suspicious = [];
@@ -132,6 +146,7 @@ function makeMemoryRepos() {
   };
 
   const runRepo = {
+    async exists({ where }) { return runs.has(`${where.playerId}:${where.runId}`); },
     create(obj) {
       return Object.assign(new PlayerRun(), obj, { createdAt: new Date() });
     },
@@ -157,7 +172,12 @@ function makeMemoryRepos() {
       const txPlayer = {
         create: playerRepo.create.bind(playerRepo),
         save: playerRepo.save.bind(playerRepo),
-        manager: playerRepo.manager,
+        manager: {
+          ...playerRepo.manager,
+          async query(statement, names) {
+            if (statement.includes('FOR UPDATE')) held.push(await withLock(names[0]));
+          },
+        },
         async findOne(q) {
           let release = null;
           if (q && q.lock && q.where && q.where.id) {
@@ -173,6 +193,7 @@ function makeMemoryRepos() {
             if (ent === Player) return txPlayer;
             if (ent === PlayerRun) return runRepo;
             if (ent === RunStart) return startRepo;
+            if (ent === ConsumablePurchase) return orderRepo;
             if (ent === SuspiciousRun) return suspiciousRepo;
             throw new Error('unexpected entity');
           },
@@ -895,6 +916,42 @@ async function testMigrationSql() {
 }
 
 
+async function testConcurrentPlausibilityRuleRefresh() {
+  const { playerRepo, runRepo, geoRepo, startRepo, rulesRepo, suspiciousRepo } = makeMemoryRepos();
+  const transaction = playerRepo.manager.transaction.bind(playerRepo.manager);
+  let activeTransactions = 0;
+  playerRepo.manager.transaction = async callback => {
+    activeTransactions++;
+    try { return await transaction(callback); }
+    finally { activeTransactions--; }
+  };
+  const transactionsAtRuleRead = [];
+  rulesRepo.find = async () => {
+    transactionsAtRuleRead.push(activeTransactions);
+    await new Promise(resolve => setImmediate(resolve));
+    return plausBuckets();
+  };
+  const profiles = new ProfileService(playerRepo, runRepo, geoRepo, startRepo, rulesRepo, suspiciousRepo);
+  const players = await Promise.all(Array.from({ length: 10 }, async () => {
+    const { token } = await profiles.createGuest();
+    return profiles.requireByToken(token);
+  }));
+  async function finishWave(runId) {
+    const results = await Promise.all(players.map(async player => {
+      await profiles.beginRun(player, runId, 'city', 0);
+      return profiles.finishRun(player, 100, 0, 0, runId, 'city', 0);
+    }));
+    assert.ok(results.every(result => result.awarded === 4));
+  }
+  await finishWave('cold-cache');
+  await finishWave('warm-cache');
+  assert.deepStrictEqual(transactionsAtRuleRead, [0]);
+  profiles.ruleCache.at -= 60_000;
+  await finishWave('expired-cache');
+  assert.deepStrictEqual(transactionsAtRuleRead, [0, 0]);
+  console.log('PASS concurrent run finishes share rules outside the transaction on cold cache and refresh');
+}
+
 async function testPlausibilityAndSession() {
   process.env.TELEGRAM_BOT_TOKEN = TEST_BOT_TOKEN;
   assert.strictEqual(countryOfIp('10.1.2.3'), null);
@@ -1321,7 +1378,7 @@ async function testRunTelemetry() {
     const start = starts.get(id + ':recorded').startedAt;
     await req(base, 'POST', '/api/run/start', { runId: 'recorded', map: 'lava', hero: 5 }, token);
     assert.strictEqual(starts.get(id + ':recorded').startedAt, start);
-    const body = { runId: 'recorded', height: 120, map: 'ice', hero: 3, mode: 'online', cause: 'mob:bat', ver: '12345678901234567890' };
+    const body = { runId: 'recorded', height: 120, map: 'ice', hero: 3, mode: 'online', cause: 'mob:bat', ver: '12345678901234567890', activeMs: 1850 };
     const finish = await req(base, 'POST', '/api/run/finish', body, token);
     assert.strictEqual(finish.status, 201);
     const row = runs.get(id + ':recorded');
@@ -1331,7 +1388,8 @@ async function testRunTelemetry() {
     );
     assert.strictEqual(row.durationS, Math.floor((row.finishedAt - start) / 1000));
     assert.ok(row.durationS >= 3);
-    const duplicate = await req(base, 'POST', '/api/run/finish', { ...body, height: 140, cause: 'hole' }, token);
+    assert.strictEqual(row.activeDurationMs, 1850);
+    const duplicate = await req(base, 'POST', '/api/run/finish', { ...body, height: 140, cause: 'hole', activeMs: 2500 }, token);
     assert.strictEqual(duplicate.data.duplicate, true);
     assert.strictEqual(duplicate.data.profile.coins, finish.data.profile.coins);
     assert.strictEqual(runs.get(id + ':recorded'), row);
@@ -1340,6 +1398,12 @@ async function testRunTelemetry() {
     assert.strictEqual(zero.data.awarded, 0);
     assert.strictEqual(runs.get(id + ':zero-m').cause, 'exit');
     assert.strictEqual(runs.get(id + ':zero-m').mode, 'solo');
+    assert.strictEqual(runs.get(id + ':zero-m').activeDurationMs, null);
+
+    await primeRun(base, token, 'invalid-clock', starts, 0);
+    const invalidClock = await req(base, 'POST', '/api/run/finish', { runId: 'invalid-clock', height: 0, activeMs: 60000 }, token);
+    assert.strictEqual(invalidClock.status, 201);
+    assert.strictEqual(runs.get(id + ':invalid-clock').activeDurationMs, null);
 
     const modeCases = [
       ['squad-legacy', 'squad', 'not_available'],
@@ -1547,6 +1611,8 @@ async function testTelegramLoginCases() {
     const tgId = tg.data.profile.id;
     const seeded = await req(base, 'POST', '/api/auth/telegram', { initData: init(71002, { first_name: 'Hopper' }) }, tgTok);
     assert.strictEqual(seeded.data.login, 'linked');
+    const discover = (token, profileId, mobs) => req(base, 'POST', '/api/profile/encyclopedia', { profileId, mobs }, token);
+    await Promise.all([discover(tgTok, tgId, ['blob', 'blob']), discover(tgTok, tgId, ['bat'])]);
     players.get(tgId).coins = 10000;
     players.get(tgId).purchases = Object.assign({}, players.get(tgId).purchases, { 'char:2': 1 });
     players.get(tgId).best = 800;
@@ -1554,6 +1620,9 @@ async function testTelegramLoginCases() {
     const browserGuest = await req(base, 'POST', '/api/profile/guest');
     const bTok = browserGuest.data.token;
     const bId = browserGuest.data.profile.id;
+    assert.strictEqual((await discover(bTok, tgId, ['frog'])).status, 409);
+    assert.strictEqual((await discover(bTok, bId, ['unknown'])).status, 400);
+    assert.deepStrictEqual((await discover(bTok, bId, ['monkey'])).data.encyclopedia.mobs, { monkey: 1 });
     players.get(bId).coins = 318;
     players.get(bId).purchases = { 'char:1': 1 };
     players.get(bId).best = 200;
@@ -1578,6 +1647,7 @@ async function testTelegramLoginCases() {
     assert.strictEqual(camp.data.profile.id, tgId);
     assert.strictEqual(camp.data.profile.telegramId, '71002');
     assert.strictEqual(camp.data.profile.auth, 'telegram');
+    assert.deepStrictEqual(camp.data.profile.encyclopedia.mobs, { blob: 1, bat: 1, monkey: 1 });
     assert.strictEqual(camp.data.profile.purchases['char:1'], 1);
     assert.strictEqual(camp.data.profile.purchases['char:2'], 1);
 
@@ -1674,6 +1744,126 @@ async function testCampaignEpoch() {
   console.log('PASS campaign epoch (stale local save rejected, finishRun still raises)');
 }
 
+async function testSecondLife() {
+  const { app, base, players } = await startTestApp();
+  try {
+    const { data: guest } = await req(base, 'POST', '/api/profile/guest');
+    const token = guest.token;
+    const key = 'item:second-life';
+    const buy = () => req(base, 'POST', '/api/profile/buy', { key }, token);
+    const use = (runId) => req(base, 'POST', '/api/run/second-life', { runId }, token);
+    assert.strictEqual(guest.profile.secondLifePrice, 250);
+    await req(base, 'POST', '/api/profile/migrate', { purchases: { [key]: 1 } }, token);
+    assert.strictEqual((await buy()).status, 400);
+    players.get(guest.profile.id).coins = 500;
+    const buys = await Promise.all([buy(), buy()]);
+    assert.deepStrictEqual(buys.map(r => r.data.profile.coins), [250, 250]);
+    assert.deepStrictEqual(buys.map(r => r.data.profile.purchases[key]), [1, 1]);
+    assert.strictEqual((await use('unstarted')).data.used, false);
+    await primeRun(base, token, 'finished');
+    await req(base, 'POST', '/api/run/finish', { runId: 'finished', map: 'city', height: 0 }, token);
+    assert.strictEqual((await use('finished')).data.used, false);
+    await primeRun(base, token, 'active');
+    const uses = await Promise.all([use('active'), use('active')]);
+    assert.deepStrictEqual(uses.map(r => r.data.used), [true, true]);
+    assert.deepStrictEqual(uses.map(r => r.data.profile.purchases[key]), [undefined, undefined]);
+    assert.strictEqual((await buy()).data.profile.coins, 0);
+    const retry = await use('active');
+    assert.strictEqual(retry.data.used, true);
+    assert.strictEqual(retry.data.profile.purchases[key], 1);
+    await primeRun(base, token, 'next');
+    assert.strictEqual((await use('next')).data.profile.purchases[key], undefined);
+  } finally {
+    await app.close();
+  }
+  console.log('PASS second life price, purchase, run-scoped consumption and replay');
+}
+
+async function testStartBoostAndBulkPurchases() {
+  const { app, base, players, starts } = await startTestApp();
+  try {
+    const { data: guest } = await req(base, 'POST', '/api/profile/guest');
+    const token = guest.token, playerId = guest.profile.id;
+    const boost = 'item:start-boost', life = 'item:second-life';
+    const buy = (key, quantity, requestId) => req(base, 'POST', '/api/profile/buy', { key, quantity, requestId }, token);
+    const use = (runId) => req(base, 'POST', '/api/run/start-boost', { runId }, token);
+    const start = (runId, map) => req(base, 'POST', '/api/run/start', { runId, map }, token);
+    const finish = (runId, map, height, runCoins = 0, mode = 'solo') =>
+      req(base, 'POST', '/api/run/finish', { runId, map, height, runCoins, mode }, token);
+
+    assert.strictEqual(guest.profile.startBoostPrice, 200);
+    assert.strictEqual((await buy(boost, 2, 'empty-wallet')).data.error, 'INSUFFICIENT_COINS');
+    assert.strictEqual((await buy(boost, -1, 'negative')).data.error, 'INVALID_PURCHASE');
+    assert.strictEqual((await buy('char:1', 2, 'permanent-item')).data.error, 'INVALID_PURCHASE');
+    players.get(playerId).coins = 1750;
+    const replay = await Promise.all([buy(boost, 3, 'order-a'), buy(boost, 3, 'order-a')]);
+    assert.deepStrictEqual(replay.map(r => r.data.profile.coins), [1150, 1150]);
+    assert.deepStrictEqual(replay.map(r => r.data.profile.purchases[boost]), [3, 3]);
+    assert.strictEqual((await buy(boost, 1, 'order-a')).data.error, 'INVALID_PURCHASE');
+    assert.strictEqual((await buy(boost, 2, 'order-b')).data.profile.purchases[boost], 5);
+    const lives = await buy(life, 3, 'order-c');
+    assert.strictEqual(lives.data.profile.purchases[life], 3);
+    assert.strictEqual(lives.data.profile.coins, 0);
+    assert.strictEqual((await use('never-started')).data.startHeightM, 0);
+
+    await start('boost-to-empty', 'city');
+    const uses = await Promise.all([use('boost-to-empty'), use('boost-to-empty')]);
+    assert.deepStrictEqual(uses.map(r => r.data.startHeightM), [500, 500]);
+    assert.deepStrictEqual(uses.map(r => r.data.profile.purchases[boost]), [4, 4]);
+    const empty = await finish('boost-to-empty', 'city', 500);
+    assert.strictEqual(empty.data.awarded, 0);
+    assert.strictEqual(empty.data.profile.best, 0);
+    assert.strictEqual(empty.data.profile.campaign.best.city, undefined);
+
+    await start('boost-and-climb', 'space');
+    await use('boost-and-climb');
+    starts.get(playerId + ':boost-and-climb').startedAt = new Date(Date.now() - 120000);
+    const climbed = await finish('boost-and-climb', 'space', 625, 3);
+    assert.strictEqual(climbed.data.awarded, 8);
+    assert.strictEqual(climbed.data.profile.campaign.best.space, 625);
+    assert.strictEqual((await use('boost-and-climb')).data.profile.purchases[boost], 3);
+
+    await start('finished-before-use', 'aqua');
+    await finish('finished-before-use', 'aqua', 0);
+    assert.strictEqual((await use('finished-before-use')).data.startHeightM, 0);
+
+    await start('wrong-map', 'ice');
+    await use('wrong-map');
+    assert.strictEqual((await finish('wrong-map', 'lava', 500)).data.limited, 'REJECTED');
+    await start('boosted-coop', 'jungle');
+    await use('boosted-coop');
+    const coop = await finish('boosted-coop', 'jungle', 500, 0, 'coop');
+    assert.strictEqual(coop.data.limited, 'HEIGHT_MIN');
+    assert.strictEqual(coop.data.awarded, 0);
+
+    await start('stacked-life', 'city');
+    const lifeRequest = () => req(base, 'POST', '/api/run/second-life', { runId: 'stacked-life' }, token);
+    const revive = await Promise.all([lifeRequest(), lifeRequest()]);
+    assert.deepStrictEqual(revive.map(r => r.data.profile.purchases[life]), [2, 2]);
+
+    const coolant = 'item:coolant';
+    assert.strictEqual(guest.profile.coolantPrice, 150);
+    players.get(playerId).coins = 450;
+    const coolantOrder = await Promise.all([buy(coolant, 3, 'coolant-order'), buy(coolant, 3, 'coolant-order')]);
+    assert.deepStrictEqual(coolantOrder.map(r => r.data.profile.purchases[coolant]), [3, 3]);
+    assert.deepStrictEqual(coolantOrder.map(r => r.data.profile.coins), [0, 0]);
+    const claimCoolant = (runId) => req(base, 'POST', '/api/run/coolant', { runId }, token);
+    assert.strictEqual((await claimCoolant('unstarted-coolant')).data.used, false);
+    assert.strictEqual((await claimCoolant('finished-before-use')).data.used, false);
+    await start('coolant-and-boost', 'city');
+    const [first, boostUse, replayCoolant] = await Promise.all([
+      claimCoolant('coolant-and-boost'), use('coolant-and-boost'), claimCoolant('coolant-and-boost'),
+    ]);
+    assert.strictEqual(first.data.used, true);
+    assert.strictEqual(boostUse.data.startHeightM, 500);
+    assert.strictEqual(replayCoolant.data.used, true);
+    assert.strictEqual(replayCoolant.data.profile.purchases[coolant], 2);
+  } finally {
+    await app.close();
+  }
+  console.log('PASS bulk purchase, order replay, stacked inventory, boosted run and height rewards');
+}
+
 (async () => {
   await testWithoutDb();
   await testRunTelemetry();
@@ -1684,10 +1874,13 @@ async function testCampaignEpoch() {
   await testTelegramLoginCases();
   await testAwardSeries();
   await testMigrationSql();
+  await testConcurrentPlausibilityRuleRefresh();
   await testPlausibilityAndSession();
   await testTwoDevices();
   await testMapPurchase();
   await testCampaignEpoch();
+  await testSecondLife();
+  await testStartBoostAndBulkPurchases();
   console.log('ALL SERVER PROFILE TESTS PASS');
 })().catch((e) => {
   console.error(e);

@@ -79,6 +79,6 @@ assert.strictEqual(second.room.players.filter((p) => p.accountId === 'player-1')
 assert.ok(ev(a, 'replaced').length >= 1, 'the older socket is told');
 assert.strictEqual(second.player.accountId, 'player-1');
 const bot2 = rooms2.addBot(second.room, second.player);
-assert.strictEqual(bot2.name, 'БОТ');
+assert.strictEqual(bot2.name, 'БОТ 1');
 rooms2.onModuleDestroy();
 console.log('ALL ROOM BOT TESTS PASS');

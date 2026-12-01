@@ -12,6 +12,7 @@ export type VerifiedTelegramInitData = {
   lastName: string | null;
   languageCode: string | null;
   isPremium: boolean | null;
+  startParam?: string;
 };
 
 const USERNAME_MAX = 64;
@@ -90,6 +91,7 @@ export function parseAndVerifyInitData(
     invalidInit();
   }
   const tgId = parseTelegramId(user && user.id, invalidInit);
+  const startParam = params.get('start_param');
 
   return {
     telegramId: tgId,
@@ -99,6 +101,7 @@ export function parseAndVerifyInitData(
     lastName: clipTelegramField(user.last_name, NAME_MAX),
     languageCode: clipTelegramField(user.language_code, LANGUAGE_MAX),
     isPremium: typeof user.is_premium === 'boolean' ? user.is_premium : null,
+    ...(startParam ? { startParam } : {}),
   };
 }
 

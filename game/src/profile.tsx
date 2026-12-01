@@ -1,18 +1,25 @@
 
 /* ---------------- Player profile (guest token + server sync) ----------------
    Targets feat/profile-db @ 2284797 and supports feat/profile-server-v06
-   (best, runId, /api/profile/buy, POST /api/auth/telegram). Keeps local save
-   working offline or on 503. Telegram Mini App login runs once per session
-   when Telegram.WebApp.initData is present; errors stay on the guest profile.
+   (best, runId, /api/profile/buy, POST /api/auth/telegram). Keeps local saves
+   working offline and retries Mini App login after temporary API or network failures.
    All logic lives here; 04_shell.tsx only calls PROFILE.init / finishRun / buy. */
 
 var PROFILE: any = (function () {
   var TOKEN_KEY = "hoppak_guest_token";
   var COOKIE_FLAG = "hoppak_cookie_session";
+  var COOKIE_REV_KEY = "hoppak_cookie_revision";
   var QUEUE_KEY = "hoppak_profile_queue";
   var BUYS_KEY = "hoppak_profile_buys";
+  var ORDERS_KEY = "hoppak_consumable_orders";
+  var STARTING_BONUS_PREFIX = "hoppak_starting_bonus:";
   var CACHE_KEY = "hoppak_profile_cache";
+  var ENCY_PENDING_PREFIX = "hoppak_ency_pending:";
+  var TUTORIAL_PENDING_PREFIX = "hoppak_tutorial_resolve:";
+  var tutorialResolvedHere = new Set<string>();
+  var tutorialSaving = new Set<string>();
   var LOCK_KEY = "hoppak_profile_locked";
+  var registrationLanding = readRegistrationLanding();
   var REQ_MS = 5000;
   var RUN_HEIGHT_MAX = 20000;
   var RUN_COINS_MAX = 15801;
@@ -27,7 +34,7 @@ var PROFILE: any = (function () {
     backoffMs: 5000,
     retryTimer: 0,
     onlineBound: false,
-    tgTried: false,
+    tgTried: false, sessionKey: "",
     live: false /* a profile was applied in this page load: the session is established */
   };
 
@@ -53,6 +60,75 @@ var PROFILE: any = (function () {
     try { lsSet(k, JSON.stringify(val)); } catch (_e) {}
   }
 
+  function pendingEncy(owner: string): Set<string> {
+    if (!encyPending.has(owner)) {
+      var stored = readJson(ENCY_PENDING_PREFIX + owner, []);
+      encyPending.set(owner, new Set(Array.isArray(stored) ? stored : []));
+    }
+    return encyPending.get(owner)!;
+  }
+  var encyPending = new Map<string, Set<string>>();
+  var encyRequest: string | null = null;
+
+  function savePendingEncy(owner: string) {
+    var mobs = Array.from(pendingEncy(owner));
+    if (mobs.length) writeJson(ENCY_PENDING_PREFIX + owner, mobs);
+    else lsSet(ENCY_PENDING_PREFIX + owner, "");
+  }
+
+  function confirmEncy(profile: any, encyclopedia: any) {
+    if (!profile || !profile.id || !encyclopedia || !encyclopedia.mobs) return;
+    var mobs = Object.assign({}, profile.encyclopedia && profile.encyclopedia.mobs, encyclopedia.mobs);
+    profile.encyclopedia = { mobs: mobs };
+    var pending = pendingEncy(profile.id);
+    var changed = false;
+    for (var kind of pending) if (mobs[kind]) { pending.delete(kind); changed = true; }
+    if (changed) savePendingEncy(profile.id);
+  }
+
+  function flushEncy() {
+    var owner = P.live && P.profile && P.profile.id;
+    if (!owner || !hasVerifiedSession() || isLocked() || encyRequest) return;
+    var mobs = Array.from(pendingEncy(owner));
+    if (!mobs.length) return;
+    encyRequest = owner;
+    req("POST", "/api/profile/encyclopedia", { profileId: owner, mobs: mobs }, getToken(), true).then(function (res: any) {
+      encyRequest = null;
+      if (!P.live || !P.profile || isLocked()) return;
+      if (P.profile.id !== owner) { flushEncy(); return; }
+      if (!res.ok || !res.data || !res.data.encyclopedia) return;
+      confirmEncy(P.profile, res.data.encyclopedia);
+      writeJson(CACHE_KEY, P.profile);
+      flushEncy();
+    });
+  }
+
+  P.confirmedProfile = function () { return P.profile; };
+  P.encyMobUnlocked = function (kind: string) {
+    var encyclopedia = P.profile && P.profile.encyclopedia;
+    return !!(encyclopedia && encyclopedia.mobs && encyclopedia.mobs[kind]);
+  };
+  P.encyMobSeen = function (kind: string) {
+    var owner = P.profile && P.profile.id;
+    return P.encyMobUnlocked(kind) || !!(owner && pendingEncy(owner).has(kind));
+  };
+  P.noteEncyMobs = function (mobs: string[]) {
+    var owner = P.live && P.profile && P.profile.id;
+    if (!owner || isLocked()) return;
+    for (var kind of mobs) pendingEncy(owner).add(kind);
+    savePendingEncy(owner);
+    flushEncy();
+  };
+
+  function transferPendingEncy(owner: string, auth: any) {
+    var next = auth.profile.id;
+    if (!auth.merged || !owner || owner === next) return;
+    for (var kind of pendingEncy(owner)) pendingEncy(next).add(kind);
+    savePendingEncy(next);
+    pendingEncy(owner).clear();
+    savePendingEncy(owner);
+  }
+
   function getToken(): string { return lsGet(TOKEN_KEY); }
   function setToken(t: string) { lsSet(TOKEN_KEY, t); }
   /* Forget a token only if it is still the stored one: another tab of this same browser may already have logged in
@@ -61,6 +137,12 @@ var PROFILE: any = (function () {
   function hasCookieSession(): boolean { return lsGet(COOKIE_FLAG) === "1"; }
   function setCookieSession(on: boolean) { lsSet(COOKIE_FLAG, on ? "1" : ""); }
   function hasSession(): boolean { return !!getToken() || hasCookieSession(); }
+  function sessionKey(): string {
+    if (hasCookieSession() && isPlainBrowser()) return "cookie:" + lsGet(COOKIE_REV_KEY);
+    var token = getToken();
+    return token ? "bearer:" + token : "";
+  }
+  function hasVerifiedSession(): boolean { return !!P.sessionKey && P.sessionKey === sessionKey(); }
   /* Mini App: Telegram.WebApp.initData or tgWebAppData in the URL. Plain browser gets the Login Widget. */
   function isPlainBrowser(): boolean {
     try {
@@ -87,6 +169,25 @@ var PROFILE: any = (function () {
     var origin = "";
     try { origin = String(window.location.origin || ""); } catch (_e) {}
     return origin + appBasePath().replace(/\/$/, "") + "/tg-auth";
+  }
+  function readRegistrationLanding() {
+    var utm: Record<string, string> = {};
+    var startParam = "";
+    try {
+      var source = new URLSearchParams(window.location.search);
+      var fragment = new URLSearchParams(window.location.hash.slice(1));
+      for (var params of [source, fragment]) {
+        params.forEach(function (value, name) {
+          var key = name.toLowerCase();
+          if (/^utm_[a-z0-9_.-]{1,60}$/.test(key) && !(key in utm) && value.trim() && Object.keys(utm).length < 32) {
+            utm[key] = Array.from(value.trim()).slice(0, 512).join("");
+          }
+        });
+        var initData = new URLSearchParams(params.get("tgWebAppData") || "");
+        startParam ||= params.get("tgWebAppStartParam") || initData.get("start_param") || params.get("startapp") || "";
+      }
+    } catch (_e) {}
+    return { utm: utm, startParam: startParam.slice(0, 2048) };
   }
   function readWidgetAuthFromUrl(): any {
     if (!isPlainBrowser()) return null;
@@ -150,21 +251,49 @@ var PROFILE: any = (function () {
     } catch (_e) {}
   }
 
-  function getRunQueue(): any[] {
-    var q = readJson(QUEUE_KEY, []);
-    return Array.isArray(q) ? q : [];
+  function profileId(): string { return P.profile?.id || ""; }
+  function allEntries(key: string): any[] {
+    var entries = readJson(key, []);
+    return Array.isArray(entries) ? entries.filter(Boolean) : [];
   }
-  function setRunQueue(q: any[]) {
-    if (q.length > 50) q = q.slice(q.length - 50);
-    writeJson(QUEUE_KEY, q);
+  function ownerEntries(key: string, owner: string): any[] {
+    return allEntries(key).filter(function (entry) { return (entry.owner || "") === owner; });
   }
+  function saveOwnerEntries(key: string, owner: string, entries: any[]) {
+    var others = allEntries(key).filter(function (entry) { return (entry.owner || "") !== owner; });
+    writeJson(key, others.concat(entries));
+  }
+  function getRunQueue(owner = profileId()): any[] { return ownerEntries(QUEUE_KEY, owner); }
+  function setRunQueue(q: any[], owner = profileId()) { saveOwnerEntries(QUEUE_KEY, owner, q.slice(-50)); }
+  function getPendingBuys(): any[] { return ownerEntries(BUYS_KEY, profileId()); }
+  function setPendingBuys(b: any[]) { saveOwnerEntries(BUYS_KEY, profileId(), b); }
 
-  function getPendingBuys(): any[] {
-    var b = readJson(BUYS_KEY, []);
-    return Array.isArray(b) ? b : [];
-  }
-  function setPendingBuys(b: any[]) {
-    writeJson(BUYS_KEY, b);
+  var runOwners = new Map<string, string>();
+  function movePendingProgress(from: string, to: string) {
+    if (!to || from === to) return;
+    for (var key of [QUEUE_KEY, BUYS_KEY]) {
+      var entries = allEntries(key);
+      var changed = false;
+      for (var entry of entries) {
+        if ((entry.owner || "") !== from) continue;
+        entry.owner = to;
+        if (from && key === QUEUE_KEY) {
+          delete entry.started;
+          delete startDone[entry.runId];
+          delete startInflight[entry.runId];
+        }
+        changed = true;
+      }
+      if (changed) writeJson(key, entries);
+    }
+    for (var [run, owner] of runOwners) {
+      if (owner !== from) continue;
+      runOwners.set(run, to);
+      if (from) {
+        delete startDone[run];
+        delete startInflight[run];
+      }
+    }
   }
 
   function pruneConfirmedBuys(prof: any) {
@@ -233,7 +362,7 @@ var PROFILE: any = (function () {
     return "";
   }
 
-  /* Once per session. 503 / 401 / 409 / network: stay on the guest profile, do not loop. */
+  /* Retry temporary failures. Invalid or expired Telegram data needs a fresh launch. */
   /* index.staging.html loads the Telegram SDK async and exposes window.__tgReady. */
   function waitTelegramSdk(): Promise<any> {
     try {
@@ -261,12 +390,18 @@ var PROFILE: any = (function () {
   }
 
   function telegramAuth(initData: string, token: string) {
-    return req("POST", "/api/auth/telegram", { initData: initData }, token).then(function (res: any) {
+    var owner = P.profile && P.profile.id;
+    return req("POST", "/api/auth/telegram", { initData: initData, utm: registrationLanding.utm }, token).then(function (res: any) {
+      if (!isLocked() && (res.status === 0 || (res.status >= 500 && res.data?.error !== "TELEGRAM_AUTH_UNAVAILABLE"))) {
+        P.tgTried = false;
+        retryProfile();
+      }
       if (!res.ok || !res.data || !res.data.ok || !res.data.profile || !res.data.token) return null;
       setToken(res.data.token);
       lsSet(LOCK_KEY, "");
       P.st = "ready";
-      applyProfile(res.data.profile);
+      transferPendingEncy(owner, res.data);
+      adoptProfile(res.data.profile, res.data.merged);
       if (P.api && P.api.sessionOk) P.api.sessionOk();
       if (res.data.merged && P.api && P.api.say) P.api.say(t('profile.merged'));
       return res.data;
@@ -276,18 +411,24 @@ var PROFILE: any = (function () {
   function adoptCookieSession(res: any) {
     if (!res || !res.ok || !res.data || !res.data.ok || !res.data.profile) return null;
     setCookieSession(true);
+    lsSet(COOKIE_REV_KEY, makeRunId());
     dropToken(getToken());
     lsSet(LOCK_KEY, "");
     P.st = "ready";
-    applyProfile(res.data.profile);
+    transferPendingEncy(P.profile && P.profile.id, res.data);
+    adoptProfile(res.data.profile, res.data.merged);
     if (P.api && P.api.sessionOk) P.api.sessionOk();
     if (res.data.merged && P.api && P.api.say) P.api.say(t('profile.merged'));
     return res.data;
   }
 
-  function widgetAuth(token: string) {
-    var payload = readWidgetAuthFromUrl();
-    if (!payload) return Promise.resolve(null);
+  function widgetAuth(token: string, payload: any) {
+    payload.utm = registrationLanding.utm;
+    try {
+      var original = window.sessionStorage.getItem("hoppak_tg_registration_utm");
+      if (original) payload.utm = { ...payload.utm, ...JSON.parse(original) };
+      window.sessionStorage.removeItem("hoppak_tg_registration_utm");
+    } catch (_e) {}
     return req("POST", "/api/auth/telegram-widget", payload, token || "").then(function (res: any) {
       cleanWidgetUrl();
       var adopted = adoptCookieSession(res);
@@ -367,9 +508,12 @@ var PROFILE: any = (function () {
     return "";
   }
 
-  function req(method: string, path: string, body?: any, token?: string) {
+  function req(method: string, path: string, body?: any, token?: string, keepalive = false) {
     var base = apiOrigin();
-    if (!base || typeof fetch === "undefined") {
+    var key = sessionKey();
+    var accountData = path !== "/api/profile" && path !== "/api/profile/guest" &&
+      path !== "/api/profile/ranked/minimums" && !path.startsWith("/api/auth/");
+    if (!base || typeof fetch === "undefined" || (accountData && P.live && !hasVerifiedSession())) {
       return Promise.resolve({ status: 0, ok: false, data: null });
     }
     var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
@@ -381,13 +525,13 @@ var PROFILE: any = (function () {
     var sameOrig = false;
     try { sameOrig = typeof window !== "undefined" && window.location && window.location.origin === base; } catch (_e0) {}
     var opts: any = {
+      keepalive: keepalive,
       method: method,
       headers: headers,
       cache: "no-store",
       mode: sameOrig ? "same-origin" : "cors",
-      /* Cookies (hoppak_session) only on the game origin. Cross-origin ?api= must
-         not use credentials:include — the mock's ACAO:* would fail the fetch. */
-      credentials: sameOrig ? "include" : "same-origin"
+      /* Keep bearer writes tied to the bearer account. Cookies are available only on the game origin. */
+      credentials: accountData && sendBearer ? "omit" : sameOrig ? "include" : "same-origin"
     };
     if (body !== undefined) {
       headers["Content-Type"] = "application/json";
@@ -397,6 +541,7 @@ var PROFILE: any = (function () {
     return fetch(base + path, opts).then(function (r: any) {
       clearTimeout(to);
       return r.json().catch(function () { return null; }).then(function (data: any) {
+        if (key !== sessionKey()) return { status: 0, ok: false, data: null };
         if (replaced(r.status, data) || (r.status === 401 && data && data.error === "UNAUTHORIZED"
           && token && P.profile && P.profile.telegramId)) {
           noteReplaced(token || "", data.profile);
@@ -439,6 +584,7 @@ var PROFILE: any = (function () {
       return waitTelegramSdk().then(function () {
         var initData = readInitData();
         if (!initData) {
+          if (isPlainBrowser()) return P.startTelegramWebLogin();
           if (P.api && P.api.say) P.api.say(t('kick.open_telegram'));
           return null;
         }
@@ -452,15 +598,23 @@ var PROFILE: any = (function () {
       });
     }).finally(function () { P.takingOver = false; });
   };
-  /* Coming back to the app (a suspended phone Mini App): ask the server once whether this login is still the active one.
-     A replaced login returns a replacement error and shows the banner, instead of staying silent until the next request. */
+  /* Refresh remote credits and account state without overwriting an in-flight wallet update. */
   P.recheck = function () {
-    if (!P.live || isLocked()) return;
-    var tok = getToken();
     var nowMs = Date.now();
-    if (!hasSession() || nowMs - (P.lastCheck || 0) < 3000) return;
+    if (isLocked() || nowMs - (P.lastCheck || 0) < 3000) return;
     P.lastCheck = nowMs;
-    req("GET", "/api/profile", undefined, tok);
+    return enqueue(function () {
+      if (isLocked()) return null;
+      if (!P.live) return bootstrapProfile(readWidgetAuthFromUrl());
+      if (!hasVerifiedSession()) return refreshSharedSession();
+      var owner = profileId();
+      return req("GET", "/api/profile", undefined, getToken()).then(function (res: any) {
+        if (!isLocked() && res.ok && res.data?.profile?.id === owner) {
+          P.st = "ready";
+          applyProfile(res.data.profile);
+        }
+      });
+    });
   };
   /* Presence: while a session is live and the page is visible, a heartbeat every 25 s keeps last_seen_at / "online" fresh on the server.
      A replaced login returns a replacement error, so the first device also finds out here (banner through req). Hiding or closing the page
@@ -470,14 +624,17 @@ var PROFILE: any = (function () {
     try { var w: any = window; return w.Telegram && w.Telegram.WebApp && w.Telegram.WebApp.platform ? String(w.Telegram.WebApp.platform).slice(0, 16) : "web"; } catch (_e) { return "web"; }
   }
   P.beat = function () {
-    if (!P.live || isLocked()) return;
-    var tok = getToken();
-    if (!hasSession()) return;
-    if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
-    req("POST", "/api/profile/seen", { v: "0.6rc", p: tgPlatform() }, tok);
+    if (isLocked() || (typeof document !== "undefined" && document.visibilityState === "hidden")) return;
+    if (canRetryTelegram() && P.live && hasVerifiedSession()) P.flush();
+    if (!hasVerifiedSession() || !P.live || isTelegramProf(P.profile)) P.recheck();
+    if (!hasVerifiedSession() || !P.live) return;
+    flushEncy();
+    flushTutorialResolution();
+    P.flushShopAdClicks();
+    req("POST", "/api/profile/seen", { v: buildClientVersion(), p: tgPlatform() }, getToken());
   };
   P.exit = function () {
-    if (!P.live || isLocked()) return;
+    if (!P.live || isLocked() || !hasVerifiedSession()) return;
     var tok = getToken();
     var base = apiOrigin();
     if (!hasSession() || !base || typeof fetch === "undefined") return;
@@ -508,6 +665,37 @@ var PROFILE: any = (function () {
   function isTelegramProf(p: any): boolean {
     return !!(p && (p.telegramId || p.auth === "telegram"));
   }
+  function adoptProfile(prof: any, merged = false) {
+    var previous = profileId() || readJson(CACHE_KEY, null)?.id || "";
+    if (!previous || merged) movePendingProgress(previous, prof.id);
+    if (previous && previous !== prof.id) {
+      if (!merged) {
+        if (P.api?.accountChanging) P.api.accountChanging();
+        var save = P.api?.save?.();
+        if (save) {
+          save.best = 0;
+          save.mapBest = {};
+          save.campaignEpoch = 0;
+          save.owned = {};
+        }
+      }
+      P.profile = null;
+    }
+    P.sessionKey = sessionKey();
+    applyProfile(prof);
+  }
+
+  function refreshSharedSession() {
+    var key = sessionKey();
+    if (!key || (isLocked() && lsGet(LOCK_KEY))) return Promise.resolve(null);
+    return req("GET", "/api/profile", undefined, getToken()).then(function (res: any) {
+      if (!res.ok || !res.data?.profile || key !== sessionKey()) return null;
+      P.st = "ready";
+      adoptProfile(res.data.profile);
+      if (P.api?.sessionOk) P.api.sessionOk();
+      return res.data.profile;
+    });
+  }
   function applyProfile(prof: any, wRef?: any, awarded?: number, limited?: string) {
     if (!prof) return;
     if (isTelegramProf(P.profile) && !isTelegramProf(prof)) {
@@ -521,12 +709,19 @@ var PROFILE: any = (function () {
       });
     }
     if (!prof.auth) prof.auth = isTelegramProf(prof) ? "telegram" : "guest";
+    if (!profileId() && !readJson(CACHE_KEY, null)?.id) movePendingProgress("", prof.id);
+    if (P.profile && P.profile.id === prof.id) confirmEncy(prof, P.profile.encyclopedia);
+    confirmEncy(prof, prof.encyclopedia);
     P.profile = prof;
     P.live = true;
     writeJson(CACHE_KEY, prof);
     pruneConfirmedBuys(prof);
     var effectiveCoins = Math.max(0, (prof.coins || 0) - pendingSpend()) + queuedEst();
     if (P.api && P.api.apply) P.api.apply(prof, wRef, awarded, effectiveCoins, limited);
+    flushEncy();
+    if (prof.needsTutorial === false) lsSet(TUTORIAL_PENDING_PREFIX + prof.id, "");
+    else flushTutorialResolution();
+    P.flushShopAdClicks();
   }
 
   function handleStatus(res: any): boolean {
@@ -550,6 +745,12 @@ var PROFILE: any = (function () {
       P.retryTimer = 0;
       P.flush();
     }, d);
+  }
+
+  function retryProfile() {
+    var wait = P.backoffMs;
+    P.backoffMs = Math.min(60000, wait * 2);
+    scheduleRetry(wait);
   }
 
   function localCampaign() {
@@ -607,7 +808,8 @@ var PROFILE: any = (function () {
     /* The save at the moment the request leaves. A newer save means this guest
        belongs to a wallet we already discarded, so its token must not come back. */
     var stamp = lsGet("hoppak_save");
-    return req("POST", "/api/profile/guest").then(function (res: any) {
+    var startParam = registrationLanding.startParam || new URLSearchParams(readInitData()).get("start_param") || "";
+    return req("POST", "/api/profile/guest", { ...registrationLanding, startParam }).then(function (res: any) {
       if (!handleStatus(res)) return null;
       if (lsGet("hoppak_save") !== stamp) return null;
       if (res.data.token) setToken(res.data.token);
@@ -624,6 +826,9 @@ var PROFILE: any = (function () {
     P.st = "syncing";
     var tok = getToken();
     var finish = function (token: string, prof: any) {
+      var previous = profileId() || readJson(CACHE_KEY, null)?.id;
+      if (previous && previous !== prof.id) adoptProfile(prof);
+      P.sessionKey = sessionKey();
       return deferMigration ? Promise.resolve(prof) : syncMigrate(token, prof);
     };
     var fromCookie = function () {
@@ -634,13 +839,14 @@ var PROFILE: any = (function () {
           dropToken(getToken());
           return finish("", res.data.profile);
         }
-        setCookieSession(false);
+        if (res.status === 401) setCookieSession(false);
+        else handleStatus(res);
         return null;
       });
     };
     if (isPlainBrowser() && hasCookieSession()) {
       return fromCookie().then(function (prof: any) {
-        if (prof || isLocked()) return prof;
+        if (prof || isLocked() || hasCookieSession()) return prof;
         if (tok) {
           /* Cookie missing/expired; try the stored token once, then mint a guest. */
         } else {
@@ -822,6 +1028,10 @@ var PROFILE: any = (function () {
     if (head.ver) body.ver = head.ver;
     if (head.cause) body.cause = head.cause;
     if (head.hero != null) body.hero = head.hero;
+    if (typeof head.activeMs === "number") body.activeMs = head.activeMs;
+    if (head.dailyEvents) body.dailyEvents = head.dailyEvents;
+    if (worldOf(head)) body.dailyProgress = true;
+    if (head.matchId) body.matchId = head.matchId;
 
     var start = isLocked() ? Promise.resolve("locked") : ensureStart(head, tok);
     return start.then(function (started: string) {
@@ -874,6 +1084,11 @@ var PROFILE: any = (function () {
       setRunQueue(curQ);
       if (!isLocked()) P.st = "ready";
       var done = worldOf(head);
+      if (done && Array.isArray(res.data.dailyProgress)) done.dailyProgress = res.data.dailyProgress;
+      if (done && res.data.profile?.progression && res.data.xpGained > 0) {
+        done.careerXp = res.data.xpGained;
+        done.careerProgress = res.data.profile.progression;
+      }
       if (head && head.runId) delete runRefs[head.runId];
       applyProfile(res.data.profile, done, res.data.awarded, res.data.limited || "");
       if (curQ.length) return flushRunsStep(tok, authRetried);
@@ -882,31 +1097,29 @@ var PROFILE: any = (function () {
   }
 
   function flushAll(allowInit: boolean) {
-    if (isLocked()) return hasSession() ? flushRunsStep(getToken(), true) : Promise.resolve(null);
+    if (isLocked()) return hasVerifiedSession() ? flushRunsStep(getToken(), true) : Promise.resolve(null);
     var base = apiOrigin();
     if (!base || typeof fetch === "undefined") {
       P.st = "offline";
       return Promise.resolve(null);
     }
-    var tok = getToken();
-    var ready = hasSession() ? Promise.resolve(tok) : (allowInit ? ensureProfile().then(function () { return getToken(); }) : Promise.resolve(""));
-    return ready.then(function (t: string) {
-      if (!t && !hasCookieSession()) {
-        if (getRunQueue().length || getPendingBuys().length) {
-          markQueued("OFFLINE");
-          var wait = P.backoffMs;
-          P.backoffMs = Math.min(60000, P.backoffMs * 2);
-          scheduleRetry(wait);
-        }
-        return null;
+    if (allowInit && !P.live) return bootstrapProfile(readWidgetAuthFromUrl());
+    if (allowInit && !hasVerifiedSession()) {
+      return refreshSharedSession().then(function (prof: any) { return prof ? flushAll(false) : null; });
+    }
+    if (!hasVerifiedSession()) {
+      if (getRunQueue().length || getPendingBuys().length) {
+        markQueued("OFFLINE");
+        retryProfile();
       }
-      /* Records land before a queued map purchase, so the goal check sees this device's best. */
-      return syncRecords(t).then(function () {
-        return flushBuysOnce(t).then(function () {
-          return flushRunsStep(t);
-        });
-      });
-    });
+      return Promise.resolve(null);
+    }
+    var tok = getToken();
+    /* Records land before a queued map purchase, so the goal check sees this device's best. */
+    return flushStartingBonusIntents()
+      .then(function () { return syncRecords(tok); })
+      .then(function () { return flushBuysOnce(tok); })
+      .then(function () { return flushRunsStep(tok); });
   }
 
   function enqueue(fn: any) {
@@ -916,8 +1129,61 @@ var PROFILE: any = (function () {
     return next;
   }
 
+  function canRetryTelegram(): boolean {
+    return !!readInitData() && !P.tgTried && !isTelegramProf(P.profile);
+  }
+
+  function bootstrapProfile(widget: any) {
+    function afterAuth(auth: any, fallback?: any) {
+      return syncMigrate(getToken(), auth?.profile || P.profile || fallback).then(function (prof: any) {
+        return auth && (getRunQueue().length || getPendingBuys().length) ? flushAll(false) : prof;
+      });
+    }
+    /* The signed callback can establish a fresh session after the old cookie was rotated. */
+    function recoverLockedSession() {
+      if (!widget) return flushAll(false);
+      return widgetAuth(getToken(), widget).then(function (auth: any) {
+        return auth ? afterAuth(auth) : null;
+      });
+    }
+    if (isLocked()) return recoverLockedSession();
+    return ensureProfile(!!readInitData()).then(function (prof: any) {
+      if (isLocked()) return recoverLockedSession();
+      if (!prof) {
+        var cached = readJson(CACHE_KEY, null);
+        if (cached && !P.profile) P.profile = cached;
+        var hasQueuedProgress = getRunQueue().length || getPendingBuys().length;
+        if (hasQueuedProgress) markQueued("OFFLINE");
+        if (!isPlainBrowser() || hasQueuedProgress ||
+            (profileId() && startingBonusIntentKeys(profileId()).size)) retryProfile();
+        return null;
+      }
+      adoptProfile(prof);
+      return flushAll(false).then(function () {
+        if (isLocked()) return widget ? recoverLockedSession() : null;
+        var finish = function (auth: any) { return afterAuth(auth, prof); };
+        if (widget) return widgetAuth(getToken(), widget).then(finish);
+        if (prof.telegramId || hasCookieSession()) return finish(null);
+        return tryTelegramAuth(getToken()).then(finish);
+      });
+    });
+  }
+
   P.init = function (api: any) {
     P.api = api;
+    var cachedOwner = readJson(CACHE_KEY, null);
+    if (cachedOwner?.id) {
+      if (!P.profile) P.profile = cachedOwner;
+      movePendingProgress("", cachedOwner.id);
+    }
+    if (api.legacyEncy) {
+      var legacy = api.legacyEncy();
+      if (legacy.length && cachedOwner && cachedOwner.id) {
+        for (var kind of legacy) pendingEncy(cachedOwner.id).add(kind);
+        savePendingEncy(cachedOwner.id);
+        api.clearLegacyEncy();
+      } else if (legacy.length) api.unassignLegacyEncy();
+    }
     /* Visible before the queued ensureProfile runs, so a waiter does not treat "idle" as ready. */
     if (apiOrigin() && !isLocked()) P.st = "syncing";
     if (!P.onlineBound && typeof window !== "undefined" && window.addEventListener) {
@@ -925,60 +1191,186 @@ var PROFILE: any = (function () {
       window.addEventListener("online", function () {
         P.backoffMs = 5000;
         P.flush();
+        flushEncy();
+      });
+      window.addEventListener("pagehide", function (event) {
+        if (event.persisted) return;
+        for (var key of activeStartingBonuses) saveStartingBonusIntent(key, "cancel");
+        activeStartingBonuses.clear();
       });
       window.addEventListener("storage", function (event) {
-        if (event.key !== TOKEN_KEY || !event.newValue || !isLocked() || lsGet(LOCK_KEY)) return;
+        if (![TOKEN_KEY, COOKIE_FLAG, COOKIE_REV_KEY, LOCK_KEY].includes(event.key) || hasVerifiedSession()) return;
         enqueue(function () {
-          if (!isLocked() || lsGet(LOCK_KEY)) return;
-          var token = getToken();
-          return req("GET", "/api/profile", undefined, token).then(function (res: any) {
-            if (!res.ok || !res.data || !res.data.profile || getToken() !== token) return;
-            P.st = "ready";
-            applyProfile(res.data.profile);
-            if (P.api && P.api.sessionOk) P.api.sessionOk();
+          if (!hasVerifiedSession()) return refreshSharedSession().then(function (prof: any) {
+            if (prof && (getRunQueue().length || getPendingBuys().length)) return flushAll(false);
           });
         });
       });
     }
     return enqueue(function () {
-      if (getToken() && lsGet(LOCK_KEY)) noteReplaced(getToken());
-      if (isLocked()) return flushAll(false);
-      var deferMigration = !!readInitData();
-      return ensureProfile(deferMigration).then(function (prof: any) {
-        if (isLocked()) return flushAll(false);
-        if (!prof) {
-          var cached = readJson(CACHE_KEY, null);
-          if (cached) P.profile = cached;
-          if (getRunQueue().length || getPendingBuys().length) {
-            scheduleRetry(P.backoffMs);
-          }
-          return null;
-        }
-        return flushAll(false).then(function () {
-          if (isLocked()) return null;
-          var afterAuth = function (auth: any) {
-            var tok = getToken();
-            /* Use the signed-in profile (auth.profile). syncMigrate is a no-op when
-               migratedAt is already set, then syncCampaign; it does not reuse a
-               pre-login campaign snapshot. Needed so first-time bind still migrates. */
-            return syncMigrate(tok, (auth && auth.profile) || P.profile || prof);
-          };
-          if (isPlainBrowser() && readWidgetAuthFromUrl()) {
-            return widgetAuth(getToken()).then(afterAuth);
-          }
-          if (prof.telegramId || hasCookieSession()) return syncMigrate(getToken(), P.profile || prof);
-          return tryTelegramAuth(getToken()).then(afterAuth);
-        });
-      });
+      if (hasSession() && lsGet(LOCK_KEY)) {
+        if (cachedOwner?.id) P.sessionKey = sessionKey();
+        noteReplaced(getToken());
+      }
+      return bootstrapProfile(readWidgetAuthFromUrl());
     });
   };
 
   P.beginRun = function (map: string, hero: number) {
     if (isLocked()) return "";
     var id = makeRunId();
+    runOwners.set(id, profileId());
     var tok = getToken();
-    if (tok || hasCookieSession()) startInflight[id] = postStart(id, map || "", hero, tok);
+    if (hasVerifiedSession()) startInflight[id] = postStart(id, map || "", hero, tok);
     return id;
+  };
+
+  function consumableOrders() {
+    var orders = readJson(ORDERS_KEY, {});
+    return orders && typeof orders === "object" && !Array.isArray(orders) ? orders : {};
+  }
+  function orderIndex(key: string) { return (P.profile && P.profile.id || "") + ":" + key; }
+  P.pendingConsumable = function (key: string) {
+    return P.profile && consumableOrders()[orderIndex(key)];
+  };
+  function postConsumable(path: string, body: any, tok: string) {
+    return req("POST", path, body, tok).then(function (res: any) {
+      return (res.status === 0 || res.status >= 500) && !isLocked() ? req("POST", path, body, tok) : res;
+    });
+  }
+
+  var activeStartingBonuses = new Set<string>();
+  var startingBonusIntents = new Map<string, string>();
+  var startingBonusTab = makeRunId();
+  try {
+    var bonusTabKey = "hoppak_starting_bonus_tab";
+    startingBonusTab = sessionStorage.getItem(bonusTabKey) || startingBonusTab;
+    sessionStorage.setItem(bonusTabKey, startingBonusTab);
+  } catch (_e) {}
+
+  function saveStartingBonusIntent(key: string, intent: string) {
+    if (intent) startingBonusIntents.set(key, intent);
+    else startingBonusIntents.delete(key);
+    lsSet(key, intent);
+  }
+
+  function startingBonusIntentKeys(owner: string) {
+    var prefix = STARTING_BONUS_PREFIX + owner + ":";
+    var keys = new Set(Array.from(startingBonusIntents.keys()).filter(key => key.startsWith(prefix)));
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var stored = localStorage.key(i);
+        if (stored?.startsWith(prefix)) keys.add(stored);
+      }
+    } catch (_e) {}
+
+    return keys;
+  }
+
+  async function flushStartingBonusIntents() {
+    var owner = profileId();
+    if (!owner || !hasVerifiedSession() || isLocked()) return;
+    var prefix = STARTING_BONUS_PREFIX + owner + ":";
+    for (var key of startingBonusIntentKeys(owner)) {
+      if (activeStartingBonuses.has(key)) continue;
+      if (profileId() !== owner || !hasVerifiedSession() || isLocked()) return;
+      var intent = lsGet(key) || startingBonusIntents.get(key);
+      // An unfinished setup restored in this tab belonged to its previous page.
+      if (intent === "awaiting:" + startingBonusTab) {
+        intent = "cancel";
+        saveStartingBonusIntent(key, intent);
+      }
+      if (intent !== "confirm" && intent !== "cancel") continue;
+      var res = await req("POST", "/api/run/" + intent + "-starting-bonuses",
+        { runId: key.slice(prefix.length) }, getToken(), true);
+      if (profileId() !== owner || !hasVerifiedSession() || isLocked()) return;
+      if (res.ok && res.data?.ok && res.data.profile?.id === owner) {
+        saveStartingBonusIntent(key, "");
+        applyProfile(res.data.profile);
+      } else if ([400, 404, 405].includes(res.status)) {
+        saveStartingBonusIntent(key, "");
+      } else {
+        scheduleRetry(P.backoffMs);
+        return;
+      }
+    }
+  }
+  P.buyConsumable = function (key: string, quantity: number) {
+    var owner = profileId();
+    return enqueue(function () {
+      var tok = getToken();
+      if (isLocked() || !owner || owner !== profileId() || !hasVerifiedSession()) return false;
+      var index = orderIndex(key);
+      var orders = consumableOrders();
+      var order = orders[index] || { requestId: makeRunId(), key: key, quantity: quantity };
+      orders[index] = order;
+      writeJson(ORDERS_KEY, orders);
+      return postConsumable("/api/profile/buy", order, tok).then(function (res: any) {
+        var ok = handleStatus(res) && res.data.profile;
+        if (ok || res.status === 400 || res.status === 404) {
+          var current = consumableOrders();
+          if (current[index] && current[index].requestId === order.requestId) delete current[index];
+          writeJson(ORDERS_KEY, current);
+        }
+        if (ok) applyProfile(res.data.profile);
+        return !!ok;
+      });
+    });
+  };
+
+  P.useStartingBonuses = function (w: any, hero: number, keys: string[]) {
+    return enqueue(async function () {
+      var tok = getToken();
+      var owner = profileId();
+      if (isLocked() || !w.runId || w.startingBonusesAbandoned || w.paid ||
+          (runOwners.has(w.runId) && runOwners.get(w.runId) !== owner)) return false;
+      if (!owner || !hasVerifiedSession()) return null;
+      var status = await ensureStart({ runId: w.runId, map: w.map, hero: hero }, tok);
+      if (status === "later") return null;
+      if (status !== "ok" || w.startingBonusesAbandoned || w.paid || isLocked() ||
+          profileId() !== owner || !hasVerifiedSession()) return false;
+      var key = w.startingBonusIntent || (STARTING_BONUS_PREFIX + owner + ":" + w.runId);
+      if (!w.startingBonusIntent) {
+        w.startingBonusIntent = key;
+        activeStartingBonuses.add(key);
+        saveStartingBonusIntent(key, "awaiting:" + startingBonusTab);
+      }
+      var res = await postConsumable("/api/run/starting-bonuses", { runId: w.runId, keys: keys }, tok);
+      if (w.startingBonusesAbandoned || !activeStartingBonuses.has(key) || isLocked() ||
+          profileId() !== owner || !hasVerifiedSession()) return false;
+      if (!handleStatus(res) || res.data.profile?.id !== owner || !Array.isArray(res.data.used)) return null;
+      applyProfile(res.data.profile);
+      var boostHeight = keys.includes(START_BOOST_KEY) ? START_BOOST_HEIGHT : 0;
+      return res.data.startHeightM === boostHeight && res.data.used.length === keys.length &&
+        keys.every(function (item) { return res.data.used.includes(item); }) ? true : null;
+    });
+  };
+
+  P.settleStartingBonuses = function (w: any, confirm: boolean) {
+    if (!confirm) w.startingBonusesAbandoned = true;
+    var key = w.startingBonusIntent;
+    if (!key || !activeStartingBonuses.delete(key)) return;
+    saveStartingBonusIntent(key, confirm ? "confirm" : "cancel");
+    enqueue(flushStartingBonusIntents);
+  };
+
+  P.useSecondLife = function (w: any, hero: number) {
+    return enqueue(function () {
+      var tok = getToken();
+      if (isLocked() || !w.runId || !hasVerifiedSession() ||
+        (runOwners.has(w.runId) && runOwners.get(w.runId) !== profileId())) return false;
+      return ensureStart({ runId: w.runId, map: w.map, hero: hero }, tok).then(function (status: string) {
+        if (status !== "ok" || isLocked() || w.paid) return false;
+        var body = { runId: w.runId };
+        return req("POST", "/api/run/second-life", body, tok).then(function (res: any) {
+          return res.status === 0 && !isLocked() && !w.paid ? req("POST", "/api/run/second-life", body, tok) : res;
+        }).then(function (res: any) {
+          if (!handleStatus(res) || !res.data.profile) return false;
+          applyProfile(res.data.profile);
+          return res.data.used === true;
+        });
+      });
+    });
   };
 
   P.finishRun = function (height: number, runCoins: number, bonusCoins: number, worldRef?: any, meta?: any) {
@@ -986,8 +1378,12 @@ var PROFILE: any = (function () {
     var c = Math.max(0, Math.floor(Number(runCoins) || 0));
     var b = Math.max(0, Math.floor(Number(bonusCoins) || 0));
     var pre = meta && typeof meta.awarded === "number" ? Math.max(0, Math.floor(meta.awarded)) : computeAward(h, c, b).awarded;
+    var runId = meta?.runId || "";
+    var owner = runOwners.get(runId) ?? profileId();
+    runOwners.delete(runId);
     var item: any = {
-      runId: (meta && meta.runId) ? meta.runId : "",
+      runId: runId,
+      owner: owner,
       hero: meta && meta.hero != null ? meta.hero : 0,
       height: h,
       runCoins: c,
@@ -996,12 +1392,15 @@ var PROFILE: any = (function () {
       map: (meta && meta.map) || "",
       ver: (meta && meta.ver) || "",
       cause: (meta && meta.cause) || "",
+      activeMs: worldRef && Number.isFinite(worldRef.activeTicks) ? Math.round(worldRef.activeTicks * STEP * 1000) : undefined,
+      dailyEvents: worldRef && worldRef.dailyEvents,
+      matchId: worldRef?.netRanked?.id,
       estAward: pre,
       createdAt: Date.now()
     };
-    var q = getRunQueue();
+    var q = getRunQueue(owner);
     q.push(item);
-    setRunQueue(q);
+    setRunQueue(q, owner);
     /* Attach transient ref only on in-memory handoff for results screen coin roll-up */
     return enqueue(function () {
       if (worldRef) runRefs[item.runId] = worldRef;
@@ -1015,27 +1414,152 @@ var PROFILE: any = (function () {
     var found = false;
     for (var i = 0; i < buys.length; i++) if (buys[i] && buys[i].key === key) { found = true; break; }
     if (!found) {
-      buys.push({ key: key, price: Math.max(0, Math.floor(Number(price) || 0)), at: Date.now() });
+      buys.push({ owner: profileId(), key: key, price: Math.max(0, Math.floor(Number(price) || 0)), at: Date.now() });
       setPendingBuys(buys);
     }
     return enqueue(function () {
       if (P.buySupported === false) return null;
       var base = apiOrigin();
       if (!base || typeof fetch === "undefined") { P.st = "offline"; return null; }
-      var tok = getToken();
-      var ready = hasSession() ? Promise.resolve(tok) : ensureProfile().then(function () { return getToken(); });
-      return ready.then(function (t: string) {
-        if (!t && !hasCookieSession()) return null;
-        return flushBuysOnce(t);
-      });
+      if (!hasVerifiedSession()) return flushAll(true);
+      return flushBuysOnce(getToken());
     });
   };
 
   P.flush = function () {
-    return enqueue(function () { return flushAll(true); });
+    return enqueue(function () {
+      if (!isLocked() && canRetryTelegram() && (!P.live || hasVerifiedSession())) return bootstrapProfile(null);
+      return flushAll(true);
+    });
   };
 
-  P.getToken = getToken;
+  function profileFeature(path: string, body?: any) {
+    if (!hasVerifiedSession() || isLocked() || !P.live) return Promise.resolve({ ok: false, data: null });
+    var owner = P.profile && P.profile.id;
+    return req(body === undefined ? "GET" : "POST", path, body, getToken()).then(function (res: any) {
+      if (isLocked() || !P.profile || owner !== P.profile.id) return { ok: false, data: null };
+      return res;
+    });
+  }
+
+  P.tutorialPending = function () {
+    var profile = P.profile;
+    if (typeof profile?.needsTutorial !== "boolean") return null;
+    return profile.needsTutorial && !tutorialResolvedHere.has(profile.id) &&
+      !lsGet(TUTORIAL_PENDING_PREFIX + profile.id);
+  };
+
+  P.resolveTutorial = function () {
+    var profile = P.profile;
+    if (!profile?.needsTutorial) return;
+    tutorialResolvedHere.add(profile.id);
+    lsSet(TUTORIAL_PENDING_PREFIX + profile.id, "1");
+    flushTutorialResolution();
+  };
+
+  function flushTutorialResolution() {
+    var profile = P.profile;
+    if (!profile?.needsTutorial || !P.live || !hasSession() || isLocked()) return;
+    var owner = profile.id;
+    var key = TUTORIAL_PENDING_PREFIX + owner;
+    if (tutorialSaving.has(owner) || (!tutorialResolvedHere.has(owner) && !lsGet(key))) return;
+    tutorialSaving.add(owner);
+    profileFeature("/api/profile/tutorial/resolve", { owner: owner }).then(function (res: any) {
+      if (!res.ok || !res.data?.ok) return;
+      lsSet(key, "");
+      P.profile.needsTutorial = false;
+      writeJson(CACHE_KEY, P.profile);
+    }).finally(function () { tutorialSaving.delete(owner); });
+  }
+  P.runStats = function () { return enqueue(function () { return profileFeature("/api/profile/stats"); }); };
+  var feedbackDraft: { message: string; requestId: string } | null = null;
+  P.sendFeedback = async function (message: string) {
+    if (feedbackDraft?.message !== message) feedbackDraft = { message, requestId: makeRunId() };
+    var submission = feedbackDraft;
+    var response = await profileFeature("/api/profile/feedback", submission);
+    var sent = response.ok && response.data?.ok === true;
+    if (sent && submission === feedbackDraft) feedbackDraft = null;
+    return sent;
+  };
+  const shopAdPrefix = "hoppak_shop_ad_click:";
+  type ShopAdClick = { id: string; owner: string; offer: string };
+  const shopAdMemory = new Map<string, ShopAdClick>();
+  let sendingShopAdClicks = false;
+
+  P.recordShopAdClick = function (offer: string) {
+    if (!apiOrigin() || isLocked() || (P.live && !hasVerifiedSession())) return;
+    const click = { id: makeRunId(), owner: P.profile?.id || "", offer };
+    shopAdMemory.set(click.id, click);
+    writeJson(shopAdPrefix + click.id, click);
+    P.flushShopAdClicks();
+  };
+
+  P.flushShopAdClicks = function () {
+    const owner = P.profile?.id;
+    if (sendingShopAdClicks || !owner || !hasVerifiedSession() || isLocked()) return;
+    const pending = new Map(shopAdMemory);
+    try {
+      for (const key of Object.keys(localStorage)) {
+        if (!key.startsWith(shopAdPrefix)) continue;
+        const click = readJson(key, null);
+        if (click && typeof click.id === "string" && typeof click.offer === "string") pending.set(click.id, click);
+      }
+    } catch (_e) {}
+    const clicks = [...pending.values()].filter(click => !click.owner || click.owner === owner).slice(0, 50);
+    if (!clicks.length) return;
+    for (const click of clicks) {
+      click.owner = owner;
+      writeJson(shopAdPrefix + click.id, click);
+    }
+    sendingShopAdClicks = true;
+    profileFeature("/api/profile/shop/ad-clicks", { owner, clicks: clicks.map(({ id, offer }) => ({ id, offer })) })
+      .then(function (res: any) {
+        sendingShopAdClicks = false;
+        if (!res.ok || !res.data?.ok) return;
+        for (const click of clicks) {
+          shopAdMemory.delete(click.id);
+          lsSet(shopAdPrefix + click.id, "");
+        }
+        P.flushShopAdClicks();
+      });
+  };
+  P.dailyTasks = function (claim?: {id: number; day: string}) {
+    if (!claim && P.live && !getRunQueue().length) return profileFeature("/api/profile/daily");
+    var owner = profileId();
+    return enqueue(async function () {
+      if (claim && owner !== profileId()) return { ok: false, data: null };
+      var res = await profileFeature(claim ? "/api/profile/daily/claim" : "/api/profile/daily", claim);
+      if (res.ok && res.data?.profile) applyProfile(res.data.profile);
+      return res;
+    });
+  };
+  P.progression = function (level?: number) {
+    if (level === undefined) return profileFeature("/api/profile/progression");
+    const owner = profileId();
+    return enqueue(async function () {
+      if (!owner || owner !== profileId()) return { ok: false, data: null };
+      const res = await profileFeature("/api/profile/progression/claim", { level, owner });
+      if (res.ok && res.data?.profile) applyProfile(res.data.profile);
+      return res;
+    });
+  };
+  P.leaderboard = function (map: string) { return profileFeature("/api/profile/leaderboard?map=" + encodeURIComponent(map)); };
+  P.ranked = function () { return profileFeature("/api/profile/ranked", {}); };
+  P.refillRanked = function (day: string, coins: number) {
+    const owner = profileId();
+    return enqueue(async function () {
+      if (!owner || owner !== profileId()) return { ok: false, data: null };
+      const res = await profileFeature("/api/profile/ranked/refill", { owner, day, coins });
+      if (res.ok && res.data?.profile) applyProfile(res.data.profile);
+      return res;
+    });
+  };
+  P.rankedMinimums = function () { return req("GET", "/api/profile/ranked/minimums"); };
+  P.social = function (action?: string, body?: any) {
+    return profileFeature("/api/profile/social" + (action ? "/" + action : ""), body);
+  };
+
+  P.getToken = function () { return P.live && !hasVerifiedSession() ? "" : getToken(); };
   P.apiOrigin = apiOrigin;
   P.cachedCoins = function () {
     var cached = hasSession() && readJson(CACHE_KEY, null);
@@ -1067,13 +1591,15 @@ var PROFILE: any = (function () {
   P.isPlainBrowser = isPlainBrowser;
   P.hasCookieSession = hasCookieSession;
   P.startTelegramWebLogin = function () {
-    if (!isPlainBrowser() || isLocked()) return;
-    if (P.tgWebStarting) return;
+    if (!isPlainBrowser() || P.tgWebStarting) return Promise.resolve(null);
     P.tgWebStarting = true;
     try {
-      if ((window as any).sessionStorage) (window as any).sessionStorage.setItem("hoppak_tg_return", appBasePath());
+      if (window.sessionStorage) {
+        window.sessionStorage.setItem("hoppak_tg_return", appBasePath());
+        window.sessionStorage.setItem("hoppak_tg_registration_utm", JSON.stringify(registrationLanding.utm));
+      }
     } catch (_e) {}
-    req("GET", "/api/auth/telegram-login").then(function (res: any) {
+    return req("GET", "/api/auth/telegram-login").then(function (res: any) {
       if (!res.ok || !res.data || !res.data.botId) {
         P.tgWebStarting = false;
         if (P.api && P.api.say) P.api.say(t('profile.login_unavailable'));
@@ -1095,20 +1621,22 @@ var PROFILE: any = (function () {
   P.logoutWeb = function () {
     if (!isPlainBrowser() || isLocked()) return Promise.resolve(null);
     return enqueue(function () {
-      return req("POST", "/api/auth/logout").then(function () {
+      if (!hasVerifiedSession()) return null;
+      return req("POST", "/api/auth/logout").then(function (res: any) {
+        if (!res.ok || !res.data?.ok) {
+          if (P.api?.say) P.api.say(t('err.connection'));
+          return null;
+        }
+        registrationLanding = { utm: {}, startParam: "" };
         setCookieSession(false);
         dropToken(getToken());
         P.live = false;
         return createGuest().then(function (made: any) {
-          if (!made) return null;
+          if (!made) { retryProfile(); return null; }
           P.st = "ready";
-          applyProfile(made.profile);
+          adoptProfile(made.profile);
           return made;
         });
-      }, function () {
-        setCookieSession(false);
-        dropToken(getToken());
-        return null;
       });
     });
   };

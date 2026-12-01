@@ -1,0 +1,10 @@
+[Unit]
+Description=Sample Hoppak metrics every minute
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=2s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

@@ -1,17 +1,22 @@
-import { Body, Controller, Get, Headers, HttpException, HttpStatus, Optional, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, Header, Headers, HttpException, HttpStatus, Logger, Optional, Post, Query, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { ProfileService } from './profile.service';
 import { accessToken, bearerToken, clearSessionCookie, cookieToken, setSessionCookie } from './auth';
 import { publicBotId } from './telegram';
 import { clientAddress } from './client-ip';
 import { OnlineService } from '../online.service';
+import { RankedService } from './ranked.service';
+import { RANKED_THRESHOLDS } from '../ranked-rules';
 import type { Player } from './player.entity';
 
 @Controller('api')
 export class ProfileController {
+  private readonly log = new Logger(ProfileController.name);
+
   constructor(
     private readonly profiles: ProfileService,
     @Optional() private readonly online?: OnlineService,
+    @Optional() private readonly rankedService?: RankedService,
   ) {}
 
   /** HTTP activity counts as "seen" (login, profile load, run start/finish). Throttled inside the service. */
@@ -34,7 +39,7 @@ export class ProfileController {
   }
 
   @Post('profile/guest')
-  async guest(@Req() req: Request, @Headers('authorization') auth?: string) {
+  async guest(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { utm?: unknown; startParam?: unknown }) {
     const { bearer, cookie } = this.tokens(req, auth);
     if (bearer || cookie) {
       const { player, viaCookie } = await this.profiles.playerFromRequest(bearer, cookie);
@@ -43,7 +48,7 @@ export class ProfileController {
       if (viaCookie) return { ok: true, profile: this.profiles.toPublic(player), session: 'cookie' };
       return { ok: true, token: bearer || cookie, profile: this.profiles.toPublic(player) };
     }
-    const created = await this.profiles.createGuest();
+    const created = await this.profiles.createGuest(body?.utm, body?.startParam);
     await this.geo(created.profile.id, req);
     this.seen(created.profile.id);
     return { ok: true, ...created };
@@ -58,6 +63,97 @@ export class ProfileController {
     return this.withSession(player, viaCookie);
   }
 
+  @Get('profile/daily')
+  @Header('Cache-Control', 'no-store')
+  async daily(@Req() req: Request, @Headers('authorization') auth?: string) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    return { ok: true, tasks: await this.profiles.dailyTasks(player) };
+  }
+
+  @Post('profile/tutorial/resolve')
+  async resolveTutorial(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { owner?: string }) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    await this.profiles.resolveTutorial(player, body?.owner);
+    return { ok: true };
+  }
+
+  @Post('profile/daily/claim')
+  async claimDaily(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { day?: string; id?: number }) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    return this.profiles.claimDaily(player, body?.day, body?.id);
+  }
+
+  @Get('profile/progression')
+  @Header('Cache-Control', 'no-store')
+  async progression(@Req() req: Request, @Headers('authorization') auth?: string) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    return this.profiles.progression(player);
+  }
+
+  @Post('profile/progression/claim')
+  async claimLevel(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { level?: number; owner?: string }) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    if (body?.owner !== undefined && body.owner !== player.id) {
+      throw new HttpException({ ok: false, error: 'PROFILE_CHANGED' }, HttpStatus.CONFLICT);
+    }
+    return this.profiles.claimLevel(player, body?.level);
+  }
+
+  @Get('profile/stats')
+  @Header('Cache-Control', 'no-store')
+  async stats(@Req() req: Request, @Headers('authorization') auth?: string) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    return { ok: true, stats: await this.profiles.runStats(player) };
+  }
+
+  @Post('profile/feedback')
+  async feedback(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { message?: unknown; requestId?: unknown }) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    await this.profiles.saveFeedback(player.id, body?.message, body?.requestId);
+    return { ok: true };
+  }
+
+  @Get('profile/leaderboard')
+  @Header('Cache-Control', 'no-store')
+  async leaderboard(@Req() req: Request, @Headers('authorization') auth?: string, @Query('map') map?: string) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    return { ok: true, leaderboard: await this.profiles.leaderboard(player, map) };
+  }
+
+  @Get('profile/ranked/minimums')
+  @Header('Cache-Control', 'public, max-age=300')
+  rankedMinimums() { return { ok: true, minimums: RANKED_THRESHOLDS }; }
+
+  @Post('profile/ranked')
+  @Header('Cache-Control', 'no-store')
+  async ranked(@Req() req: Request, @Headers('authorization') auth?: string) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    if (!this.rankedService) throw new HttpException({ ok: false, error: 'RANKED_UNAVAILABLE' }, HttpStatus.SERVICE_UNAVAILABLE);
+    return { ok: true, ranked: await this.rankedService.status(player.id) };
+  }
+
+  @Post('profile/ranked/refill')
+  @Header('Cache-Control', 'no-store')
+  async refillRanked(@Req() req: Request, @Headers('authorization') auth?: string,
+    @Body() body?: { owner?: string; day?: string; coins?: number }) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    if (body?.owner !== player.id) throw new HttpException({ ok: false, error: 'PROFILE_CHANGED' }, HttpStatus.CONFLICT);
+    if (!this.rankedService) throw new HttpException({ ok: false, error: 'RANKED_UNAVAILABLE' }, HttpStatus.SERVICE_UNAVAILABLE);
+    const refill = await this.rankedService.refill(player.id, body.day, body.coins);
+    const updated = await this.profiles.playerFromRequest(bearer, cookie);
+    return { ok: true, ...refill, profile: this.profiles.toPublic(updated.player) };
+  }
+
   /**
    * Client heartbeat (every ~25 s while the game is visible) and exit beacon (pagehide).
    * A rotated-out token gets 409 DEVICE_REPLACED here, so the first device learns about a takeover quickly.
@@ -70,7 +166,7 @@ export class ProfileController {
   ) {
     const { bearer, cookie } = this.tokens(req, auth);
     const { player } = await this.profiles.playerFromRequest(bearer, cookie);
-    if (body && body.exit === true) this.online?.exit(player.id);
+    if (body && body.exit === true) await this.online?.exit(player.id);
     else this.seen(player.id, body && body.v, body && body.p);
     return { ok: true };
   }
@@ -88,10 +184,14 @@ export class ProfileController {
   }
 
   @Post('profile/buy')
-  async buy(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { key?: string }) {
+  async buy(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { key?: string; quantity?: number; requestId?: string }) {
     const { bearer, cookie } = this.tokens(req, auth);
     const { player } = await this.profiles.playerFromRequest(bearer, cookie);
-    const result = await this.profiles.buy(player, body?.key);
+    const result = await this.profiles.buy(player, body?.key, body?.quantity, body?.requestId);
+    if (typeof body?.key === 'string' && body.key.startsWith('map:')) {
+      await this.rankedService?.registerUnlocked(player.id, result.profile.purchases)
+        .catch(error => this.log.error('Could not register newly eligible player in ranked leagues', error));
+    }
     return { ok: true, ...result };
   }
 
@@ -107,6 +207,18 @@ export class ProfileController {
     return { ok: true, profile };
   }
 
+  @Post('profile/encyclopedia')
+  async encyclopedia(
+    @Req() req: Request,
+    @Headers('authorization') auth?: string,
+    @Body() body?: { profileId?: string; mobs?: string[] },
+  ) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    const encyclopedia = await this.profiles.discoverMobs(player, body?.profileId, body?.mobs);
+    return { ok: true, encyclopedia };
+  }
+
   @Post('run/start')
   async start(
     @Req() req: Request,
@@ -120,24 +232,66 @@ export class ProfileController {
     return { ok: true };
   }
 
+  @Post('run/second-life')
+  async secondLife(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { runId?: string }) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    return { ok: true, ...(await this.profiles.useSecondLife(player, body?.runId)) };
+  }
+
+  @Post('run/starting-bonuses')
+  async startingBonuses(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { runId?: string; keys?: string[] }) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    return { ok: true, ...(await this.profiles.reserveStartingBonuses(player, body?.runId, body?.keys)) };
+  }
+
+  @Post('run/confirm-starting-bonuses')
+  async confirmStartingBonuses(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { runId?: string }) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie, { allowPrevious: true });
+    return { ok: true, ...(await this.profiles.confirmStartingBonuses(player, body?.runId)) };
+  }
+
+  @Post('run/cancel-starting-bonuses')
+  async cancelStartingBonuses(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { runId?: string }) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie, { allowPrevious: true });
+    return { ok: true, ...(await this.profiles.cancelStartingBonuses(player, body?.runId)) };
+  }
+
+  @Post('run/start-boost')
+  async startBoost(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { runId?: string }) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    return { ok: true, ...(await this.profiles.useStartBoost(player, body?.runId)) };
+  }
+
+  @Post('run/coolant')
+  async coolant(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { runId?: string }) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    return { ok: true, ...(await this.profiles.useCoolant(player, body?.runId)) };
+  }
+
   @Post('run/finish')
   async finish(
     @Req() req: Request,
     @Headers('authorization') auth?: string,
-    @Body() body?: { height?: number; runCoins?: number; bonusCoins?: number; runId?: string; map?: string; hero?: number; ver?: string; cause?: string; mode?: string },
+    @Body() body?: { height?: number; runCoins?: number; bonusCoins?: number; runId?: string; map?: string; hero?: number; ver?: string; cause?: string; mode?: string; activeMs?: number; dailyEvents?: unknown; dailyProgress?: boolean; matchId?: string },
   ) {
     const { bearer, cookie } = this.tokens(req, auth);
     const { player } = await this.profiles.playerFromRequest(bearer, cookie, { allowPrevious: true });
     const result = await this.profiles.finishRun(
       player, body?.height, body?.runCoins, body?.bonusCoins, body?.runId, body?.map, body?.hero, body?.ver,
-      body?.cause, body?.mode,
+      body?.cause, body?.mode, body?.activeMs, body?.dailyEvents, body?.dailyProgress, body?.matchId,
     );
-    return { ok: true, awarded: result.awarded, profile: result.profile, limited: result.limited, duplicate: result.duplicate };
+    return { ok: true, ...result };
   }
 
   @Post('auth/telegram')
-  async authTelegram(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { initData?: string }) {
-    const result = await this.profiles.authTelegram(accessToken(req, auth), body?.initData);
+  async authTelegram(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { initData?: string; utm?: unknown }) {
+    const result = await this.profiles.authTelegram(accessToken(req, auth), body?.initData, body?.utm);
     if (result.profile && result.profile.id) {
       await this.geo(result.profile.id, req);
       this.seen(result.profile.id);

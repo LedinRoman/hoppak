@@ -11,6 +11,18 @@ on:
         description: 'Release version with a prepared catalog entry (for example 0.91).'
         required: true
         type: string
+      deploy_profile:
+        description: 'Update the production profile API and apply its migrations before publishing the client.'
+        type: boolean
+        default: false
+      deploy_rooms:
+        description: 'Update the production multiplayer server when there are no rooms.'
+        type: boolean
+        default: false
+      replace_current_sha:
+        description: 'Expected live commit when repairing the current client without changing its version.'
+        type: string
+        default: ''
 
 concurrency:
   group: deploy-hoppak-prod
@@ -25,6 +37,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       RELEASE_VERSION: ${{ inputs.version }}
+      REPLACE_CURRENT_SHA: ${{ inputs.replace_current_sha }}
+      DEPLOY_PROFILE: ${{ inputs.deploy_profile }}
+      DEPLOY_ROOMS: ${{ inputs.deploy_rooms }}
       PROD_ORIGIN: https://76-13-250-251.sslip.io
       STAGE_ORIGIN: https://staging.76-13-250-251.sslip.io
     steps:
@@ -37,6 +52,12 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+$ ]]
+          [[ -z "$REPLACE_CURRENT_SHA" || "$REPLACE_CURRENT_SHA" =~ ^[a-f0-9]{7,12}$ ]]
+          if [[ "$RELEASE_VERSION" == 0.93 || "$RELEASE_VERSION" == 0.94 ||
+                ( "$RELEASE_VERSION" == 0.95 && -z "$REPLACE_CURRENT_SHA" ) ||
+                "$RELEASE_VERSION" == 0.96 || "$DEPLOY_ROOMS" == true ]]; then
+            [[ "$DEPLOY_PROFILE" == true && "$DEPLOY_ROOMS" == true ]]
+          fi
           RELEASE_SHA=$(git rev-parse --short=7 HEAD)
           STAGE_SHA=$(curl -fsS -m 20 "$STAGE_ORIGIN/stage/DEPLOYED?release=$GITHUB_SHA" | sed -n '1p')
           test "$STAGE_SHA" = "$(git rev-parse --short=12 HEAD)"
@@ -51,7 +72,15 @@ jobs:
             "deploy/releases/$RELEASE_VERSION" scripts/publish-prod-client.py live-versions.html
           printf 'RELEASE_SHA=%s\n' "$RELEASE_SHA" >> "$GITHUB_ENV"
 
-      - name: Publish the client and changelog over SSH
+      - name: Build production service images
+        if: ${{ inputs.deploy_profile }}
+        run: |
+          set -euo pipefail
+          tags=(-t "hopper-profile:${GITHUB_SHA:0:12}")
+          if [[ "$DEPLOY_ROOMS" == true ]]; then tags+=(-t "hopper-game:${GITHUB_SHA:0:12}"); fi
+          docker build --target profile -f server/Dockerfile "${tags[@]}" .
+
+      - name: Publish the release over SSH
         env:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
@@ -65,9 +94,39 @@ jobs:
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$KEY_DIR/known_hosts"
           printf '%s\n' "$DEPLOY_SSH_KEY" > "$KEY_DIR/deploy_key"
           SSH_OPTS=(-i "$KEY_DIR/deploy_key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$KEY_DIR/known_hosts")
+          if [[ "$DEPLOY_PROFILE" == true ]]; then
+            IMAGE=hopper-profile:${GITHUB_SHA:0:12}
+            images=("$IMAGE")
+            ROOM_IMAGE=
+            if [[ "$DEPLOY_ROOMS" == true ]]; then
+              ROOM_IMAGE=hopper-game:${GITHUB_SHA:0:12}
+              images+=("$ROOM_IMAGE")
+            fi
+            docker save "${images[@]}" | gzip | ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" docker load
+            ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "bash -se -- $IMAGE $RELEASE_VERSION '$ROOM_IMAGE'" < scripts/deploy-prod-profile.sh
+            for item in second-life start-boost coolant; do
+              code=$(curl -sS -m 15 -o /dev/null -w '%{http_code}' -X POST "$PROD_ORIGIN/api/run/$item")
+              test "$code" = 401
+            done
+            if [[ "$RELEASE_VERSION" == 0.93 ]]; then node scripts/verify-stage-093.cjs --prod; fi
+            if [[ "$RELEASE_VERSION" == 0.94 || "$RELEASE_VERSION" == 0.95 || "$RELEASE_VERSION" == 0.96 ]]; then
+              curl -fsS -m 20 "$PROD_ORIGIN/api/profile/ranked/minimums" | jq -e '.ok and (.minimums | length == 6)'
+            fi
+          fi
           ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "set -eu
             incoming=\$(mktemp -d /tmp/hoppak-prod-client.XXXXXX)
             trap 'rm -rf \"\$incoming\"' EXIT
             tar -xzf - -C \"\$incoming\"
             python3 \"\$incoming/scripts/publish-prod-client.py\" --root /srv/hopper --payload \"\$incoming\" \\
-              --version '$RELEASE_VERSION' --sha '$RELEASE_SHA' --origin '$PROD_ORIGIN'" < "$RUNNER_TEMP/hoppak-prod-client.tgz"
+              --version '$RELEASE_VERSION' --sha '$RELEASE_SHA' --origin '$PROD_ORIGIN' \
+              --replace-current-sha '$REPLACE_CURRENT_SHA'" < "$RUNNER_TEMP/hoppak-prod-client.tgz"
+          if [[ "$DEPLOY_PROFILE" == true && -f deploy/monitoring/install.sh ]]; then
+            ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" 'set -eu
+              systemctl is-active --quiet hoppak-monitor.timer
+              for attempt in $(seq 1 7); do
+                systemctl start hoppak-monitor.service
+                if python3 /usr/local/lib/hoppak-monitor/monitor.py verify --require-http 2>/dev/null; then exit 0; fi
+                sleep 6
+              done
+              python3 /usr/local/lib/hoppak-monitor/monitor.py verify --require-http'
+          fi

@@ -1,0 +1,115 @@
+/* Run after npm --prefix server run build. Test the world shared by the game and ranked bots. */
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { compileFunction } = require('node:vm');
+const { MAPS, NET_LW, WORLD_GEN, BALANCED_WORLD_GEN, LEGACY_RANKED_GEN } = require('../dist/protocol');
+
+const source = readFileSync(join(__dirname, '../dist/ranked-sim.js'), 'utf8');
+const {
+  createWorld, makeLook, genRow, mkPlat, horizReachPx, edgeGap, mobBox, isStableType, PX_PER_M, PW, X_SEP,
+} = compileFunction(source + `
+  LW = ${NET_LW};
+  if (WORLD_GEN !== '${WORLD_GEN}') throw Error('Client and server generator IDs differ');
+  return { createWorld, makeLook, genRow, mkPlat, horizReachPx, edgeGap, mobBox, isStableType, PX_PER_M, PW, X_SEP };
+`, ['exports'])({});
+
+const world = (seed, map, gen = WORLD_GEN) => createWorld(seed, 'solo', 0, makeLook(0, 'base', 'none'), map, gen);
+const near = (a, b, gap) => edgeGap(a.x, a.w, b.x, b.w) <= horizReachPx(gap) + 0.01;
+function rowOf(w) {
+  const first = w.platforms.length;
+  const firstMob = w.monsters.length;
+  genRow(w);
+  return { plats: w.platforms.slice(first), mob: w.monsters[firstMob] };
+}
+function layout(w) {
+  const y = w.nextY;
+  const { plats, mob } = rowOf(w);
+  return {
+    gap: w.reachGap, plats: plats.map(p => [p.x, p.w, p.type, p.seq, p.spring, p.vx]),
+    mob: mob && [mob.kind, mob.baseX, mob.baseY - y, mob.d, mob.home?.seq],
+  };
+}
+
+let rows = 0, homes = 0, bypasses = 0;
+for (const map of MAPS) {
+  let foundBypass = false;
+  for (const seed of [1, 7, 42, 448, 2024, 31337, 555555, 999991]) {
+    const w = world(seed, map);
+    while (w.nextY > -6000 * PX_PER_M) {
+      const from = w.reachFrom, gap = w.reachGap;
+      const y = w.nextY;
+      const { plats, mob } = rowOf(w);
+      const sorted = plats.slice().sort((a, b) => a.x - b.x);
+      const label = `${map}/${seed}/${y}`;
+      rows++;
+      assert.ok(w.reachGap <= 68, label + ' gap leaves room below the apex');
+      for (const [i, p] of sorted.entries()) {
+        assert.ok(p.x >= 2 && p.x + p.w <= NET_LW - 2, label + ' platform fits');
+        if (i) assert.ok(p.x - sorted[i - 1].x - sorted[i - 1].w >= X_SEP, label + ' platforms are separated');
+      }
+      if (plats.some(p => p.type === 'move')) {
+        assert.equal(plats.length, 1, label + ' moving platform can sweep its row');
+      } else {
+        for (const lower of from) {
+          assert.ok(plats.some(p => isStableType(p.type) && near(lower, p, gap)), label + ' onward jump is in reach');
+        }
+      }
+      if (!mob?.home) continue;
+      homes++;
+      assert.ok(mob.home.w >= 56, label + ' wide mob platform');
+      const left = mob.b === 'snake' ? mob.x : mob.minX;
+      const right = mob.b === 'snake' ? mob.x : mob.maxX;
+      const [x] = mobBox({ ...mob, x: left });
+      const [rx, , rw] = mobBox({ ...mob, x: right });
+      if (['walk', 'hop', 'roll'].includes(mob.b)) {
+        assert.equal(left, mob.home.x, label + ' patrol reaches the left edge');
+        assert.equal(right + mob.w, mob.home.x + mob.home.w, label + ' patrol reaches the right edge');
+        assert.ok((mob.home.w - rw) / 2 >= PW, label + ' a patrol leaves at least one landing strip');
+      } else {
+        assert.ok(x - mob.home.x >= PW && mob.home.x + mob.home.w - rx - rw >= PW, label + ' room on either side');
+      }
+      const bypass = plats.find(p => p.type === 'break' && w.reachFrom.some(origin => origin.x === p.x && origin.w === p.w));
+      if (bypass) {
+        foundBypass = true;
+        bypasses++;
+        assert.ok(from.some(p => near(p, mob.home, gap) && near(p, bypass, gap)), label + ' both branches are in reach');
+      }
+    }
+  }
+  assert.ok(foundBypass, map + ' has occasional breakable routes');
+}
+
+// Beyond the highest unlock, equal RNG inputs give equal terrain at very different heights.
+const high = world(1234, 'space'), veryHigh = world(1234, 'space');
+const legacy = world(1234, 'space', LEGACY_RANKED_GEN);
+assert.equal(world(1234, 'space', BALANCED_WORLD_GEN).balancedCourse, true, 'the previous online generator keeps its terrain');
+high.nextY = -2500 * PX_PER_M;
+veryHigh.nextY = -12000 * PX_PER_M;
+legacy.nextY = high.nextY;
+high.nextBonusM = veryHigh.nextBonusM = legacy.nextBonusM = Infinity;
+let legacyMaxGap = 0;
+for (let row = 0; row < 150; row++) {
+  assert.deepEqual(layout(high), layout(veryHigh));
+  legacyMaxGap = Math.max(legacyMaxGap, layout(legacy).gap);
+}
+assert.ok(legacyMaxGap > 68, 'older rooms keep the previous difficulty ramp');
+
+// Online clients can reach a row at different times and receive its break event early.
+const host = world(125, 'jungle'), peer = world(125, 'jungle');
+let snakes = 0;
+for (let row = 0; row < 420; row++) {
+  const expected = layout(host);
+  for (const p of expected.plats) if (p[2] === 'break') peer.netBreaks[p[3]] = 'brk';
+  for (const p of peer.platforms.slice(-8)) {
+    if (p.type === 'move') p.x = NET_LW - 2 - p.w;
+    if (p.type === 'break') p.broken = true;
+  }
+  const temporary = mkPlat(2, peer.nextY + 40, NET_LW - 4, 'normal', -1);
+  peer.platforms.push(temporary);
+  assert.deepEqual(layout(peer), expected, 'same seeded row despite local changes');
+  peer.platforms.splice(peer.platforms.indexOf(temporary), 1);
+  if (expected.mob?.[0] === 'snake') snakes++;
+}
+assert.ok(snakes > 0, 'jungle still spawns snakes');
+console.log(`PASS ${rows} rows, ${homes} mob platforms, ${bypasses} breakable detours, plateau and seeded replay`);

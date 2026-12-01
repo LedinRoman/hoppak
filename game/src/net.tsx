@@ -8,9 +8,17 @@ function roomErrorText(code: string) {
     case "BAD_PID": return t('err.bad_pid');
     case "BAD_MAP": return t('err.bad_map');
     case "NOT_READY": return t('err.not_ready');
+    case "NEED_PLAYERS": return t('lobby.need_players');
     case "NO_ROOM": return t('err.no_room');
     case "INTERNAL": return t('err.internal');
     case "NO_SESSION": return t('err.room_closed');
+    case "RANKED_SIGN_IN": return t('league.sign_in');
+    case "RANKED_CAMPAIGN": return t('league.campaign_required');
+    case "RANKED_NO_TICKETS": return t('league.no_tickets');
+    case "RANKED_ACTIVE": return t('league.active');
+    case "RANKED_ROLLOVER": return t('league.rollover');
+    case "RANKED_HERO": return t('league.hero_unavailable');
+    case "RANKED_UNAVAILABLE": return t('league.unavailable');
     default: return t('err.generic');
   }
 }
@@ -26,8 +34,8 @@ function roomErrorText(code: string) {
    deaths are relayed as events; the server decides when the round ends (everybody fell). */
 /* Must match server PROTOCOL_VERSION in net @ 2e6bfc0 (hello { v, s }). */
 var NET_PROTO = 1;
-/* Room generation. 0.59 clients omit this and only meet each other. */
-var NET_GEN = "1.0.3"; /* Volcano roster and spawn spacing change seeded rows. */
+/* Use the earlier terrain when talking to a server that has not enabled the new generator yet. */
+var LEGACY_ROOM_GEN = "1.0.4";
 var NET_SEND_MS = 66; /* own state ~15 Hz */
 var NET_DELAY_MS = 150; /* interpolation buffer */
 var NET_GRACE_MS = 10000;
@@ -37,7 +45,7 @@ var NET_TAGS: any = { get host() { return t('net.host'); }, get ready() { return
 var NET: any = (function () {
   var N: any = {
     ws: null, st: "off", /* off | connecting | online | reconnecting | error | unsupported */
-    room: null, you: -1, token: "", err: "", sub: "home", code: "", startInfo: null, results: null,
+    room: null, you: -1, token: "", err: "", sub: "home", code: "", startInfo: null, results: null, roundBonuses: null,
     off: 0, rtt: 0, pingT: 0, lastSend: 0, reconUntil: 0, reconTimer: 0, onOpen: null as any, probing: false,
     stats: { sent: 0, recv: 0, snaps: 0, startedAt: 0 },
     buf: {} as any, /* pid -> samples [{t,x,y,vx,vy,f,a,m,ps}] */
@@ -154,45 +162,70 @@ var NET: any = (function () {
   }
   function openSocket(u: string) {
     var ws: any;
-    try { ws = new WebSocket(u); } catch (_e) { failLink(); return; }
+    try { ws = new WebSocket(u); } catch (_e) {
+      if (N.st !== "reconnecting") failLink();
+      return;
+    }
     N.ws = ws;
     var opened = false;
     var to = lateSafe(function () { if (!opened) { try { ws.close(); } catch (_e) {} } }, 5000);
     ws.onopen = function () {
       opened = true; to.cancel();
+      if (N.ws !== ws) return;
       /* Stay in connecting until hello confirms the protocol version.
          Old site builds at /v/<ver>/ share the same /ws; a mismatch must not crash. */
       if (N.helloTimer) N.helloTimer.cancel();
       N.helloTimer = lateSafe(function () {
         N.helloTimer = 0;
-        if (N.ws === ws && N.st !== "online" && N.st !== "unsupported") rejectVersion();
+        if (N.ws !== ws) return;
+        if (N.st === "reconnecting") ws.close();
+        else if (N.st !== "online" && N.st !== "unsupported") rejectVersion();
       }, 2000);
     };
-    ws.onmessage = function (e: any) { N.stats.recv++; var m: any; try { m = JSON.parse(e.data); } catch (_e2) { return; } onMsg(m.event, m.data || {}); };
+    ws.onmessage = function (e: any) {
+      if (N.ws !== ws) return;
+      N.stats.recv++;
+      var m: any;
+      try { m = JSON.parse(e.data); } catch (_e2) { return; }
+      onMsg(m.event, m.data || {});
+    };
     ws.onclose = function () {
       to.cancel();
-      if (N.helloTimer) { N.helloTimer.cancel(); N.helloTimer = 0; }
       if (N.ws !== ws) return;
+      if (N.helloTimer) { N.helloTimer.cancel(); N.helloTimer = 0; }
       N.ws = null;
       if (N.st === "unsupported") return;
-      if (!opened && N.st !== "reconnecting") { if (!retryLink()) failLink(); return; }
-      if (N.room) startReconnect(); else if (N.st !== "error") N.st = "off";
+      if (N.st === "reconnecting" || N.room) { startReconnect(); return; }
+      if (!opened) { if (!retryLink()) failLink(); return; }
+      if (N.rankedSearching) { N.rankedSearching = false; N.err = t('league.unavailable'); }
+      if (N.st !== "error") N.st = "off";
     };
     ws.onerror = function () {};
   }
   N.connect = function (cb?: any) {
-    if (N.ws && N.ws.readyState === 1) { if (cb) cb(true); return; }
+    if (N.ws && N.ws.readyState === 1 && N.st === "online") { if (cb) cb(true); return; }
     var u = url();
-    if (!u || typeof WebSocket === "undefined") { failLink(cb); return; }
-    if (N.ws && N.ws.readyState === 0) { N.onOpen = cb || N.onOpen; return; }
+    if (!u || typeof WebSocket === "undefined") {
+      if (N.st === "reconnecting") {
+        N.onOpen = cb || N.onOpen;
+        giveUp(t('err.connection_lost'));
+      } else failLink(cb);
+      return;
+    }
+    if (N.ws && N.ws.readyState <= 1) { N.onOpen = cb || N.onOpen; return; }
     if (N.probing) { N.onOpen = cb || N.onOpen; return; }
     N.st = N.st === "reconnecting" ? "reconnecting" : "connecting";
-    N.onOpen = cb || null;
-    N.probing = true;
+    N.onOpen = cb || (N.st === "reconnecting" ? N.onOpen : null);
+    var probe = {};
+    N.probing = probe;
     probeHealth(toHealth(u), function (ok: boolean) {
+      if (N.probing !== probe) return;
       N.probing = false;
       if (N.st !== "connecting" && N.st !== "reconnecting") return;
-      if (!ok) { if (!retryLink()) failLink(); return; }
+      if (!ok) {
+        if (N.st !== "reconnecting" && !retryLink()) failLink();
+        return;
+      }
       openSocket(u);
     });
   };
@@ -209,29 +242,44 @@ var NET: any = (function () {
   function startReconnect() {
     if (N.st !== "reconnecting") { N.st = "reconnecting"; N.reconUntil = now() + NET_GRACE_MS; }
     if (N.reconTimer) return;
+    var remaining = N.reconUntil - now();
+    if (remaining <= 0) { giveUp(t('err.connection_lost')); return; }
     N.reconTimer = setTimeout(function () {
       N.reconTimer = 0;
       if (N.st !== "reconnecting") return;
-      if (now() > N.reconUntil) { giveUp(t('err.connection_lost')); return; }
-      N.connect();
-      setTimeout(function () { if (N.st === "reconnecting" && !N.ws) startReconnect(); }, 1200);
-    }, 800);
+      if (now() < N.reconUntil && !N.ws && !N.probing) N.connect();
+      if (N.st === "reconnecting") startReconnect();
+    }, Math.min(800, remaining));
   }
-  function rejectVersion() {
+  function stopReconnect() {
+    if (N.reconTimer) { clearTimeout(N.reconTimer); N.reconTimer = 0; }
+  }
+  function closeConnection() {
+    N.probing = false;
     if (N.helloTimer) { N.helloTimer.cancel(); N.helloTimer = 0; }
-    N.st = "unsupported";
-    N.err = t('err.unsupported');
-    N.room = null;
     var ws = N.ws;
     N.ws = null;
     try { if (ws) ws.close(); } catch (_e) {}
+  }
+  function rejectVersion() {
+    N.st = "unsupported";
+    N.err = t('err.unsupported');
+    N.room = null;
+    stopReconnect();
+    closeConnection();
     var f = N.onOpen; N.onOpen = null; if (f) f(false);
     if (N.api && N.api.phase() === "net") N.sub = "home";
   }
   function giveUp(msg: string) {
     N.st = "error"; N.err = msg; N.room = null; N.token = ""; store("hoppak.net.token", null);
+    stopReconnect();
+    closeConnection();
+    var f = N.onOpen; N.onOpen = null; if (f) f(false);
     var w = N.api && N.api.world();
-    if (w && w.net && w.phase === "play") { w.net = false; w.netLost = true; }
+    if (w && w.net && w.phase === "play") {
+      w.net = false; w.netLost = true;
+      if (w.netRanked) finish(w);
+    }
     if (N.api && N.api.phase() === "net") N.sub = "home";
   }
   function ping() {
@@ -249,40 +297,61 @@ var NET: any = (function () {
     } else if (ev === "hello") {
       if (N.helloTimer) { N.helloTimer.cancel(); N.helloTimer = 0; }
       if (d.v !== NET_PROTO) { rejectVersion(); return; }
+      N.roomGen = d.g === WORLD_GEN || d.g === BALANCED_WORLD_GEN ? d.g : LEGACY_ROOM_GEN;
       ping();
       var tok = N.token || load("hoppak.net.token");
       if (N.st === "reconnecting" && tok) send("resume", { token: tok });
-      else { N.st = "online"; N.linkTry = 0; var f = N.onOpen; N.onOpen = null; if (f) f(true); }
+      else { stopReconnect(); N.st = "online"; N.linkTry = 0; var f = N.onOpen; N.onOpen = null; if (f) f(true); }
       if (d.s && !N.rtt) N.off = d.s - now();
+    } else if (ev === "ranked_queue") {
+      if (N.rankedSearching) {
+        N.rankedSearching = !!d.waiting;
+        if (Number.isInteger(d.seats) && d.seats >= 1 && d.seats <= 4) N.rankedSeats = d.seats;
+      }
+    } else if (ev === "ranked_rating") {
+      if (N.api && N.api.refreshLeague) N.api.refreshLeague();
     } else if (ev === "room") {
       var wasRecon = N.st === "reconnecting";
       N.room = d; N.you = d.you; N.token = d.token; store("hoppak.net.token", d.token); N.st = "online";
+      if (d.ranked) N.rankedSearching = false;
       sessionFor(d.code);
-      if (wasRecon) { var f = N.onOpen; N.onOpen = null; if (f) f(true); }
+      if (wasRecon) { stopReconnect(); N.linkTry = 0; var f = N.onOpen; N.onOpen = null; if (f) f(true); }
       if (N.api && N.api.phase() === "net" && N.sub !== "room") N.sub = "room";
+      if (waitingRoom && waitingRoom.matches(d)) finishRoomRequest(d);
     } else if (ev === "start") {
       N.startInfo = d; N.results = null; N.buf = {};
       var w0 = N.api && N.api.world();
-      if (d.resumed && w0 && w0.net && w0.netRound === d.round) return; /* our run survived the blink */
-      if (d.resumed) { /* page reloaded mid-run: sit this round out, the room continues */
+      if (d.resumed && w0 && w0.net && w0.netRound === d.round) {
+        if (w0.netObjects && Array.isArray(d.depleted)) {
+          N.events = N.events.filter((e: any) => e.e !== "mob" && e.e !== "coin" && e.e !== "item");
+          syncNetWorldObjects(w0, d.depleted);
+        }
+        if (w0.netRanked && d.ranked) w0.netRanked.nextCutAt = d.ranked.nextCutAt;
+        return;
+      }
+      if (d.resumed && (!d.ranked || serverNow() >= d.at)) { /* page reloaded mid-run: sit this round out */
         send("ev", { e: "dead", m: 0, why: "left" }); N.sub = "room"; return;
       }
-      if (N.api) N.api.startNet(d);
+      var bonuses = d.ranked ? N.rankedBonuses : N.roundBonuses;
+      N.rankedBonuses = N.roundBonuses = null;
+      if (N.api) N.api.startNet(d, bonuses);
     } else if (ev === "snap") {
       N.stats.snaps++;
       for (var i = 0; i < d.s.length; i++) {
         var a = d.s[i], pid = a[0];
         if (pid === N.you) continue;
         var b = N.buf[pid] || (N.buf[pid] = []);
-        b.push({ t: d.ts, x: a[1], y: a[2], vx: a[3], vy: a[4], f: a[5], a: a[6], m: a[7], ps: a[8] });
+        b.push({ t: d.ts, x: a[1], y: a[2], vx: a[3], vy: a[4], f: a[5], a: a[6], m: a[7], ps: a[8], fx: a[9] });
         if (b.length > 40) b.splice(0, b.length - 40);
       }
     } else if (ev === "ev") {
       N.events.push(d);
     } else if (ev === "results") {
       N.results = d;
-      noteResults(d);
+      if (!d.ranked) noteResults(d);
     } else if (ev === "err") {
+      finishRoomRequest(null);
+      if (N.rankedSearching) N.rankedSearching = false;
       if (d.code === "GEN") {
         N.st = "update";
         N.err = t('err.reload');
@@ -291,6 +360,7 @@ var NET: any = (function () {
         return;
       }
       N.err = (d.code ? roomErrorText(d.code) : (d.msg || t('err.generic')));
+      if (d.code === "RANKED_ROLLOVER" && N.api?.refreshLeague) N.api.refreshLeague();
       if (d.code === "NO_SESSION") giveUp(t('err.room_closed'));
       if (N.api) N.api.say(cleanText(N.err, 24) || t('err.generic'));
     } else if (ev === "replaced") {
@@ -334,7 +404,7 @@ var NET: any = (function () {
       if (tg && tg.platform) plat = String(tg.platform).slice(0, 16);
     } catch (_e2) {}
     if (tok) N.sessTok = tok; /* the login this socket belongs to */
-    return { name: shownNick(), cn: typedNick() ? 1 : 0, kind: N.api ? N.api.save().char : 0, g: NET_GEN, pt: tok, v: "1.0", p: plat };
+    return { name: shownNick(), cn: typedNick() ? 1 : 0, kind: N.api ? N.api.save().char : 0, g: N.roomGen || LEGACY_ROOM_GEN, pt: tok, v: buildClientVersion(), p: plat };
   }
   function screenNow() {
     var w = N.api && N.api.world && N.api.world();
@@ -348,19 +418,69 @@ var NET: any = (function () {
     send("presence", { screen: screenNow(), v: m.v, p: m.p, pt: m.pt });
   };
   if (typeof setInterval !== "undefined") setInterval(function () { try { N.presence(); } catch (_e) {} }, 30000);
-  N.create = function () { N.connect(function (ok: boolean) { if (ok) { var m = me(); send("create", m); } }); };
-  N.join = function (code: string) {
-    if (wasKicked(code)) { if (N.api) { N.api.goMenu(); N.api.say(t('err.kicked')); } return; }
-    N.connect(function (ok: boolean) { if (ok) { var m: any = me(); m.code = code; send("join", m); } });
+  var waitingRoom: { matches: (room: any) => boolean; done: (room: any) => void; timer: any } | null = null;
+  function finishRoomRequest(room: any) {
+    var waiting = waitingRoom;
+    if (!waiting) return;
+    waitingRoom = null;
+    clearTimeout(waiting.timer);
+    waiting.done(room);
+  }
+  function roomRequest(event: string, data: any, matches: (room: any) => boolean, done?: (room: any) => void) {
+    N.connect(function (ok: boolean) {
+      if (!ok) { if (done) done(null); return; }
+      if (done) waitingRoom = { matches: matches, done: done, timer: setTimeout(function () { finishRoomRequest(null); }, 5000) };
+      if (!send(event, Object.assign(me(), data))) finishRoomRequest(null);
+    });
+  }
+  N.create = function (done?: (room: any) => void) {
+    var previous = N.room && N.room.instance;
+    roomRequest("create", {}, function (room) { return room.instance && previous !== room.instance; }, done);
+  };
+  N.join = function (code: string, instance?: string, done?: (room: any) => void) {
+    if (wasKicked(code)) { if (done) done(null); else if (N.api) { N.api.goMenu(); N.api.say(t('err.kicked')); } return; }
+    roomRequest("join", { code: code, instance: instance }, function (room) { return room.code === code && room.instance === instance; }, done);
   };
   N.leave = function () {
+    N.cancelRanked();
+    finishRoomRequest(null);
     if (N.room) send("leave", {});
-    N.room = null; N.token = ""; N.startInfo = null; N.results = null; N.session = emptySession(""); store("hoppak.net.token", null);
-    if (N.reconTimer) { clearTimeout(N.reconTimer); N.reconTimer = 0; }
-    if (N.st === "reconnecting") N.st = N.ws ? "online" : "off";
+    N.room = null; N.token = ""; N.startInfo = null; N.results = null; N.roundBonuses = null; N.session = emptySession(""); store("hoppak.net.token", null);
+    stopReconnect();
+    if (N.st === "reconnecting") {
+      N.st = "off";
+      closeConnection();
+      var f = N.onOpen; N.onOpen = null; if (f) f(false);
+    }
   };
   N.inRoom = function () { return !!N.room; };
+  N.searchRanked = function (bonuses: Record<string, boolean>) {
+    if (N.rankedSearching) return;
+    if (N.room) N.leave();
+    N.err = "";
+    N.rankedSearching = true;
+    N.rankedBonuses = bonuses;
+    N.rankedSeats = 1;
+    N.rankedSince = now();
+    N.connect(function (ok: boolean) {
+      if (!N.rankedSearching) return;
+      if (!ok || !send("ranked_join", me())) {
+        N.rankedSearching = false;
+        N.err = t('league.unavailable');
+      }
+    });
+  };
+  N.cancelRanked = function () {
+    if (!N.rankedSearching) return;
+    N.rankedSearching = false;
+    N.rankedBonuses = null;
+    send("ranked_cancel", {});
+  };
+  N.rankedTime = function () { return Math.max(0, Math.floor((now() - N.rankedSince) / 1000)); };
   N.isHost = function () { return !!N.room && N.room.host === N.you; };
+  function hasOpponent(room: any) {
+    return room && room.players.some(function (p: any) { return p.pid !== room.host && (p.bot || p.on); });
+  }
   N.mePlayer = function () { if (!N.room) return null; for (var i = 0; i < N.room.players.length; i++) if (N.room.players[i].pid === N.you) return N.room.players[i]; return null; };
   /** Online rooms pin the logical width: the map generator depends on LW. */
   N.fixedLW = function () { return N.room ? N.room.lw : 0; };
@@ -438,15 +558,16 @@ var NET: any = (function () {
 
   /* ---------- world integration ---------- */
   function lookOf(k: number) { return makeLook(k, "base", "none"); }
-  function mobId(mo: any) { return mo.kind + ":" + Math.round(mo.baseX) + ":" + Math.round(mo.baseY); }
   /** Called by the shell right after createWorld(seed, "solo", ...) for an online start. */
   N.attachWorld = function (w: any, info: any) {
     w.net = true; w.mode = "squad"; w.netRound = info.round; w.netAt = info.at; w.netDead = false;
+    w.netEventTick = -1;
+    w.netRanked = info.ranked || null;
     var mine: any = null, others: any[] = [];
     for (var i = 0; i < info.players.length; i++) { if (info.players[i].pid === N.you) mine = info.players[i]; else others.push(info.players[i]); }
     var me0 = w.players[0];
     if (mine) { me0.x = NET_XS[mine.slot % 4]; me0.name = mine.name; me0.pid = mine.pid; }
-    var hostSim = N.isHost();
+    var hostSim = !info.ranked && N.isHost();
     for (var k = 0; k < others.length; k++) {
       var o = others[k];
       var mineBot = !!(o.bot && hostSim);
@@ -460,8 +581,9 @@ var NET: any = (function () {
   /** True while waiting for the synchronized start moment (shell skips ticks). */
   N.waiting = function (w: any) { return !!(w && w.net && w.tick === 0 && serverNow() < w.netAt); };
   function flags(p: any) {
+    var boosting = p.startBoostFlight && p.startBoostFlight.tick < START_BOOST_FLIGHT_TICKS;
     return (p.abFx > 0 || p.teleFx > 10 ? 1 : 0) | (p.squash > 3 ? 2 : 0) | (p.domeT > 0 ? 4 : 0) | (p.shieldT > 0 ? 8 : 0) |
-      (p.rocketT > 0 ? 16 : 0) | (p.wall ? 32 : 0) | (p.dashT > 0 ? 64 : 0) | (p.poundT > 0 ? 128 : 0) | (p.hookN > 0 ? 256 : 0) |
+      (p.rocketT > 0 || boosting ? 16 : 0) | (p.wall ? 32 : 0) | (p.dashT > 0 ? 64 : 0) | (p.poundT > 0 ? 128 : 0) | (p.hookN > 0 ? 256 : 0) |
       (p.freezeT > 0 ? 512 : 0) | (p.magnetT > 0 ? 1024 : 0) | (p.wall < 0 ? 2048 : 0) |
       (p.shieldT > 0 && p.shieldT <= SHIELD_BLINK_T ? 4096 : 0) |
       /* v0.59: ninja wall ability on (8192) and its last-1.2 s blink (16384); old clients ignore both */
@@ -490,6 +612,49 @@ var NET: any = (function () {
     var d = b - a; if (d > LW / 2) d -= LW; if (d < -LW / 2) d += LW;
     var x = a + d * t; if (x < -PW) x += LW; if (x > LW) x -= LW; return x;
   }
+  function peerTimer(a: any, b: any, now: number, index: number, length: number) {
+    var before = a.fx?.[index] || 0, after = b?.fx?.[index] || 0;
+    if (after > before) {
+      var start = b.t - (length - after) * 20;
+      if (start > a.t - 20 && now >= start) return Math.max(0, length - (now - start) / 20);
+    }
+    return Math.max(0, before - Math.max(0, now - a.t) / 20);
+  }
+  function peerCast(a: any, b: any, now: number, elapsedIndex: number, lengthIndex: number) {
+    var sample = a;
+    if (!a.fx?.[lengthIndex] && b?.fx?.[lengthIndex] && now >= b.t - (b.fx[elapsedIndex] || 0) * 20) sample = b;
+    var duration = sample.fx?.[lengthIndex] || 0;
+    var tick = (sample.fx?.[elapsedIndex] || 0) + (now - sample.t) / 20;
+    return { sample, tick: Math.max(0, tick), duration: tick < duration ? duration : 0 };
+  }
+  function applyPeerPose(p: any, a: any, b: any, now: number) {
+    p.netPoseKnown = true;
+    p.abFx = peerTimer(a, b, now, 0, p.kind === 3 ? 8 : 16);
+    p.squash = peerTimer(a, b, now, 1, 7);
+    p.iceT = peerTimer(a, b, now, 2, ICE_BOOST_T);
+    p.dashT = peerTimer(a, b, now, 3, 14);
+    var hook = peerCast(a, b, now, 4, 5);
+    p.hookT = hook.tick; p.hookN = hook.duration;
+    p.hookFx = peerTimer(a, b, now, 6, 5);
+    if (p.hookN > 0) {
+      p.htx = hook.sample.x + (hook.sample.fx[11] || 0);
+      p.hty = hook.sample.y + (hook.sample.fx[12] || 0);
+      if (hook.sample === a && b?.fx?.[5] && b.fx[4] >= a.fx[4] && b.t > a.t) {
+        var blend = clamp((now - a.t) / (b.t - a.t), 0, 1);
+        p.htx = lerpX(p.htx, b.x + (b.fx[11] || 0), blend);
+        p.hty = lerp(p.hty, b.y + (b.fx[12] || 0), blend);
+      }
+    }
+    var tele = peerCast(a, b, now, 7, 8);
+    p.teleT = tele.tick; p.teleN = tele.duration;
+    p.teleFx = peerTimer(a, b, now, 9, 18);
+    p.ramFx = peerTimer(a, b, now, 10, 20);
+  }
+  function smoothAxis(a: number, b: number, va: number, vb: number, u: number, ticks: number) {
+    var weight = u * u * (3 - 2 * u), tangent = ticks * u * (1 - u);
+    return clamp(lerp(a, b, weight) + tangent * ((1 - u) * va - u * vb),
+      Math.min(a, b) - 2, Math.max(a, b) + 2);
+  }
   function interp(w: any, p: any, b: any[], rt: number) {
     if (!b || !b.length) return;
     var s0 = b[0], s1: any = null;
@@ -497,7 +662,24 @@ var NET: any = (function () {
     var x, y, vx = s0.vx, vy = s0.vy;
     if (s1 && s1.t > s0.t && s0.t <= rt) {
       var u = (rt - s0.t) / (s1.t - s0.t);
-      x = lerpX(s0.x, s1.x, u); y = s0.y + (s1.y - s0.y) * u; vx = s0.vx + (s1.vx - s0.vx) * u; vy = s0.vy + (s1.vy - s0.vy) * u;
+      var span = (s1.t - s0.t) / 20;
+      var dy = Math.abs(s1.y - s0.y);
+      var teleport = p.kind === 4 && s1.fx?.[9] > (s0.fx?.[9] || 0) && dy > 100;
+      if (w.netObjects && (teleport || dy > 40 + span * 25)) {
+        /* A teleport is a cut between locations. The cast and landing play around it. */
+        x = s0.x; y = s0.y;
+      } else {
+        if (w.netObjects) {
+          var targetX = s0.x + wrapDx(s1.x - s0.x);
+          x = mod(smoothAxis(s0.x, targetX, s0.vx, s1.vx, u, span) + PW / 2, LW) - PW / 2;
+          y = smoothAxis(s0.y, s1.y, s0.vy, s1.vy, u, span);
+        } else {
+          x = lerpX(s0.x, s1.x, u);
+          y = lerp(s0.y, s1.y, u);
+        }
+        vx = lerp(s0.vx, s1.vx, u);
+        vy = lerp(s0.vy, s1.vy, u);
+      }
     } else if (!s1) { /* extrapolate a little (max 100 ms) using velocity in px/tick (50 ticks/s) */
       var dt = Math.min(0.1, Math.max(0, (rt - s0.t) / 1000)) * 50;
       x = lerpX(s0.x, s0.x + s0.vx * dt, 1); y = s0.y + s0.vy * dt;
@@ -507,6 +689,7 @@ var NET: any = (function () {
     p.maxH = Math.max(p.maxH, last.m);
     if (p.alive && !last.a) p.alive = false;
     applyFlags(w, p, s0.ps);
+    if (w.netObjects) applyPeerPose(p, s0, s1, rt);
     var cy = p.y - LH * 0.42; if (cy < p.camY) p.camY = cy;
   }
   /** Per frame, after the local ticks: send own state, place remote heroes, apply relayed events, end the round. */
@@ -514,11 +697,11 @@ var NET: any = (function () {
     if (!w || !w.net) return;
     var tNow = now(), me0 = w.players[0];
     if (tNow - N.pingT > 2000) ping();
-    if (!w.netDead && tNow - N.lastSend >= NET_SEND_MS && w.tick > 0) {
+    if (!w.netDead && !w.secondLifePending && tNow - N.lastSend >= NET_SEND_MS && w.tick > 0) {
       N.lastSend = tNow;
-      send("st", { x: Math.round(me0.x * 10) / 10, y: Math.round(me0.y * 10) / 10, vx: Math.round(me0.vx * 100) / 100, vy: Math.round(me0.vy * 100) / 100, f: me0.face, a: me0.alive ? 1 : 0, m: Math.round(me0.maxH), ps: flags(me0), tk: w.tick });
+      send("st", { x: Math.round(me0.x * 10) / 10, y: Math.round(me0.y * 10) / 10, vx: Math.round(me0.vx * 100) / 100, vy: Math.round(me0.vy * 100) / 100, f: me0.face, a: me0.alive ? 1 : 0, m: Math.round(me0.maxH), ps: flags(me0), tk: w.tick, fx: w.netObjects ? peerPosePacket(me0) : undefined });
     }
-    if (!me0.alive && !w.netDead) {
+    if (!me0.alive && !w.netDead && !w.secondLifePending) {
       w.netDead = true;
       send("st", { x: me0.x, y: me0.y, vx: 0, vy: me0.vy, f: me0.face, a: 0, m: Math.round(me0.maxH), ps: 0, tk: w.tick });
       send("ev", { e: "dead", m: metersOf(me0), why: me0.why });
@@ -529,52 +712,98 @@ var NET: any = (function () {
       for (var bpi = 0; bpi < w.players.length; bpi++) {
         var bp2 = w.players[bpi];
         if (!bp2.isBot || bp2.remote) continue;
-        rows.push({ b: bp2.pid, x: Math.round(bp2.x * 10) / 10, y: Math.round(bp2.y * 10) / 10, vx: Math.round(bp2.vx * 100) / 100, vy: Math.round(bp2.vy * 100) / 100, f: bp2.face, a: bp2.alive ? 1 : 0, m: Math.round(bp2.maxH), ps: flags(bp2) });
+        rows.push({ b: bp2.pid, x: Math.round(bp2.x * 10) / 10, y: Math.round(bp2.y * 10) / 10, vx: Math.round(bp2.vx * 100) / 100, vy: Math.round(bp2.vy * 100) / 100, f: bp2.face, a: bp2.alive ? 1 : 0, m: Math.round(bp2.maxH), ps: flags(bp2), fx: w.netObjects ? peerPosePacket(bp2) : undefined });
         if (!bp2.alive && !bp2.netDead) { bp2.netDead = true; send("ev", { e: "dead", b: bp2.pid, m: metersOf(bp2), why: bp2.why || "fall" }); }
       }
       if (rows.length) send("sb", { s: rows });
     }
-    for (var bi = 0; bi < w.platforms.length; bi++) {
-      var bp = w.platforms[bi];
-      if (bp.netTell) { bp.netTell = 0; send("ev", { e: "brk", id: bp.seq, k: bp.netKind || "break" }); }
-    }
-    for (var ci = 0; ci < w.coins.length; ci++) {
-      var cn0 = w.coins[ci];
-      if (cn0.netTell) { cn0.netTell = 0; send("ev", { e: "coin", i: cn0.idx != null ? cn0.idx : ci }); }
-    }
-    for (var ii = 0; ii < w.items.length; ii++) {
-      var it0 = w.items[ii];
-      if (it0.netTell) { it0.netTell = 0; send("ev", { e: "item", i: it0.idx != null ? it0.idx : ii }); }
-    }
-    for (var k = 0; k < w.monsters.length; k++) {
-      var mo = w.monsters[k];
-      if (!mo.alive && !mo.netSent) { mo.netSent = true; if (!mo.netRemote) send("ev", { e: "mob", id: mobId(mo) }); }
+    // Only local simulation ticks set these markers. Remote interpolation still runs every frame.
+    if (w.netEventTick !== w.tick) {
+      w.netEventTick = w.tick;
+      if (w.netShurikens?.length) {
+        var shots = w.netShurikens.filter((s: any) => w.tick <= s.tick + s.duration).map((s: any) =>
+          [Math.round(s.x), Math.round(s.y), Math.round(s.dx), Math.round(s.dy), s.duration, s.tick - w.tick]);
+        w.netShurikens.length = 0;
+        if (shots.length) send("ev", { e: "shuriken", shots });
+      }
+      for (var bi = 0; bi < w.platforms.length; bi++) {
+        var bp = w.platforms[bi];
+        if (bp.netTell) { bp.netTell = 0; send("ev", { e: "brk", id: bp.seq, k: bp.netKind || "break" }); }
+      }
+      for (var ci = 0; ci < w.coins.length; ci++) {
+        var cn0 = w.coins[ci];
+        if (!cn0.netTell) continue;
+        var coinEvent = { e: "coin" as const, i: cn0.idx ?? ci, seq: cn0.seq };
+        if (send("ev", coinEvent)) {
+          cn0.netTell = 0;
+          if (w.netObjects) w.netObjects.set(netWorldObjectKey(coinEvent), coinEvent);
+        }
+      }
+      for (var ii = 0; ii < w.items.length; ii++) {
+        var it0 = w.items[ii];
+        if (!it0.netTell) continue;
+        var itemEvent = { e: "item" as const, i: it0.idx ?? ii, seq: it0.seq };
+        if (send("ev", itemEvent)) {
+          it0.netTell = 0;
+          if (w.netObjects) w.netObjects.set(netWorldObjectKey(itemEvent), itemEvent);
+        }
+      }
+      for (var k = 0; k < w.monsters.length; k++) {
+        var mo = w.monsters[k];
+        if (mo.alive || (w.netObjects ? !mo.netGone : mo.netSent)) continue;
+        var mobEvent = { e: "mob" as const, id: mobNetId(mo), delay: mo.deathFxAt > w.tick ? mo.deathFxAt - w.tick : undefined };
+        if (send("ev", mobEvent)) {
+          mo.netSent = true;
+          mo.netGone = false;
+          if (w.netObjects) w.netObjects.set(netWorldObjectKey(mobEvent), mobEvent);
+        }
+      }
     }
     var rt = serverNow() - NET_DELAY_MS;
-    for (var i = 1; i < w.players.length; i++) { var p = w.players[i]; if (p.remote) interp(w, p, N.buf[p.pid], rt); }
+    w.peerRenderTime = Math.max(rt, w.peerRenderTime || 0);
+    rt = w.peerRenderTime;
+    var highestCam = w.cameraY;
+    for (var i = 1; i < w.players.length; i++) {
+      var p = w.players[i];
+      if (!p.remote) continue;
+      interp(w, p, N.buf[p.pid], rt);
+      if (p.alive) highestCam = Math.min(highestCam, p.camY);
+    }
+    /* A remote boosted player can send events from rows that are still off-screen here. */
+    generateUntil(w, highestCam - 80);
     while (N.events.length) {
       var e = N.events.shift(), rp = byPid(w, e.pid);
-      if (e.e === "mob") {
-        for (var j = 0; j < w.monsters.length; j++) {
-          var m2 = w.monsters[j];
-          if (m2.alive && mobId(m2) === e.id) { m2.alive = false; m2.squish = 10; m2.netRemote = true; m2.netSent = true; spawnParts(w, m2.x + m2.w / 2, m2.y + 4, 10, "#ffd070", 2.4, 0.15); }
+      if (e.e === "shuriken" && w.netObjects && rp?.kind === 2) {
+        var remaining = Math.round((e.ts - rt) / 20);
+        for (const [x, y, dx, dy, duration, delay] of e.shots) {
+          if (remaining + delay + duration >= 0) w.abilityShots.push({ x, y, dx, dy, duration, linger: 5, tick: w.tick + remaining + delay });
         }
+      } else if (e.e === "mob") {
+        if (w.netObjects) applyNetWorldObject(w, e, !!e.restore, e.fxAt ? Math.max(0, Math.round((e.fxAt - rt) / 20)) : 0);
+        else applyMobEvent(w, e.id);
       } else if (e.e === "dead" && rp) {
         if (rp.alive) { rp.alive = false; rp.why = e.why || "fall"; spawnParts(w, rp.x + 6, rp.y + 8, 10, rp.look.hood, 2.6, 0.1); }
         rp.maxH = Math.max(rp.maxH, (e.m || 0) * PX_PER_M);
-        toast(w, t('play.player_eliminated', { name: rp.name }));
+        if (w.netRanked) {
+          if (rp === me0) w.netDead = true;
+          if (Number.isFinite(e.nextCutAt)) w.netRanked.nextCutAt = e.nextCutAt;
+          const notices = w.rankedNotices || (w.rankedNotices = []);
+          const time = serverNow();
+          while (notices.length && notices[0].until <= time) notices.shift();
+          notices.push({ text: t('play.player_eliminated', { name: String(rp.name).slice(0, 12) }),
+            until: (notices.at(-1)?.until || time) + 2200 });
+        } else {
+          toast(w, t('play.player_eliminated', { name: rp.name }));
+        }
       }       else if (e.e === "left" && rp) { rp.alive = false; rp.why = "left"; }
-      else if (e.e === "brk" || e.e === "rst") applyPlatNet(w, e.id, e.e);
-      else if (e.e === "coin") {
-        var ci2 = e.i | 0, cn2 = w.coins[ci2];
-        if (cn2 && !cn2.taken) { cn2.taken = true; spawnParts(w, cn2.x + 3, cn2.y + 3, 6, "#ffe07a", 1.8, 0, 1); }
-      } else if (e.e === "item") {
-        var ii2 = e.i | 0, it2 = w.items[ii2];
-        if (it2 && !it2.taken) { it2.taken = true; it2.popT = 8; spawnParts(w, it2.x + 4, it2.y + 4, 6, "#ffd046", 1.6, 0, 1); }
+      else if (e.e === "brk" || e.e === "rst") applyPlatformEvent(w, e.id, e.e);
+      else if (e.e === "coin" || e.e === "item") {
+        if (w.netObjects && Number.isInteger(e.seq)) applyNetWorldObject(w, e, !!e.restore);
+        else applyPickupEvent(w, e.e, e.i | 0, e.seq);
       }
     }
     /* After death, follow the watched player: their camera, and the events above (coins, mobs, platforms). */
-    if (!me0.alive) {
+    if (!me0.alive && !w.secondLifePending) {
       var tgt = watchOf(w);
       if (tgt) { w.cameraY = tgt.camY; w.watchName = tgt.name || ""; w.watchM = metersOf(tgt); generateUntil(w, w.cameraY - 80); }
     }
@@ -582,33 +811,12 @@ var NET: any = (function () {
       var R = N.results.ranking;
       for (var r = 0; r < R.length; r++) { var pp = byPid(w, R[r].pid); if (pp) pp.maxH = Math.max(pp.maxH, R[r].m * PX_PER_M); }
       finish(w);
-      for (var r2 = 0; r2 < R.length; r2++) { var p3 = byPid(w, R[r2].pid); if (p3) p3.place = R[r2].place; }
+      for (var r2 = 0; r2 < R.length; r2++) {
+        var p3 = byPid(w, R[r2].pid);
+        if (p3) { p3.place = R[r2].place; if (p3 === me0 && w.netRanked) w.rankedPoints = R[r2].points; }
+      }
     }
   };
-  function applyPlatNet(w: any, id: number, kind: string) {
-    var idn = id | 0;
-    if (idn < 0) return;
-    var pl: any = null;
-    for (var i = 0; i < w.platforms.length; i++) if (w.platforms[i].seq === idn) { pl = w.platforms[i]; break; }
-    if (!pl) {
-      if (!w.netBreaks) w.netBreaks = {};
-      w.netBreaks[idn] = kind === "rst" ? "rst" : "brk";
-      return;
-    }
-    if (pl.type !== "break" && pl.type !== "lava" && pl.type !== "bubble") return;
-    var bubble = pl.type === "bubble";
-    if (kind === "brk") {
-      if (pl.broken) return;
-      pl.broken = true;
-      pl.breakT = bubble ? 0 : 14;
-      if (!bubble) spawnParts(w, pl.x + pl.w / 2, pl.y + 2, 8, C.brk, 2, 0.2, 2);
-    } else {
-      pl.broken = false;
-      pl.breakT = 0;
-      pl.restoreT = bubble ? 0 : 16;
-      spawnParts(w, pl.x + pl.w / 2, pl.y, 6, bubble ? "#88f8ff" : C.brkRim, 1.4, -0.04, 1);
-    }
-  }
   function byPid(w: any, pid: number) {
     if (pid === N.you) return w.players[0];
     for (var i = 1; i < w.players.length; i++) if (w.players[i].pid === pid) return w.players[i];
@@ -617,26 +825,53 @@ var NET: any = (function () {
   /** Countdown / connection overlay on top of the play screen. */
   N.overlay = function (api: any, w: any) {
     var ctx = api.ctx;
-    if (w.tick === 0 && w.netAt) {
-      var left = Math.max(0, w.netAt - serverNow());
-      var n = Math.ceil(left / 500);
-      box(ctx, LW / 2 - 30, LH / 2 - 24, 60, 40, C.navy, C.gold);
-      drawText(ctx, n > 0 ? String(n) : t('play.go'), LW / 2, LH / 2 - 14, C.gold, n > 0 ? 3 : 1, "center");
+    const left = w.netAt - serverNow();
+    if (w.netRanked && w.tick > 0) {
+      const time = serverNow(), end = w.netRanked.endsAt;
+      const deadline = w.netRanked.nextCutAt ?? end;
+      const secs = Math.max(0, Math.ceil((deadline - time) / 1000));
+      const clock = Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0");
+      const urgent = secs <= 10;
+      const color = urgent ? C.coral : C.gold;
+      box(ctx, LW / 2 - 17, hudY(3), 34, 13, urgent ? "#451e35" : C.navy, color);
+      drawText(ctx, clock, LW / 2, hudY(6), urgent ? color : C.cream, TYPE.M, "center");
+      const caption = t(deadline < end ? "league.next_cut" : "league.match_end");
+      const captionWidth = Math.min(tinyWidth(caption) + 8, 104);
+      box(ctx, Math.round((LW - captionWidth) / 2), hudY(16), captionWidth, 10, C.navy);
+      drawTiny(ctx, caption, LW / 2, hudY(18), color, "center", captionWidth - 6);
+      const notices = w.rankedNotices;
+      while (notices?.length && notices[0].until <= time) notices.shift();
+      if (notices?.length && N.st !== "reconnecting") {
+        const text = notices[0].text;
+        const width = Math.min(tinyWidth(text) + 12, 132);
+        const y = hudY(w.startBonusesPending || w.players[0].startBoostFlight || w.startBoostNotice > w.tick ||
+          w.secondLifePending || w.secondLifeFlash > w.tick ? 45 : 28);
+        box(ctx, Math.round((LW - width) / 2), y, width, 11, C.navy, "#8a6172");
+        drawTiny(ctx, text, LW / 2, y + 3, C.cream, "center", width - 8);
+      }
+    }
+    const ready = !w.startBonusesPending && !w.startBonusesRetry;
+    if (w.netRanked ? left > 0 || (left > -380 && ready) : w.tick === 0 && ready) {
+      const n = Math.max(0, Math.min(3, Math.ceil(left / (w.netRanked ? 1000 : 500))));
+      const y = w.netRanked ? Math.round((viewY0() + viewY1()) / 2) : LH / 2;
+      box(ctx, LW / 2 - 30, y - 24, 60, 40, C.navy, C.gold);
+      drawText(ctx, n > 0 ? String(n) : t('play.go'), LW / 2, y - 14, C.gold, n > 0 ? 3 : 1, "center");
     }
     if (N.st === "reconnecting") {
       box(ctx, LW / 2 - 60, 24, 120, 13, "#4a1020", C.red);
       drawText(ctx, t('net.reconnecting'), LW / 2, 27, C.cream, 1, "center");
-    } else if (!w.players[0].alive && w.phase === "play") {
+    } else if (!w.players[0].alive && !w.secondLifePending && w.phase === "play") {
+      const watchY = w.netRanked ? hudY(58) : 24;
       var wn = w.watchName ? drawableChars(String(w.watchName)).slice(0, 10) : "";
       if (wn) {
         /* Who we watch and how high they are right now. */
-        box(ctx, LW / 2 - 64, 24, 128, 22, C.navy, C.cream);
-        if (N.api && N.api.markBox) N.api.markBox("watch", LW / 2 - 64, 24, 128, 22);
-        drawText(ctx, t('play.spectating', { name: wn }), LW / 2, 27, C.cream, 1, "center");
-        drawText(ctx, t('unit.meters', { n: (w.watchM || 0) }), LW / 2, 36, C.gold, 1, "center");
+        box(ctx, LW / 2 - 64, watchY, 128, 22, C.navy, C.cream);
+        if (N.api && N.api.markBox) N.api.markBox("watch", LW / 2 - 64, watchY, 128, 22);
+        drawText(ctx, t('play.spectating', { name: wn }), LW / 2, watchY + 3, C.cream, 1, "center");
+        drawText(ctx, t('unit.meters', { n: (w.watchM || 0) }), LW / 2, watchY + 12, C.gold, 1, "center");
       } else {
-        box(ctx, LW / 2 - 64, 24, 128, 13, C.navy, C.cream);
-        drawText(ctx, t('play.waiting'), LW / 2, 27, C.cream, 1, "center");
+        box(ctx, LW / 2 - 64, watchY, 128, 13, C.navy, C.cream);
+        drawText(ctx, t('play.waiting'), LW / 2, watchY + 3, C.cream, 1, "center");
       }
     }
   };
@@ -729,31 +964,35 @@ var NET: any = (function () {
   function drawRoom(api: any, x: number) {
     var ctx = api.ctx, R = N.room, host = N.isHost(), mine = N.mePlayer();
     var y0 = api.belowBand ? api.belowBand() : 20;
+    var inviteH = api.drawLobbyInvite?.(y0) || 0;
+    y0 += inviteH;
     box(ctx, x, y0, 152, 34, C.navy, C.gold);
     if (api.markBox) api.markBox("room", x, y0, 152, 34);
     drawText(ctx, t('lobby.room'), LW / 2, y0 + 4, C.cream, 1, "center");
     drawText(ctx, R.code, LW / 2, y0 + 14, C.gold, 2, "center");
-    drawText(ctx, t('lobby.share_code'), LW / 2, y0 + 38, "#9a8ab8", 1, "center");
+    if (R.instance && R.players.length < 4 && R.phase === "lobby") api.btn("net:friends", x + 18, y0 + 35, 116, 14, "#1a1430", t('social.invite_friend'), C.cream);
+    else drawText(ctx, t('lobby.share_code'), LW / 2, y0 + 38, "#9a8ab8", 1, "center");
     var sorted = R.players.slice().sort(function (a: any, b: any) { return a.slot - b.slot; });
     var row0 = y0 + 50;
-    /* 36px rows like the bot lobby: full 32 px portrait with 2 px padding, no crop. Evening table already scrolls. */
-    var slotH = 36, slotGap = 2, slotStep = slotH + slotGap;
+    /* The invite gets its own row. Compact the player slots while it is visible. */
+    var slotH = inviteH ? 30 : 36, slotGap = 2, slotStep = slotH + slotGap;
     for (var i = 0; i < 4; i++) {
       var y = row0 + i * slotStep, p = sorted[i];
       if (!p) {
         if (host) api.btn("net:addbot", x, y, 152, slotH, "#1a1430", t('lobby.add_bot'), C.cream);
-        else { box(ctx, x, y, 152, slotH, "#141030", "#3a3450"); drawText(ctx, t('lobby.empty'), LW / 2, y + 14, "#5a4c82", 1, "center"); }
+        else { box(ctx, x, y, 152, slotH, "#141030", "#3a3450"); drawText(ctx, t('lobby.empty'), LW / 2, y + Math.floor((slotH - 7) / 2), "#5a4c82", 1, "center"); }
         continue;
       }
       var isMe = p.pid === N.you;
       var rim = isMe ? C.gold : p.ready || p.bot ? C.mint : !p.on ? C.red : C.cream;
       box(ctx, x, y, 152, slotH, isMe ? "#2a2050" : C.navy, rim);
       if (api.markBox) api.markBox("slot" + i, x, y, 152, slotH);
-      drawPortrait(ctx, p.kind, x + 2, y + 2, 1);
+      if (inviteH) drawPortraitCrop(ctx, p.kind, x + 4, y + 2, 26);
+      else drawPortrait(ctx, p.kind, x + 2, y + 2, 1);
       var heroNm = (CHARS[p.kind] && CHARS[p.kind].name || "").toUpperCase();
       var slotLab = p.bot ? slotLabel(p.name || t('lobby.bot'), heroNm, host ? 84 : 104) : slotLabel(p.name, heroNm, host && !isMe ? 84 : 104);
-      drawText(ctx, slotLab, x + 40, y + 14, C.cream, 1, "left");
-      if (host && !isMe) api.btn("net:kick" + p.pid, x + 128, y + 10, 18, 15, "#1a1430", "X", C.cream);
+      drawText(ctx, slotLab, x + 40, y + Math.floor((slotH - 7) / 2), C.cream, 1, "left");
+      if (host && !isMe) api.btn("net:kick" + p.pid, x + 128, y + Math.floor((slotH - 15) / 2), 18, 15, "#1a1430", "X", C.cream);
     }
     var my = row0 + 4 * slotStep + 4;
     if (host) {
@@ -769,8 +1008,12 @@ var NET: any = (function () {
     if (host) {
       var others = R.players.filter(function (q: any) { return q.pid !== R.host && q.on && !q.bot; });
       var allReady = others.every(function (q: any) { return q.ready; });
-      var lab = R.players.length < 2 ? t('lobby.start_solo') : allReady ? t('lobby.start') : t('lobby.waiting_ready');
-      api.btn("net:start", x, by, 152, 26, allReady ? C.mint : "#3a3450", lab, INK, 1);
+      if (hasOpponent(R)) {
+        api.btn("net:start", x, by, 152, 26, allReady ? C.mint : "#3a3450", allReady ? t('lobby.start') : t('lobby.waiting_ready'), INK, 1);
+      } else {
+        box(ctx, x, by, 152, 26, "#3a3450", C.cream);
+        drawText(ctx, t('lobby.need_players'), LW / 2, by + 9, C.cream, 1, "center");
+      }
     } else {
       var rd = mine && mine.ready;
       api.btn("net:ready", x, by, 152, 26, rd ? C.mint : C.gold, rd ? t('lobby.ready') : t('lobby.set_ready'), INK, 1);
@@ -804,6 +1047,7 @@ var NET: any = (function () {
     w.watchP = list[cur];
   };
   N.tap = function (id: string, api: any) {
+    if (id === "net:friends") { api.friends(); return; }
     N.api = api;
     if (id === "net:menu") { api.setPhase("net"); N.open(api); return; }
     if (id === "net:back") { api.goMenu(); return; }
@@ -831,12 +1075,22 @@ var NET: any = (function () {
     if (id.indexOf("net:k") === 0) { if (N.code.length < 4) N.code += id.slice(5); N.err = ""; return; }
     if (id === "net:del") { N.code = N.code.slice(0, -1); return; }
     if (id === "net:ok") { if (N.code.length === 4) N.join(N.code); return; }
-    if (id === "net:ready") { var m = N.mePlayer(); send("ready", { ready: !(m && m.ready) }); return; }
+    if (id === "net:ready") {
+      var m = N.mePlayer();
+      if (m && m.ready) { N.roundBonuses = null; send("ready", { ready: false }); }
+      else api.chooseBonuses(t('lobby.set_ready'), function (bonuses: any) {
+        if (send("ready", { ready: true })) N.roundBonuses = bonuses;
+      });
+      return;
+    }
     if (id === "net:start") {
       /* The button already says ЖДЁМ ГОТОВНОСТИ; don't fire a start the server will refuse (its toast covered the lobby). */
       var R0 = N.room, notReady = R0 && R0.players.some(function (q: any) { return q.pid !== R0.host && q.on && !q.bot && !q.ready; });
-      if (notReady) return;
-      send("start", {}); return;
+      if (!hasOpponent(R0) || notReady) return;
+      api.chooseBonuses(t('lobby.start'), function (bonuses: any) {
+        if (hasOpponent(N.room) && send("start", {})) N.roundBonuses = bonuses;
+      });
+      return;
     }
     if (id === "net:mprev" || id === "net:mnext") {
       var om = api.openMaps(), li = Math.max(0, om.indexOf(N.room.map));
@@ -855,7 +1109,7 @@ var NET: any = (function () {
   N.tryResume = function (api: any) {
     N.api = api;
     if (!load("hoppak.net.token")) return;
-    N.st = "reconnecting"; N.reconUntil = now() + NET_GRACE_MS;
+    startReconnect();
     N.connect();
   };
   return N;

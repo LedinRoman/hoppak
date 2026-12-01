@@ -1182,10 +1182,38 @@ async function admin(base, body) {
     console.log('PASS 12: every stable row is within jump reach');
 
     const tele = await pg.evaluate(() => window.__hoppak.mageProbe());
-    assert.ok(tele.n > 0, 'teleport is interpolated');
-    assert.ok(Math.abs(tele.y1 - tele.tty) > 2, 'first tick is not a snap');
-    assert.ok(Math.abs(tele.y2 - tele.y0) > 0, 'mage moves during the blend');
-    console.log('PASS 13: mage teleport blends');
+    assert.ok(tele.n > 0, 'teleport has a cast animation');
+    assert.strictEqual(tele.y1, tele.y0, 'mage casts in place');
+    assert.strictEqual(tele.y2, tele.y0, 'mage stays at the origin mid-cast');
+    assert.ok(tele.rise >= 40 && tele.rise <= 50 && tele.landed && tele.alive, JSON.stringify(tele));
+    console.log('PASS 13: mage teleports 40–50 m to a platform after a short cast');
+
+    const occupied = await pg.evaluate(() => window.__hoppak.mageProbe('occupied'));
+    assert.deepStrictEqual([occupied.rise, occupied.landed, occupied.alive, occupied.charge, occupied.kills, occupied.padLife],
+      [45, true, true, 0, 1, 0]);
+    const empty = await pg.evaluate(() => window.__hoppak.mageProbe('empty'));
+    assert.deepStrictEqual([empty.rise, empty.landed, empty.alive, empty.charge, empty.kills, empty.padLife],
+      [45, true, true, 0, 0, 100]);
+    console.log('PASS 13b: mage clears an occupied platform or creates a temporary one');
+
+    const hookLoot = await pg.evaluate(() => {
+      const g = window.__hoppak;
+      g.setHero(1);
+      g.start('solo', 7, 'city');
+      const w = g.getWorld(), p = w.players[0];
+      w.platforms = [{ x: p.x - 12, y: -150, w: 36, type: 'normal' }];
+      w.monsters = [];
+      w.nextY = -900;
+      w.coins = [{ x: p.x + 3, y: -70 }];
+      w.items = [{ kind: 'bigcoin', x: p.x + 3, y: -90 }, { kind: 'shield', x: p.x + 3, y: -118 }];
+      g.ability();
+      g.simTicks(13);
+      const collectedInFlight = p.hookN > 0 && w.coins[0].taken && w.items.every(item => item.taken) && p.shieldT > 0;
+      g.forceResults();
+      return { collectedInFlight, coins: w.runCoins, treasures: w.bonusCoins, earned: w.earned };
+    });
+    assert.deepStrictEqual(hookLoot, { collectedInFlight: true, coins: 1, treasures: 25, earned: 26 });
+    console.log('PASS 13c: pirate collects coins, treasure and a shield in flight and is paid once');
 
     const flash = await pg.evaluate(() => {
       window.__hoppak.setHero(0);

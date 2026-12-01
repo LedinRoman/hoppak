@@ -31,10 +31,12 @@ def png_uri(path):
 
 core = Path("src/01_core.tsx").read_text(encoding="utf-8")
 header, core = core.split("\n", 1)
-catalog = {lang: json.loads(Path(f"i18n/{lang}.json").read_text(encoding="utf-8")) for lang in ("ru", "en")}
-parts = [header, "var GAME_I18N_BUILTIN = " + json.dumps(catalog, ensure_ascii=False) + ";",
-         Path("src/00_i18n.tsx").read_text(encoding="utf-8").replace(
-             "declare const GAME_I18N_BUILTIN: Record<GameLanguage, GameDictionary>;\n", ""), core]
+languages = json.loads(Path("i18n/locales.json").read_text(encoding="utf-8"))
+catalog = {lang: json.loads(Path(f"i18n/{lang}.json").read_text(encoding="utf-8")) for lang in languages}
+localization = Path("src/00_i18n.tsx").read_text(encoding="utf-8")
+parts = [header, "var GAME_I18N_LANGUAGES = " + json.dumps(languages, ensure_ascii=False) + ";",
+         "var GAME_I18N_BUILTIN = " + json.dumps(catalog, ensure_ascii=False) + ";",
+         "\n".join(line for line in localization.splitlines() if not line.startswith("declare const GAME_I18N_")), core]
 art_dir = Path("art64")
 hero_ids = ("pilot", "pirate", "ninja", "robot", "mage", "knight")
 heroes = {name: png_uri(art_dir / "heroes" / f"{name}.png") for name in hero_ids}
@@ -44,6 +46,9 @@ if hero_slot not in art:
     raise ValueError("Missing hero atlas slot in src/01b_art64.tsx")
 parts.append(art.replace(hero_slot, '"hero":' + json.dumps(heroes, separators=(",", ":")), 1))
 parts.append("FX64.iceTrail = { src: " + json.dumps(png_uri(art_dir / "ice-trail.png")) + " };")
+parts.append("FX64.secondLife = { src: " + json.dumps(png_uri(art_dir / "second-life.png")) + " };")
+parts.append("FX64.startBoost = { src: " + json.dumps(png_uri(art_dir / "start-boost.png")) + " };")
+parts.append("FX64.coolant = { src: " + json.dumps(png_uri(art_dir / "coolant.png")) + " };")
 parts.extend(Path(f"src/{name}.tsx").read_text(encoding="utf-8")
              for name in ("01c_draw64", "01d_hudfont", "01e_ency_text", "02_world", "03_draw"))
 volcano_frames = {
@@ -75,7 +80,7 @@ space = {
     for kind, (fw, fh, ox, oy) in space_frames.items()
 }
 parts.append("Object.assign(MOB_SPRITES, " + json.dumps(space, separators=(",", ":")) + ");")
-parts.extend(Path(f"src/{name}.tsx").read_text(encoding="utf-8") for name in ("net", "profile", "04_shell"))
+parts.extend(Path(f"src/{name}.tsx").read_text(encoding="utf-8") for name in ("net", "profile", "04_tutorial", "04_feedback", "04_accessibility", "04_shell"))
 Path("hoppak.page.tsx").write_text("\n".join(parts), encoding="utf-8")
 I18N
 python3 - << 'PY'
@@ -180,6 +185,8 @@ PY
   if [ -d ui/map_thumbs ]; then cp -R ui/map_thumbs/. site/ui/map_thumbs/; fi
   if [ -d ui/map_detail ]; then cp -R ui/map_detail/. site/ui/map_detail/; fi
   if [ -d ui/ency ]; then cp -R ui/ency/. site/ui/ency/; fi
+  mkdir -p site/ui/fonts
+  cp -R ui/fonts/. site/ui/fonts/
   node --check site/hoppak.js && echo "site js ok $(wc -c < site/hoppak.js) bytes"
   # confirm the origin string is baked in
   grep -o "${SITE_ORIGIN}" site/hoppak.js | head -1 | sed "s/^/baked: /"
