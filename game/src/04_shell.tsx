@@ -41,7 +41,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var simHold = false; /* test hook: sim frozen (no overlay), stepped with simTicks */
   var acc = 0, uiAcc = 0, UI_STEP = 1 / 60, lastT = -1, raf = 0, running = true, driving = false, ui = 0;
   var androidCanvas = false, androidDprLimit = 2, androidLateFrames = 0;
-  var androidSoloScale = 2, androidSoloLateFrames = 0;
+  const androidSoloScaleKey = "hoppak_android_solo_scale";
+  const deviceMemory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  const startWithNativePixels = storageGet(androidSoloScaleKey) === "1" ||
+    (deviceMemory != null && deviceMemory > 0 && deviceMemory <= 4) || /\bRedmi 10C\b/i.test(navigator.userAgent);
+  var androidSoloScale = startWithNativePixels ? 1 : 2, androidSoloLateFrames = 0;
   var hits: CanvasHit[] = [];
   const canvasControls = createCanvasControls(canvas, (id, value) => {
     audioUnlock();
@@ -5291,8 +5295,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         // Alternating on-time and late frames still count as sustained jank.
         androidSoloLateFrames = clamp(androidSoloLateFrames + (frameMs > 25 ? 2 : -1), 0, 20);
         if (androidSoloLateFrames === 20) {
-          // Keep the 1x render scale for this session. CSS layout and game ticks stay the same.
+          // Start future solo runs at the same scale, including after reloading the Mini App.
           androidSoloScale = 1;
+          storageSet(androidSoloScaleKey, "1");
           resize();
         }
       }
