@@ -31,6 +31,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var lobbyMap = save.bg;
   var flash = "", flashT = 0, flashPh = "";
   var tiltOn = false, tiltPending = false, tiltAx = 0;
+  var fpsOn = storageGet("hoppak_show_fps") === "on";
+  var fpsSince = -1, fpsFrames = 0, fpsLabel = "-- FPS";
+  var fpsX = 0, fpsY = 0;
   var autoPlay = false;
   var held: any = { left: false, right: false, kl: false, kr: false };
   var pointers: any = {};
@@ -467,6 +470,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     lastFill = fieldLocked && phase === "play" && !isWide;
     netLW = netFixedLW();
     LW = lw; LH = lh; SCALE = cssScale;
+    if (fpsOn && phase === "play") {
+      fpsX = edgePad("left");
+      fpsY = Math.round(viewBottom() - edgePad("bottom") - 13);
+    }
     canvas.style.width = cssWpx + "px";
     canvas.style.height = cssHpx + "px";
     canvas.style.imageRendering = "pixelated";
@@ -1009,6 +1016,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (sessionNote) return;
     cancelPendingStartingBonuses(world);
     androidSoloLateFrames = 0;
+    resetFps();
     /* Menus may be taller than 346 on tall phones; the field is always FIELD_W×346 before the world exists. */
     phase = "play"; fieldLocked = false; resize();
     var s = seed != null ? seed : ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
@@ -1375,6 +1383,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     if (id === "prof:card") return;
     if (id === "set") { showSet = !showSet; showProf = false; return; }
+    if (id === "set:fps" && phase === "menu" && showSet) {
+      fpsOn = !fpsOn;
+      storageSet("hoppak_show_fps", fpsOn ? "on" : "off");
+      return;
+    }
     if (id === "tilt" && phase === "menu" && showSet) {
       if (tiltOn) {
         tiltOn = false;
@@ -3020,12 +3033,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       screenLay = [];
       dimView(ctx, "rgba(8,6,20,0.62)");
       var py0 = contentTop();
-      box(ctx, x, py0, 152, 262, C.navy, C.cream);
-      markBox("settings", x, py0, 152, 262);
+      box(ctx, x, py0, 152, 270, C.navy, C.cream);
+      markBox("settings", x, py0, 152, 270);
       drawText(ctx, t('settings.title'), LW / 2, py0 + 6, TYPECOL.accent, TYPE.M, "center");
       volRow("vol", x + 8, py0 + 20, 136, t('settings.volume'), masterVol, audioOn);
       btn("vib", x + 8, py0 + 46, 136, 20, vibOn ? C.mint : "#1a1430", t('settings.vibration', { state: vibOn ? t('common.on') : t('common.off') }), vibOn ? TYPECOL.ink : TYPECOL.primary);
-      var languageY = py0 + 70;
+      var languageY = py0 + 68;
       languagePickerBounds = { x: x + 8, y: languageY, w: 136, h: 20 };
       var languageLabel = t('settings.language', { mode: gameLanguageLabel() });
       btn("set:language", x + 8, languageY, 136, 20, C.navy, "", undefined, undefined, languageOpen ? C.gold : C.cream, languageLabel);
@@ -3033,18 +3046,20 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       rect(ctx, x + 132, languageY + 8, 5, 1, TYPECOL.primary);
       rect(ctx, x + 133, languageY + 9, 3, 1, TYPECOL.primary);
       rect(ctx, x + 134, languageY + 10, 1, 1, TYPECOL.primary);
-      btn("tilt", x + 8, py0 + 94, 136, 20, tiltOn ? C.mint : "#1a1430",
+      btn("tilt", x + 8, py0 + 90, 136, 20, tiltOn ? C.mint : "#1a1430",
         t('settings.tilt', { state: tiltOn ? t('common.on') : t('common.off') }), tiltOn ? TYPECOL.ink : TYPECOL.primary);
-      drawText(ctx, t('settings.ability_gesture'), x + 8, py0 + 118, TYPECOL.primary, TYPE.M, "left");
+      btn("set:fps", x + 8, py0 + 112, 136, 20, fpsOn ? C.mint : "#1a1430",
+        "FPS: " + t(fpsOn ? 'common.on' : 'common.off'), fpsOn ? TYPECOL.ink : TYPECOL.primary);
+      drawText(ctx, t('settings.ability_gesture'), x + 8, py0 + 136, TYPECOL.primary, TYPE.M, "left");
       var swipeOn = save.abilityGesture === "swipe";
-      btn("set:gesture:swipe", x + 8, py0 + 130, 67, 20, swipeOn ? C.mint : C.navy, t('settings.swipe_up'), swipeOn ? TYPECOL.ink : TYPECOL.primary);
-      btn("set:gesture:doubleTap", x + 77, py0 + 130, 67, 20, swipeOn ? C.navy : C.navy, t('settings.double_tap'), swipeOn ? TYPECOL.primary : TYPECOL.ink);
-      btn("set:prof", x + 8, py0 + 154, 136, 20, "#1a1430", t('profile.title'), TYPECOL.primary);
-      btn("tutorial:open", x + 8, py0 + 178, 136, 20, C.navy, t('settings.tutorial'));
-      var optionY = py0 + 202;
+      btn("set:gesture:swipe", x + 8, py0 + 147, 67, 20, swipeOn ? C.mint : C.navy, t('settings.swipe_up'), swipeOn ? TYPECOL.ink : TYPECOL.primary);
+      btn("set:gesture:doubleTap", x + 77, py0 + 147, 67, 20, swipeOn ? C.navy : C.mint, t('settings.double_tap'), swipeOn ? TYPECOL.primary : TYPECOL.ink);
+      btn("set:prof", x + 8, py0 + 169, 136, 20, "#1a1430", t('profile.title'), TYPECOL.primary);
+      btn("tutorial:open", x + 8, py0 + 191, 136, 20, C.navy, t('settings.tutorial'));
+      var optionY = py0 + 213;
       btn("set:feedback", x + 8, optionY, 136, 20, C.navy, t('feedback.title'));
-      btn("set", x + 26, optionY + 24, 100, 16, C.navy, t('common.close'));
-      uiText(ctx, buildVersionText(), LW / 2, optionY + 44, TYPECOL.muted, "M", "center");
+      btn("set", x + 26, optionY + 22, 100, 16, C.navy, t('common.close'));
+      uiText(ctx, buildVersionText(), LW / 2, optionY + 41, TYPECOL.muted, "M", "center");
     }
     drawFlash();
   }
@@ -5166,6 +5181,33 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     canvasControls.sync(section, label, modal, active, pScale, pScaleY, FIELD_OX, FIELD_OY);
   }
 
+  function resetFps() {
+    fpsSince = -1;
+    fpsFrames = 0;
+    fpsLabel = "-- FPS";
+  }
+  function drawFps(now: number) {
+    if (fpsSince < 0) fpsSince = now;
+    else {
+      fpsFrames++;
+      const elapsed = now - fpsSince;
+      // Use elapsed animation time so physics steps and clamped frame gaps do not skew the reading.
+      if (elapsed >= 1000) {
+        fpsLabel = Math.round(fpsFrames * 1000 / elapsed) + " FPS";
+        fpsSince = now;
+        fpsFrames = 0;
+      }
+    }
+    ctx.save();
+    rect(ctx, fpsX, fpsY, 44, 13, "rgba(12,10,26,0.82)");
+    ctx.fillStyle = TYPECOL.primary;
+    ctx.font = "bold 9px monospace";
+    ctx.direction = "ltr";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(fpsLabel, fpsX + 22, fpsY + 6.5);
+    ctx.restore();
+  }
   function frame(now: number) {
     if (!running) return;
     if (lastT < 0) lastT = now;
@@ -5274,6 +5316,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       hits = [];
     }
     drawLanguagePicker();
+    if (fpsOn) {
+      if (phase === "play" && world?.phase === "play" && !paused && !sessionNote && !document.hidden && !driving) drawFps(now);
+      else if (fpsSince >= 0) resetFps();
+    }
     syncCanvasControls();
     if (PHONE_INT && FIELD_OY > 0 && !(phase === "league" && currentLeagueTheme())) {
       var lb = mixHex(skyAt(menuMap(), 0)[0], INK, LETTERBOX_MIX);
@@ -5400,6 +5446,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     lastAbilityTap = null;
     tiltAx = 0;
     androidSoloLateFrames = 0;
+    if (fpsOn) resetFps();
     if (!document.hidden && audioUnlocked) {
       ensureCtx();
       if (audioOn && masterVol > 0) {
