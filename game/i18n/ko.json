@@ -292,6 +292,8 @@
   "settings.language": "언어: {mode}",
   "settings.ru": "RU",
   "settings.swipe_up": "위로 밀기",
+  "settings.tilt": "기울기 조작: {state}",
+  "settings.tilt_unavailable": "기울기 조작을 사용할 수 없어요",
   "settings.title": "설정",
   "settings.vibration": "진동: {state}",
   "settings.volume": "음량",

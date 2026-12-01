@@ -295,6 +295,8 @@
   "settings.language": "LANGUAGE: {mode}",
   "settings.ru": "RU",
   "settings.swipe_up": "SWIPE UP",
+  "settings.tilt": "TILT: {state}",
+  "settings.tilt_unavailable": "TILT UNAVAILABLE",
   "settings.title": "SETTINGS",
   "settings.vibration": "VIBRATE: {state}",
   "settings.volume": "VOLUME",

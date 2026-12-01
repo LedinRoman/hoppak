@@ -294,6 +294,8 @@
   "settings.language": "Lingua: {mode}",
   "settings.ru": "RU",
   "settings.swipe_up": "Scorri in su",
+  "settings.tilt": "Controllo con inclinazione: {state}",
+  "settings.tilt_unavailable": "Controllo con inclinazione non disponibile",
   "settings.title": "Impostazioni",
   "settings.vibration": "Vibrazione: {state}",
   "settings.volume": "Volume",

@@ -293,6 +293,8 @@
   "settings.language": "Γλώσσα: {mode}",
   "settings.ru": "RU",
   "settings.swipe_up": "Σύρε προς τα πάνω",
+  "settings.tilt": "Έλεγχος με κλίση: {state}",
+  "settings.tilt_unavailable": "Ο έλεγχος με κλίση δεν είναι διαθέσιμος",
   "settings.title": "Ρυθμίσεις",
   "settings.vibration": "Δόνηση: {state}",
   "settings.volume": "Ένταση",

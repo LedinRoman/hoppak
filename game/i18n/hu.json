@@ -293,6 +293,8 @@
   "settings.language": "Nyelv: {mode}",
   "settings.ru": "RU",
   "settings.swipe_up": "Húzd felfelé",
+  "settings.tilt": "Döntéses irányítás: {state}",
+  "settings.tilt_unavailable": "A döntéses irányítás nem elérhető",
   "settings.title": "Beállítások",
   "settings.vibration": "Rezgés: {state}",
   "settings.volume": "Hangerő",

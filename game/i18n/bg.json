@@ -293,6 +293,8 @@
   "settings.language": "Език: {mode}",
   "settings.ru": "RU",
   "settings.swipe_up": "Плъзни нагоре",
+  "settings.tilt": "Управление с наклон: {state}",
+  "settings.tilt_unavailable": "Управлението с наклон не е налично",
   "settings.title": "Настройки",
   "settings.vibration": "Вибрация: {state}",
   "settings.volume": "Сила на звука",
