@@ -445,12 +445,13 @@ function spawnMob(w: any, row: any[], y: number, gap: number, m: number, d: numb
       var dmin = 1e9;
       for (var i = 0; i < row.length; i++) {
         if (!isPerm(row[i].type)) continue;
-        var dd = Math.abs(cx + 7 - (row[i].x + row[i].w / 2));
+        var dd = Math.abs(cx + (w.pullFields ? M2.w / 2 : 7) - (row[i].x + row[i].w / 2));
         dd = Math.min(dd, LW - dd);
         if (dd < dmin) dmin = dd;
       }
       if (dmin > bestD) { bestD = dmin; best = cx; }
     }
+    if (w.pullFields && bestD < pullRadius(kind) + PW / 2) return false;
     mx = best;
   }
   var sp = lerp(0.4, 0.95, d) * (0.8 + r() * 0.4);
@@ -684,13 +685,14 @@ function stampRunMode(w: any) {
   w.runMode = classifyRunMode(w.players);
 }
 function createWorld(seed: number, mode: string, humanKind: number, humanLook: any, mapId?: string, generation = WORLD_GEN, online = false) {
+  const modernWorld = generation === WORLD_GEN || generation === RESPAWN_WORLD_GEN;
   var w: any = {
     seed: seed >>> 0, rng: mulberry32(seed >>> 0), coinRng: mulberry32(seed ^ 0x8428ac37), mode: mode, map: mapInfo(mapId || "city").id,
     platforms: [], monsters: [], bullets: [], coins: [], items: [], particles: [], abilityShots: [],
     nextY: -24, rowN: 1, platSeq: 0, coinSeq: 0, itemSeq: 0, netBreaks: {}, lastKind: "", lastMobRow: {}, lastWindY: null, cameraY: -LH + 70, tick: 0, shake: 0,
     reachFrom: [{ x: 8, w: LW - 16 }], reachGap: 24,
-    modernWorld: generation === WORLD_GEN, balancedCourse: generation === WORLD_GEN || generation === BALANCED_WORLD_GEN,
-    netObjects: online && generation === WORLD_GEN ? new Map<string, NetWorldObject>() : null,
+    modernWorld, balancedCourse: modernWorld || generation === BALANCED_WORLD_GEN, pullFields: generation === WORLD_GEN,
+    netObjects: online && modernWorld ? new Map<string, NetWorldObject>() : null,
     phase: "play", players: [], finishWait: 0, activeTicks: 0, runCoins: 0, bonusCoins: 0, paid: false, freezeMobT: 0, toast: "", toastT: 0, nextBonusM: 0, fallWarn: 0, liftWarn: 0, warnSfxT: 0
   };
   w.nextBonusM = randInt(w.rng, 160, 240);
@@ -920,6 +922,8 @@ function revivePlayer(w: any, p: any) {
   p.vy = JUMP_V;
   p.iceT = p.gravT = p.freezeT = p.teleN = p.hookN = p.dashT = p.poundT = p.ramFx = p.hookFx = p.teleFx = p.abFx = 0;
   p.hookPl = p.hookMob = p.grabMob = null;
+  p.whirlReleaseUntil = 0;
+  p.pullShrink = 0;
   p.invT = 75;
   p.squash = 6;
   p.stallT = 0;
@@ -1311,7 +1315,7 @@ function mageLandingThreats(w: any, pl: any) {
     var mo = w.monsters[i];
     if (!mo.alive || mo.b === "wind" || (mo.b === "comet" && mo.st === "wait")) continue;
     if (mo.b === "pull" || mo.b === "heat") {
-      var r = mo.b === "heat" ? 24 : mo.kind === "hole" ? mo.w / 2 * HOLE_PULL_RANGE_MUL : WHIRL_RANGE;
+      var r = mo.b === "heat" ? 24 : w.pullFields ? pullRadius(mo.kind) : mo.kind === "hole" ? mo.w / 2 * HOLE_PULL_RANGE_MUL : WHIRL_RANGE;
       var cx = mo.x + mo.w / 2, cy = mo.y + mo.h / 2;
       if (overlapsMobBox(left, top, width, height, [cx - r, cy - r, r * 2, r * 2], 0)) {
         if (mo.b === "pull") pulls++;
@@ -1544,6 +1548,45 @@ function heatRingHits(mo: any, x: number, y: number, w: number, h: number) {
   var fx = dx + w / 2, fy = dy + h / 2;
   return nx * nx + ny * ny <= r * r && fx * fx + fy * fy >= (r - HEAT_RING_WIDTH) ** 2;
 }
+function pullRadius(kind: string) { return kind === "hole" ? HOLE_FIELD_RADIUS : WHIRL_FIELD_RADIUS; }
+
+function applyPullField(w: any, p: any, mob: any, dir: number) {
+  if (invuln(p)) return;
+  const isHole = mob.kind === "hole";
+  if (!isHole && w.tick < p.whirlReleaseUntil) return;
+  const dx = wrapDx(mob.x + mob.w / 2 - (p.x + PW / 2));
+  const dy = mob.y + mob.h / 2 - (p.y + PH / 2);
+  const distance = Math.hypot(dx, dy), radius = pullRadius(mob.kind);
+  if (distance >= radius) return;
+  if (distance < (isHole ? HOLE_KILL_RADIUS : WHIRL_CORE)) {
+    if (isHole) {
+      if (p.shieldT <= 0) { p.x += dx; p.y += dy; }
+      hurt(w, p, "hole", mob);
+    } else {
+      if (p.bubbleLiftT > 0) popBubbleLift(w, p);
+      const exit = dir || Math.sign(p.vx) || p.face || 1;
+      p.vx = exit * MAX_VX * 1.18;
+      p.vy = Math.max(p.vy, 3.8);
+      p.whirlReleaseUntil = w.tick + WHIRL_RELEASE_TICKS;
+      if (p.id === 0) spawnParts(w, p.x + PW / 2, p.y + PH / 2, 8, "#9ef6ff", 1.9, .06, 1);
+    }
+    return;
+  }
+  const inward = 1 - distance / radius;
+  const strength = inward * (0.28 + 0.72 * inward);
+  const nx = dx / distance, ny = dy / distance;
+  if (isHole) {
+    p.vx += nx * .72 * strength;
+    p.vy += ny * .64 * strength;
+    p.pullShrink = Math.max(p.pullShrink, .55 * clamp((15 - distance) / (15 - HOLE_KILL_RADIUS), 0, 1));
+  } else {
+    /* A clockwise tangent curls the jump, while the downward current pushes it out underneath. */
+    p.vx += (nx * .26 + ny * .49) * strength;
+    p.vy += (ny * .28 - nx * .44 + .26) * strength;
+  }
+  p.vx = clamp(p.vx, -MAX_VX * 1.3, MAX_VX * 1.3);
+}
+
 function tickWorld(w: any, inputs: any) {
   if (w.secondLifePending || w.startBonusesPending || w.startBonusesRetry) return;
   w.tick++;
@@ -1708,6 +1751,7 @@ function tickWorld(w: any, inputs: any) {
     var p = w.players[pi];
     if (p.remote) continue; /* net: remote heroes are placed by NET.frame */
     if (!p.alive) { if (p.y < p.camY + LH + 60) { p.vy = Math.min(p.vy + GRAVITY, 5); p.y += p.vy; } continue; }
+    p.pullShrink = 0;
     if (p.startBoostFlight) { stepStartBoost(w, p); continue; }
     if (p.id === 0 && w.tick < w.secondLifeLaunch) continue;
     p.prevY = p.y;
@@ -1825,6 +1869,11 @@ function tickWorld(w: any, inputs: any) {
         continue;
       }
       if (h.b !== "pull" || p.rocketT > 0 || mobFrozen) continue;
+      if (w.pullFields) {
+        applyPullField(w, p, h, dir);
+        if (!p.alive) break;
+        continue;
+      }
       var isHole = h.kind === "hole";
       var crx = (h.w || (isHole ? HOLE_W : 14)) / 2, cry = (h.h || (isHole ? HOLE_H : 14)) / 2;
       var hx = wrapDx(h.x + crx - (p.x + PW / 2)), hy = h.y + cry - (p.y + PH / 2);

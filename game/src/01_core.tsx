@@ -65,10 +65,7 @@ var NINJA_WALL_KICK_MUL = 1.15;
 var WIND_HALF_H = 48;
 var WIND_MIN_GAP = 600;
 var WIND_PUSH = 0.1275;
-/* Black hole (city + space). Visual +15% and hitbox ~+20% vs the previous
-   14×14 / scale 0.5. Pull is an extra local acceleration only — ACCEL, GRAVITY
-   and springs stay as they are. Cap is below ACCEL (0.16) so a held direction
-   always wins. Whirl keeps the old 14×14 / range 36 / accel 0.11 numbers. */
+/* Keep the old pull constants for rooms created by earlier clients. */
 var HOLE_W = 17;
 var HOLE_H = 17;
 var HOLE_SPRITE_SCALE = 0.575;
@@ -79,6 +76,9 @@ var HOLE_KILL_RADIUS = 7.2;
 var HOLE_PULL_ACCEL = 0.10;
 var HOLE_PULL_ACCEL_CAP = 0.10;
 var HOLE_PULL_VY = 0.6;
+var HOLE_FIELD_RADIUS = 32;
+var WHIRL_FIELD_RADIUS = 39;
+var WHIRL_RELEASE_TICKS = 22;
 var ICE_BOOST_T = 32;
 var ICE_ACCEL_MUL = 1.25;
 var ICE_SPEED_MUL = 1.15;
@@ -87,7 +87,8 @@ var ROW_SEP = 28; /* min vertical distance between platform rows */
 var GAP_CAP = Math.floor(JUMP_H - 6); /* hard max gap, ~75 px: still one-jump reachable */
 var X_SEP = 10; /* min horizontal gap between platforms of one row */
 var BALANCED_WORLD_GEN = "1.0.5";
-var WORLD_GEN = "1.0.6";
+var RESPAWN_WORLD_GEN = "1.0.6";
+var WORLD_GEN = "1.0.7";
 var INK = "#0c0818";
 
 var C: any = {

@@ -876,6 +876,44 @@ function drawWhirlpoolCurrent(ctx: Ctx, x: number, y: number, tick: number) {
   }
   ctx.restore();
 }
+function drawPullCurrent(ctx: Ctx, mob: any, cam: number) {
+  const radius = pullRadius(mob.kind), hole = mob.kind === "hole";
+  const x = mob.x + mob.w / 2, y = mob.y + mob.h / 2 - cam;
+  if (y + radius < viewY0() || y - radius > viewY1()) return;
+  const tick = mob.t;
+  const color = hole ? "#c799ff" : "#7fffec", bright = hole ? "#f5d6ff" : "#d9ffff";
+  ctx.save();
+  ctx.strokeStyle = ctx.fillStyle = color;
+  ctx.lineWidth = 0.7;
+  const opacity = ctx.globalAlpha;
+  for (const shift of [-LW, 0, LW]) {
+    const cx = x + shift;
+    if (cx + radius < 0 || cx - radius > LW) continue;
+    ctx.globalAlpha = opacity * 0.10;
+    ctx.beginPath();
+    ctx.arc(cx, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = opacity * 0.45;
+    ctx.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const angle = i * Math.PI / 8;
+      ctx.moveTo(cx + Math.cos(angle) * radius, y + Math.sin(angle) * radius);
+      ctx.arc(cx, y, radius, angle, angle + 0.12);
+    }
+    ctx.stroke();
+  }
+  for (let arm = 0; arm < 4; arm++) {
+    for (let i = 0; i < 7; i++) {
+      const travel = ((tick + i * 7 + arm * 12) % 49) / 49;
+      const angle = arm * Math.PI / 2 + tick * (hole ? 0.025 : 0.07) + travel * (hole ? 0.45 : 1.8);
+      const distance = lerp(radius - 1, hole ? 8 : 6, travel);
+      ctx.globalAlpha = opacity * (0.25 + 0.57 * travel);
+      const size = i % 3 === 0 ? 2 : 1;
+      rect(ctx, mod(Math.round(x + Math.cos(angle) * distance), LW), Math.round(y + Math.sin(angle) * distance), size, size, i % 2 ? color : bright);
+    }
+  }
+  ctx.restore();
+}
 function visibleWind(monsters: any[], cam: number, player: any) {
   var top = cam + viewY0(), bottom = cam + viewY1();
   var focus = player && player.alive ? clamp(player.y + PH / 2, top, bottom) : (top + bottom) / 2;
@@ -899,7 +937,7 @@ function mobInView(mob: any, top: number, bottom: number) {
   }
   return y < bottom && y + h > top;
 }
-function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean) {
+function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean, pullFields?: boolean) {
   var map = mapInfo(mapId || "city").id;
   var pal = MOBPAL[m.kind] || MOBPAL.blob;
   if (m.kind === "bob" && map === "aqua") pal = ["#ff6ec8", "#b83088", "#ffc8ec"];
@@ -936,7 +974,7 @@ function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean
   }
   var k: number, b = m.b, lk = m.vx > 0 ? 1 : 0, wb = Math.floor(t / 12) % 2;
   if (b === "heat" && m.st === "attack" && !frozen) drawHeatRing(ctx, m, x, y);
-  if (m.kind === "whirl" && MOB_SPRITES.whirl && !frozen) drawWhirlpoolCurrent(ctx, x + m.w / 2, y + m.h / 2, t);
+  if (m.kind === "whirl" && MOB_SPRITES.whirl && !frozen && !pullFields) drawWhirlpoolCurrent(ctx, x + m.w / 2, y + m.h / 2, t);
   if (b === "comet" && m.st === "warn" && !frozen) {
     ctx.save();
     ctx.globalAlpha *= 0.22 + (1 - m.cT / COMET_WARN_TICKS) * 0.32;

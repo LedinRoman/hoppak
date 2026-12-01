@@ -3,7 +3,7 @@ import { randomBytes, randomInt } from 'crypto';
 import type { WebSocket } from 'ws';
 import {
   STALE_MS, HERO_COUNT, MAPS, MAX_PLAYERS, NET_LW, Phase, PlayerInfo, RECONNECT_GRACE_MS, ROOM_IDLE_MS, SNAP_HZ, START_DELAY_MS, BREAK_RESTORE_MS,
-  MOB_RESTORE_MS, PICKUP_RESTORE_MS, POSE_LIMITS, WORLD_GEN,
+  MOB_RESTORE_MS, PICKUP_RESTORE_MS, POSE_LIMITS, RESPAWN_WORLD_GEN, WORLD_GEN,
 } from './protocol';
 import { setAccountKick } from './session-kick';
 import { RANKED_CUT_MS, RANKED_DURATION_MS, RANKED_SEATS, RANKED_START_DELAY_MS, type RankedFinishEntry } from './ranked-rules';
@@ -331,7 +331,7 @@ export class RoomsService implements OnModuleDestroy {
     r.phase = 'play';
     r.round++;
     r.seed = randomInt(1, 0x7fffffff);
-    if (r.gen === WORLD_GEN) r.depleted = new Map();
+    if (r.gen === WORLD_GEN || r.gen === RESPAWN_WORLD_GEN) r.depleted = new Map();
     for (const q of r.players) { q.dead = !!q.offSince; q.m = 0; q.st = null; q.fx = undefined; q.stDirty = false; q.suspicious = 0; }
     if (r.ranked) {
       if (r.players.some(p => p.bot)) {

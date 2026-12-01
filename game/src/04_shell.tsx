@@ -4257,9 +4257,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         var mo = w.monsters[i];
         if (mo.b === "wind" && mo !== wind) continue;
         if (mo.deathFxAt) mo = { ...mo, alive: true };
+        if (w.pullFields && mo.b === "pull" && mo.alive && !(w.freezeMobT > 0)) drawPullCurrent(ctx, mo, cam);
         var mw = (MOBS[mo.kind] && MOBS[mo.kind].w) || 12;
         withWrapX(mo.x, mw, function (xx: number) {
-          var ox = mo.x; mo.x = xx; drawMob(ctx, mo, cam, w.map, w.freezeMobT > 0); mo.x = ox;
+          var ox = mo.x; mo.x = xx; drawMob(ctx, mo, cam, w.map, w.freezeMobT > 0, w.pullFields); mo.x = ox;
         });
       }
     }, w.map);
@@ -4306,7 +4307,15 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         drawFxBack(p, sy, cam, pose, faceDraw, w.tick);
         ctx.save();
         ctx.globalAlpha = p.id !== 0 ? remoteAlpha() : 1; /* own hero always opaque */
-        drawJumper(ctx, p.x, sy, p.look, faceDraw, pose, blink, p.alive, 1, "play", false, p.freezeT);
+        if (!(w.pullFields && !p.alive && p.why === "hole")) {
+          if (p.pullShrink > 0) {
+            const x = p.x + PW / 2, y = sy + PH / 2;
+            ctx.translate(x, y);
+            ctx.scale(1 - p.pullShrink, 1 - p.pullShrink);
+            ctx.translate(-x, -y);
+          }
+          drawJumper(ctx, p.x, sy, p.look, faceDraw, pose, blink, p.alive, 1, "play", false, p.freezeT);
+        }
         ctx.restore();
         if (p.id === 0) drawReadyPip(p, sy);
         drawFxFront(p, sy, w.tick);

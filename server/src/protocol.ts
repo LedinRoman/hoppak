@@ -45,7 +45,8 @@
  * A bot does not open a socket, so the generation check on join is unchanged.
  */
 export const PROTOCOL_VERSION = 1;
-export const WORLD_GEN = '1.0.6';
+export const WORLD_GEN = '1.0.7';
+export const RESPAWN_WORLD_GEN = '1.0.6';
 export const BALANCED_WORLD_GEN = '1.0.5';
 export const LEGACY_RANKED_GEN = '1.0.4';
 /** Shared online break platforms come back after this many milliseconds. */
