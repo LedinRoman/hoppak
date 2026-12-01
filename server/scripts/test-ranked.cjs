@@ -214,8 +214,12 @@ function socket(account) {
   const botIds = botSeats.map(p => p.rankedBotId);
   const botScores = () => pool.query('SELECT id, rating FROM ranked_bot WHERE id = ANY($1::int[]) ORDER BY id', [botIds]).then(r => r.rows);
   const scoresBefore = await botScores();
+  active.ranked.sim = undefined;
+  for (const p of active.players) p.m = p.accountId ? 540 : 413 + p.pid;
   rooms.stepRanked(active, active.ranked.endsAt);
   const mixedResult = await pair[0].wait('results');
+  assert.deepEqual(mixedResult.ranking.map(row => row.place), [1, 1, 3, 4], 'equal metres share a place');
+  assert.deepEqual(mixedResult.ranking.slice(0, 2).map(row => row.points), [25, 25]);
   const howBotsFinished = botSeats.map(p => ({ id: p.rankedBotId, place: mixedResult.ranking.find(row => row.pid === p.pid).place }));
   const scoresAfter = await botScores();
   assert.deepEqual(scoresAfter, scoresBefore.map(bot => ({ ...bot, rating: bot.rating + rankedPoints(0, howBotsFinished.find(row => row.id === bot.id).place) })));

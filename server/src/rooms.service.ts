@@ -77,10 +77,6 @@ export interface Room {
   };
 }
 
-function compareRankedHeight(a: Player, b: Player) {
-  return b.m - a.m || (b.st?.[6] || 0) - (a.st?.[6] || 0) || a.pid - b.pid;
-}
-
 export class RoomError extends Error {
   constructor(public code: string, msg: string) { super(msg); }
 }
@@ -565,23 +561,27 @@ export class RoomsService implements OnModuleDestroy {
         for (const event of ranked.sim.takeWorldEvents()) this.shareWorldObject(r, event);
       }
     }
-    const alive = r.players.filter(p => !p.dead).sort(compareRankedHeight);
+    const alive = r.players.filter(p => !p.dead).sort((a, b) => b.m - a.m || (b.st?.[6] || 0) - (a.st?.[6] || 0) || a.pid - b.pid);
     while (alive.length > 1 && now >= ranked.cutAt && now < ranked.endsAt) {
       const cut = (ranked.cutAt - r.startAt) / RANKED_CUT_MS - 1;
       if (alive.length > RANKED_SEATS - cut) this.rankedDeath(r, alive.pop()!, 'ranked_cut');
       ranked.cutAt += RANKED_CUT_MS;
     }
     if (alive.length > 1 && now < ranked.endsAt) return;
-    const ordered = r.players.slice().sort(compareRankedHeight);
-    const ranking = ordered.map((p, i) => ({ pid: p.pid, name: p.name, kind: p.kind, m: p.m, place: i + 1 }));
+    const ordered = r.players.slice().sort((a, b) => b.m - a.m);
+    let place = 1;
+    const ranking = ordered.map((p, i) => {
+      if (i > 0 && p.m < ordered[i - 1].m) place = i + 1;
+      return { pid: p.pid, name: p.name, kind: p.kind, m: p.m, place };
+    });
     r.phase = 'results';
     r.touched = now;
     this.stopTimers(r);
     const humans = ordered.flatMap((p, i) => p.accountId ? [{
-      id: p.accountId, place: i + 1,
+      id: p.accountId, place: ranking[i].place,
       ...(p.rankedFinish ?? { map: r.map, cause: 'finish', durationMs: Math.max(0, Math.min(RANKED_DURATION_MS, now - r.startAt)) }),
     }] : []);
-    const bots = ordered.flatMap((p, i) => p.rankedBotId != null ? [{ id: p.rankedBotId, place: i + 1 }] : []);
+    const bots = ordered.flatMap((p, i) => p.rankedBotId != null ? [{ id: p.rankedBotId, place: ranking[i].place }] : []);
     void ranked.settle(humans, true, bots).then(points => {
       const rows = ranking.map((row, i) => ({ ...row, points: points[ordered[i].accountId || ''] }));
       ranked.results = { round: r.round, ranking: rows, ranked: true };
