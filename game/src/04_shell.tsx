@@ -37,6 +37,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var simHold = false; /* test hook: sim frozen (no overlay), stepped with simTicks */
   var acc = 0, uiAcc = 0, UI_STEP = 1 / 60, lastT = -1, raf = 0, running = true, driving = false, ui = 0;
   var androidCanvas = false, androidDprLimit = 2, androidLateFrames = 0;
+  var androidSoloScale = 2, androidSoloLateFrames = 0;
   var hits: CanvasHit[] = [];
   const canvasControls = createCanvasControls(canvas, (id, value) => {
     audioUnlock();
@@ -337,6 +338,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   function toggleCinema() { if (cinemaOn) exitCinema(); else enterCinema(); }
   function androidNetPlay() { return androidCanvas && phase === "play" && world && world.net; }
+  function androidSoloPlay() {
+    return androidCanvas && fieldLocked && phase === "play" && world?.mode === "solo" && !world.net;
+  }
   function resize() {
     var vs = viewSize();
     var cssW = Math.max(1, vs.w), cssH = Math.max(1, vs.h);
@@ -436,8 +440,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       // In Android matches, rasterize each game pixel once and let the browser upscale the canvas.
       // The controls and safe-area layout still use CSS coordinates.
       var nativePixels = androidNetPlay();
-      // Keep both source art pixels per game pixel on Glacier without rasterizing extra device pixels.
-      var rasterDpr = androidCanvas && fillWidth && world?.map === "ice" ? Math.min(dpr, 2 / cssScale) : dpr;
+      var rasterDpr = dpr;
+      if (androidSoloPlay()) rasterDpr = Math.min(dpr, androidSoloScale / cssScale);
+      else if (androidCanvas && fillWidth && world?.map === "ice") rasterDpr = Math.min(dpr, 2 / cssScale);
       var pxW = Math.max(1, Math.round(nativePixels ? worldW : cssWpx * rasterDpr));
       var pxH = Math.max(1, Math.round(nativePixels ? worldH : cssHpx * rasterDpr));
       canvas.width = pxW;
@@ -1003,6 +1008,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function startRun(seed?: number, mapId?: string, bonuses?: RunBonuses, netInfo?: any, training = false) {
     if (sessionNote) return;
     cancelPendingStartingBonuses(world);
+    androidSoloLateFrames = 0;
     /* Menus may be taller than 346 on tall phones; the field is always FIELD_W×346 before the world exists. */
     phase = "play"; fieldLocked = false; resize();
     var s = seed != null ? seed : ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
@@ -1373,6 +1379,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (tiltOn) {
         tiltOn = false;
         tiltAx = 0;
+        window.removeEventListener("deviceorientation", onOrient);
         storageSet("hoppak_tilt", "off");
       } else enableTilt(true);
       return;
@@ -1449,6 +1456,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       tiltPending = false;
       if (!running) return;
       tiltOn = true;
+      window.addEventListener("deviceorientation", onOrient);
       if (remember) storageSet("hoppak_tilt", "on");
     };
     const unavailable = () => {
@@ -5162,7 +5170,17 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (!running) return;
     if (lastT < 0) lastT = now;
     var frameMs = now - lastT;
-    if (androidCanvas && !androidNetPlay() && androidDprLimit > 1.5 && window.devicePixelRatio > 1.5 && !document.hidden && !driving) {
+    if (androidSoloPlay()) {
+      if (!paused && world.phase === "play" && pScale > 1 && androidSoloScale > 1 && frameMs > 0 && !document.hidden && !driving) {
+        // Alternating on-time and late frames still count as sustained jank.
+        androidSoloLateFrames = clamp(androidSoloLateFrames + (frameMs > 25 ? 2 : -1), 0, 20);
+        if (androidSoloLateFrames === 20) {
+          // Keep the 1x render scale for this session. CSS layout and game ticks stay the same.
+          androidSoloScale = 1;
+          resize();
+        }
+      }
+    } else if (androidCanvas && !androidNetPlay() && androidDprLimit > 1.5 && window.devicePixelRatio > 1.5 && !document.hidden && !driving) {
       androidLateFrames = frameMs > 25 && frameMs < 250 ? androidLateFrames + 1 : Math.max(0, androidLateFrames - 2);
       /* Keep the lower resolution for the session to avoid resizing back and forth mid-run. */
       if (androidLateFrames >= 12) {
@@ -5381,6 +5399,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     acc = 0; uiAcc = 0; lastT = -1;
     lastAbilityTap = null;
     tiltAx = 0;
+    androidSoloLateFrames = 0;
     if (!document.hidden && audioUnlocked) {
       ensureCtx();
       if (audioOn && masterVol > 0) {
@@ -5542,7 +5561,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   canvas.addEventListener("contextmenu", onCtx);
   window.addEventListener("keydown", onKD);
   window.addEventListener("keyup", onKU);
-  window.addEventListener("deviceorientation", onOrient);
   if (storageGet("hoppak_tilt") === "on") enableTilt(false);
   document.addEventListener("visibilitychange", onVis);
   document.addEventListener("touchmove", noScroll, { passive: false });
