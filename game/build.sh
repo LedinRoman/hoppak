@@ -188,6 +188,9 @@ PY
   if [ -d ui/ency ]; then cp -R ui/ency/. site/ui/ency/; fi
   mkdir -p site/ui/fonts
   cp -R ui/fonts/. site/ui/fonts/
+  if [ "${1:-}" = "staging" ]; then
+    cp -R staging/fonts/. site/ui/fonts/
+  fi
   node --check site/hoppak.js && echo "site js ok $(wc -c < site/hoppak.js) bytes"
   # confirm the origin string is baked in
   grep -o "${SITE_ORIGIN}" site/hoppak.js | head -1 | sed "s/^/baked: /"

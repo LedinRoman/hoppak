@@ -977,7 +977,13 @@ var FIRST_TOAST: any = {
 };
 
 
+declare const HOP_STAGING: boolean;
+var STAGING_UI_FONT = typeof HOP_STAGING !== "undefined" && HOP_STAGING;
+var STAGING_UI_FONT_SIZE = 9;
+var STAGING_UI_FONT_FAMILY = '"Schueler SuperHyperXP Plus"';
+
 function localizedTextEnabled() {
+  if (STAGING_UI_FONT) return true;
   var locale = typeof gameLanguage === "function" ? gameLanguage() : "en";
   return locale !== "en" && locale !== "ru";
 }
@@ -989,10 +995,17 @@ var localizedSegmenters = new Map<string, any>();
 
 function localeFontFile() { return localeFontFiles[gameLanguage()] || "european"; }
 function localeFont(size: number) {
+  if (STAGING_UI_FONT) return "400 " + STAGING_UI_FONT_SIZE + "px " + STAGING_UI_FONT_FAMILY + ", Hoppak-" + localeFontFile() + ", system-ui, sans-serif";
   return "600 " + size + "px Hoppak-" + localeFontFile() + ", system-ui, sans-serif";
 }
 function loadLocaleFont() {
   if (typeof FontFace === "undefined" || !document.fonts) return;
+  if (STAGING_UI_FONT && !loadingLocaleFonts.has(STAGING_UI_FONT_FAMILY)) {
+    loadingLocaleFonts.add(STAGING_UI_FONT_FAMILY);
+    document.fonts.load("400 " + STAGING_UI_FONT_SIZE + "px " + STAGING_UI_FONT_FAMILY, "Хоппак 123")
+      .then(() => localizedWidths.clear())
+      .catch(() => loadingLocaleFonts.delete(STAGING_UI_FONT_FAMILY));
+  }
   var family = localeFontFile();
   if (loadingLocaleFonts.has(family)) return;
   loadingLocaleFonts.add(family);
@@ -1016,6 +1029,7 @@ function localizedWidth(s: string, size: number) {
   return width;
 }
 function drawLocalized(ctx: Ctx, s: string, x: number, y: number, color: string, size: number, align?: string, maxW?: number, outline?: string) {
+  if (STAGING_UI_FONT) size = STAGING_UI_FONT_SIZE;
   var width = localizedWidth(s, size);
   if (maxW !== undefined && maxW <= 0) return 0;
   ctx.save();
@@ -1068,6 +1082,9 @@ function localizedLines(s: string, maxW: number, measure: (s: string) => number,
 /* Use the original bitmap alphabet for the two legacy locales. */
 function drawableChars(s: string) {
   if (localizedTextEnabled()) return String(s);
+  return bitmapChars(s);
+}
+function bitmapChars(s: string) {
   s = String(s).toUpperCase();
   var out = "";
   for (var i = 0; i < s.length; i++) if (FONT[s[i]]) out += s[i];
@@ -1793,19 +1810,19 @@ function bigGlyph(ch: string, k: number) {
   }
   BIGF[k][ch] = out; return out;
 }
-function bigWidth(s: string, k: number) {
-  if (localizedTextEnabled()) return localizedWidth(String(s), 9 * k);
-  var n = drawableChars(s).length;
+function bigWidth(s: string, k: number, logo = false) {
+  if (localizedTextEnabled() && !(STAGING_UI_FONT && logo)) return localizedWidth(String(s), 9 * k);
+  var n = bitmapChars(s).length;
   return n ? n * 6 * k - k : 0;
 }
-function drawBig(ctx: Ctx, s: string, x: number, y: number, face: string, k: number, align: string, outline?: string, shadow?: string) {
-  if (localizedTextEnabled()) {
+function drawBig(ctx: Ctx, s: string, x: number, y: number, face: string, k: number, align: string, outline?: string, shadow?: string, logo = false) {
+  if (localizedTextEnabled() && !(STAGING_UI_FONT && logo)) {
     var available = align === "center" ? Math.min(x, LW - x) * 2 - 4 : align === "right" ? x - 2 : LW - x - 2;
     if (shadow) drawLocalized(ctx, s, x, y + 2, shadow, 9 * k, align, available, shadow);
     return drawLocalized(ctx, s, x, y, face, 9 * k, align, available, outline);
   }
-  s = drawableChars(s);
-  var w = bigWidth(s, k);
+  s = bitmapChars(s);
+  var w = bigWidth(s, k, logo);
   var x0 = Math.round(align === "center" ? x - w / 2 : align === "right" ? x - w : x); y = Math.round(y);
   function pass(dx: number, dy: number, col: string) {
     ctx.fillStyle = col;
@@ -1823,6 +1840,7 @@ function drawBig(ctx: Ctx, s: string, x: number, y: number, face: string, k: num
 }
 function drawTextO(ctx: Ctx, s: string, x: number, y: number, col: string, align?: string, oc?: string) {
   var o = oc || "#1a1030";
+  if (STAGING_UI_FONT) return drawLocalized(ctx, s, x, y, col, STAGING_UI_FONT_SIZE, align, undefined, o);
   drawText(ctx, s, x - 1, y, o, TYPE.M, align); drawText(ctx, s, x + 1, y, o, TYPE.M, align);
   drawText(ctx, s, x, y - 1, o, TYPE.M, align); drawText(ctx, s, x, y + 1, o, TYPE.M, align);
   drawText(ctx, s, x, y, col, TYPE.M, align);

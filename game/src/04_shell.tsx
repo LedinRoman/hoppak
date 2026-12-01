@@ -461,6 +461,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     lastFill = fieldLocked && phase === "play" && !isWide;
     netLW = netFixedLW();
     LW = lw; LH = lh; SCALE = cssScale;
+    if (STAGING_UI_FONT) document.documentElement.style.setProperty("--hoppak-ui-size", STAGING_UI_FONT_SIZE * cssScale + "px");
     canvas.style.width = cssWpx + "px";
     canvas.style.height = cssHpx + "px";
     canvas.style.imageRendering = "pixelated";
@@ -561,7 +562,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     box(ctx, x, y, w, h, fill2, border || C.cream);
     if (on) rect(ctx, x + 1, y + h - 2, w - 2, 1, "rgba(0,0,0,0.35)");
     var s = sc == null ? TYPE.M : sc;
-    drawText(ctx, label, x + w / 2, y + Math.round((h - 7 * s) / 2) + (on ? 1 : 0), tcol || TYPECOL.primary, s, "center", w - 6);
+    drawText(ctx, label, x + w / 2, y + Math.round((h - 7 * (STAGING_UI_FONT ? 1 : s)) / 2) + (on ? 1 : 0), tcol || TYPECOL.primary, s, "center", w - 6);
   }
   function telegramLinked(): boolean {
     try {
@@ -2827,7 +2828,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     const inviteY = invite && topNoticeHeight >= compactNoticeHeight
       ? Math.min(L.tagBot + 2, Math.floor(L.heroTop) - topNoticeHeight - 3) : null;
     var logoKey = (L.logoSc === TYPE.XL && uiImgReady("menu_logo_x2")) ? "menu_logo_x2" : (uiImgReady("menu_logo") ? "menu_logo" : "");
-    var logoW = logoKey === "menu_logo_x2" ? 136 : logoKey === "menu_logo" ? 68 : bigWidth(t('menu.title'), L.logoSc);
+    var logoW = logoKey === "menu_logo_x2" ? 136 : logoKey === "menu_logo" ? 68 : bigWidth(t('menu.title'), L.logoSc, true);
     var logoH = logoKey === "menu_logo_x2" ? 30 : logoKey === "menu_logo" ? 15 : 7 * L.logoSc;
     var logoX = Math.round((LW - logoW) / 2);
     /* Anchor the logo above the existing tagline so hop room / hero / platform stay as they are. */
@@ -2836,7 +2837,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     const showTag = inviteY == null || L.tagBot <= inviteY || L.tagY >= inviteY + topNoticeHeight;
     if (showLogo) {
       if (logoKey) drawUiPx(ctx, logoKey, logoX, logoY, 1);
-      else drawBig(ctx, t('menu.title'), LW / 2, L.logoY, TITLE.face, L.logoSc, "center", TITLE.outline, TITLE.shadow);
+      else drawBig(ctx, t('menu.title'), LW / 2, L.logoY, TITLE.face, L.logoSc, "center", TITLE.outline, TITLE.shadow, true);
     }
     if (showTag) drawTextO(ctx, t('menu.tagline'), LW / 2, L.tagY, TYPECOL.primary, "center");
     menuLay = {
