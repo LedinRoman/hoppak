@@ -1366,7 +1366,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (id === "set:prof") { showSet = false; showProf = true; updateRunStats(); refreshCareer(); return; }
     if (id === "prof:close" || id === "prof:out") { showProf = false; return; }
     if (id === "prof:login") {
-      if (typeof PROFILE !== "undefined" && PROFILE && PROFILE.startTelegramWebLogin) PROFILE.startTelegramWebLogin();
+      if (typeof PROFILE !== "undefined" && PROFILE && PROFILE.loginTelegram) PROFILE.loginTelegram();
       return;
     }
     if (id === "prof:logout") {
@@ -1850,10 +1850,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     coinsLabel(x + 4, 51, save.coins, undefined, true);
     drawText(ctx, t('score.record', { n: save.best || 0 }), x + 148, 51, TYPECOL.primary, TYPE.M, "right");
   }
-  function webLoginAvailable() {
+  function telegramLoginAvailable() {
     try {
       var st = typeof PROFILE !== "undefined" && PROFILE && PROFILE.getState && PROFILE.getState();
-      return !!(st && st.plainBrowser && !st.telegramId && st.auth !== "telegram");
+      return !!(st && st.apiOrigin && !st.telegramId && st.auth !== "telegram");
     } catch (_e) { return false; }
   }
   function webLogoutAvailable() {
@@ -2054,10 +2054,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     addHit("prof:out", -40, -40, LW + 80, LH + 80);
     var x = colX();
     var linked = telegramLinked();
-    var webLogin = !linked && webLoginAvailable();
+    var login = !linked && telegramLoginAvailable();
     var webLogout = linked && webLogoutAvailable();
     const progress = profileCareer();
-    var h = (linked ? 162 : 174) + (webLogin || webLogout ? 22 : 0) + (progress ? 46 : 0);
+    var h = (linked ? 162 : 174) + (login || webLogout ? 22 : 0) + (progress ? 46 : 0);
     var y = Math.min(Math.max(belowBand(), menuTop() + 28, 70), Math.max(belowBand(), viewY1() - h - 5));
     addHit("prof:card", x, y, 152, h);
     box(ctx, x, y, 152, h, C.navy, C.cream);
@@ -2098,8 +2098,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       drawText(ctx, measures[i][1], x + 139, rowY, i === 1 ? TYPECOL.accent : C.mint, TYPE.M, "right");
     }
     if (progress) drawProfileCareer(progress, x + 8, sy + 40);
-    btn("prof:leaderboard", x + 8, y + h - (webLogin || webLogout ? 60 : 40), 136, 16, C.navy, t('leaderboard.title'));
-    if (webLogin) btn("prof:login", x + 8, y + h - 40, 136, 16, C.gold, t('profile.login_telegram'));
+    btn("prof:leaderboard", x + 8, y + h - (login || webLogout ? 60 : 40), 136, 16, C.navy, t('leaderboard.title'));
+    if (login) btn("prof:login", x + 8, y + h - 40, 136, 16, C.gold, t('profile.login_telegram'));
     if (webLogout) btn("prof:logout", x + 8, y + h - 40, 136, 16, C.navy, t('profile.logout'));
     btn("prof:close", x + 26, y + h - 22, 100, 16, C.navy, t('common.close'));
   }
