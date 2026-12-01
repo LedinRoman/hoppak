@@ -713,6 +713,8 @@ function writeSave(s: any) {
 var audioCtx: any = null, sfxOn = true, vibOn = true, sfxVol = 0.8, musicOn = true, musicVol = 0.55;
 var masterVol = 0.8, audioOn = true;
 var audioUnlocked = false, audioExt = "";
+var audioResume: { context: AudioContext; input: boolean; at: number } | null = null;
+var audioWake: { context: AudioContext; clock: number; at: number } | null = null;
 var AUDIO_OUTPUT_GAIN = 0.8;
 /* Targets before the master slider. Balance decoded MP3 and Ogg to the same level. */
 var SFX_PEAK: Record<string, number> = { jump: 0.11, coin: 0.13, bonus: 0.16, shield: 0.17, death: 0.19, warn: 0.14, deny: 0.10, tick: 0.07, hit: 0.15 };
@@ -734,14 +736,12 @@ var sfxGain: Record<string, number> = {};
 var sfxStat: any = { calls: {}, sources: {} };
 var SFX_CAP = 6;
 function ensureCtx() {
+  if (!audioUnlocked) return null;
   try {
     var AC: any = (typeof window !== "undefined") && ((window as any).AudioContext || (window as any).webkitAudioContext);
     if (!AC) return null;
+    if (audioCtx?.state === "closed") resetAudioGraph();
     if (!audioCtx) audioCtx = new AC();
-    if (audioCtx.state === "suspended" || audioCtx.state === "interrupted") {
-      var resumed = audioCtx.resume();
-      if (resumed && resumed.catch) resumed.catch(function () {});
-    }
     return audioCtx;
   } catch (_e) { return null; }
 }
@@ -756,8 +756,7 @@ function ensureMaster() {
   return masterGain;
 }
 function applyMaster() {
-  var g = ensureMaster();
-  if (g) g.gain.value = audioOn ? masterVol * AUDIO_OUTPUT_GAIN : 0;
+  if (masterGain) masterGain.gain.value = audioOn ? masterVol * AUDIO_OUTPUT_GAIN : 0;
 }
 function ensureMusicGain() {
   var m = ensureMaster();
@@ -801,11 +800,45 @@ function preloadSfx() {
   var kinds = ["jump", "coin", "bonus", "shield", "death", "warn", "deny", "tick", "hit"];
   for (var i = 0; i < kinds.length; i++) loadSfx(kinds[i]);
 }
-function audioUnlock() {
-  audioUnlocked = true;
-  ensureCtx();
+function resetAudioGraph() {
+  const previous = audioCtx;
+  stopMusic();
+  sfxLive.length = 0;
+  audioCtx = masterGain = musicGain = null;
+  audioResume = audioWake = null;
+  if (previous && previous.state !== "closed") {
+    try { previous.close().catch(() => {}); } catch (_e) {}
+  }
+}
+function resumeGameAudio(input = false) {
+  if (!audioUnlocked || !audioOn || masterVol <= 0 || document.hidden) return;
+  const now = performance.now();
+  // Some WebViews keep reporting "running" after the audio clock has stopped.
+  if (input && audioCtx && (audioCtx.state === "interrupted" ||
+      (audioWake?.context === audioCtx && now - audioWake.at >= 300 && audioCtx.currentTime <= audioWake.clock))) {
+    resetAudioGraph();
+  }
+  const ctx = ensureCtx();
+  if (!ctx) return;
+  const pending = audioResume;
+  if (ctx.state !== "running" && (!pending || pending.context !== ctx || (input && !pending.input) || now - pending.at >= 750)) {
+    const attempt = { context: ctx, input, at: now };
+    const clear = () => { if (audioResume === attempt) audioResume = null; };
+    audioResume = attempt;
+    try { ctx.resume().then(clear, clear); } catch (_e) { clear(); }
+  }
+  ensureMaster();
   preloadSfx();
   hopMusic(musicCur || musicCue("menu", "city"));
+}
+function audioUnlock() {
+  audioUnlocked = true;
+  resumeGameAudio(true);
+}
+function audioForeground() {
+  if (document.hidden || !audioUnlocked || !audioOn || masterVol <= 0) return;
+  if (audioCtx) audioWake = { context: audioCtx, clock: audioCtx.currentTime, at: performance.now() };
+  resumeGameAudio();
 }
 function hopVib(ms: any) {
   if (!vibOn) return;
@@ -855,8 +888,8 @@ function hopSfx(kind: string) {
   else if (kind === "deny") hopVib(12);
   sfxStat.calls[kind] = (sfxStat.calls[kind] || 0) + 1;
   if (!audioUnlocked) return;
-  var ctx = ensureCtx();
-  if (!ctx) { beepFallback(kind); return; }
+  var ctx = audioCtx;
+  if (!ctx || ctx.state !== "running") return;
   var buf = sfxBuf[kind];
   if (!buf) { loadSfx(kind); beepFallback(kind); return; }
   /* A fresh buffer source per play. iOS will not reliably rewind one HTMLAudioElement. */
@@ -940,34 +973,33 @@ function loadMusic(src: string) {
   }).then(function (b: any) { return ctx.decodeAudioData(b); }).then(function (buf: any) {
     musicBuf[src] = buf;
     musicLoading[src] = 0;
-    if (musicCur && musicSrc(musicCur) === src) startMusicBuf(buf);
+    if (audioCtx?.state === "running" && musicCur && musicSrc(musicCur) === src) startMusicBuf(buf);
   }).catch(function () { musicLoading[src] = 0; });
 }
 function hopMusic(id: string) {
-  applyMaster();
   if (!audioUnlocked) { musicCur = id || ""; return; }
   var want = audioOn && masterVol > 0 ? (id || "") : "";
   if (want === musicCur && (musicNode || !want)) return;
   musicCur = want;
   if (!want) { stopMusic(); return; }
-  loadMusic(musicSrc(want));
+  if (audioCtx?.state === "running") loadMusic(musicSrc(want));
 }
-function hopMusicTick() { applyMaster(); }
 function setMasterVol(v: number) {
   masterVol = clamp(Math.round(clamp(v, 0, 1) * 10) / 10, 0, 1);
   sfxVol = masterVol; musicVol = masterVol;
   applyMaster();
-  if (audioUnlocked && audioOn) hopMusic(musicCur || musicCue("menu", "city"));
+  resumeGameAudio();
 }
 function setAudioOn(on: boolean) {
   audioOn = !!on; sfxOn = audioOn; musicOn = audioOn;
   applyMaster();
   if (!audioOn) stopMusic();
-  else if (audioUnlocked) hopMusic(musicCur || musicCue("menu", "city"));
+  else resumeGameAudio();
 }
 function readAudioProbe() {
   applyMaster();
-  return { gain: masterGain ? masterGain.gain.value : null, sfxToMaster: !!audioProbe.sfxToMaster, musicToMaster: !!audioProbe.musicToMaster };
+  return { gain: masterGain?.gain.value ?? (audioOn ? masterVol * AUDIO_OUTPUT_GAIN : 0),
+    sfxToMaster: !!audioProbe.sfxToMaster, musicToMaster: !!audioProbe.musicToMaster };
 }
 
 var FIRST_TOAST: any = {

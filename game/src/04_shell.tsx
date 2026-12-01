@@ -120,6 +120,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   /* Tab/grid/portrait files live in game/ui/{tab,grid,portrait}. Replacing an icon is replacing that file. */
   var photoSlot: any = { url: "", cv: null, fail: false };
   var tgInsetBound = false;
+  var unbindAudioActivation: (() => void) | null = null;
   var paused = false;
   var netLW = 0;
   function where(i: number) { return [() => t('map.city.location'), () => t('map.jungle.location'), () => t('map.ice.location'), () => t('map.lava.location'), () => t('map.aqua.location'), () => t('map.space.location')][i](); }
@@ -1470,7 +1471,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     const pointer = e.pointerId ?? 1;
     if (phase === "progression" && careerDrag && careerDrag.pointer !== pointer) return;
     canvasControls.blur();
-    audioUnlock();
+    if (e.pointerType === "mouse") audioUnlock();
     try { canvas.focus(); } catch (_e) {}
     try { if (e.pointerId != null) (e.currentTarget || ptrRoot).setPointerCapture(e.pointerId); } catch (_e) {}
     var loc = toLogic(e.clientX, e.clientY);
@@ -1571,6 +1572,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     recomputeHold();
   }
   function onPtrUp(e: any) {
+    if (e.type === "pointerup" && e.pointerType !== "mouse") audioUnlock();
     var pid = e.pointerId != null ? e.pointerId : 1;
     if (languageOpen) {
       if (languageDrag && languageDrag.pointer !== e.pointerId) return;
@@ -5229,7 +5231,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       ctx.restore();
     }
     if (netFixedLW() !== netLW || (fieldLocked && phase === "play" && !isWide) !== lastFill) resize();
-    hopMusicTick();
     if (audioUnlocked) hopMusic(musicCue(phase, (phase === "play" && world && world.map) || save.bg || "city"));
     if (running && !driving) raf = requestAnimationFrame(frame);
   }
@@ -5345,13 +5346,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function onVis() {
     acc = 0; uiAcc = 0; lastT = -1;
     lastAbilityTap = null;
-    if (!document.hidden && audioUnlocked) {
-      ensureCtx();
-      if (audioOn && masterVol > 0) {
-        var id = musicCur || musicCue(phase === "play" ? "play" : "menu", (save && save.bg) || "city");
-        hopMusic(id);
-      } else applyMaster();
-    }
+    audioForeground();
     if (document.hidden && phase === "play" && !world.netRanked) paused = true;
     if (!document.hidden) {
       syncTgChrome();
@@ -5456,6 +5451,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         tg.onEvent("fullscreenChanged", bump);
         tg.onEvent("viewportChanged", bump);
         tg.onEvent("activated", bump);
+        tg.onEvent("activated", audioForeground);
+        unbindAudioActivation = () => tg.offEvent?.("activated", audioForeground);
       }
     } catch (_e) {}
     try {
@@ -5507,12 +5504,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   window.addEventListener("keydown", onKD);
   window.addEventListener("keyup", onKU);
   document.addEventListener("visibilitychange", onVis);
+  window.addEventListener("pageshow", audioForeground);
+  window.addEventListener("focus", audioForeground);
   document.addEventListener("touchmove", noScroll, { passive: false });
   document.addEventListener("gesturestart", noScroll);
   document.addEventListener("selectstart", noScroll);
   document.addEventListener("dragstart", noScroll);
-  var onTouch = function (e: any) { audioUnlock(); noScroll(e); };
-  canvas.addEventListener("touchstart", onTouch, { passive: false });
+  canvas.addEventListener("touchstart", noScroll, { passive: false });
+  canvas.addEventListener("touchend", audioUnlock, { passive: true });
   if (ptrRoot !== canvas) ptrRoot.addEventListener("touchstart", noScroll, { passive: false });
   var configOrigin = typeof PROFILE !== "undefined" && PROFILE && PROFILE.apiOrigin();
   if (configOrigin) {
@@ -5549,11 +5548,15 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       window.removeEventListener("keydown", onKD);
       window.removeEventListener("keyup", onKU);
       document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("pageshow", audioForeground);
+      window.removeEventListener("focus", audioForeground);
+      unbindAudioActivation?.();
       document.removeEventListener("touchmove", noScroll);
       document.removeEventListener("gesturestart", noScroll);
       document.removeEventListener("selectstart", noScroll);
       document.removeEventListener("dragstart", noScroll);
-      canvas.removeEventListener("touchstart", onTouch);
+      canvas.removeEventListener("touchstart", noScroll);
+      canvas.removeEventListener("touchend", audioUnlock);
     },
     getPhase: function () { return phase; },
     dbgToast: function (s: string) { if (world) { world.toast = s; world.toastT = 70; } },
