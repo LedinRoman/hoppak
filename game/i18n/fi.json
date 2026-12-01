@@ -11,7 +11,7 @@
   "league.next_cut": "Seuraava pudotus",
   "league.match_end": "Ottelun loppu",
   "daily.refresh_in": "Uudet tehtävät {time} kuluttua",
-  "daily.title": "Päivätehtävät",
+  "daily.title": "Tehtävät",
   "daily.claim": "Lunasta",
   "daily.claimed": "Lunastettu",
   "daily.claim_failed": "Palkintoa ei voitu lunastaa. Yritä uudelleen.",

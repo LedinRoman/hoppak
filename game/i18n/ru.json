@@ -11,7 +11,7 @@
   "league.next_cut": "ДО ВЫБЫВАНИЯ",
   "league.match_end": "ДО ФИНИША",
   "daily.refresh_in": "Обновление через {time}",
-  "daily.title": "Дейлики",
+  "daily.title": "Задания",
   "daily.claim": "Забрать",
   "daily.claimed": "Получено",
   "daily.claim_failed": "Не удалось забрать награду. Повтори.",

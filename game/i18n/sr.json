@@ -11,7 +11,7 @@
   "league.next_cut": "До испадања",
   "league.match_end": "До краја меча",
   "daily.refresh_in": "Обнова за {time}",
-  "daily.title": "Дневни задаци",
+  "daily.title": "Задаци",
   "daily.claim": "Преузми",
   "daily.claimed": "Преузето",
   "daily.claim_failed": "Преузимање награде није успело. Покушај поново.",

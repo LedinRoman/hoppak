@@ -11,7 +11,7 @@
   "league.next_cut": "ДО ВИБУВАННЯ",
   "league.match_end": "ДО ФІНІШУ",
   "daily.refresh_in": "Оновлення через {time}",
-  "daily.title": "Щоденні завдання",
+  "daily.title": "Завдання",
   "daily.claim": "Забрати",
   "daily.claimed": "Отримано",
   "daily.claim_failed": "Не вдалося забрати нагороду. Спробуй ще раз.",

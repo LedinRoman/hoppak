@@ -11,7 +11,7 @@
   "league.next_cut": "الإقصاء التالي",
   "league.match_end": "نهاية المباراة",
   "daily.refresh_in": "التجديد خلال {time}",
-  "daily.title": "المهام اليومية",
+  "daily.title": "المهام",
   "daily.claim": "استلام",
   "daily.claimed": "تم الاستلام",
   "daily.claim_failed": "تعذّر استلام المكافأة. حاول مجددًا.",

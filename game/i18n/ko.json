@@ -11,7 +11,7 @@
   "league.next_cut": "다음 탈락까지",
   "league.match_end": "경기 종료까지",
   "daily.refresh_in": "갱신까지 {time}",
-  "daily.title": "일일 퀘스트",
+  "daily.title": "퀘스트",
   "daily.claim": "받기",
   "daily.claimed": "수령 완료",
   "daily.claim_failed": "보상을 받지 못했어요. 다시 시도하세요.",

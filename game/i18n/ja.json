@@ -11,7 +11,7 @@
   "league.next_cut": "次の脱落まで",
   "league.match_end": "試合終了まで",
   "daily.refresh_in": "更新まで {time}",
-  "daily.title": "デイリークエスト",
+  "daily.title": "クエスト",
   "daily.claim": "受け取る",
   "daily.claimed": "受取済み",
   "daily.claim_failed": "受け取れませんでした。再試行してください。",

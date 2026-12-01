@@ -11,7 +11,7 @@
   "league.next_cut": "Neste utslagning",
   "league.match_end": "Kampslutt",
   "daily.refresh_in": "Nye oppdrag om {time}",
-  "daily.title": "Dagens oppdrag",
+  "daily.title": "Oppdrag",
   "daily.claim": "Hent",
   "daily.claimed": "Hentet",
   "daily.claim_failed": "Kunne ikke hente belønningen. Prøv igjen.",
