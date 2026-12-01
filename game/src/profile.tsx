@@ -19,6 +19,7 @@ var PROFILE: any = (function () {
   var tutorialResolvedHere = new Set<string>();
   var tutorialSaving = new Set<string>();
   var LOCK_KEY = "hoppak_profile_locked";
+  var telegramLaunch = readTelegramLaunch();
   var registrationLanding = readRegistrationLanding();
   var REQ_MS = 5000;
   var RUN_HEIGHT_MAX = 20000;
@@ -143,15 +144,29 @@ var PROFILE: any = (function () {
     return token ? "bearer:" + token : "";
   }
   function hasVerifiedSession(): boolean { return !!P.sessionKey && P.sessionKey === sessionKey(); }
-  /* Mini App: Telegram.WebApp.initData or tgWebAppData in the URL. Plain browser gets the Login Widget. */
+  function readTelegramLaunch() {
+    try {
+      var fragment = String(window.location.hash || "").slice(1);
+      var separator = fragment.indexOf("?");
+      if (separator >= 0) fragment = fragment.slice(separator + 1);
+      var hash = new URLSearchParams(fragment);
+      var search = new URLSearchParams(window.location.search);
+      return {
+        initData: hash.get("tgWebAppData") || search.get("tgWebAppData") || "",
+        platform: hash.get("tgWebAppPlatform") || search.get("tgWebAppPlatform") || "",
+        miniApp: [hash, search].some(function (params) {
+          return params.has("tgWebAppData") || params.has("tgWebAppPlatform");
+        })
+      };
+    } catch (_e) { return { initData: "", platform: "", miniApp: false }; }
+  }
+  /* The Mini App can have launch parameters even when the SDK fails to load. */
   function isPlainBrowser(): boolean {
+    if (telegramLaunch.miniApp) return false;
     try {
       var w: any = typeof window !== "undefined" ? window : null;
-      if (!w) return true;
-      var d = w.Telegram && w.Telegram.WebApp && w.Telegram.WebApp.initData;
-      if (typeof d === "string" && d) return false;
-      var q = String((w.location && w.location.search) || "") + String((w.location && w.location.hash) || "");
-      if (/tgWebAppData|tgWebAppPlatform/i.test(q)) return false;
+      var tg = w && w.Telegram && w.Telegram.WebApp;
+      if (tg && (tg.initData || (tg.platform && tg.platform !== "unknown"))) return false;
     } catch (_e) {}
     return true;
   }
@@ -359,11 +374,12 @@ var PROFILE: any = (function () {
       var d = w && w.Telegram && w.Telegram.WebApp && w.Telegram.WebApp.initData;
       if (typeof d === "string" && d) return d;
     } catch (_e) {}
-    return "";
+    // Forward the signed launch string as-is. The profile server validates it.
+    return telegramLaunch.initData;
   }
 
   /* Retry temporary failures. Invalid or expired Telegram data needs a fresh launch. */
-  /* index.staging.html loads the Telegram SDK async and exposes window.__tgReady. */
+  /* tg-boot.js loads the Telegram SDK async and exposes window.__tgReady. */
   function waitTelegramSdk(): Promise<any> {
     try {
       var w: any = typeof window !== "undefined" ? window : null;
@@ -377,7 +393,8 @@ var PROFILE: any = (function () {
     if (P.tgPending) return P.tgPending;
     if (P.tgTried) return Promise.resolve(null);
     var run = function () { return tryTelegramAuthNow(token); };
-    P.tgPending = waitTelegramSdk().then(run, run).then(function (r: any) { P.tgPending = null; return r; }, function (e: any) { P.tgPending = null; throw e; });
+    var ready = readInitData() ? Promise.resolve() : waitTelegramSdk();
+    P.tgPending = ready.then(run, run).then(function (r: any) { P.tgPending = null; return r; }, function (e: any) { P.tgPending = null; throw e; });
     return P.tgPending;
   }
 
@@ -472,6 +489,15 @@ var PROFILE: any = (function () {
   function apiOrigin(): string {
     var w: any = typeof window !== "undefined" ? window : null;
     if (!w) return "";
+    if (!isPlainBrowser()) {
+      // Keep Mini App credentials on the deployed API origin.
+      if (typeof HOP_API !== "undefined" && HOP_API) {
+        var configured = normalizeOrigin(String(HOP_API));
+        if (configured) return configured;
+      }
+      var protocol = w.location && w.location.protocol;
+      return protocol === "https:" || protocol === "http:" ? w.location.origin : "";
+    }
     try {
       var sp = new URLSearchParams(w.location.search);
       var qa = sp.get("api") || sp.get("profileApi");
@@ -621,7 +647,10 @@ var PROFILE: any = (function () {
      sends an exit beacon (fetch keepalive); the next heartbeat makes the player online again. */
   var BEAT_MS = 25000;
   function tgPlatform() {
-    try { var w: any = window; return w.Telegram && w.Telegram.WebApp && w.Telegram.WebApp.platform ? String(w.Telegram.WebApp.platform).slice(0, 16) : "web"; } catch (_e) { return "web"; }
+    var platform = "";
+    try { platform = String((window as any).Telegram?.WebApp?.platform || ""); } catch (_e) {}
+    if (platform && platform !== "unknown") return platform.slice(0, 16);
+    return (telegramLaunch.platform || platform || "web").slice(0, 16);
   }
   P.beat = function () {
     if (isLocked() || (typeof document !== "undefined" && document.visibilityState === "hidden")) return;
@@ -1590,6 +1619,17 @@ var PROFILE: any = (function () {
   };
   P.isPlainBrowser = isPlainBrowser;
   P.hasCookieSession = hasCookieSession;
+  P.loginTelegram = function () {
+    if (isPlainBrowser()) return P.startTelegramWebLogin();
+    return enqueue(function () {
+      if (isLocked() || isTelegramProf(P.profile)) return null;
+      P.tgTried = false;
+      return bootstrapProfile(null).then(function (prof: any) {
+        if (!isTelegramProf(prof) && !isLocked() && P.api?.say) P.api.say(t('kick.retry'));
+        return prof;
+      });
+    });
+  };
   P.startTelegramWebLogin = function () {
     if (!isPlainBrowser() || P.tgWebStarting) return Promise.resolve(null);
     P.tgWebStarting = true;
