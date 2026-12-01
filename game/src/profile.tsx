@@ -1245,14 +1245,9 @@ var PROFILE: any = (function () {
     });
   };
 
-  P.beginRun = function (map: string, hero: number, roomInstance?: string, round?: number) {
+  P.beginRun = function (map: string, hero: number) {
     if (isLocked()) return "";
     var id = makeRunId();
-    // Keep an individual receipt ID and attach the server's room and round for reporting.
-    if (roomInstance && /^[a-f0-9]{16}$/.test(roomInstance) &&
-      typeof round === "number" && Number.isSafeInteger(round) && round > 0) {
-      id = "n_" + roomInstance + "_" + round.toString(36) + "." + id;
-    }
     runOwners.set(id, profileId());
     var tok = getToken();
     if (hasVerifiedSession()) startInflight[id] = postStart(id, map || "", hero, tok);
