@@ -66,7 +66,7 @@ function createReferralDialog(referral: { url: string; coins: number; enabled: b
   if (STAGING_UI_FONT) {
     dialog.removeAttribute("style");
     dialog.id = "friends-referral-dialog";
-    dialog.className = "friends-dialog friends-action-dialog";
+  dialog.className = "friends-dialog friends-action-dialog menu-dialog";
   }
   const title = document.createElement("h2");
   title.textContent = label;

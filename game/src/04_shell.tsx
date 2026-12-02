@@ -148,6 +148,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (backdropKey === lastBackdropMap) return;
     lastBackdropMap = backdropKey || "";
     if (theme) { wrap.style.background = theme.base; return; }
+    if (stagingPlayArt) { wrap.style.background = "#100b21"; return; }
     var cols = skyAt(mapId, 0);
     var gradient = "linear-gradient(" + cols[0] + " 0%, " + cols[1] + " 50%, " + cols[2] + " 100%)";
     wrap.style.background = gradient;
@@ -1211,23 +1212,37 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var modal = intro || finished || tutorial.retry;
     var title = intro ? t('settings.tutorial') : finished ? t('tutorial.ready') : t('tutorial.' + step + '.title');
     var body = intro ? t('tutorial.intro') : finished ? t('tutorial.finish') : tutorial.retry ? t('tutorial.fallen') : t('tutorial.' + step + '.body');
-    if (!modal && step === "ability") body += " " + (save.abilityGesture === "doubleTap" ? t('tutorial.double_tap') : t('tutorial.swipe'));
+    var controlTip = !modal && step === "ability"
+      ? t(save.abilityGesture === "doubleTap" ? "tutorial.double_tap" : "tutorial.swipe") : "";
+    if (!stagingPlayArt && controlTip) { body += " " + controlTip; controlTip = ""; }
     var lines = typeLines(body, "M", 132);
+    var controls = controlTip ? typeLines(controlTip, "M", 113) : [];
     var lineHeight = localizedTextEnabled() ? 11 : 10;
-    var x = colX(), h = 29 + lines.length * lineHeight + (modal ? 27 : 0);
+    var x = colX(), h = 29 + lines.length * lineHeight + (controls.length ? 7 + controls.length * lineHeight : 0) + (modal ? 27 : 0);
     var y = modal ? Math.round((Math.max(hudY(24), viewY0()) + viewY1() - h) / 2) : hudY(29);
     if (modal) {
       hits = [];
-      dimView(ctx, "rgba(8,6,20,0.55)");
+      dimView(ctx, stagingPlayArt ? "rgba(16,10,32,0.56)" : "rgba(8,6,20,0.55)");
     }
-    box(ctx, x, y, 152, h, C.navy, C.gold);
-    if (!intro && !finished) drawTiny(ctx, (tutorial.lesson + 1) + "/" + count, x + 145, y + 6, C.gold, "right");
+    box(ctx, x, y, 152, h, stagingPlayArt ? "#211831" : C.navy, stagingPlayArt ? "#816c94" : C.gold);
+    if (!intro && !finished) drawTiny(ctx, (tutorial.lesson + 1) + " / " + count, x + 145, y + 6, C.gold, "right");
     var align = gameDirection() === "rtl" ? "right" : "left";
     var textX = align === "right" ? x + 144 : x + 8;
     drawText(ctx, title, textX, y + (intro || finished ? 9 : 15), TYPECOL.accent, TYPE.M, align, 136);
     lines.forEach(function (line, i) {
       drawText(ctx, line, textX, y + 26 + i * lineHeight, TYPECOL.primary, TYPE.M, align, 136);
     });
+    if (stagingPlayArt && !modal && (step === "right" || step === "left")) {
+      box(ctx, x + 8, y + 4, 16, 10, "#332641", "#81708f");
+      drawText(ctx, step === "right" ? "→" : "←", x + 16, y + 5, TYPECOL.primary, TYPE.M, "center");
+    }
+    if (controls.length) {
+      const tipY = y + 32 + lines.length * lineHeight;
+      rect(ctx, x + 8, tipY - 3, 136, 1, "#665477");
+      drawAbIcon("dash", align === "right" ? x + 131 : x + 8, tipY);
+      controls.forEach((line, i) => drawText(ctx, line, textX + (align === "right" ? -18 : 18),
+        tipY + i * lineHeight, TYPECOL.primary, TYPE.M, align, 113));
+    }
     if (modal) {
       var buttons = y + h - 23;
       btn(finished ? "tutorial:play" : "tutorial:next", x + 6, buttons, 68, 17, C.mint,
@@ -2267,7 +2282,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     });
   }
   function boardTap(id: string) {
-    if (id === "board:back") goMenu();
+    if (id === "board:back") {
+      goMenu();
+      if (stagingPlayArt) showProf = true;
+    }
     else if (id === "board:reload") loadLeaderboard();
     else if (id === "board:map-prev" || id === "board:map-next") {
       var step = id === "board:map-next" ? 1 : -1;
@@ -3616,16 +3634,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     /* In-game mob art, native frame (64×64). Drawn at 0.5 in the grid and 1.0 (2× grid) in the detail card. */
     var key = "m:" + kind + ":art" + (locked ? ":L" : ":O");
     if (encyArtCache[key]) return encyArtCache[key];
-    var sheet = typeof MOB_SPRITES !== "undefined" ? MOB_SPRITES[kind] : null;
-    var cv: any = null;
-    if (sheet && sheet.src) {
-      cv = mobSprCache[kind];
-      if (cv === undefined) {
-        cv = pngToCanvas(sheet.src) || null;
-        if (cv && kind === "hole") holeDarkenCanvas(cv, HOLE_DARKEN);
-        mobSprCache[kind] = cv;
-      }
-    }
+    var sheet = MOB_SPRITES[kind];
+    var cv = mobSpriteCanvas(kind);
     if (!cv || !sheet) return null;
     var fi = ENCY_MOB_FRAME[kind] != null ? ENCY_MOB_FRAME[kind] : 0;
     if (fi > (sheet.n || 1) - 1) fi = 0;
@@ -4459,15 +4469,23 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var tg = tags[i];
       var isMe = tg.p.id === 0;
       var tgNm = String(tg.p.name || t('lobby.bot'));
-      var label = !tg.p.alive ? t('play.eliminated') : isMe ? "▼" : /^(?:БОТ|BOT) \d$/.test(tgNm) ? tgNm : tgNm.slice(0, 3);
+      const isBot = tg.p.bot || tg.p.isBot;
+      var label = !tg.p.alive ? t('play.eliminated') : isMe ? "▼" :
+        stagingPlayArt && isBot ? t('lobby.bot_named', { n: gameBotNumber(tg.p) }) :
+        /^(?:БОТ|BOT) \d$/.test(tgNm) ? tgNm : tgNm.slice(0, 3);
       tg.w = textWidth(label, TYPE.M) + 4;
+      if (stagingPlayArt && !tg.p.alive) tg.w += 8;
       for (var j = 0; j < i; j++) {
         var o = tags[j];
         if (Math.abs(o.x - tg.x) < (o.w + tg.w) / 2 + 1 && Math.abs(o.y - tg.y) < 10) tg.y = o.y - 10;
       }
       var lx = clamp(tg.x, tg.w / 2 + 1, LW - 12 - tg.w / 2);
-      ctx.globalAlpha = isMe ? 0.85 : 0.5;
+      ctx.globalAlpha = isMe ? 0.85 : stagingPlayArt ? 1 : 0.5;
       if (!isMe) rect(ctx, Math.round(lx - tg.w / 2), tg.y, tg.w, 9, tg.p.alive ? C.navy : "#4a1020");
+      if (stagingPlayArt && !tg.p.alive) {
+        drawText(ctx, "×", Math.round(lx - tg.w / 2) + 4, tg.y + 1, TYPECOL.danger, TYPE.M, "center");
+        lx += 4;
+      }
       drawText(ctx, label, lx, tg.y + (isMe ? 2 : 1), tg.p.alive ? (isMe ? TYPECOL.accent : TYPECOL.primary) : TYPECOL.danger, TYPE.M, "center");
       ctx.globalAlpha = 1;
     }
@@ -4476,8 +4494,19 @@ function startHoppak(canvas: HTMLCanvasElement): any {
 
     var me = w.players[0];
     var wantPause = !tutorial && !w.startBonusesPending && !w.startBonusesRetry && wantTouchPause();
-    var meter = t('unit.meters', { n: metersOf(me) });
+    var meter = gameMeters(metersOf(me));
     var pb = pauseBox();
+    const showAbility = (!tutorial || TUTORIAL_STEPS[tutorial.lesson] === "ability") && heroHasAb(me);
+    if (stagingPlayArt) {
+      const coin = abBar();
+      const charges = CHARS[me.kind].charges || 1;
+      const extras = (charges > 1 ? charges * 7 : 0) + (me.coolant ? 14 : 0);
+      const left = showAbility ? coin.x + coin.w + extras : coin.x;
+      rect(ctx, 3, hudY(1), left, 22, "#140d25df");
+      const right = wantPause ? pb.x - 4 : LW - edgePad("right");
+      const width = textWidth(meter, TYPE.M) + 10;
+      rect(ctx, right - width + 4, hudY(3), width, 16, "#140d25df");
+    }
     coinsLabel(5, hudY(6), runCoinsCollected(w));
     drawTextO(ctx, meter, wantPause ? pb.x - 4 : LW - edgePad("right"), hudY(6), TYPECOL.primary, "right");
     drawRankColumn(w);
@@ -4492,7 +4521,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       }
     }
     drawBonusHud(me);
-    if (!tutorial || TUTORIAL_STEPS[tutorial.lesson] === "ability") drawAbRing(me);
+    if (showAbility) drawAbRing(me);
     var boostNotice = w.startBonusesPending || flight || w.startBoostNotice > w.tick;
     var coolantPending = w.startBonusesPending && w.startingItems.some(function (item: ShopItem) { return item.key === COOLANT_KEY; });
     if (w.secondLifePending || w.secondLifeFlash > w.tick || boostNotice) {
@@ -5742,6 +5771,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       },
       language: gameLanguage,
       text: t,
+      telegramStageLink: function () {
+        return stagingPlayArt && PROFILE.isPlainBrowser() ? "https://t.me/HoppakBot/stage" : "";
+      },
+      sessionBusy: function () { return !!PROFILE.takingOver; },
       insets: function () { return { top: insetTopCss(), bottom: insetBottomUiCss() }; },
       pauseState: function () {
         if (phase !== "play" || !paused || world?.netRanked || sessionNote || bonusPicker || tutorialModal()) return null;
@@ -5922,6 +5955,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
           progression: profileCareer(),
           login: !linked && telegramLoginAvailable(), logout: linked && webLogoutAvailable() };
       },
+      leaderboard: function () {
+        return { map: boardMap ? MAPS[boardMap - 1].id : "", loading: boardLoading,
+          data: boardOwner === profileOwner() ? boardData : null };
+      },
       takeLevelRewards: PROFILE.takeLevelRewards,
       guide: function (section: string) {
         if (section === "leagues") return Object.entries(leagueThresholds || {}).map(([tier, points]) => ({
@@ -5936,6 +5973,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
           return { id, title: encyItemName(entry), open: entry.open, notes: [note] };
         });
       },
+      guideIcon: async function (section: string, id: string) {
+        if (section === "bonuses") return encyBonusCanvas(id);
+        const source = MOB_SPRITES[id]?.src;
+        if (source?.startsWith("art64/")) await requestStageSprite(source);
+        return encyMobCanvas(id, 1, false);
+      },
       refreshResultTasks,
       result: function () {
         if (phase !== "results" || !world || world.training || world.netRanked) return null;
@@ -5944,7 +5987,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
           newBest: !!world.newBest, earned: world.earned || 0, balance: save.coins,
           limit: limitLabel(world.limited), squad: world.mode === "squad",
           standings: world.players.slice().sort((a: any, b: any) => a.place - b.place).map((entry: any) => ({
-            place: entry.place, name: entry.name, own: entry === player, hero: CHARS[entry.kind].id, meters: metersOf(entry),
+            place: entry.place, name: entry.bot || entry.isBot ? t("lobby.bot_named", { n: gameBotNumber(entry) }) : entry.name,
+            own: entry === player, hero: CHARS[entry.kind].id, meters: metersOf(entry),
           })),
           daily: resultDailyTasks(world).map((task: any) => ({
             title: dailyTitle(task), objective: task.objective, progress: task.progress, target: task.target, gained: task.gained || 0,

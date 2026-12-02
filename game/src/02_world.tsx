@@ -2086,4 +2086,7 @@ function finish(w: any) {
   for (var i = 0; i < arr.length; i++) arr[i].place = i + 1;
 }
 function metersOf(p: any) { return Math.floor(p.maxH / PX_PER_M); }
+function gameBotNumber(player: any) {
+  return player.botSlot ?? (Number(String(player.name).match(/\d+$/)?.[0]) || player.id);
+}
 

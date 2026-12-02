@@ -1068,8 +1068,9 @@ var localizedWidths = new Map<string, number>();
 var localizedSegmenters = new Map<string, any>();
 
 function localeFontFile() { return localeFontFiles[gameLanguage()] || "european"; }
-function localeFont(size: number) {
-  if (STAGING_UI_FONT) return "400 " + STAGING_UI_FONT_SIZE + "px " + STAGING_UI_FONT_FAMILY + ", Hoppak-" + localeFontFile() + ", system-ui, sans-serif";
+function localeFont(size: number, useRequestedSize = false) {
+  if (STAGING_UI_FONT) return "400 " + (useRequestedSize ? size : STAGING_UI_FONT_SIZE) +
+    "px " + STAGING_UI_FONT_FAMILY + ", Hoppak-" + localeFontFile() + ", system-ui, sans-serif";
   return "600 " + size + "px Hoppak-" + localeFontFile() + ", system-ui, sans-serif";
 }
 function loadLocaleFont() {
@@ -1145,7 +1146,13 @@ function localizedLines(s: string, maxW: number, measure: (s: string) => number,
     }
     line += line ? part : part.trimStart();
   }
-  for (var word of localizedSegments(s, "word")) {
+  const words: string[] = [];
+  for (const part of localizedSegments(s, "word")) {
+    if (/^[.!?,:;…。、，！？؛؟\p{Pe}\p{Pf}]+$/u.test(part) && words[words.length - 1]?.trim()) {
+      words[words.length - 1] += part;
+    } else words.push(part);
+  }
+  for (var word of words) {
     if (!breakLongWords || measure(word) <= maxW) add(word);
     else for (var letter of localizedSegments(word, "grapheme")) add(letter);
   }
@@ -1248,6 +1255,11 @@ function drawTiny(ctx: Ctx, s: string, x: number, y: number, color: string, alig
 }
 
 function typeH(role: string) { return role === "S" ? 5 : 7 * (TYPE[role] || 1); }
+function gameMeters(value: number) {
+  if (!STAGING_UI_FONT) return t("unit.meters", { n: value });
+  const locale = gameLanguage();
+  return t("unit.meters", { n: value.toLocaleString(locale) }).toLocaleLowerCase(locale);
+}
 function uiWidth(s: string, role: string) {
   return role === "S" ? tinyWidth(s) : textWidth(s, TYPE[role] || 1);
 }
@@ -1796,6 +1808,33 @@ function drawJumper(ctx: Ctx, x: number, y: number, lk: any, face: number, pose:
   if (locked) { drawJumperRaw(ctx, x, y, lk, face, pose, blink, alive, sc, fine, true); return; }
   applyHeroContrast(ctx, function () { drawJumperRaw(ctx, x, y, lk, face, pose, blink, alive, sc, fine, false, frostT); });
 }
+const playOutlineCache = new WeakMap<HTMLCanvasElement, Map<number, HTMLCanvasElement>>();
+function playHeroOutline(source: HTMLCanvasElement, index: number, width: number, height: number, pad: number) {
+  let frames = playOutlineCache.get(source);
+  if (!frames) {
+    frames = new Map<number, HTMLCanvasElement>();
+    playOutlineCache.set(source, frames);
+  }
+  const cached = frames.get(index);
+  if (cached) return cached;
+  const outline = document.createElement("canvas");
+  outline.width = width + pad * 2;
+  outline.height = height + pad * 2;
+  const g = outline.getContext("2d");
+  if (!g) return null;
+  g.imageSmoothingEnabled = false;
+  const diagonal = Math.round(pad * .7);
+  for (const [x, y] of [[pad, 0], [0, pad], [-pad, 0], [0, -pad],
+    [diagonal, diagonal], [-diagonal, diagonal], [-diagonal, -diagonal], [diagonal, -diagonal]]) {
+    g.drawImage(source, index * width, 0, width, height, pad + x, pad + y, width, height);
+  }
+  g.globalCompositeOperation = "source-in";
+  g.fillStyle = "#1a1225";
+  g.fillRect(0, 0, outline.width, outline.height);
+  frames.set(index, outline);
+  return outline;
+}
+
 function drawJumperRaw(ctx: Ctx, x: number, y: number, lk: any, face: number, pose: string, blink: boolean, alive: boolean, sc?: number, fine?: boolean | "play", locked?: boolean, frostT?: number, detailPreview = false) {
   var s = sc || 1;
   var mt: any = fine && ctx.getTransform ? ctx.getTransform() : null;
@@ -1828,12 +1867,20 @@ function drawJumperRaw(ctx: Ctx, x: number, y: number, lk: any, face: number, po
   if (flip) { ctx.translate(cx, 0); ctx.scale(-1, 1); }
   var dx = (flip ? 0 : cx) - ax, dy = by - dh;
   var detail = spriteDetailCache.get(spr);
-  if (detail && (detailPreview || !locked && dw % (fw * 2) === 0 && dh % (fh * 2) === 0)) {
-    const art = locked ? spriteSilhouette(detail, detailPreview) : detail;
-    ctx.drawImage(art, fi * fw * 2, 0, fw * 2, fh * 2, dx, dy, dw, dh);
-  } else {
-    ctx.drawImage(locked ? spriteSilhouette(spr, detailPreview) : spr, fi * fw, 0, fw, fh, dx, dy, dw, dh);
+  const highDetail = detail && (detailPreview || !locked && dw % (fw * 2) === 0 && dh % (fh * 2) === 0);
+  const source = highDetail ? detail : spr;
+  const density = highDetail ? 2 : 1;
+  const frameWidth = fw * density, frameHeight = fh * density;
+  if (STAGING_UI_FONT && fine === "play" && alive && !locked) {
+    const pad = (is64 ? 2 : 1) * density;
+    const outline = playHeroOutline(source, fi, frameWidth, frameHeight, pad);
+    if (outline) {
+      const ox = mt ? Math.max(1, Math.round(pad * dw / frameWidth)) : pad * dw / frameWidth;
+      const oy = mt ? Math.max(1, Math.round(pad * dh / frameHeight)) : pad * dh / frameHeight;
+      ctx.drawImage(outline, dx - ox, dy - oy, dw + ox * 2, dh + oy * 2);
+    }
   }
+  ctx.drawImage(locked ? spriteSilhouette(source, detailPreview) : source, fi * frameWidth, 0, frameWidth, frameHeight, dx, dy, dw, dh);
   if (alive && frostT > 0) {
     var frosted = heroFrostArt(spr, fw, frostT <= PLAYER_FROST_THAW);
     if (frosted) {

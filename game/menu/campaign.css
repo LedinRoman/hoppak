@@ -2,7 +2,7 @@
 .campaign-card [hidden] { display: none; }
 
 :where(.campaign-screen, .shop-screen, .tasks-screen, .profile-screen, .guide-screen,
-       .settings-screen, .match-screen, .results-screen, .friends-screen, .bonuses-screen) {
+       .settings-screen, .match-screen, .results-screen, .friends-screen, .bonuses-screen, .records-screen) {
   --menu-list-gutter: clamp(16px, 5vw, 22px);
   --title-top: max(16px, var(--menu-safe-top, env(safe-area-inset-top)));
   --title-height: clamp(55px, 8.2svh, 70px);
@@ -23,7 +23,7 @@
 .campaign-screen { --card-height: clamp(88px, 13svh, 112px); }
 
 :where(.campaign-title, .shop-title, .tasks-title, .profile-title, .guide-title,
-       .settings-title, .match-title, .results-title, .friends-title, .bonuses-title) {
+       .settings-title, .match-title, .results-title, .friends-title, .bonuses-title, .records-title) {
   position: absolute;
   z-index: 2;
   isolation: isolate;
@@ -44,7 +44,7 @@
 }
 
 :where(.campaign-scroll, .shop-scroll, .tasks-scroll, .profile-scroll, .guide-scroll,
-       .settings-scroll, .match-scroll, .results-scroll, .friends-scroll, .bonuses-scroll) {
+       .settings-scroll, .match-scroll, .results-scroll, .friends-scroll, .bonuses-scroll, .records-scroll) {
   --ceiling-mask: linear-gradient(
     to bottom,
     transparent,
@@ -63,16 +63,37 @@
   scrollbar-width: none;
 }
 :where(.campaign-scroll, .shop-scroll, .tasks-scroll, .profile-scroll, .guide-scroll,
-       .settings-scroll, .match-scroll, .results-scroll, .friends-scroll, .bonuses-scroll)::-webkit-scrollbar { display: none; }
+       .settings-scroll, .match-scroll, .results-scroll, .friends-scroll, .bonuses-scroll, .records-scroll)::-webkit-scrollbar { display: none; }
 :where(.campaign-scroll, .shop-scroll, .tasks-scroll, .profile-scroll, .guide-scroll,
-       .settings-scroll, .match-scroll, .results-scroll, .friends-scroll, .bonuses-scroll):focus-visible {
-  outline: 2px solid #fff0c4;
+       .settings-scroll, .match-scroll, .results-scroll, .friends-scroll, .bonuses-scroll, .records-scroll):focus-visible {
+  outline: 1px solid #ab9ada;
   outline-offset: -2px;
 }
-.campaign-scroll {
-  --list-bottom-fade: #000 calc(100% - var(--footer-clearance)),
-    transparent calc(100% - var(--footer-clearance) + 52px);
+.menu-stacked {
+  min-block-size: min(295px, var(--menu-viewport-height));
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  padding: var(--title-top) var(--menu-list-gutter) max(16px, var(--menu-safe-bottom, env(safe-area-inset-bottom)));
 }
+.menu-stacked h1.menu-plaque {
+  position: relative;
+  inset: auto;
+  block-size: auto;
+  min-block-size: var(--title-height);
+  padding-block: 7px 10px;
+  text-wrap: balance;
+}
+.menu-stacked :is(.campaign-scroll, .match-scroll, .results-scroll, .records-scroll) {
+  min-block-size: 0;
+  padding: 4px 2px 6px;
+  scroll-padding-block: 6px;
+  mask-image: none;
+}
+.menu-stacked .campaign-scroll {
+  padding-block-start: 8px;
+  mask-image: linear-gradient(transparent, #000 7px);
+}
+.menu-stacked > footer { position: relative; inset: auto; }
 .campaign-maps {
   display: grid;
   gap: 10px;
@@ -118,18 +139,33 @@
   color: #c7bad6;
   cursor: not-allowed;
 }
+.campaign-card[data-locked] .campaign-card-button {
+  grid-template-columns: 54px minmax(0, 1fr);
+  padding-inline-start: 10px;
+}
+.campaign-card[data-locked] .campaign-map-art { filter: brightness(.51) saturate(.50); }
+.campaign-card[data-locked] .campaign-map-thumb {
+  inline-size: 50px;
+  block-size: 50px;
+  background: #23193176;
+  box-shadow: none;
+  border: 0;
+}
+.campaign-card[data-locked] .campaign-map-lock { filter: saturate(.67); }
 .campaign-card-button:enabled:focus-visible {
-  outline: none;
+  outline: 1px solid #ab9ada;
+  outline-offset: -4px;
   filter: brightness(1.16);
 }
-.campaign-card-button:enabled::before {
+.campaign-map-copy::before {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: -5px -5px -5px -10px;
   z-index: -1;
-  background: linear-gradient(90deg, #151023bf, #15102394 26%, #1510234a 48%, #1510230d 72%, #15102335);
+  background: linear-gradient(90deg, #151023ed, #151023d9 46%, #151023a1 74%, transparent);
   pointer-events: none;
 }
+[dir="rtl"] .campaign-map-copy::before { transform: scaleX(-1); }
 .campaign-card-button:enabled .campaign-map-copy { text-shadow: 0 2px #100b1c; }
 @media (hover: hover) {
   .campaign-card-button:enabled:hover {
@@ -176,7 +212,7 @@
   padding-block: 0;
   padding-inline-start: 0;
 }
-.campaign-screen[data-card-art="square"] .campaign-card-button:enabled::before { content: none; }
+.campaign-screen[data-card-art="square"] .campaign-map-copy::before { content: none; }
 .campaign-screen[data-card-art="square"] .campaign-map-art {
   position: static;
   z-index: auto;
@@ -196,10 +232,13 @@
   line-height: 1.15;
 }
 .campaign-map-copy {
+  position: relative;
+  isolation: isolate;
   display: grid;
   justify-items: start;
   gap: 6px;
   min-inline-size: 0;
+  padding-block: 3px;
 }
 .campaign-map-title {
   font-size: clamp(19px, 5.3vw, 23px);
@@ -217,13 +256,15 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.campaign-map-loading { color: #ffe4ab; font-size: 15px; }
+.campaign-card-button[aria-disabled="true"] { cursor: progress; }
 .campaign-meter {
   appearance: none;
   border: 0;
   block-size: 5px;
   inline-size: min(100%, 151px);
   background: #1b1427;
-  box-shadow: 0 1px #594867;
+  box-shadow: 0 0 0 1px #9a86aa;
   color: #7aebc0;
 }
 .campaign-meter::-webkit-progress-bar { background: #1b1427; }
@@ -242,16 +283,15 @@
 }
 .campaign-map-chevron::after {
   content: "";
-  inline-size: 7px;
-  block-size: 7px;
-  border: solid currentColor;
-  border-width: 1.75px 1.75px 0 0;
-  border-radius: 0 1px 0 0;
-  transform: translateX(-1px) rotate(45deg);
+  inline-size: 10px;
+  block-size: 10px;
+  background: currentColor;
+  clip-path: var(--menu-chevron-shape);
 }
+[dir="rtl"] .campaign-map-chevron::after { scale: -1 1; }
 
 :where(.campaign-footer, .shop-footer, .tasks-footer, .profile-footer, .guide-footer,
-       .settings-footer, .match-footer, .results-footer, .friends-footer, .bonuses-footer) {
+       .settings-footer, .match-footer, .results-footer, .friends-footer, .bonuses-footer, .records-footer) {
   position: absolute;
   z-index: 1;
   inset: auto var(--menu-list-gutter) max(25px, var(--menu-safe-bottom, env(safe-area-inset-bottom)));
@@ -260,20 +300,21 @@
   pointer-events: none;
 }
 :where(.campaign-footer, .shop-footer, .tasks-footer, .profile-footer, .guide-footer,
-       .settings-footer, .match-footer, .results-footer, .friends-footer, .bonuses-footer) .menu-button {
+       .settings-footer, .match-footer, .results-footer, .friends-footer, .bonuses-footer, .records-footer) .menu-button {
   pointer-events: auto;
   inline-size: min(100%, 292px);
   min-block-size: 46px;
   filter: var(--menu-floating-shadow);
 }
 .menu-wallet-footer {
-  justify-content: space-evenly;
   align-items: center;
+  gap: 10px;
 }
+.menu-wallet-footer .menu-wallet { flex: 1; justify-content: center; }
 .menu-wallet-footer .menu-button {
-  flex: 0 1 clamp(116px, 51vw, 200px);
+  flex: 1;
   inline-size: auto;
-  min-inline-size: 104px;
+  min-inline-size: 0;
   min-block-size: 44px;
   block-size: 44px;
 }
@@ -290,9 +331,6 @@
 .menu-wallet img { flex: none; filter: drop-shadow(0 2px 3px #10091b); }
 
 .campaign-error {
-  position: absolute;
-  z-index: 2;
-  inset: auto var(--menu-list-gutter) calc(82px + var(--menu-safe-bottom, env(safe-area-inset-bottom)));
   margin: 0;
   padding: 8px 10px;
   color: #ffcbaf;
@@ -301,7 +339,7 @@
 }
 @media (max-width: 460px) {
   :where(.campaign-screen, .shop-screen, .tasks-screen, .profile-screen, .guide-screen,
-       .settings-screen, .match-screen, .results-screen, .friends-screen, .bonuses-screen) { block-size: var(--menu-viewport-height); }
+       .settings-screen, .match-screen, .results-screen, .friends-screen, .bonuses-screen, .records-screen) { block-size: var(--menu-viewport-height); }
 }
 @media (max-width: 350px) {
   .campaign-card-button { gap: 8px; padding-inline: 12px 11px; }

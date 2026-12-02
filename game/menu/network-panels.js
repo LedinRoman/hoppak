@@ -1,4 +1,4 @@
-import { copyField, panelUI, portrait, textNode } from "./panel-ui.js";
+import { bindCopy, panelUI, portrait, textNode } from "./panel-ui.js";
 
 export function createMatchPanel(game, shell) {
   const screen = document.getElementById("match-screen");
@@ -10,8 +10,11 @@ export function createMatchPanel(game, shell) {
   const codeError = find("match-code-error");
   const share = find("match-room-code");
   const start = find("match-start");
+  const startNote = find("match-start-note");
+  const retryCode = find("match-retry-code");
   const mapPicker = find("match-map");
   const playerList = find("match-player-list");
+  const resetCopy = bindCopy(find("match-copy"), () => share.value, find("match-copy-status"), ui);
   let signature = "";
   let roomCode = "";
   let outcome = "";
@@ -29,20 +32,26 @@ export function createMatchPanel(game, shell) {
     if (signature === key) return;
     signature = key;
     screen.toggleAttribute("data-in-room", Boolean(room));
-    find("match-home").hidden = !!room;
+    const missing = !room && outcome === "NOT_FOUND";
+    find("match-home").hidden = !!room || missing;
+    retryCode.hidden = !missing;
     find("match-lobby").hidden = !room;
     start.hidden = !room;
-    find("match-status").textContent = net.err || outcome || (online ? "" : ui.text("net.connecting"));
-    find("match-create").disabled = net.st === "connecting";
+    startNote.hidden = true;
+    const connecting = net.st === "connecting" || net.st === "reconnecting" || outcome === "pending";
+    find("match-status").textContent = missing ? ui.text("err.not_found")
+      : connecting ? ui.text("net.connecting") : ui.sentence(net.err || (outcome ? shell.text("err.connection") : ""));
+    find("match-create").disabled = connecting;
+    form.querySelector("button").disabled = outcome === "pending";
     if (!room) {
       roomCode = "";
-      find("match-copy-status").textContent = "";
+      resetCopy();
       return;
     }
     if (room.code !== roomCode) {
       roomCode = room.code;
       share.value = roomCode;
-      find("match-copy-status").textContent = "";
+      resetCopy();
       screen.querySelector(".match-scroll").scrollTop = 0;
     }
     find("match-player-count").textContent = ui.number(room.players.length) + " / 4";
@@ -50,7 +59,7 @@ export function createMatchPanel(game, shell) {
       const me = player.pid === net.you;
       const row = textNode("li", "", "match-player");
       const hero = shell.heroes()[player.kind];
-      const name = me ? ui.text("lobby.you") : (player.bot ? ui.text("lobby.bot_number", { n: player.slot }) : player.name);
+      const name = me ? ui.text("lobby.you") : (player.bot ? ui.text("lobby.bot_named", { n: player.slot }) : player.name);
       const copy = textNode("div", "", "match-player-copy");
       copy.append(textNode("span", name), textNode("small", ui.text(player.bot || player.ready ? "net.ready" : player.on ? "net.wait" : "social.offline")));
       row.append(portrait(hero?.id || "pilot", 42), copy);
@@ -66,41 +75,50 @@ export function createMatchPanel(game, shell) {
     playerList.replaceChildren(...rows);
     find("match-add-bot").hidden = !host || room.players.length >= 4 || playing;
     find("match-friends").hidden = room.players.length >= 4 || playing;
-    find("match-hero").firstElementChild.textContent = ui.text("lobby.hero", { name: shell.heroes()[game.getSave().char].name });
+    find("match-hero").firstElementChild.textContent = ui.text("lobby.hero_label", { name: shell.heroes()[game.getSave().char].name });
     find("match-hero").disabled = !online || playing;
     mapPicker.replaceChildren(...maps.map(map => new Option(ui.text("map." + map.id + ".name"), map.id)));
     mapPicker.value = room.map;
     mapPicker.disabled = !host || !online || playing;
     start.disabled = !online || playing || (host && (!hasOpponent || waiting));
-    start.firstElementChild.textContent = ui.text(host
-      ? (!hasOpponent ? "lobby.need_players" : waiting ? "lobby.waiting_ready" : "lobby.start")
-      : (own?.ready ? "lobby.ready" : "lobby.set_ready"));
+    start.firstElementChild.textContent = ui.text(host ? "lobby.start" : own?.ready ? "lobby.ready" : "lobby.set_ready");
+    if (host && online && !playing && (!hasOpponent || waiting)) {
+      startNote.textContent = ui.text(hasOpponent ? "lobby.waiting_ready" : "lobby.minimum_players");
+      startNote.hidden = false;
+    }
     start.dataset.netAction = host ? "net:start" : "net:ready";
   }
 
   code.addEventListener("input", () => {
     code.value = code.value.replace(/\D/g, "").slice(0, 4);
     codeError.textContent = "";
+    code.removeAttribute("aria-invalid");
   });
   form.addEventListener("submit", event => {
     event.preventDefault();
     if (!/^\d{4}$/.test(code.value)) {
-      codeError.textContent = ui.text("lobby.room_code");
+      codeError.textContent = ui.text("lobby.code_format");
       code.setAttribute("aria-invalid", "true");
       code.focus();
       return;
     }
     code.removeAttribute("aria-invalid");
+    code.blur();
     game.audioUnlock();
-    outcome = ui.text("net.connecting");
-    net.join(code.value, undefined, room => {
-      outcome = room ? "" : (net.err || ui.text("err.not_found"));
+    outcome = "pending";
+    net.join(code.value, undefined, (room, error) => {
+      outcome = room ? "" : error || "error";
       render();
+      if (outcome === "NOT_FOUND" && !screen.hidden) retryCode.focus({ preventScroll: true });
     });
     render();
   });
-  find("match-copy").addEventListener("click", async () => {
-    find("match-copy-status").textContent = await copyField(share) ? ui.text("social.copied") : "";
+  retryCode.addEventListener("click", () => {
+    net.err = "";
+    outcome = "";
+    code.value = "";
+    render();
+    code.focus();
   });
   find("match-create").addEventListener("click", () => {
     outcome = "";
@@ -124,6 +142,7 @@ export function createMatchPanel(game, shell) {
     signature = "";
     outcome = "";
     codeError.textContent = "";
+    code.removeAttribute("aria-invalid");
     render();
   }, tick: render, back() {
     if (!net.room) return false;
@@ -142,7 +161,12 @@ export function createFriendsPanel(game, shell) {
   const removeDialog = find("friends-remove-dialog");
   const form = find("friends-add-form");
   const input = find("friends-code-input");
+  const send = form.querySelector('button[type="submit"]');
   const ownCode = find("friends-own-code");
+  const resetCopy = bindCopy(find("friends-copy"), () => ownCode.textContent, find("friends-copy-feedback"), ui);
+  const formError = find("friends-form-error");
+  const empty = find("friends-empty");
+  const tools = find("friends-tools");
   const friendTab = find("friends-tab-friends");
   const requestTab = find("friends-tab-requests");
   const friendList = find("friends-list");
@@ -190,7 +214,10 @@ export function createFriendsPanel(game, shell) {
     find("friends-referral").hidden = !data?.referral;
     const friends = data?.friends || [];
     const requests = data?.requests || [];
-    find("friends-empty").hidden = !data || friends.length > 0;
+    const showEmpty = !!data && pane === "friends" && !friends.length;
+    empty.hidden = !showEmpty;
+    if (showEmpty && add.parentElement !== empty) empty.append(add);
+    if (!showEmpty && add.parentElement !== tools) tools.append(add);
     find("friends-requests-empty").hidden = !data || requests.length > 0;
     friendList.replaceChildren(...friends.map(peer => friendRow(peer, busy)));
     requestList.replaceChildren(...requests.map(peer => friendRow(peer, busy)));
@@ -219,31 +246,22 @@ export function createFriendsPanel(game, shell) {
   add.addEventListener("click", () => {
     input.value = "";
     input.removeAttribute("aria-invalid");
-    find("friends-form-error").hidden = true;
-    find("friends-copy-feedback").textContent = "";
+    formError.hidden = true;
+    send.disabled = true;
+    resetCopy();
     opener = add;
     addDialog.showModal();
   });
-  find("friends-copy").addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(ownCode.textContent);
-      find("friends-copy-feedback").textContent = ui.text("social.copied");
-    } catch {
-      const choice = document.createRange();
-      choice.selectNodeContents(ownCode);
-      const selection = window.getSelection();
-      selection.removeAllRanges();
-      selection.addRange(choice);
-      if (document.execCommand("copy")) find("friends-copy-feedback").textContent = ui.text("social.copied");
-      selection.removeAllRanges();
-    }
+  input.addEventListener("input", () => {
+    input.removeAttribute("aria-invalid");
+    formError.hidden = true;
+    send.disabled = !/^[a-z\d-]{4,16}$/i.test(input.value.trim());
   });
   form.addEventListener("submit", event => {
     event.preventDefault();
     if (!shell.friendAction("request", input.value.trim())) {
-      const error = find("friends-form-error");
-      error.textContent = ui.text("social.invalid_code");
-      error.hidden = false;
+      formError.textContent = ui.text("social.invalid_code");
+      formError.hidden = false;
       input.setAttribute("aria-invalid", "true");
       input.focus();
       return;

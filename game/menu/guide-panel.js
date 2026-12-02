@@ -10,9 +10,21 @@ export function createGuidePanel(game, shell) {
   const title = screen.querySelector("#guide-section-title");
   const description = screen.querySelector("#guide-description");
   const entries = screen.querySelector("#guide-entries");
+  const bonusIcon = screen.querySelector("#guide-bonus-art");
   let selected = null;
   let leagueView = "";
   const placeholder = "menu/art/menu-icons/tasks@2x.png";
+
+  function showSprite(target, section, id) {
+    shell.guideIcon(section, id).then(source => {
+      if (!source) return;
+      const art = document.createElement("canvas");
+      art.width = source.width;
+      art.height = source.height;
+      art.getContext("2d").drawImage(source, 0, 0);
+      target.replaceChildren(art);
+    }).catch(() => { /* Keep the fallback icon when art is unavailable. */ });
+  }
 
   function makeCard(entry, section) {
     const card = document.createElement(entry.open ? "details" : "div");
@@ -38,8 +50,9 @@ export function createGuidePanel(game, shell) {
       art.append(image);
     }
 
+    if (entry.open && (section === "mobs" || section === "bonuses")) showSprite(art, section, entry.id);
     const label = document.createElement("span");
-    label.textContent = entry.open ? entry.title : ui.text("shop.unavailable_short");
+    label.textContent = entry.open ? ui.sentence(entry.title) : ui.text("shop.unavailable_short");
     row.append(art, label);
     card.append(row);
     if (entry.open) {
@@ -70,7 +83,7 @@ export function createGuidePanel(game, shell) {
       ? ui.text("ency.opened", { n: list.length, total: catalog.length })
       : ui.text("ency.meet");
     if (section === "leagues") intro = ui.text("league.minimum_hint");
-    title.textContent = button.querySelector("span").textContent;
+    title.textContent = button.querySelector("[data-menu-text]").textContent;
     description.textContent = intro;
     description.hidden = !intro;
     if (section === "leagues") leagueView = JSON.stringify(catalog);
@@ -96,6 +109,7 @@ export function createGuidePanel(game, shell) {
     screen,
     open() {
       selected = null;
+      if (!bonusIcon.firstChild) showSprite(bonusIcon, "bonuses", "shield");
       showCategories();
     },
     tick() {

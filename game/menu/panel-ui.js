@@ -3,8 +3,11 @@ export function stageArtUrl(path) {
 }
 
 export function angleText(value, locale) {
-  return String(value || "").toLocaleLowerCase(locale).replace(/(^|[.!?]\s+)(\p{L})/gu,
-    (_match, prefix, letter) => prefix + letter.toLocaleUpperCase(locale));
+  const text = String(value ?? "");
+  if (text !== text.toLocaleUpperCase(locale)) return text;
+  return text.toLocaleLowerCase(locale).replace(/(^|[.!?]\s+)(\p{L})/gu,
+    (_match, prefix, letter) => prefix + letter.toLocaleUpperCase(locale))
+    .replace(/\b(?:fps|xp)\b/gi, word => word.toUpperCase());
 }
 
 export function panelUI(shell) {
@@ -13,13 +16,18 @@ export function panelUI(shell) {
     text(key, values) { return angleText(shell.text(key, values), shell.language()); },
     sentence(value) {
       const locale = shell.language();
-      return value === value.toLocaleUpperCase(locale) ? angleText(value, locale) : value;
+      return angleText(value, locale);
     },
     number,
+    balance(node, value) {
+      node.textContent = number(value);
+      node.parentElement.setAttribute("aria-label", shell.text("unit.coins", { n: value }));
+    },
     taskProgress(task) {
       const n = number(task.progress);
       const goal = number(task.target);
-      return task.objective === "height" ? shell.text("unit.meter_progress", { n, goal }) : n + " / " + goal;
+      const progress = n + " / " + goal;
+      return task.objective === "height" ? shell.text("unit.meters", { n: progress }).toLocaleLowerCase(shell.language()) : progress;
     },
     meters(value) {
       return shell.text("unit.meters", { n: Number(value || 0).toLocaleString(shell.language()) }).toLocaleLowerCase(shell.language());
@@ -27,15 +35,53 @@ export function panelUI(shell) {
   };
 }
 
-export async function copyField(field) {
+async function copyValue(value, container) {
   try {
-    await navigator.clipboard.writeText(field.value);
+    await navigator.clipboard.writeText(value);
     return true;
   } catch {
-    field.focus();
+    const active = document.activeElement;
+    const field = document.createElement("textarea");
+    field.value = value;
+    field.readOnly = true;
+    field.tabIndex = -1;
+    field.className = "copy-buffer";
+    container.append(field);
     field.select();
-    return document.execCommand("copy");
+    try { return document.execCommand("copy"); }
+    finally {
+      field.remove();
+      active?.focus({ preventScroll: true });
+    }
   }
+}
+
+export function bindCopy(button, read, status, ui) {
+  const label = button.querySelector("span");
+  let timer = 0;
+  let revision = 0;
+  function reset() {
+    revision++;
+    window.clearTimeout(timer);
+    label.textContent = ui.text("social.copy");
+    status.textContent = "";
+    status.removeAttribute("data-copied");
+  }
+  button.addEventListener("click", async () => {
+    const value = read();
+    if (!value) return;
+    const attempt = ++revision;
+    let copied = false;
+    try { copied = await copyValue(value, button.closest("dialog") || document.body); }
+    catch { /* Clipboard permission can also block the selection fallback. */ }
+    if (attempt !== revision) return;
+    status.textContent = ui.text(copied ? "social.copied" : "social.copy_failed");
+    status.toggleAttribute("data-copied", copied);
+    if (copied) label.textContent = ui.text("social.copied_label");
+    window.clearTimeout(timer);
+    timer = window.setTimeout(reset, 2200);
+  });
+  return reset;
 }
 
 export function textNode(tag, text, className = "") {

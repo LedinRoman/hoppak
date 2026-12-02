@@ -33,15 +33,15 @@
   letter-spacing: .025em;
 }
 .hero-picker .hero-direction {
-  --shortcut-height: 44px;
+  --shortcut-height: var(--menu-control-square);
   position: absolute;
   z-index: 1;
   inset-block: 0;
-  inline-size: 44px;
+  inline-size: var(--menu-control-square);
   margin-block: auto;
   justify-content: center;
   padding: 0 0 2px;
-  filter: drop-shadow(0 5px 4px #0d081cea);
+  filter: var(--menu-floating-shadow);
 }
 .hero-direction--prev { inset-inline-start: var(--rail-arrow-inset); }
 .hero-direction--next { inset-inline-end: var(--rail-arrow-inset); }
@@ -67,7 +67,8 @@
 
 .hero-picker-strip {
   --rail-arrow-inset: 8px;
-  --rail-end-space: 54px;
+  --rail-edge: calc(var(--rail-arrow-inset) + var(--menu-control-square));
+  --rail-end-space: calc(var(--rail-edge) + 10px);
   position: relative;
   isolation: isolate;
   min-inline-size: 0;
@@ -82,7 +83,8 @@
   overscroll-behavior-x: contain;
   scrollbar-width: none;
   padding: 4px var(--rail-end-space) 5px;
-  mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent);
+  mask-image: linear-gradient(90deg, transparent var(--rail-edge), #000 var(--rail-end-space),
+    #000 calc(100% - var(--rail-end-space)), transparent calc(100% - var(--rail-edge)));
   touch-action: pan-x pan-y pinch-zoom;
 }
 .hero-rail::-webkit-scrollbar { display: none; }
@@ -121,7 +123,7 @@
   .hero-portrait:hover { background: #4a385b; }
 }
 .hero-portrait:is(:active,[data-pointer-held]) { background: #231930; }
-.hero-portrait:focus-visible { outline: none; filter: brightness(1.19); }
+.hero-portrait:focus-visible { outline: 1px solid #ab9ada; outline-offset: -4px; filter: brightness(1.19); }
 
 .hero-picker-stage {
   --platform-width: calc(96px * var(--platform-scale));

@@ -1,8 +1,8 @@
 import { createHeroUnlock } from "./hero-unlock.js";
-import { stageArtUrl } from "./panel-ui.js";
+import { angleText, stageArtUrl } from "./panel-ui.js";
 import { createBonusesPanel, createShopPanel, createTasksPanel } from "./commerce.js";
 import { createMatchPanel, createFriendsPanel } from "./network-panels.js";
-import { createProfilePanel, createResultsPanel, createLevelRewardDialog } from "./info-panels.js";
+import { createProfilePanel, createResultsPanel, createRecordsPanel, createSessionPanel, createLevelRewardDialog } from "./info-panels.js";
 import { createGuidePanel } from "./guide-panel.js";
 import { createSettingsPanel } from "./settings-panel.js";
 
@@ -11,6 +11,7 @@ const homeActions = document.getElementById("start-actions");
 const playActions = document.getElementById("play-actions");
 const playButton = homeActions.querySelector('[data-screen="play"]');
 const leagueButton = playActions.querySelector('[data-screen="leagues"]');
+const leagueLockNote = document.getElementById("league-lock-note");
 const campaignScreen = document.getElementById("campaign-screen");
 const campaignList = document.getElementById("campaign-maps");
 const campaignComingSoon = document.getElementById("campaign-coming-soon");
@@ -66,6 +67,8 @@ const panels = shell ? new Map([
   ["daily", createTasksPanel(game, shell)],
   ["friends", createFriendsPanel(game, shell)],
   ["profile", createProfilePanel(game, shell)],
+  ["leaderboard", createRecordsPanel(game, shell)],
+  ["notice", createSessionPanel(game, shell)],
   ["ency", createGuidePanel(game, shell)],
   ["settings", createSettingsPanel(game, shell)],
   ["net", createMatchPanel(game, shell)],
@@ -77,6 +80,7 @@ let nextPanelTick = 0;
 const panelBackActions = {
   items: "back", daily: "back", friends: "friend:back", profile: "prof:close",
   ency: "back", settings: "set", net: "net:back", results: "menu", bonuses: "bonus:cancel",
+  leaderboard: "board:back",
 };
 const upcomingHeroes = [
   ["hood", "menu.coming_hood"],
@@ -114,6 +118,7 @@ let view = "";
 let locale = "";
 let heroState = "";
 let campaignState = "";
+let loadingCampaignMap = "";
 let backShown = false;
 let inviteName = "";
 let returnFocus = null;
@@ -156,7 +161,7 @@ window.addEventListener("hoppak-progress-reset", () => rememberLastPlayedMap("ci
 function campaignKey() {
   const { owned, mapBest, coins } = game.getSave();
   const maps = Array.from(knownMaps, id => (owned["map:" + id] ? 1 : 0) + ":" + (mapBest[id] || 0));
-  return [locale, shell.ready(), coins, shell.pendingPurchase(), ...maps].join("|");
+  return [locale, shell.ready(), coins, shell.pendingPurchase(), shell.preparingRun() && loadingCampaignMap, ...maps].join("|");
 }
 
 function renderCampaign(preservePosition = false) {
@@ -174,8 +179,10 @@ function renderCampaign(preservePosition = false) {
     const button = row.querySelector("button");
     const nameElement = row.querySelector(".campaign-map-name");
     button.dataset.map = map.id;
+    row.querySelector(".campaign-map-art").replaceWith(campaignImage(map.id, map.available ? "high" : "low"));
 
     if (!map.available) {
+      row.setAttribute("data-locked", "");
       button.disabled = true;
       nameElement.textContent = heroText(shell.text("shop.unavailable_short"));
       row.querySelector(".campaign-map-thumb").hidden = false;
@@ -191,22 +198,27 @@ function renderCampaign(preservePosition = false) {
           : shell.text("menu.unlock_price", { n: price });
         hint.hidden = false;
       } else if (previous?.available && previous.goal && previous.best < previous.goal) {
-        hint.textContent = shell.text("menu.complete_previous_map");
+        hint.textContent = shell.text("menu.reach_previous_map", { name: heroText(previous.name), n: distance(previous.goal) });
         hint.hidden = false;
       }
     } else {
       const name = heroText(map.name);
       const completed = !map.goal || map.best >= map.goal;
-      const units = locale === "ru" ? " м" : " m";
       const best = distance(map.best);
       const goal = distance(map.goal);
-      const metric = completed ? best + units : best + " / " + goal + units;
+      const metric = shell.text("unit.meters", { n: completed ? best : best + " / " + goal }).toLocaleLowerCase(locale);
       nameElement.textContent = name;
       button.disabled = !ready;
       button.setAttribute("aria-label", shell.text(completed ? "menu.map_best" : "menu.map_progress", { name, n: best, goal }));
 
-      row.querySelector(".campaign-map-art").replaceWith(campaignImage(map.id, "high"));
-      if (completed) {
+      if (shell.preparingRun() && loadingCampaignMap === map.id) {
+        row.setAttribute("data-loading", "");
+        const status = row.querySelector(".campaign-map-loading");
+        status.textContent = shell.text("menu.loading_map");
+        status.hidden = false;
+        button.setAttribute("aria-disabled", "true");
+        button.removeAttribute("aria-label");
+      } else if (completed) {
         const record = row.querySelector(".campaign-record");
         record.textContent = " · " + metric;
         record.hidden = false;
@@ -254,8 +266,7 @@ function campaignImage(id, priority) {
 }
 
 function heroText(value) {
-  return value.toLocaleLowerCase().replace(/(^|[.!?]\s+)(\p{L})/gu,
-    (_match, prefix, letter) => prefix + letter.toLocaleUpperCase());
+  return angleText(value, locale || undefined);
 }
 
 function heroKey() {
@@ -270,7 +281,7 @@ function updateHeroPickerWallet(hero) {
     const formatted = distance(coins);
     heroPickerWalletValue.textContent = formatted.replace(/\u202f/g, "\u2009");
     heroPickerWallet.setAttribute("aria-label", shell.text("menu.balance_label", { n: formatted }));
-    heroPickerWallet.title = shell.text("menu.coins_label", { n: formatted });
+    heroPickerWallet.title = shell.text("unit.coins", { n: coins });
   }
   const locked = !hero.available && !hero.upcoming;
   const unaffordable = locked && coins < hero.price;
@@ -283,6 +294,8 @@ function updateHeroPickerWallet(hero) {
       ? heroText(shell.text("shop.confirm", { n: price }))
       : shell.text("menu.buy_price", { n: price });
     if (heroPickerActionLabel.textContent !== caption) heroPickerActionLabel.textContent = caption;
+    const title = shell.text(unaffordable ? "menu.hero_locked" : "menu.buy_price", { n: price });
+    if (heroPickerChoose.title !== title) heroPickerChoose.title = title;
   }
 }
 
@@ -314,9 +327,12 @@ function previewHero(index, immediate = false) {
   heroPickerDescription.textContent = hero.available ? heroText(hero.description) : "";
   heroPicker.toggleAttribute("data-locked", locked);
   heroPickerSeal.hidden = hero.available && !heroUnlock.frame;
+  if (!hero.available) heroPickerSeal.setAttribute("aria-label", shell.text(hero.label || "menu.hero_locked", { n: distance(hero.price || 0) }));
+  else heroPickerSeal.removeAttribute("aria-label");
   heroPickerActionCoin.hidden = !locked;
   heroPickerChoose.toggleAttribute("data-upcoming", upcoming);
   heroPickerChoose.toggleAttribute("data-priced", locked);
+  if (!locked) heroPickerChoose.removeAttribute("title");
   pickerUpcoming.hidden = !upcoming;
   pickerCanvas.hidden = upcoming;
   if (upcoming) {
@@ -397,6 +413,7 @@ function goBack() {
   if (dialog === pauseDialog) { resumePausedRun(); return true; }
   if (dialog) { dialog.close(); return true; }
   if (activePanel) {
+    if (view === "notice") return false;
     if (!activePanel.back?.()) game.tap(panelBackActions[view]);
     synchronizeView();
     return true;
@@ -413,7 +430,7 @@ function goBack() {
 function syncTelegramBack() {
   const button = window.Telegram?.WebApp?.BackButton;
   if (!button) return;
-  const show = pauseDialog.open || Boolean(activePanel) || view === "heroes" || view === "camp" ||
+  const show = pauseDialog.open || (Boolean(activePanel) && view !== "notice") || view === "heroes" || view === "camp" ||
     (view === "menu" && !playActions.hidden);
   if (show === backShown) return;
   backShown = show;
@@ -439,10 +456,7 @@ function syncPause() {
   if (pauseVolume.valueAsNumber !== volume) pauseVolume.valueAsNumber = volume;
   const fill = volume + "%";
   if (pauseVolume.style.getPropertyValue("--volume-fill") !== fill) pauseVolume.style.setProperty("--volume-fill", fill);
-  const on = String(state.sound);
-  if (pauseSound.getAttribute("aria-pressed") !== on) pauseSound.setAttribute("aria-pressed", on);
-  const sound = heroText(shell.text(state.sound ? "common.on" : "common.off"));
-  if (pauseSound.textContent !== sound) pauseSound.textContent = sound;
+  pauseSound.checked = state.sound;
   if (!pauseDialog.open) {
     pauseDialog.showModal();
     syncTelegramBack();
@@ -461,9 +475,7 @@ function syncLocale() {
   locale = next;
   displayedHeroCoins = null;
   for (const element of localizedMenu) {
-    const key = element.dataset.menuText;
-    element.textContent = locale === "ru" && key === "menu.choose_hero"
-      ? "Выбрать Героя" : heroText(shell.text(key));
+    element.textContent = heroText(shell.text(element.dataset.menuText));
   }
   for (const element of localizedAria) {
     const key = element.dataset.menuAria;
@@ -497,8 +509,7 @@ function syncInvite() {
 function syncLeagueAvailability() {
   const available = shell.canOpenLeagues();
   leagueButton.disabled = !available;
-  if (available) leagueButton.removeAttribute("title");
-  else leagueButton.title = heroText(shell.text("league.campaign_required"));
+  leagueLockNote.hidden = available;
 }
 
 function showPlayActions(open, moveFocus) {
@@ -615,6 +626,7 @@ function resizeHeroStages() {
   const visualHeight = visual?.height || window.innerHeight;
   const telegramHeight = window.Telegram?.WebApp?.viewportHeight;
   const height = Math.min(window.innerHeight, visualHeight, telegramHeight > 0 ? telegramHeight : Infinity);
+  const previousHeight = parseFloat(rootStyle.getPropertyValue("--menu-viewport-height")) || height;
   if (friendViewport?.width !== window.innerWidth) friendViewport = null;
   if (friendDialog.open) {
     if (!friendViewport) friendViewport = {
@@ -624,6 +636,8 @@ function resizeHeroStages() {
     friendDialog.style.setProperty("--friend-dialog-top", y + "px");
     friendDialog.style.setProperty("--friend-dialog-bottom", Math.max(0, window.innerHeight - y - height) + "px");
     friendDialog.style.setProperty("--friend-dialog-height", height + "px");
+    friendDialog.toggleAttribute("data-compact", height < 440);
+    friendDialog.toggleAttribute("data-keyboard-short", height < 300);
   }
   root.toggleAttribute("data-friend-dialog", Boolean(friendViewport));
   rootStyle.setProperty("--friend-view-x", (friendViewport ? visual?.offsetLeft || 0 : 0) + "px");
@@ -631,6 +645,13 @@ function resizeHeroStages() {
   rootStyle.setProperty("--menu-viewport-height", (friendViewport?.height || height) + "px");
   rootStyle.setProperty("--menu-safe-top", Math.max(0, top) + "px");
   rootStyle.setProperty("--menu-safe-bottom", Math.max(0, bottom) + "px");
+  if (height < previousHeight && document.activeElement?.id === "match-join-code") {
+    const form = document.getElementById("match-join");
+    const scroll = form.closest(".match-scroll");
+    const visible = scroll.getBoundingClientRect();
+    const inputs = form.getBoundingClientRect();
+    if (inputs.bottom > visible.bottom) scroll.scrollTop += inputs.bottom - visible.bottom + 5;
+  }
   heroViewport = fitJump(heroCanvas) || heroViewport;
   pickerViewport = fitJump(pickerCanvas) || pickerViewport;
 }
@@ -649,6 +670,7 @@ function tick(time) {
   synchronizeView();
   syncPause();
   const preparing = shell.preparingRun();
+  runPreparation.toggleAttribute("data-inline", view === "camp");
   if (runPreparation.hidden === preparing) runPreparation.hidden = !preparing;
   if (time >= nextPanelTick) {
     activePanel?.tick?.();
@@ -734,7 +756,8 @@ function act(event) {
         else if (result === "blocked") notice(shell.text("menu.open_failed"));
         else updateHeroPickerWallet(hero);
       } else if (screen === "campaign-start" || screen === "campaign-unlock") {
-        if (view !== "camp") return;
+        if (view !== "camp" || button.getAttribute("aria-disabled") === "true") return;
+        loadingCampaignMap = button.dataset.map;
         const result = shell.chooseMap(button.dataset.map);
         if (result === "blocked") notice(shell.text("menu.open_failed"));
         synchronizeView();
@@ -783,7 +806,7 @@ if (shell && heroContext && pickerContext) {
     shell.setPauseVolume(pauseVolume.valueAsNumber / 100);
     syncPause();
   });
-  pauseSound.addEventListener("click", () => {
+  pauseSound.addEventListener("change", () => {
     game.tap("vol:mute");
     syncPause();
   });

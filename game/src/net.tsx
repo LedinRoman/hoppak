@@ -351,16 +351,17 @@ var NET: any = (function () {
       N.results = d;
       if (!d.ranked) noteResults(d);
     } else if (ev === "err") {
-      finishRoomRequest(null);
       if (N.rankedSearching) N.rankedSearching = false;
       if (d.code === "GEN") {
         N.st = "update";
         N.err = t('err.reload');
         N.room = null;
         N.sub = "update";
+        finishRoomRequest(null, d.code);
         return;
       }
       N.err = (d.code ? roomErrorText(d.code) : (d.msg || t('err.generic')));
+      finishRoomRequest(null, d.code);
       if (d.code === "RANKED_ROLLOVER" && N.api?.refreshLeague) N.api.refreshLeague();
       if (d.code === "NO_SESSION") giveUp(t('err.room_closed'));
       if (N.api) N.api.say(cleanText(N.err, 24) || t('err.generic'));
@@ -419,17 +420,19 @@ var NET: any = (function () {
     send("presence", { screen: screenNow(), v: m.v, p: m.p, pt: m.pt });
   };
   if (typeof setInterval !== "undefined") setInterval(function () { try { N.presence(); } catch (_e) {} }, 30000);
-  var waitingRoom: { matches: (room: any) => boolean; done: (room: any) => void; timer: any } | null = null;
-  function finishRoomRequest(room: any) {
+  type RoomRequestDone = (room: any, error?: string) => void;
+  var waitingRoom: { matches: (room: any) => boolean; done: RoomRequestDone; timer: any } | null = null;
+  function finishRoomRequest(room: any, error?: string) {
     var waiting = waitingRoom;
     if (!waiting) return;
     waitingRoom = null;
     clearTimeout(waiting.timer);
-    waiting.done(room);
+    waiting.done(room, error);
   }
-  function roomRequest(event: string, data: any, matches: (room: any) => boolean, done?: (room: any) => void) {
+  function roomRequest(event: string, data: any, matches: (room: any) => boolean, done?: RoomRequestDone) {
     N.connect(function (ok: boolean) {
       if (!ok) { if (done) done(null); return; }
+      N.err = "";
       if (done) waitingRoom = { matches: matches, done: done, timer: setTimeout(function () { finishRoomRequest(null); }, 5000) };
       if (!send(event, Object.assign(me(), data))) finishRoomRequest(null);
     });
@@ -438,9 +441,16 @@ var NET: any = (function () {
     var previous = N.room && N.room.instance;
     roomRequest("create", {}, function (room) { return room.instance && previous !== room.instance; }, done);
   };
-  N.join = function (code: string, instance?: string, done?: (room: any) => void) {
-    if (wasKicked(code)) { if (done) done(null); else if (N.api) { N.api.goMenu(); N.api.say(t('err.kicked')); } return; }
-    roomRequest("join", { code: code, instance: instance }, function (room) { return room.code === code && room.instance === instance; }, done);
+  N.join = function (code: string, instance?: string, done?: RoomRequestDone) {
+    if (wasKicked(code)) {
+      N.err = t('err.kicked');
+      if (done) done(null, "KICKED");
+      else if (N.api) { N.api.goMenu(); N.api.say(N.err); }
+      return;
+    }
+    roomRequest("join", { code: code, instance: instance }, function (room) {
+      return room.code === code && (!instance || room.instance === instance);
+    }, done);
   };
   N.leave = function () {
     N.cancelRanked();
@@ -577,6 +587,7 @@ var NET: any = (function () {
       var mineBot = !!(o.bot && hostSim);
       var p: any = newPlayer(k + 1, o.kind, lookOf(o.kind), NET_XS[o.slot % 4], mineBot);
       p.bot = !!o.bot; p.remote = !mineBot; p.pid = o.pid; p.name = o.name; p.react = 1; p.bias = 0;
+      p.botSlot = o.slot;
       w.players.push(p);
     }
     N.lastSend = 0; N.lastBot = 0; N.events = []; N.buf = {};
@@ -809,7 +820,13 @@ var NET: any = (function () {
     /* After death, follow the watched player: their camera, and the events above (coins, mobs, platforms). */
     if (!me0.alive && !w.secondLifePending) {
       var tgt = watchOf(w);
-      if (tgt) { w.cameraY = tgt.camY; w.watchName = tgt.name || ""; w.watchM = metersOf(tgt); generateUntil(w, w.cameraY - 80); }
+      if (tgt) {
+        w.cameraY = tgt.camY;
+        w.watchName = tgt.name || "";
+        w.watchBot = tgt.bot || tgt.isBot ? gameBotNumber(tgt) : null;
+        w.watchM = metersOf(tgt);
+        generateUntil(w, w.cameraY - 80);
+      }
     }
     if (N.results && N.results.round === w.netRound && w.phase === "play") {
       var R = N.results.ranking;
@@ -861,11 +878,28 @@ var NET: any = (function () {
       }
     }
     const ready = !w.startBonusesPending && !w.startBonusesRetry;
-    if (w.netRanked ? left > 0 || (left > -380 && ready) : w.tick === 0 && ready) {
+    const showCountdown = w.netRanked ? left > 0 || (left > -380 && ready) :
+      ready && (stagingPlayArt ? left > -320 : w.tick === 0);
+    if (showCountdown) {
       const n = Math.max(0, Math.min(3, Math.ceil(left / (w.netRanked ? 1000 : 500))));
       const y = w.netRanked ? Math.round((viewY0() + viewY1()) / 2) : LH / 2;
-      box(ctx, LW / 2 - 30, y - 24, 60, 40, C.navy, C.gold);
-      drawText(ctx, n > 0 ? String(n) : t('play.go'), LW / 2, y - 14, C.gold, n > 0 ? 3 : 1, "center");
+      if (stagingPlayArt) {
+        const label = n ? String(n) : t('play.start_label');
+        ctx.save();
+        ctx.font = localeFont(n ? 25 : 14, true);
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.lineJoin = "round";
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#191128";
+        ctx.fillStyle = "#fff0d6";
+        ctx.strokeText(label, LW / 2, y, 100);
+        ctx.fillText(label, LW / 2, y, 100);
+        ctx.restore();
+      } else {
+        box(ctx, LW / 2 - 30, y - 24, 60, 40, C.navy, C.gold);
+        drawText(ctx, n > 0 ? String(n) : t('play.go'), LW / 2, y - 14, C.gold, n > 0 ? 3 : 1, "center");
+      }
     }
     if (N.st === "reconnecting") {
       box(ctx, LW / 2 - 60, 24, 120, 13, "#4a1020", C.red);
@@ -877,8 +911,10 @@ var NET: any = (function () {
         /* Who we watch and how high they are right now. */
         box(ctx, LW / 2 - 64, watchY, 128, 22, C.navy, C.cream);
         if (N.api && N.api.markBox) N.api.markBox("watch", LW / 2 - 64, watchY, 128, 22);
-        drawText(ctx, t('play.spectating', { name: wn }), LW / 2, watchY + 3, C.cream, 1, "center");
-        drawText(ctx, t('unit.meters', { n: (w.watchM || 0) }), LW / 2, watchY + 12, C.gold, 1, "center");
+        const name = stagingPlayArt ? (w.watchBot != null ? t('play.watch_bot', { n: w.watchBot }) : t('play.watch_player', { name: wn }))
+          : t('play.spectating', { name: wn });
+        drawText(ctx, name, LW / 2, watchY + 3, C.cream, 1, "center", 122);
+        drawText(ctx, gameMeters(w.watchM || 0), LW / 2, watchY + 12, C.gold, 1, "center");
       } else {
         box(ctx, LW / 2 - 64, watchY, 128, 13, C.navy, C.cream);
         drawText(ctx, t('play.waiting'), LW / 2, watchY + 3, C.cream, 1, "center");
@@ -1094,7 +1130,7 @@ var NET: any = (function () {
       return;
     }
     if (id === "net:start") {
-      /* The button already says ЖДЁМ ГОТОВНОСТИ; don't fire a start the server will refuse (its toast covered the lobby). */
+      /* Keep a host from starting until the lobby has enough ready players. */
       var R0 = N.room, notReady = R0 && R0.players.some(function (q: any) { return q.pid !== R0.host && q.on && !q.bot && !q.ready; });
       if (!hasOpponent(R0) || notReady) return;
       api.chooseBonuses(t('lobby.start'), function (bonuses: any) {

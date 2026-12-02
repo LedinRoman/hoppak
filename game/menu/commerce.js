@@ -37,7 +37,7 @@ export function createShopPanel(game, shell) {
     const next = JSON.stringify([coins, products, busy, shell.ready(), shell.language()]);
     if (signature === next) return;
     signature = next;
-    find("shop-balance").textContent = ui.number(coins);
+    ui.balance(find("shop-balance"), coins);
     const rows = products.map(product => {
       const row = template.content.firstElementChild.cloneNode(true);
       row.dataset.product = product.id;
@@ -46,7 +46,7 @@ export function createShopPanel(game, shell) {
       row.querySelector("p").textContent = product.description;
       const stock = row.querySelector(".shop-stock");
       stock.hidden = product.stock === undefined;
-      if (!stock.hidden) stock.textContent = ui.text("shop.stock", { n: ui.number(product.stock) });
+      if (!stock.hidden) stock.textContent = ui.text("shop.in_stock", { n: ui.number(product.stock) });
       const action = row.querySelector(".shop-price");
       action.dataset.shopItem = product.id;
       const unaffordable = !product.pending && coins < product.price;
@@ -177,7 +177,7 @@ export function createTasksPanel(game, shell) {
     const next = JSON.stringify([shell.language(), state.coins, state.items, state.busy, state.error, state.claiming]);
     if (signature === next) return;
     signature = next;
-    balance.textContent = ui.number(state.coins);
+    ui.balance(balance, state.coins);
     retry.hidden = state.busy || state.items.length > 0;
     notice.textContent = state.error || (state.busy && !state.items.length ? ui.text("net.connecting") : "");
     const rows = state.items.map(task => {
@@ -187,7 +187,9 @@ export function createTasksPanel(game, shell) {
       title.textContent = task.title;
       title.id = "task-title-" + task.id;
       row.dataset.state = task.claimed ? "claimed" : ready ? "ready" : "active";
-      row.querySelector(".task-scope").textContent = task.scope === "run" && shell.language() === "ru" ? ui.text("daily.run") : "";
+      const runScope = ui.text("daily.run");
+      const repeatsScope = task.title.toLocaleLowerCase(shell.language()).includes(runScope.toLocaleLowerCase(shell.language()));
+      row.querySelector(".task-scope").textContent = task.scope === "run" && !repeatsScope ? runScope : "";
       const art = icons[task.objective];
       const icon = row.querySelector(".task-symbol img");
       icon.src = "menu/art/" + (art || "menu-icons/tasks.png");
@@ -257,7 +259,7 @@ export function createBonusesPanel(game, shell) {
       image.src = stageArtUrl("menu/art/shop/" + item.id + ".png");
       const copy = textNode("span", "", "bonus-copy");
       copy.append(textNode("span", ui.sentence(item.title), "bonus-name"),
-        textNode("span", ui.text("shop.stock", { n: ui.number(item.stock) }), "bonus-stock"));
+        textNode("span", ui.text("shop.in_stock", { n: ui.number(item.stock) }), "bonus-stock"));
       const check = textNode("span", item.selected ? "✓" : "", "bonus-check");
       check.setAttribute("aria-hidden", "true");
       button.append(image, copy, check);

@@ -81,16 +81,16 @@
   <link rel="stylesheet" href="menu/panels.css">
 </head>
 <body>
-  <div id="wrap" inert aria-hidden="true"><canvas id="c" tabindex="0"></canvas><div id="desk-hint" style="display:none;position:fixed;bottom:6px;left:0;right:0;text-align:center;font:600 11px/1 monospace;color:#9a8ab8;letter-spacing:0.4px;pointer-events:none;"></div></div>
-  <dialog class="pause-menu" id="pause-screen" aria-labelledby="pause-title">
+  <div id="wrap" inert aria-hidden="true"><canvas id="c" tabindex="0"></canvas><div id="desk-hint"></div></div>
+  <dialog class="pause-menu menu-dialog" id="pause-screen" aria-labelledby="pause-title">
     <h1 class="menu-plaque pause-title" id="pause-title" data-menu-text="play.pause">Пауза</h1>
     <p id="pause-rotate" data-menu-text="play.rotate" hidden>Поверни телефон</p>
     <div class="settings-volume pause-volume">
       <label id="pause-volume-label" for="pause-volume" data-menu-text="settings.volume">Громкость</label>
-      <button id="pause-sound" class="menu-button menu-button--wide" type="button" aria-labelledby="pause-volume-label" aria-pressed="false"></button>
+      <input id="pause-sound" class="settings-switch" type="checkbox" role="switch" aria-labelledby="pause-volume-label">
       <input type="range" id="pause-volume" min="0" max="100" step="10" dir="ltr">
     </div>
-    <button id="pause-resume" class="menu-button menu-button--play menu-button--wide" type="button" autofocus><span data-menu-text="play.resume">Продолжить</span></button>
+    <button id="pause-resume" class="menu-button menu-button--play menu-button--wide menu-button--featured" type="button" autofocus><span data-menu-text="play.resume">Продолжить</span></button>
     <button id="pause-home" class="menu-button menu-button--wide" type="button"><span data-menu-text="common.menu">Меню</span></button>
   </dialog>
   <output id="resume-countdown" role="timer" aria-live="off" hidden></output>
@@ -109,7 +109,7 @@
     </div>
     <nav id="start-actions" class="start-actions" aria-label="Главное меню">
       <button class="menu-button menu-button--wide menu-button--play" type="button" data-screen="play" aria-controls="play-actions" aria-expanded="false"><span data-menu-text="menu.play_label">Играть</span></button>
-      <button class="menu-button menu-button--wide" type="button" data-screen="heroes" aria-controls="hero-picker"><span data-menu-text="menu.choose_hero">Выбрать Героя</span></button>
+      <button class="menu-button menu-button--wide" type="button" data-screen="heroes" aria-controls="hero-picker"><span data-menu-text="menu.choose_hero">Выбрать героя</span></button>
       <button class="menu-button" type="button" data-screen="shop">
         <img src="menu/art/menu-icons/shop.png" srcset="menu/art/menu-icons/shop@2x.png 2x, menu/art/menu-icons/shop@3x.png 3x" width="28" height="28" alt=""><span data-menu-text="shop.title">Магазин</span>
       </button>
@@ -130,11 +130,11 @@
       </button>
     </nav>
     <nav id="play-actions" class="start-actions" aria-label="Режимы игры" hidden>
-      <button class="menu-button menu-button--wide" type="button" data-screen="campaign"><span data-menu-text="campaign.title">Кампания</span></button>
+      <button class="menu-button menu-button--wide menu-button--play menu-button--featured" type="button" data-screen="campaign"><span data-menu-text="campaign.title">Кампания</span></button>
       <button class="menu-button menu-button--wide" type="button" data-screen="friendly-match" aria-controls="match-screen"><span data-menu-text="menu.friendly_match">Дружеский матч</span></button>
       <button class="menu-button menu-button--wide menu-button--league" type="button" data-screen="leagues" disabled>
         <img class="league-lock" src="menu/art/menu-icons/league-lock.png" srcset="menu/art/menu-icons/league-lock@2x.png 2x, menu/art/menu-icons/league-lock@3x.png 3x" width="28" height="28" alt="">
-        <span data-menu-text="menu.leagues">Лиги</span>
+        <span class="league-copy"><span data-menu-text="menu.leagues">Лиги</span><small id="league-lock-note" data-menu-text="menu.league_unlock_hint">Открой все карты</small></span>
         <img class="league-lock" src="menu/art/menu-icons/league-lock.png" srcset="menu/art/menu-icons/league-lock@2x.png 2x, menu/art/menu-icons/league-lock@3x.png 3x" width="28" height="28" alt="">
       </button>
       <button class="menu-button menu-button--wide" type="button" data-screen="back-to-home"><span data-menu-text="common.back">Назад</span></button>
@@ -164,10 +164,10 @@
         <p class="hero-picker-ability" id="hero-picker-ability"></p>
         <p class="hero-picker-description" id="hero-picker-description"></p>
       </div>
-      <div class="hero-picker-seal" id="hero-picker-seal" hidden>
+      <div class="hero-picker-seal" id="hero-picker-seal" role="img" hidden>
         <img loading="lazy" class="hero-picker-chains" src="menu/art/hero-selection/chains-crossed.png" alt="">
         <img loading="lazy" class="hero-picker-chains hero-picker-chains--right" src="menu/art/hero-selection/chains-crossed.png" alt="">
-        <img loading="lazy" class="hero-picker-seal-lock" src="menu/art/hero-selection/chains-lock.png" width="70" height="70" alt="Заперто">
+        <img loading="lazy" class="hero-picker-seal-lock" src="menu/art/hero-selection/chains-lock.png" width="70" height="70" alt="">
       </div>
     </div>
     <nav class="hero-picker-strip" aria-label="Выбор героя">
@@ -188,7 +188,7 @@
     </footer>
     <p class="hero-picker-error" id="hero-picker-error" role="alert" hidden></p>
   </section>
-  <section class="campaign-screen menu-backdrop" id="campaign-screen" aria-labelledby="campaign-title" hidden>
+  <section class="campaign-screen menu-backdrop menu-stacked" id="campaign-screen" aria-labelledby="campaign-title" hidden>
     <h1 class="campaign-title menu-plaque" id="campaign-title" data-menu-text="campaign.title">Кампания</h1>
     <div class="campaign-scroll" id="campaign-scroll" role="region" aria-label="Карты кампании" tabindex="0">
       <ul class="campaign-maps" id="campaign-maps">
@@ -200,10 +200,10 @@
         </li>
       </ul>
     </div>
+    <p class="campaign-error" id="campaign-error" role="alert" hidden></p>
     <footer class="campaign-footer">
       <button class="menu-button menu-button--wide" type="button" data-screen="campaign-back"><span data-menu-text="common.back">Назад</span></button>
     </footer>
-    <p class="campaign-error" id="campaign-error" role="alert" hidden></p>
   </section>
   <template id="campaign-map-template">
     <li class="campaign-card">
@@ -217,6 +217,7 @@
           <span class="campaign-progress" hidden></span>
           <progress class="campaign-meter" value="0" aria-hidden="true" hidden></progress>
           <span class="campaign-map-hint" hidden></span>
+          <span class="campaign-map-loading" hidden></span>
         </span>
         <span class="campaign-map-chevron" aria-hidden="true"></span>
       </button>
@@ -236,7 +237,7 @@
       </div>
       <button class="menu-button menu-button--wide" type="button" data-screen="shop-back"><span data-menu-text="common.back">Назад</span></button>
     </footer>
-    <dialog class="shop-purchase" id="shop-purchase" aria-labelledby="shop-purchase-title">
+    <dialog class="shop-purchase menu-dialog" id="shop-purchase" aria-labelledby="shop-purchase-title">
       <div class="shop-purchase-top">
         <div class="shop-art"><img id="shop-purchase-art" width="64" height="64" alt=""></div>
         <div>
@@ -327,16 +328,15 @@
     </li>
   </template>
 
-  <section class="match-screen menu-backdrop" id="match-screen" aria-labelledby="match-title" hidden>
+  <section class="match-screen menu-backdrop menu-stacked" id="match-screen" aria-labelledby="match-title" hidden>
     <h1 class="match-title menu-plaque" id="match-title" tabindex="-1" data-menu-text="menu.friendly_match">Дружеский матч</h1>
     <div class="match-scroll" data-menu-aria="menu.friendly_match" aria-label="Дружеский матч" role="region" tabindex="0">
-      <p id="match-status" class="match-feedback" role="status"></p>
       <div id="match-home">
-        <button class="menu-button menu-button--wide menu-button--play match-create" id="match-create" type="button"><span data-menu-text="lobby.create">Создать матч</span></button>
+        <button class="menu-button menu-button--wide menu-button--play menu-button--featured match-create" id="match-create" type="button"><span data-menu-text="lobby.create">Создать матч</span></button>
         <form class="match-panel match-join" id="match-join" novalidate>
           <label for="match-join-code" data-menu-text="lobby.room_code">Код комнаты</label>
           <div class="match-code-row">
-            <input id="match-join-code" type="text" inputmode="numeric" maxlength="4" autocomplete="off" aria-describedby="match-code-error">
+            <input id="match-join-code" type="text" inputmode="numeric" maxlength="4" autocomplete="off" dir="ltr" aria-describedby="match-code-error">
             <button class="menu-button menu-button--wide" type="submit"><span data-menu-text="lobby.join">Войти</span></button>
           </div>
           <p id="match-code-error" class="match-error" role="alert"></p>
@@ -347,7 +347,7 @@
           <label for="match-room-code" data-menu-text="lobby.room_code">Код комнаты</label>
           <div class="match-code-row">
             <input id="match-room-code" type="text" readonly>
-            <button class="menu-button menu-button--wide" id="match-copy" type="button"><span data-menu-text="social.copy">Копировать</span></button>
+            <button class="menu-button menu-button--wide menu-copy" id="match-copy" type="button"><i class="copy-icon" aria-hidden="true"></i><span data-menu-text="social.copy">Копировать</span></button>
           </div>
           <p id="match-copy-status" class="match-feedback" role="status"></p>
         </section>
@@ -358,14 +358,17 @@
         </section>
         <label class="match-panel match-map-row"><span data-menu-text="menu.maps">Карта</span><select id="match-map"></select></label>
         <div class="match-room-actions">
-          <button class="menu-button menu-button--wide" id="match-hero" type="button"><span></span></button>
+          <button class="menu-button menu-button--wide" id="match-hero" type="button"><span></span><i class="guide-chevron" aria-hidden="true"></i></button>
           <button class="menu-button menu-button--wide" id="match-friends" type="button"><span data-menu-text="social.invite_friend">Позвать друга</span></button>
         </div>
       </div>
+      <p id="match-status" class="match-feedback" role="status"></p>
+      <button class="menu-button menu-button--wide match-create" id="match-retry-code" type="button" hidden><span data-menu-text="lobby.retry_code">Ввести код заново</span></button>
     </div>
     <footer class="match-footer">
+      <p class="match-start-note" id="match-start-note" role="status" hidden></p>
       <button class="menu-button menu-button--wide" type="button" data-screen="match-back"><span data-menu-text="common.back">Назад</span></button>
-      <button class="menu-button menu-button--wide menu-button--play" id="match-start" type="button" hidden><span data-menu-text="lobby.start">Начать матч</span></button>
+      <button class="menu-button menu-button--wide menu-button--play menu-button--featured" id="match-start" type="button" aria-describedby="match-start-note" hidden><span data-menu-text="lobby.start">Начать</span></button>
     </footer>
   </section>
   <section class="bonuses-screen menu-backdrop" id="bonuses-screen" aria-labelledby="bonuses-title" hidden>
@@ -378,14 +381,16 @@
       <button class="menu-button menu-button--wide menu-button--play" type="button" data-screen="bonuses-confirm"><span id="bonuses-confirm-label"></span></button>
     </footer>
   </section>
-  <section class="results-screen menu-backdrop" id="results-screen" aria-labelledby="results-title" hidden>
-    <h1 class="results-title menu-plaque" id="results-title" tabindex="-1" data-menu-text="results.title">Итоги</h1>
-    <div class="results-scroll" data-menu-aria="results.title" aria-label="Результаты забега" role="region" tabindex="0">
+  <section class="results-screen menu-backdrop menu-stacked" id="results-screen" aria-labelledby="results-title" hidden>
+    <header class="results-head">
+      <h1 class="results-title menu-plaque" id="results-title" tabindex="-1" data-menu-text="results.title">Итоги</h1>
       <div class="results-summary">
         <p id="results-map" class="results-map"></p>
         <p id="results-meters" class="results-height"></p>
         <p id="results-record" class="results-record"></p>
       </div>
+    </header>
+    <div class="results-scroll" data-menu-aria="results.title" aria-label="Результаты забега" role="region" tabindex="0">
       <dl class="results-award">
         <div><dt data-menu-text="results.collected">Заработано</dt><dd><span id="results-earned"></span><img src="menu/art/hero-selection/coin.png" width="17" height="17" alt=""></dd></div>
         <div><dt data-menu-text="menu.balance">Баланс</dt><dd><span id="results-balance"></span><img src="menu/art/hero-selection/coin.png" width="17" height="17" alt=""></dd></div>
@@ -401,7 +406,8 @@
       </section>
     </div>
     <footer class="results-footer">
-      <button class="menu-button menu-button--wide menu-button--play" type="button" data-screen="results-repeat"><span data-menu-text="results.restart">Заново</span></button>
+      <span class="results-more" aria-hidden="true"><i class="guide-chevron"></i></span>
+      <button class="menu-button menu-button--wide menu-button--play menu-button--featured" type="button" data-screen="results-repeat"><span data-menu-text="results.restart">Заново</span></button>
       <button class="menu-button menu-button--wide" type="button" data-screen="results-share"><span data-menu-text="results.share">Поделиться</span></button>
       <button class="menu-button menu-button--wide" type="button" data-screen="results-home"><span data-menu-text="common.menu">Меню</span></button>
     </footer>
@@ -417,7 +423,7 @@
           <img src="ui/menu/icon_grid_map.png" width="32" height="32" alt=""><span data-menu-text="ency.maps">Карты</span><i class="guide-chevron" aria-hidden="true"></i>
         </button>
         <button class="menu-button menu-button--wide guide-category" type="button" data-guide-section="bonuses">
-          <img src="menu/art/tasks/coin.png" width="32" height="32" alt=""><span data-menu-text="ency.bonuses">Бонусы</span><i class="guide-chevron" aria-hidden="true"></i>
+          <span class="guide-category-art" id="guide-bonus-art" aria-hidden="true"></span><span data-menu-text="ency.bonuses">Бонусы</span><i class="guide-chevron" aria-hidden="true"></i>
         </button>
         <button class="menu-button menu-button--wide guide-category" type="button" data-guide-section="mobs">
           <img src="menu/art/menu-icons/tasks@2x.png" width="32" height="32" alt=""><span data-menu-text="ency.mobs">Мобы</span><i class="guide-chevron" aria-hidden="true"></i>
@@ -480,13 +486,13 @@
       <button class="menu-button menu-button--wide" type="button" data-screen="settings-back"><span data-menu-text="common.back">Назад</span></button>
     </footer>
   </section>
-  <dialog class="friends-dialog" id="settings-reset-dialog" aria-labelledby="settings-reset-title" aria-describedby="settings-reset-note">
+  <dialog class="friends-dialog menu-dialog" id="settings-reset-dialog" aria-labelledby="settings-reset-title" aria-describedby="settings-reset-note">
     <h2 id="settings-reset-title" data-menu-text="settings.reset_progress">Сбросить прогресс</h2>
-    <p id="settings-reset-note" data-menu-text="settings.reset_warning">Монеты, покупки, рекорды, уровень, задания и открытия в справочнике будут сброшены.</p>
+    <p id="settings-reset-note"><span data-menu-text="settings.reset_warning">Монеты, покупки, рекорды, уровень, задания и открытия в справочнике будут сброшены.</span> <span data-menu-text="settings.reset_irreversible">Это действие нельзя отменить.</span></p>
     <p class="friends-form-error" id="settings-reset-error" role="status"></p>
     <div class="friends-dialog-actions">
       <button class="menu-button menu-button--wide" type="button" id="settings-reset-cancel" autofocus><span data-menu-text="league.cancel">Отмена</span></button>
-      <button class="menu-button menu-button--wide" type="button" id="settings-reset-confirm"><span data-menu-text="settings.reset_confirm">Сброс</span></button>
+      <button class="menu-button menu-button--wide menu-button--danger" type="button" id="settings-reset-confirm"><span data-menu-text="settings.reset_confirm">Сброс</span></button>
     </div>
   </dialog>
   <section class="profile-screen menu-backdrop" id="profile-screen" aria-labelledby="profile-title" hidden>
@@ -517,13 +523,43 @@
         </div>
       </dl>
       <div class="profile-actions">
-        <button class="menu-button menu-button--wide" type="button" data-screen="profile-leaderboard"><span data-menu-text="leaderboard.title">Таблица лидеров</span></button>
+        <button class="menu-button menu-button--wide" type="button" data-screen="profile-leaderboard"><span data-menu-text="profile.records_label">Рекорды</span></button>
+        <p id="profile-login-note" data-menu-text="profile.login_note" hidden>Войди, чтобы сохранить прогресс между устройствами.</p>
         <button class="menu-button menu-button--wide" id="profile-auth" type="button" data-screen="profile-login"><span></span></button>
+        <a class="menu-button menu-button--wide menu-button--play menu-button--featured" id="profile-telegram" hidden><span data-menu-text="profile.telegram_sign_in">Войти через Telegram</span></a>
+        <p class="menu-panel-notice" id="profile-auth-status" role="status" hidden></p>
       </div>
     </div>
     <footer class="profile-footer">
       <button class="menu-button menu-button--wide" type="button" data-screen="profile-back"><span data-menu-text="common.back">Назад</span></button>
     </footer>
+  </section>
+  <section class="records-screen menu-backdrop menu-stacked" id="records-screen" aria-labelledby="records-title" hidden>
+    <header class="records-head">
+      <h1 class="records-title menu-plaque" id="records-title" tabindex="-1" data-menu-text="profile.records_label">Рекорды</h1>
+      <nav class="records-filter" data-menu-aria="menu.campaign_maps">
+        <button class="menu-button" type="button" data-board="board:map-prev" data-menu-aria="menu.previous_map"><i class="guide-chevron guide-chevron--previous" aria-hidden="true"></i></button>
+        <p id="records-filter-title" aria-live="polite"></p>
+        <button class="menu-button" type="button" data-board="board:map-next" data-menu-aria="menu.next_map"><i class="guide-chevron" aria-hidden="true"></i></button>
+      </nav>
+    </header>
+    <div class="records-scroll" data-menu-aria="profile.records_label" role="region" tabindex="0">
+      <p class="panel-message" id="records-status" role="status" hidden></p>
+      <button class="menu-button menu-button--wide" type="button" data-board="board:reload" hidden><span data-menu-text="common.retry">Повторить</span></button>
+      <ol class="results-rows" id="records-list"></ol>
+    </div>
+    <footer class="records-footer">
+      <button class="menu-button menu-button--wide" type="button" data-screen="records-back"><span data-menu-text="common.back">Назад</span></button>
+    </footer>
+  </section>
+  <section class="session-screen menu-backdrop" id="session-screen" aria-labelledby="session-title" hidden>
+    <div class="menu-dialog session-card">
+      <h1 id="session-title" tabindex="-1" data-menu-text="session.replaced_title">Игра открыта на другом устройстве</h1>
+      <p id="session-note"></p>
+      <p id="session-status" class="menu-panel-notice" role="status" hidden></p>
+      <button class="menu-button menu-button--wide menu-button--play menu-button--featured" id="session-takeover" type="button"><span data-menu-text="session.continue_here">Играть здесь</span></button>
+      <a class="menu-button menu-button--wide menu-button--play menu-button--featured" id="session-telegram" hidden><span data-menu-text="session.continue_here">Играть здесь</span></a>
+    </div>
   </section>
   <section class="friends-screen menu-backdrop" id="friends-screen" aria-labelledby="friends-title" hidden>
     <h1 class="friends-title menu-plaque" id="friends-title" tabindex="-1" data-menu-text="menu.friends">Друзья</h1>
@@ -535,7 +571,9 @@
       <p class="friends-feedback" id="friends-feedback" role="status"></p>
       <div id="friends-panel" role="tabpanel" aria-labelledby="friends-tab-friends">
         <ul class="friends-list" id="friends-list"></ul>
-        <p id="friends-empty" class="friends-empty" hidden data-menu-text="social.no_friends">Друзей пока нет</p>
+        <div id="friends-empty" class="friends-empty" hidden>
+          <p data-menu-text="social.no_friends">Друзей пока нет</p>
+        </div>
       </div>
       <div id="friends-requests" role="tabpanel" aria-labelledby="friends-tab-requests" hidden>
         <ul class="friends-list" id="friends-request-list"></ul>
@@ -543,7 +581,7 @@
       </div>
     </div>
     <footer class="friends-footer">
-      <div class="friends-tools">
+      <div class="friends-tools" id="friends-tools">
         <button class="menu-button menu-button--wide" id="friends-referral" type="button" hidden><span data-menu-text="social.referral">Реферальная ссылка</span></button>
         <button class="menu-button menu-button--wide" id="friends-add" type="button">
           <span class="friends-add-mark" aria-hidden="true">+</span><span data-menu-text="social.add">Добавить друга</span>
@@ -551,29 +589,30 @@
       </div>
       <button class="menu-button menu-button--wide" type="button" data-screen="friends-back"><span data-menu-text="common.back">Назад</span></button>
     </footer>
-    <dialog class="friends-dialog friends-action-dialog" id="friends-add-dialog" aria-labelledby="friends-add-title">
+    <dialog class="friends-dialog friends-action-dialog menu-dialog" id="friends-add-dialog" aria-labelledby="friends-add-title">
       <h2 id="friends-add-title" data-menu-text="social.add">Добавить друга</h2>
       <div class="friends-code">
         <span class="friends-code-label" data-menu-text="social.your_code">Мой код</span>
         <code id="friends-own-code" dir="ltr"></code>
-        <button class="friends-copy" type="button" id="friends-copy" data-menu-text="social.copy">Копировать</button>
+        <button class="menu-button menu-button--wide menu-copy" type="button" id="friends-copy"><i class="copy-icon" aria-hidden="true"></i><span data-menu-text="social.copy">Копировать</span></button>
         <p class="friends-copy-feedback" id="friends-copy-feedback" role="status"></p>
       </div>
       <form id="friends-add-form" novalidate>
-        <label for="friends-code-input" data-menu-text="social.code_prompt">Код друга</label>
-        <input id="friends-code-input" maxlength="16" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <label for="friends-code-input" data-menu-text="social.friend_code">Код друга</label>
+        <input id="friends-code-input" maxlength="16" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" dir="ltr" aria-describedby="friends-code-hint friends-form-error">
+        <p class="friends-code-hint" id="friends-code-hint" data-menu-text="social.code_format">4–16 символов. Латинские буквы, цифры и дефис.</p>
         <p class="friends-form-error" id="friends-form-error" role="alert" hidden></p>
         <div class="friends-dialog-actions">
           <button class="menu-button menu-button--wide" id="friends-add-cancel" type="button" autofocus><span data-menu-text="league.cancel">Отмена</span></button>
-          <button class="menu-button menu-button--wide menu-button--play" type="submit"><span data-menu-text="feedback.send">Отправить</span></button>
+          <button class="menu-button menu-button--wide menu-button--play menu-button--featured" type="submit" disabled><span data-menu-text="feedback.send">Отправить</span></button>
         </div>
       </form>
     </dialog>
-    <dialog class="friends-dialog" id="friends-remove-dialog" aria-labelledby="friends-remove-title">
+    <dialog class="friends-dialog menu-dialog" id="friends-remove-dialog" aria-labelledby="friends-remove-title">
       <h2 id="friends-remove-title"></h2>
       <div class="friends-dialog-actions">
         <button class="menu-button menu-button--wide" id="friends-remove-cancel" type="button" autofocus><span data-menu-text="league.cancel">Отмена</span></button>
-        <button class="menu-button menu-button--wide" id="friends-remove-confirm" type="button"><span data-menu-text="social.remove">Удалить</span></button>
+        <button class="menu-button menu-button--wide menu-button--danger" id="friends-remove-confirm" type="button"><span data-menu-text="social.remove">Удалить</span></button>
       </div>
     </dialog>
   </section>
@@ -590,7 +629,7 @@
       </div>
     </li>
   </template>
-  <dialog class="friends-dialog level-reward" id="level-reward" aria-labelledby="level-reward-title">
+  <dialog class="friends-dialog menu-dialog level-reward" id="level-reward" aria-labelledby="level-reward-title">
     <h2 id="level-reward-title" data-menu-text="progression.rewards">Награды</h2>
     <img loading="lazy" class="level-reward-art" src="menu/art/tasks/trophy.png" width="64" height="64" alt="">
     <ul class="level-reward-list" id="level-reward-list"></ul>

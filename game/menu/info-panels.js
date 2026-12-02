@@ -9,7 +9,9 @@ export function createProfilePanel(game, shell) {
   function render() {
     const data = shell.account();
     const { best, coins } = game.getSave();
-    const key = JSON.stringify([data, best, coins, shell.language()]);
+    const message = shell.message();
+    const telegramLink = data.login && shell.telegramStageLink();
+    const key = JSON.stringify([data, best, coins, shell.language(), message, telegramLink]);
     if (signature === key) return;
     signature = key;
     find("profile-name").textContent = data.name;
@@ -25,11 +27,20 @@ export function createProfilePanel(game, shell) {
         : shell.text("progression.xp_remaining", { n: ui.number(Math.max(0, level.xpForNextLevel - level.xpInLevel)) });
     }
     find("profile-best").textContent = ui.meters(best);
-    find("profile-coins").textContent = ui.number(coins);
+    ui.balance(find("profile-coins"), coins);
     const auth = find("profile-auth");
-    auth.hidden = !data.login && !data.logout;
+    const telegram = find("profile-telegram");
+    telegram.hidden = !telegramLink;
+    if (telegramLink) telegram.href = telegramLink;
+    auth.hidden = !data.logout && (!data.login || !!telegramLink);
+    auth.classList.toggle("menu-button--play", data.login);
+    auth.classList.toggle("menu-button--featured", data.login);
     auth.dataset.screen = data.logout ? "profile-logout" : "profile-login";
-    auth.firstElementChild.textContent = ui.text(data.logout ? "profile.logout" : "profile.login_telegram");
+    auth.firstElementChild.textContent = ui.text(data.logout ? "profile.logout" : "profile.telegram_sign_in");
+    find("profile-login-note").hidden = !data.login;
+    const status = find("profile-auth-status");
+    status.textContent = ui.sentence(message);
+    status.hidden = !message;
   }
 
   return { screen, open() { signature = ""; screen.querySelector(".profile-scroll").scrollTop = 0; render(); },
@@ -40,7 +51,14 @@ export function createResultsPanel(game, shell) {
   const screen = document.getElementById("results-screen");
   const find = id => screen.querySelector("#" + id);
   const ui = panelUI(shell);
+  const scroll = screen.querySelector(".results-scroll");
   let signature = "";
+
+  function updateScrollPrompt() {
+    screen.toggleAttribute("data-more-results", scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop > 2);
+  }
+  scroll.addEventListener("scroll", updateScrollPrompt, { passive: true });
+  new ResizeObserver(updateScrollPrompt).observe(scroll);
 
   function render() {
     const run = shell.result();
@@ -49,12 +67,20 @@ export function createResultsPanel(game, shell) {
     if (signature === key) return;
     signature = key;
     find("results-map").textContent = ui.text("map." + game.getWorld().map + ".name");
-    find("results-meters").textContent = ui.meters(run.meters);
+    const height = find("results-meters");
+    const formatted = ui.meters(run.meters);
+    const amount = ui.number(run.meters);
+    if (formatted.includes(amount)) {
+      const [before, after] = formatted.split(amount);
+      height.replaceChildren(...[
+        before && textNode("span", before), textNode("strong", amount), after && textNode("span", after),
+      ].filter(Boolean));
+    } else height.textContent = formatted;
     const record = find("results-record");
     record.textContent = ui.text(run.newBest ? "results.new_record" : "results.map_record", { n: ui.number(run.record) });
     record.toggleAttribute("data-best", run.newBest);
     find("results-earned").textContent = "+" + ui.number(run.earned);
-    find("results-balance").textContent = ui.number(run.balance);
+    ui.balance(find("results-balance"), run.balance);
     const limit = find("results-limit");
     limit.textContent = run.limit;
     limit.hidden = !run.limit;
@@ -76,11 +102,81 @@ export function createResultsPanel(game, shell) {
       row.append(textNode("span", task.title), progress);
       return row;
     }));
+    updateScrollPrompt();
   }
   return { screen, available: () => !!shell.result(), open() {
     signature = "";
-    screen.querySelector(".results-scroll").scrollTop = 0;
+    scroll.scrollTop = 0;
     shell.refreshResultTasks();
+    render();
+  }, tick: render };
+}
+
+export function createRecordsPanel(game, shell) {
+  const screen = document.getElementById("records-screen");
+  const scroll = screen.querySelector(".records-scroll");
+  const title = screen.querySelector("#records-filter-title");
+  const status = screen.querySelector("#records-status");
+  const list = screen.querySelector("#records-list");
+  const reload = screen.querySelector('[data-board="board:reload"]');
+  const ui = panelUI(shell);
+  let signature = "";
+
+  function render() {
+    const { map, loading, data } = shell.leaderboard();
+    const key = JSON.stringify([shell.language(), map, loading, data]);
+    if (signature === key) return;
+    signature = key;
+    title.textContent = ui.text(map ? "map." + map + ".name" : "profile.overall_ranking");
+    const entries = data?.entries || [];
+    reload.hidden = loading || !!data;
+    const rows = [...entries];
+    if (data?.self && !rows.some(row => row.me || row.place === data.self.place)) {
+      rows.push({ ...data.self, me: true });
+    }
+    status.hidden = !!rows.length;
+    status.textContent = status.hidden ? "" : ui.text(loading ? "leaderboard.loading" :
+      data ? "leaderboard.empty" : "leaderboard.unavailable");
+    list.replaceChildren(...rows.map(entry => {
+      const row = textNode("li", "", "records-row");
+      row.toggleAttribute("data-own", !!entry.me);
+      row.append(textNode("span", ui.number(entry.place), "results-place"),
+        textNode("span", entry.name, "records-name"),
+        textNode("span", ui.meters(entry.height), "results-distance"));
+      return row;
+    }));
+  }
+  screen.addEventListener("click", event => {
+    const button = event.target.closest("[data-board]");
+    if (!button) return;
+    game.tap(button.dataset.board);
+    scroll.scrollTop = 0;
+    render();
+  });
+  return { screen, open() { signature = ""; scroll.scrollTop = 0; render(); }, tick: render };
+}
+
+export function createSessionPanel(game, shell) {
+  const screen = document.getElementById("session-screen");
+  const button = screen.querySelector("#session-takeover");
+  const link = screen.querySelector("#session-telegram");
+  const note = screen.querySelector("#session-note");
+  const status = screen.querySelector("#session-status");
+  const ui = panelUI(shell);
+  button.addEventListener("click", () => { game.tap("session:takeover"); render(); });
+  function render() {
+    const body = ui.text(link.hidden ? "session.replaced_body" : "session.replaced_browser");
+    if (note.textContent !== body) note.textContent = body;
+    const message = ui.sentence(shell.message());
+    if (message !== status.textContent) status.textContent = message;
+    status.hidden = !message;
+    button.disabled = shell.sessionBusy();
+  }
+  return { screen, open() {
+    const url = shell.telegramStageLink();
+    if (url) link.href = url;
+    link.hidden = !url;
+    button.hidden = !!url;
     render();
   }, tick: render };
 }
