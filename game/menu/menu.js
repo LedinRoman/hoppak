@@ -1,5 +1,5 @@
 import { createHeroUnlock } from "./hero-unlock.js";
-import { angleText, bindRailWheel, centerRailItem, stageArtUrl } from "./panel-ui.js";
+import { angleText, bindCenteredRail, stageArtUrl } from "./panel-ui.js";
 import { createBonusesPanel, createShopPanel, createTasksPanel } from "./commerce.js";
 import { createMatchPanel, createFriendsPanel } from "./network-panels.js";
 import { createLeaguePanel } from "./league-panel.js";
@@ -21,6 +21,10 @@ const campaignMapTemplate = document.getElementById("campaign-map-template");
 const campaignError = document.getElementById("campaign-error");
 const heroPicker = document.getElementById("hero-picker");
 const heroRail = document.getElementById("hero-rail");
+const centerHero = bindCenteredRail(heroRail, item => {
+  const index = Number(item.dataset.hero);
+  if (index !== previewHeroIndex) previewHero(index);
+});
 const heroPickerCopy = document.getElementById("hero-picker-copy");
 const heroPickerName = document.getElementById("hero-picker-name");
 const heroPickerAbility = document.getElementById("hero-picker-ability");
@@ -118,6 +122,7 @@ let lastPlayedMap = "city";
 let view = "";
 let locale = "";
 let heroState = "";
+let heroPickerInMatch = false;
 let campaignState = "";
 let loadingCampaignMap = "";
 let backShown = false;
@@ -350,14 +355,15 @@ function previewHero(index, immediate = false) {
     choice.setAttribute("aria-pressed", String(Number(choice.dataset.hero) === previewHeroIndex));
   }
   const active = heroRail.children[previewHeroIndex];
-  centerRailItem(heroRail, active, immediate || reducedMotion.matches ? "auto" : "smooth");
+  centerHero(active, immediate || reducedMotion.matches ? "auto" : "smooth");
   return active;
 }
 
 function renderHeroPicker(previousIndex) {
   heroPickerError.hidden = true;
   heroPickerError.textContent = "";
-  heroRoster = [...shell.heroes(), ...upcomingHeroes];
+  const heroes = shell.heroes();
+  heroRoster = heroPickerInMatch ? heroes.filter(hero => hero.available) : [...heroes, ...upcomingHeroes];
   heroState = heroKey();
   const picks = document.createDocumentFragment();
   for (const [index, hero] of heroRoster.entries()) {
@@ -533,15 +539,21 @@ function notice(message) {
 
 function synchronizeView() {
   const gameView = shell.screen();
-  const next = gameView === "menu" && window.history.state?.hoppakMenu === "heroes" ? "heroes" : gameView;
+  const navigation = window.history.state;
+  const room = game.net.room;
+  const matchPicker = gameView === "net" && room?.phase === "lobby" &&
+    navigation?.matchHeroRoom === (room.instance ?? room.code);
+  const homePicker = gameView === "menu" && navigation?.matchHeroRoom == null;
+  const next = navigation?.hoppakMenu === "heroes" && (homePicker || matchPicker) ? "heroes" : gameView;
   const candidate = panels.get(next);
   const panel = candidate && (next !== "net" || game.net.sub !== "update") &&
     (!candidate.available || candidate.available()) ? candidate : null;
-  if (next === view && panel === activePanel) return;
+  if (next === view && panel === activePanel && heroPickerInMatch === matchPicker) return;
 
   const previous = view;
   const previousPanel = activePanel;
   view = next;
+  heroPickerInMatch = matchPicker;
   activePanel = panel;
   previousPanel?.close?.();
   if (previous === "heroes") stopHeroUnlock();
@@ -566,7 +578,10 @@ function synchronizeView() {
   for (const entry of panels.values()) entry.screen.hidden = entry !== activePanel;
   if (activePanel) {
     activePanel.open?.();
-    activePanel.screen.querySelector("h1")?.focus({ preventScroll: true });
+    if (returnFocus && activePanel.screen.contains(returnFocus)) {
+      returnFocus.focus({ preventScroll: true });
+      returnFocus = null;
+    } else activePanel.screen.querySelector("h1")?.focus({ preventScroll: true });
   }
   document.documentElement.toggleAttribute("data-menu-shell", !showCanvas);
   gameArea.inert = !showCanvas;
@@ -728,17 +743,22 @@ function act(event) {
       if (screen === "play" || screen === "back-to-home") {
         shell.cancelRunPreparation();
         showPlayActions(screen === "play", fromKeyboard);
-      } else if (screen === "heroes") {
+      } else if (screen === "heroes" || screen === "match-hero") {
+        const room = game.net.room;
+        if (screen === "match-hero" && (view !== "net" || room?.phase !== "lobby")) return;
         shell.cancelRunPreparation();
         returnFocus = fromKeyboard ? button : null;
-        window.history.pushState({ ...window.history.state, hoppakMenu: "heroes" }, "");
+        const matchHeroRoom = screen === "match-hero" ? room.instance ?? room.code : null;
+        window.history.pushState({ ...window.history.state, hoppakMenu: "heroes", matchHeroRoom }, "");
         synchronizeView();
       } else if (screen === "hero-back") {
         closeHeroPicker();
       } else if (screen === "hero-confirm") {
         const hero = heroRoster[previewHeroIndex];
         if (view !== "heroes" || !hero || hero.upcoming) return;
-        const result = shell.chooseHero(hero.index);
+        const result = heroPickerInMatch
+          ? (game.net.chooseHero(hero.index) ? "selected" : "blocked")
+          : shell.chooseHero(hero.index);
         if (result === "selected" && hero.available) closeHeroPicker();
         else if (result === "selected") {
           if (!reducedMotion.matches && pickerFrame?.hero === hero.id && heroUnlock.start(pickerCanvas, pickerViewport, pickerFrame)) {
@@ -827,7 +847,6 @@ if (shell && heroContext && pickerContext) {
   });
   document.getElementById("friends-add").addEventListener("click", resizeHeroStages);
   window.addEventListener("popstate", synchronizeView);
-  bindRailWheel(heroRail);
   heroRail.addEventListener("keydown", event => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();

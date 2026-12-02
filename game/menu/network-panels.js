@@ -1,4 +1,4 @@
-import { bindCopy, bindRailWheel, centerRailItem, panelUI, portrait, stageArtUrl, textNode } from "./panel-ui.js";
+import { bindCenteredRail, bindCopy, panelUI, portrait, stageArtUrl, textNode } from "./panel-ui.js";
 
 export function createMatchPanel(game, shell) {
   const screen = document.getElementById("match-screen");
@@ -22,52 +22,64 @@ export function createMatchPanel(game, shell) {
   let roomCode = "";
   let outcome = "";
   let mapState = "";
+  let roomMap = "";
+  let pendingMap = "";
+  const centerMap = bindCenteredRail(mapRail, selectMap);
 
   function renderMaps(room, maps, host, editable) {
     const options = host ? maps : maps.filter(map => map.id === room.map);
-    const next = JSON.stringify([shell.language(), room.instance, room.map, options.map(map => [map.id, map.name, map.available]), editable]);
-    if (next === mapState) return;
-    const firstRender = !mapState;
-    mapState = next;
-    const focused = document.activeElement?.dataset.matchMap;
-    let selected;
-    const items = options.map(map => {
-      const card = textNode("button", "", "match-map-card");
-      card.type = "button";
-      card.dataset.matchMap = map.id;
-      card.disabled = !editable || !map.available;
-      card.setAttribute("aria-pressed", String(map.id === room.map));
-      const image = new Image(960, 320);
-      image.alt = "";
-      image.loading = "lazy";
-      image.decoding = "async";
-      image.draggable = false;
-      image.src = stageArtUrl("menu/art/map-previews/panoramas/" + map.id + ".webp");
-      card.append(image, textNode("span", ui.text("map." + map.id + ".name")));
-      if (map.id === room.map) selected = card;
-      return card;
-    });
-    mapRail.replaceChildren(...items);
-    mapPicker.toggleAttribute("data-single", options.length <= 1);
-    for (const button of mapArrows) {
-      button.hidden = options.length <= 1;
-      button.disabled = !editable;
+    const next = JSON.stringify([shell.language(), room.instance, options.map(map => [map.id, map.name, map.available]), editable]);
+    const rebuild = next !== mapState;
+    if (!rebuild && roomMap === room.map) return;
+    roomMap = room.map;
+    if (rebuild) {
+      mapState = next;
+      pendingMap = "";
+      const focused = document.activeElement?.dataset.matchMap;
+      const items = options.map(map => {
+        const card = textNode("button", "", "match-map-card");
+        card.type = "button";
+        card.dataset.matchMap = map.id;
+        card.disabled = !editable || !map.available;
+        const image = new Image(960, 320);
+        image.alt = "";
+        image.loading = "lazy";
+        image.decoding = "async";
+        image.draggable = false;
+        image.src = stageArtUrl("menu/art/map-previews/panoramas/" + map.id + ".webp");
+        card.append(image, textNode("span", ui.text("map." + map.id + ".name")));
+        return card;
+      });
+      mapRail.replaceChildren(...items);
+      for (const button of mapArrows) {
+        button.hidden = options.length <= 1;
+        button.disabled = !editable;
+      }
+      if (focused && editable) items.find(card => card.dataset.matchMap === focused && !card.disabled)?.focus({ preventScroll: true });
     }
-    centerRailItem(mapRail, selected, firstRender || reducedMotion.matches ? "auto" : "smooth");
-    if (focused && editable) items.find(card => card.dataset.matchMap === focused && !card.disabled)?.focus({ preventScroll: true });
+    for (const card of mapRail.children) {
+      card.setAttribute("aria-pressed", String(card.dataset.matchMap === roomMap));
+    }
+    if (!pendingMap || pendingMap === roomMap) {
+      pendingMap = "";
+      centerMap(mapRail.querySelector('[aria-pressed="true"]'), rebuild || reducedMotion.matches ? "auto" : "smooth");
+    }
   }
 
   function selectMap(card, focus = false) {
     if (!card || card.disabled || !net.isHost() || net.st !== "online" || net.room?.phase !== "lobby") return;
     if (focus) card.focus({ preventScroll: true });
-    centerRailItem(mapRail, card, reducedMotion.matches ? "auto" : "smooth");
-    if (card.dataset.matchMap !== net.room.map) net.chooseMap(card.dataset.matchMap);
+    centerMap(card, reducedMotion.matches ? "auto" : "smooth");
+    const id = card.dataset.matchMap;
+    if (id === (pendingMap || net.room.map)) return;
+    pendingMap = id;
+    net.chooseMap(id);
   }
 
   function stepMap(step, focus) {
     const cards = [...mapRail.querySelectorAll("button:enabled")];
     if (cards.length < 2) return;
-    const current = cards.findIndex(card => card.dataset.matchMap === net.room?.map);
+    const current = cards.findIndex(card => card.dataset.matchMap === (pendingMap || net.room?.map));
     selectMap(cards[(current + step + cards.length) % cards.length], focus);
   }
 
@@ -98,6 +110,7 @@ export function createMatchPanel(game, shell) {
     if (!room) {
       roomCode = "";
       mapState = "";
+      pendingMap = "";
       resetCopy();
       return;
     }
@@ -178,7 +191,6 @@ export function createMatchPanel(game, shell) {
     render();
   });
   find("match-add-bot").addEventListener("click", () => game.tap("net:addbot"));
-  find("match-hero").addEventListener("click", () => game.tap("net:hero"));
   find("match-friends").addEventListener("click", () => game.tap("net:friends"));
   mapRail.addEventListener("click", event => selectMap(event.target.closest("[data-match-map]")));
   for (const button of mapArrows) button.addEventListener("click", () => stepMap(Number(button.dataset.mapStep), false));
@@ -188,7 +200,6 @@ export function createMatchPanel(game, shell) {
     const forward = (event.key === "ArrowRight") !== (document.documentElement.dir === "rtl");
     stepMap(forward ? 1 : -1, true);
   });
-  bindRailWheel(mapRail);
   playerList.addEventListener("click", event => {
     const button = event.target.closest("button[data-kick]");
     if (button && net.isHost()) game.tap("net:kick" + button.dataset.kick);

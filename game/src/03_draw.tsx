@@ -69,24 +69,25 @@ function drawPeaks(ctx: Ctx, baseY: number, seed: number, col: string, capCol: s
   }
 }
 const stagingPlayArt = typeof HOP_STAGING !== "undefined" && HOP_STAGING;
-const playBackdropStep = 450;
-const playBackdropJoinRange = 90;
-const playBackdropFeather = 22;
-const playBackdropLastLevel = 3;
+const playBackdropCeiling = 3300;
+const playBackdropEaseRange = 350;
+const playBackdropScreenHeights = 3.45;
 type PlayBackdropLayer = { image: HTMLImageElement; drawable: boolean; ready: Promise<void> };
-type PlayBackdropSet = { map: string; layers: PlayBackdropLayer[]; settled: boolean; ready: Promise<void> };
+type PlayBackdropSet = {
+  map: string;
+  panorama: PlayBackdropLayer;
+  foreground: PlayBackdropLayer | null;
+  settled: boolean;
+  ready: Promise<void>;
+};
 let playBackdrops: PlayBackdropSet | null = null;
-let playBackdropJoin: HTMLCanvasElement | null = null;
 let stageSprites: Promise<void> | null = null;
 let stageSpritesReady = false;
 
-function playBackdropUrl(map: string, level: number) {
-  return stageArtUrl("backgrounds/" + map + "-0" + (level + 1) + ".webp");
-}
-function loadPlayBackdrop(map: string, level: number, warm: boolean): PlayBackdropLayer {
+function loadPlayBackdrop(file: string, priority: "low" | "high"): PlayBackdropLayer {
   const image = new Image();
   image.decoding = "async";
-  image.fetchPriority = level === 0 && !warm ? "high" : "low";
+  image.fetchPriority = priority;
   const ready = new Promise<void>(resolve => {
     image.onload = async () => {
       try { await image.decode?.(); } catch (_error) {}
@@ -96,19 +97,21 @@ function loadPlayBackdrop(map: string, level: number, warm: boolean): PlayBackdr
     image.onerror = () => resolve();
   });
   const layer = { image, drawable: false, ready };
-  image.src = playBackdropUrl(map, level);
+  image.src = stageArtUrl("backgrounds/" + file + ".webp");
   return layer;
 }
+
 function preparePlayBackdrops(skin: string, warm = false) {
   const map = mapInfo(skin).id;
   if (playBackdrops?.map === map) {
-    if (!warm) playBackdrops.layers[0].image.fetchPriority = "high";
+    if (!warm) playBackdrops.panorama.image.fetchPriority = "high";
     return playBackdrops;
   }
 
-  const layers = Array.from({ length: playBackdropLastLevel + 1 }, (_value, level) => loadPlayBackdrop(map, level, warm));
-  const ready = layers[0].ready.then(() => { set.settled = true; });
-  const set = { map, layers, settled: false, ready };
+  const panorama = loadPlayBackdrop(map + "-ascent", warm ? "low" : "high");
+  const foreground = map === "ice" ? loadPlayBackdrop("ice-cliffs", "low") : null;
+  const ready = Promise.all([panorama.ready, foreground?.ready]).then(() => { set.settled = true; });
+  const set = { map, panorama, foreground, settled: false, ready };
   playBackdrops = set;
   return set;
 }
@@ -145,132 +148,58 @@ function warmStageSprites() {
   });
   return stageSprites;
 }
-function playBackdropProgress(height: number, boundary: number) {
-  const progress = clamp((height - boundary + playBackdropJoinRange) / (2 * playBackdropJoinRange), 0, 1);
-  return progress * progress * (3 - 2 * progress);
-}
-function paintPlayBackdrop(ctx: Ctx, image: HTMLImageElement, level: number, cameraMeters: number, offset = 0) {
-  const left = Math.floor(viewX0()) - 1;
-  const top = Math.floor(viewY0() - VIEW_TOPPAD);
-  const width = Math.ceil(viewW()) + 2;
-  const displayW = Math.ceil(width * 1.08);
-  const displayH = Math.ceil(image.naturalHeight * displayW / image.naturalWidth);
-  const travel = Math.max(0, displayH - LH);
-  const distance = Math.max(0, cameraMeters - level * playBackdropStep + playBackdropJoinRange);
-  const drift = distance / (distance + 480);
-  const x = left - Math.floor((displayW - width) / 2);
-  const y = LH - displayH + Math.round(travel * drift + offset);
-  ctx.save();
-  ctx.imageSmoothingEnabled = false;
-  if (y > top) {
-    // Mirror the upper edge into the extra viewport space at the same pixel scale.
-    const extra = y - top;
-    const sourceHeight = Math.min(image.naturalHeight, extra * image.naturalHeight / displayH);
-    ctx.save();
-    ctx.translate(0, y);
-    ctx.scale(1, -1);
-    ctx.drawImage(image, 0, 0, image.naturalWidth, sourceHeight, x, 0, displayW, extra);
-    ctx.restore();
-  }
-  ctx.drawImage(image, x, y, displayW, displayH);
-  ctx.restore();
-}
-function paintBackdropJoin(ctx: Ctx, image: HTMLImageElement, level: number, cameraMeters: number, progress: number) {
-  const left = Math.floor(viewX0()) - 1;
-  const right = left + Math.ceil(viewW()) + 2;
-  const top = Math.floor(viewY0() - VIEW_TOPPAD);
-  const bottom = Math.ceil(viewY1());
-  const seam = lerp(top - playBackdropFeather, bottom + playBackdropFeather, progress);
-  const fadeTop = seam - playBackdropFeather;
-  const fadeBottom = seam + playBackdropFeather;
-  const offset = Math.min(0, fadeBottom - bottom);
-  const transform = ctx.getTransform();
-  const spanTop = Math.ceil(Math.max(top, fadeTop) * transform.d + transform.f);
-  const spanBottom = Math.ceil(Math.min(bottom, fadeBottom) * transform.d + transform.f);
-  const clipTop = (spanTop - transform.f) / transform.d;
-
-  if (clipTop > top) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(left, top, right - left, clipTop - top);
-    ctx.clip();
-    paintPlayBackdrop(ctx, image, level, cameraMeters, offset);
-    ctx.restore();
-  }
-  if (spanBottom <= spanTop) return;
-
-  // Soften the moving edge while drawing the rest of each backdrop at full opacity.
-  const x = Math.floor(left * transform.a + transform.e);
-  const width = Math.ceil(right * transform.a + transform.e) - x;
-  const height = spanBottom - spanTop;
-  playBackdropJoin ||= document.createElement("canvas");
-  if (playBackdropJoin.width !== width) playBackdropJoin.width = width;
-  if (playBackdropJoin.height < height) playBackdropJoin.height = Math.ceil(2 * playBackdropFeather * transform.d) + 2;
-  const strip = playBackdropJoin.getContext("2d");
-  if (!strip) return;
-  strip.setTransform(1, 0, 0, 1, 0, 0);
-  strip.clearRect(0, 0, width, height);
-  strip.save();
-  strip.setTransform(transform.a, 0, 0, transform.d, transform.e - x, transform.f - spanTop);
-  paintPlayBackdrop(strip, image, level, cameraMeters, offset);
-  strip.setTransform(1, 0, 0, 1, 0, 0);
-  const fade = strip.createLinearGradient(0, fadeTop * transform.d + transform.f - spanTop,
-    0, fadeBottom * transform.d + transform.f - spanTop);
-  fade.addColorStop(0, "#000");
-  fade.addColorStop(1, "transparent");
-  strip.globalCompositeOperation = "destination-in";
-  strip.fillStyle = fade;
-  strip.fillRect(0, 0, width, height);
-  strip.restore();
-
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.drawImage(playBackdropJoin, 0, 0, width, height, x, spanTop, width, height);
-  ctx.restore();
+function playBackdropProgress(cameraMeters: number) {
+  const easeStart = playBackdropCeiling - playBackdropEaseRange;
+  const ease = clamp((cameraMeters - easeStart) / playBackdropEaseRange, 0, 1);
+  // Preserve scroll speed up to the summit approach, then bring it to zero.
+  const traveled = Math.min(cameraMeters, easeStart) + playBackdropEaseRange * ease * (1 - ease / 2);
+  return traveled / (playBackdropCeiling - playBackdropEaseRange / 2);
 }
 
 function drawPlayBackdrop(ctx: Ctx, map: string, cameraMeters: number) {
-  const { layers } = playBackdrops?.map === map ? playBackdrops : preparePlayBackdrops(map);
-  const upper = Math.min(playBackdropLastLevel, Math.floor((cameraMeters + playBackdropJoinRange) / playBackdropStep));
-  const lower = Math.max(0, upper - 1);
-  const progress = upper > 0 ? playBackdropProgress(cameraMeters, upper * playBackdropStep) : 1;
-  const next = layers[upper], previous = layers[lower];
+  const { panorama, foreground } = playBackdrops?.map === map ? playBackdrops : preparePlayBackdrops(map);
+  if (!panorama.drawable) return null;
 
-  if (next.drawable && (progress === 1 || !previous.drawable)) {
-    paintPlayBackdrop(ctx, next.image, upper, cameraMeters);
-    return true;
+  const left = Math.floor(viewX0()) - 1;
+  const top = Math.floor(viewY0() - VIEW_TOPPAD);
+  const bottom = Math.ceil(viewY1());
+  const width = Math.ceil(viewW()) + 2;
+  const viewHeight = Math.max(LH, bottom - top);
+  const image = panorama.image;
+  const aspect = image.naturalHeight / image.naturalWidth;
+  const displayW = Math.ceil(Math.max(width, viewHeight * playBackdropScreenHeights / aspect));
+  const displayH = displayW * aspect;
+  const lowest = LH - displayH;
+  const highest = Math.min(top, 0);
+  const x = left - (displayW - width) / 2;
+  const y = lerp(lowest, highest, playBackdropProgress(cameraMeters));
+
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(image, x, y, displayW, displayH);
+  if (foreground?.drawable) {
+    const cliffs = foreground.image;
+    const cliffsH = Math.max(viewHeight * 1.95, width * cliffs.naturalHeight / cliffs.naturalWidth);
+    const cliffsY = LH - cliffsH + cameraMeters * LH / 530;
+    if (cliffsY < bottom) ctx.drawImage(cliffs, left, cliffsY, width, cliffsH);
   }
-  if (previous.drawable) {
-    paintPlayBackdrop(ctx, previous.image, lower, cameraMeters);
-    if (upper !== lower && progress > 0) {
-      if (next.drawable) paintBackdropJoin(ctx, next.image, upper, cameraMeters, progress);
-      else if (next.image.fetchPriority !== "high") next.image.fetchPriority = "high";
-    }
-    return true;
-  }
-  for (let distance = 1; distance <= playBackdropLastLevel; distance++) {
-    for (const level of [upper - distance, upper + distance]) {
-      const layer = layers[level];
-      if (!layer?.drawable) continue;
-      paintPlayBackdrop(ctx, layer.image, level, cameraMeters);
-      return true;
-    }
-  }
-  return false;
+  ctx.restore();
+
+  // The crest in the Ocean painting sits 21% of the way down the texture.
+  return { waterline: map === "aqua" ? y + displayH * .215 : null };
 }
 
 function drawBg(ctx: Ctx, camY: number, tick: number, skin: string, menu?: boolean, contrastBonus = 0, playHeight?: number) {
-  var map = mapInfo(skin).id;
+  const map = mapInfo(skin).id;
   const cameraMeters = Math.max(0, -camY - (LH - 70)) / PX_PER_M;
-  const customBackdrop = stagingPlayArt && playHeight != null &&
-    drawPlayBackdrop(ctx, map, cameraMeters);
-  applyBgContrast(ctx, function () { drawBgLayers(ctx, camY, tick, map, menu, playHeight, customBackdrop); }, map, contrastBonus);
+  const backdrop = stagingPlayArt && playHeight != null ? drawPlayBackdrop(ctx, map, cameraMeters) : null;
+  applyBgContrast(ctx, function () { drawBgLayers(ctx, camY, tick, map, menu, playHeight, !!backdrop, backdrop?.waterline); }, map, contrastBonus);
 }
 function spaceObjectFade(centerY: number, top: number, bottom: number) {
   var opacity = band(centerY, top - 30, top + 40, bottom - 50, bottom + 30);
   return opacity * opacity * (3 - 2 * opacity);
 }
-function drawBgLayers(ctx: Ctx, camY: number, tick: number, map: string, menu?: boolean, playHeight?: number, customBackdrop = false) {
+function drawBgLayers(ctx: Ctx, camY: number, tick: number, map: string, menu?: boolean, playHeight?: number, customBackdrop = false, waterline?: number | null) {
   var alt = Math.max(0, -camY - (LH - 70));
   var m = alt / PX_PER_M;
   var sky = skyAt(map, m);
@@ -280,9 +209,6 @@ function drawBgLayers(ctx: Ctx, camY: number, tick: number, map: string, menu?: 
   var skyTop = Math.floor(viewY0() - VIEW_TOPPAD), skyBot = Math.ceil(viewY1()), skyH = skyBot - skyTop;
   /* One gradient fill: separate 1-px rows leave faint seams once the phone scale is fractional (anti-aliased edges). */
   const height = playHeight ?? m;
-  const waterOpacity = map === "aqua" && customBackdrop
-    ? 1 - playBackdropProgress(m, playBackdropLastLevel * playBackdropStep)
-    : 1;
   if (!customBackdrop) {
     var skyG = ctx.createLinearGradient(0, skyTop, 0, skyBot);
     skyG.addColorStop(0, sky[0]); skyG.addColorStop(0.5, sky[1]); skyG.addColorStop(1, sky[2]);
@@ -292,8 +218,21 @@ function drawBgLayers(ctx: Ctx, camY: number, tick: number, map: string, menu?: 
   /* v1.0 final layers: s(name, speed) = scroll at this height relative to the layer's shown height */
   var LS = function (name: string, speed: number) { var l = bgL(map, name); return l ? speed * (alt - l.m * PX_PER_M) : 0; };
   /* stars / plankton / embers */
-  if (bgL(map, "stars")) {
-    ctx.globalAlpha = (customBackdrop ? .52 : 1) * waterOpacity * clamp(0.55 + m / 2200, 0.55, 1);
+  if (waterline != null) {
+    const wetTop = Math.max(skyTop, waterline);
+    if (wetTop < skyBot) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(Math.floor(viewX0()) - 1, wetTop, Math.ceil(viewW()) + 2, skyBot - wetTop);
+      ctx.clip();
+      ctx.globalAlpha = .32;
+      drawBgTile64(ctx, map, "stars", LS("stars", .065), LH, 0);
+      ctx.globalAlpha = .42;
+      drawBgTile64(ctx, map, "bubbles", LS("bubbles", .25) - tick * .45, LH, 0);
+      ctx.restore();
+    }
+  } else if (bgL(map, "stars")) {
+    ctx.globalAlpha = (customBackdrop ? .45 : 1) * clamp(0.55 + m / 2200, 0.55, 1);
     drawBgTile64(ctx, map, "stars", LS("stars", 0.065), LH, 0);
     ctx.globalAlpha = 1;
   } else if (map === "city" || map === "space" || map === "ice" || (map === "jungle" && m > 500)) {
@@ -312,13 +251,15 @@ function drawBgLayers(ctx: Ctx, camY: number, tick: number, map: string, menu?: 
     ctx.globalAlpha = 1;
   }
   if (customBackdrop) {
-    const cloudOpacity = map === "jungle" ? clamp((height - 280) / 370, 0, 1) : 1;
-    if (bgL(map, "clouds_small")) {
-      ctx.globalAlpha = .26 * cloudOpacity;
+    const cloudOpacity = map === "aqua" ? 0
+      : map === "ice" ? clamp((m - 900) / 1000, 0, 1)
+      : map === "jungle" ? clamp((m - 280) / 370, 0, 1) : 1;
+    if (cloudOpacity > 0 && bgL(map, "clouds_small")) {
+      ctx.globalAlpha = .17 * cloudOpacity;
       drawBgTile64(ctx, map, "clouds_small", LS("clouds_small", .18), LH + 60, tick * .035);
     }
-    if (bgL(map, "clouds_big")) {
-      ctx.globalAlpha = .2 * cloudOpacity;
+    if (cloudOpacity > 0 && bgL(map, "clouds_big")) {
+      ctx.globalAlpha = .12 * cloudOpacity;
       drawBgTile64(ctx, map, "clouds_big", LS("clouds_big", .42), LH + 80, -tick * .07);
     }
     if (map === "ice") {
@@ -327,9 +268,6 @@ function drawBgLayers(ctx: Ctx, camY: number, tick: number, map: string, menu?: 
     } else if (map === "lava") {
       ctx.globalAlpha = .50;
       drawBgTile64(ctx, map, "embers", LS("embers", .30) - tick * .6, LH, Math.sin(tick * .04) * 2);
-    } else if (map === "aqua" && waterOpacity > 0) {
-      ctx.globalAlpha = .42 * waterOpacity;
-      drawBgTile64(ctx, map, "bubbles", LS("bubbles", .25) - tick * .45, LH, 0);
     }
     ctx.globalAlpha = 1;
     return;

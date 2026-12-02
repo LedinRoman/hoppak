@@ -741,6 +741,7 @@ html[data-menu-shell][data-friend-dialog] body { overflow: hidden; overscroll-be
   margin-block-start: 12px;
 }
 .friends-dialog-actions .menu-button { grid-column: auto; block-size: 46px; }
+:is(#friends-add-cancel, #match-friends) { --edge: 4px 4px 5px 4px; }
 
 @media (max-width: 350px) {
   .friend-card { grid-template-columns: 39px minmax(0, 1fr) max-content; column-gap: 7px; }
@@ -1244,11 +1245,15 @@ summary.guide-entry-row:active,
 .match-player .match-remove:enabled:is(:hover, :focus-visible) { background: #432637; }
 .match-player .match-remove:enabled:active { background: #1d1424; }
 .match-players > .menu-button { inline-size: 100%; margin-block-start: 7px; }
+.match-screen .match-scroll {
+  --match-scroll-gutter: calc(var(--menu-list-gutter) + 2px);
+  margin-inline: calc(-1 * var(--menu-list-gutter));
+  padding-inline: var(--match-scroll-gutter);
+}
 .match-map-picker { margin-block: 12px; }
-#match-map-picker[data-single] .menu-rail {
-  justify-content: center;
-  padding-inline: 4px;
-  mask-image: none;
+#match-map-picker {
+  --rail-card-width: clamp(124px, 42vw, 168px);
+  margin-inline: calc(-1 * var(--match-scroll-gutter));
 }
 .match-map-card {
   position: relative;
@@ -1256,7 +1261,6 @@ summary.guide-entry-row:active,
   display: flex;
   align-items: end;
   justify-content: center;
-  flex: 0 0 clamp(114px, 32vw, 136px);
   min-block-size: 72px;
   overflow: hidden;
   padding: 7px 5px;
@@ -1283,7 +1287,7 @@ summary.guide-entry-row:active,
   z-index: -1;
   background: linear-gradient(transparent 25%, #120b21f2);
 }
-.match-map-card[aria-pressed="true"] { border-color: #efbd72; }
+.match-map-card[data-centered] { border-color: #efbd72; }
 .match-map-card:focus-visible { outline: 1px solid #ab9ada; outline-offset: -4px; }
 .match-map-card:enabled:active { filter: brightness(.8); }
 .match-map-card:disabled { cursor: default; }

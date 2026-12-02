@@ -492,6 +492,13 @@ var NET: any = (function () {
   N.chooseMap = function (map: string) {
     if (N.isHost() && N.room.phase === "lobby" && N.api.openMaps().includes(map)) send("map", { map });
   };
+  N.chooseHero = function (kind: number) {
+    if (N.st !== "online" || N.room?.phase !== "lobby" || !CHARS[kind] || !N.api.heroOwned(kind)) return false;
+    if (!send("hero", { kind })) return false;
+    N.api.save().char = kind;
+    N.api.saveNow();
+    return true;
+  };
   function hasOpponent(room: any) {
     return room && room.players.some(function (p: any) { return p.pid !== room.host && (p.bot || p.on); });
   }

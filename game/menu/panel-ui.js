@@ -99,21 +99,108 @@ export function portrait(id, width) {
   return image;
 }
 
-export function centerRailItem(rail, item, behavior) {
-  if (!item) return;
-  const viewport = rail.getBoundingClientRect();
-  const card = item.getBoundingClientRect();
-  rail.scrollBy({ left: card.left + card.width / 2 - viewport.left - viewport.width / 2, behavior });
+function horizontalCenter(element) {
+  const box = element.getBoundingClientRect();
+  return box.left + box.width / 2;
 }
 
-export function bindRailWheel(rail) {
+export function bindCenteredRail(rail, select) {
+  let centered = null;
+  let frame = 0;
+  let settleTimer = 0;
+  let browsing = false;
+  let touching = false;
+  let scrolled = false;
+
+  function mark(item) {
+    if (item === centered) return;
+    centered?.removeAttribute("data-centered");
+    centered = item;
+    centered?.setAttribute("data-centered", "");
+  }
+
+  function nearest() {
+    if (!rail.clientWidth) return null;
+    const center = horizontalCenter(rail);
+    let distance = Infinity;
+    let nearestItem = null;
+    for (const card of rail.children) {
+      const offset = Math.abs(horizontalCenter(card) - center);
+      if (offset >= distance) continue;
+      distance = offset;
+      nearestItem = card;
+    }
+    return nearestItem;
+  }
+
+  function center(item, behavior) {
+    if (!item) return;
+    clearTimeout(settleTimer);
+    browsing = false;
+    scrolled = false;
+    rail.removeAttribute("data-wheel-scrolling");
+    mark(item);
+    const offset = horizontalCenter(item) - horizontalCenter(rail);
+    if (Math.abs(offset) > 1) rail.scrollBy({ left: offset, behavior });
+  }
+
+  function settleAfterScroll() {
+    clearTimeout(settleTimer);
+    if (touching || !browsing || !scrolled) return;
+    settleTimer = setTimeout(() => {
+      const item = nearest();
+      const wheel = rail.hasAttribute("data-wheel-scrolling");
+      if (item && wheel) center(item, "auto");
+      else {
+        browsing = false;
+        scrolled = false;
+        rail.removeAttribute("data-wheel-scrolling");
+        mark(item);
+      }
+      if (item) select(item);
+    }, 140);
+  }
+
+  rail.addEventListener("pointerdown", () => { browsing = true; });
+  rail.addEventListener("touchstart", () => {
+    browsing = true;
+    touching = true;
+    clearTimeout(settleTimer);
+  }, { passive: true });
+  function endTouch(event) {
+    if (event.targetTouches.length) return;
+    touching = false;
+    settleAfterScroll();
+  }
+  rail.addEventListener("touchend", endTouch, { passive: true });
+  rail.addEventListener("touchcancel", endTouch, { passive: true });
+  rail.addEventListener("scroll", () => {
+    if (!browsing) return;
+    scrolled = true;
+    if (!frame) {
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (browsing) mark(nearest());
+      });
+    }
+    settleAfterScroll();
+  }, { passive: true });
+
   rail.parentElement.addEventListener("wheel", event => {
-    if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+    if (event.ctrlKey) return;
+    browsing = true;
+    if (event.shiftKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+    const extent = rail.scrollWidth - rail.clientWidth;
     let movement = event.deltaY;
     if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) movement *= 16;
     if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) movement *= rail.clientWidth;
-    const before = rail.scrollLeft;
-    rail.scrollLeft += getComputedStyle(rail).direction === "rtl" ? -movement : movement;
-    if (rail.scrollLeft !== before) event.preventDefault();
+    const rtl = getComputedStyle(rail).direction === "rtl";
+    const current = Math.abs(rail.scrollLeft);
+    if (extent <= 1 || (movement < 0 && current <= 1) || (movement > 0 && current >= extent - 1)) return;
+    event.preventDefault();
+    rail.setAttribute("data-wheel-scrolling", "");
+    rail.scrollLeft += rtl ? -movement : movement;
   }, { passive: false });
+
+  return center;
 }

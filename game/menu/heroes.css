@@ -35,7 +35,7 @@
 .menu-rail-strip .menu-rail-arrow {
   --shortcut-height: var(--menu-control-square);
   position: absolute;
-  z-index: 1;
+  z-index: 2;
   inset-block: 0;
   inline-size: var(--menu-control-square);
   margin-block: auto;
@@ -67,9 +67,9 @@
 [dir="rtl"] .hero-chevron { scale: -1 1; }
 
 .menu-rail-strip {
-  --rail-arrow-inset: 8px;
-  --rail-edge: calc(var(--rail-arrow-inset) + var(--menu-control-square));
-  --rail-end-space: calc(var(--rail-edge) + 10px);
+  --rail-arrow-inset: 7px;
+  --rail-card-width: 64px;
+  --rail-gap: 9px;
   position: relative;
   isolation: isolate;
   min-inline-size: 0;
@@ -78,20 +78,33 @@
 .menu-rail {
   position: relative;
   display: flex;
-  gap: 6px;
+  gap: var(--rail-gap);
   min-inline-size: 0;
   overflow-x: auto;
   overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
   scrollbar-width: none;
-  padding: 4px var(--rail-end-space) 5px;
-  mask-image: linear-gradient(90deg, transparent var(--rail-edge), #000 var(--rail-end-space),
-    #000 calc(100% - var(--rail-end-space)), transparent calc(100% - var(--rail-edge)));
+  padding-block: 9px 10px;
+  mask-image: linear-gradient(90deg, transparent, #000 7px, #000 calc(100% - 7px), transparent);
   touch-action: pan-x pan-y pinch-zoom;
 }
+.menu-rail::before, .menu-rail::after {
+  content: "";
+  flex: 0 0 max(0px, calc((100% - var(--rail-card-width)) / 2 - var(--rail-gap)));
+}
 .menu-rail::-webkit-scrollbar { display: none; }
+.menu-rail[data-wheel-scrolling] { scroll-snap-type: none; }
+.menu-rail > button {
+  flex: 0 0 var(--rail-card-width);
+  scroll-snap-align: center;
+  transition: transform 160ms ease-out;
+}
+.menu-rail > button[data-centered] { z-index: 1; transform: scale(1.12); }
+@media (prefers-reduced-motion: reduce) {
+  .menu-rail > button { transition: none; }
+}
 .hero-portrait {
   position: relative;
-  flex: 0 0 64px;
   display: grid;
   place-items: center;
   inline-size: 64px;
@@ -115,7 +128,7 @@
   pointer-events: none;
 }
 .hero-portrait[data-locked] { border-color: #5e516f; }
-.hero-portrait[aria-pressed="true"] {
+.hero-portrait[data-centered] {
   border-color: #efbd72;
   background: #43314c;
   box-shadow: inset 0 1px #ffe4ad, inset 0 -2px #2b1d36, 0 2px #130d20;
