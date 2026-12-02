@@ -29,12 +29,12 @@ export const COINS_PER_HEIGHT = 25;
 /** Metres required before the height part of the award is paid. */
 export const HEIGHT_AWARD_MIN = 100;
 export const SECOND_LIFE_KEY = 'item:second-life';
-export const SECOND_LIFE_PRICE = 250;
+export const SECOND_LIFE_PRICE = 300;
 export const START_BOOST_KEY = 'item:start-boost';
-export const START_BOOST_PRICE = 200;
+export const START_BOOST_PRICE = 150;
 export const START_BOOST_HEIGHT = 500;
 export const COOLANT_KEY = 'item:coolant';
-export const COOLANT_PRICE = 150;
+export const COOLANT_PRICE = 200;
 export const CONSUMABLE_KEYS = [SECOND_LIFE_KEY, START_BOOST_KEY, COOLANT_KEY] as const;
 
 /** Server-authoritative item prices, matching client CHARS (01_core.tsx:44-51) and MAPS (01_core.tsx:263-270). */

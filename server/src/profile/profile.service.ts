@@ -61,6 +61,7 @@ export type PublicProfile = {
   createdAt: string;
   telegramId: string | null;
   displayName: string;
+  avatar: string | null;
   progression?: ReturnType<typeof progressionSummary>;
   /** How this profile is signed in. Client must use this, not Telegram.WebApp. */
   auth: 'telegram' | 'guest';
@@ -131,6 +132,7 @@ export class ProfileService implements OnModuleInit {
       coins: p.coins,
       best: p.best || 0,
       purchases: p.purchases || {},
+      avatar: p.avatar ?? null,
       secondLifePrice: SECOND_LIFE_PRICE,
       startBoostPrice: START_BOOST_PRICE,
       coolantPrice: COOLANT_PRICE,
@@ -207,6 +209,29 @@ export class ProfileService implements OnModuleInit {
     return this.requireDb();
   }
 
+  async setAvatar(player: Player, input: unknown) {
+    if (typeof input !== 'string' || !['profile', 'pilot', 'pirate', 'ninja', 'robot', 'mage', 'knight'].includes(input)) {
+      throw new HttpException({ ok: false, error: 'INVALID_AVATAR' }, HttpStatus.BAD_REQUEST);
+    }
+    return this.requireDb().manager.transaction(async em => {
+      const repo = em.getRepository(Player);
+      const fresh = await this.loadLocked(repo, player.id);
+      if (!fresh || fresh.mergedInto) throw new HttpException('PROFILE_UNAVAILABLE', HttpStatus.CONFLICT);
+      fresh.avatar = input;
+      await repo.update(fresh.id, { avatar: fresh.avatar });
+      return { ok: true, profile: this.toPublic(fresh) };
+    });
+  }
+
+  private async awardLevel(em: EntityManager, fresh: Player, reward: (typeof LEVEL_REWARDS)[number], runId: string | null) {
+    fresh.coins += reward.coins;
+    if (reward.item) {
+      fresh.purchases = { ...fresh.purchases, [reward.item]: consumableStock(fresh.purchases, reward.item) + 1 };
+    }
+    await em.query(`INSERT INTO player_level_claim (player_id, level, coins, item, auto_run_id) VALUES ($1, $2, $3, $4, $5)`,
+      [fresh.id, reward.level, reward.coins, reward.item, runId]);
+  }
+
   async progression(player: Player) {
     const { manager } = this.requireProgression();
     return { ok: true, progression: await readProgression(manager, player.id) };
@@ -229,12 +254,7 @@ export class ProfileService implements OnModuleInit {
       if (fresh.coins + reward.coins > WALLET_COINS_MAX) {
         throw new HttpException({ ok: false, error: 'WALLET_FULL' }, HttpStatus.CONFLICT);
       }
-      fresh.coins += reward.coins;
-      if (reward.item) {
-        fresh.purchases = { ...fresh.purchases, [reward.item]: consumableStock(fresh.purchases, reward.item) + 1 };
-      }
-      await em.query(`INSERT INTO player_level_claim (player_id, level, coins, item) VALUES ($1, $2, $3, $4)`,
-        [fresh.id, reward.level, reward.coins, reward.item]);
+      await this.awardLevel(em, fresh, reward, null);
       await repo.update(fresh.id, { coins: fresh.coins, purchases: fresh.purchases });
       return { ok: true, progression: await readProgression(em, fresh.id), profile: this.toPublic(fresh) };
     });
@@ -611,6 +631,7 @@ export class ProfileService implements OnModuleInit {
     dailyEvents?: unknown,
     showDailyProgress?: unknown,
     rawMatchId?: unknown,
+    autoLevelRewards?: unknown,
   ) {
     const repo = this.requireDb();
     const runId = sanitizeRunId(rawRunId);
@@ -639,6 +660,9 @@ export class ProfileService implements OnModuleInit {
         if (dup) {
           return { awarded: dup.awarded, duplicate: true, limited: 'DUPLICATE', profile: this.toPublic(fresh),
             dailyProgress: dup.finishedAt ? await progressForRun() : undefined,
+            levelRewards: autoLevelRewards === true && em && dup.finishedAt
+              ? await em.query('SELECT level, coins, item FROM player_level_claim WHERE player_id = $1 AND auto_run_id = $2 ORDER BY level', [fresh.id, runId])
+              : undefined,
             xpGained: dup.finishedAt && em && this.progressionActive(dup.finishedAt.getTime())
               ? await runXpReceipt(em, fresh.id, runId) : 0 };
         }
@@ -704,6 +728,16 @@ export class ProfileService implements OnModuleInit {
         ? await grantXp(em, fresh.id, 'run', runId, runXp(climbed)) : 0;
       if (xpGained) fresh.xpTotal += xpGained;
       fresh.coins = (fresh.coins || 0) + awarded;
+      const levelRewards: { level: number; coins: number; item: string | null }[] = [];
+      if (autoLevelRewards === true && em && runId && runRepo && !fresh.mergedInto &&
+          this.progressionActive(finishedAt.getTime()) && fresh.xpTotal >= LEVEL_REWARDS[0].atXp) {
+        const progress = await readProgression(em, fresh.id);
+        for (const reward of progress.rewards) {
+          if (reward.status !== 'available' || fresh.coins + reward.coins > WALLET_COINS_MAX) continue;
+          await this.awardLevel(em, fresh, reward, runId);
+          levelRewards.push({ level: reward.level, coins: reward.coins, item: reward.item });
+        }
+      }
       if (climbed > 0) fresh.best = Math.max(fresh.best || 0, h);
       const mapId = typeof rawMap === 'string' && (MAP_IDS as readonly string[]).indexOf(rawMap) >= 0 ? rawMap : '';
       if (mapId && climbed > 0) {
@@ -715,6 +749,7 @@ export class ProfileService implements OnModuleInit {
         profile: this.toPublic(fresh),
         limited: grant.limited,
         dailyProgress: await progressForRun(),
+        levelRewards,
         xpGained,
       };
     };
@@ -754,6 +789,7 @@ export class ProfileService implements OnModuleInit {
 
   private applyMerge(target: Player, guest: Player): number {
     target.tutorialResolvedAt ??= guest.tutorialResolvedAt;
+    target.avatar ??= guest.avatar;
     const balance = target.coins || 0;
     const incoming = Math.min(Math.max(0, guest.coins || 0), Math.max(0, WALLET_COINS_MAX - balance));
     target.coins = balance + incoming;

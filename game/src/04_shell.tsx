@@ -25,6 +25,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var shopQuantities: Record<string, number> = {};
   type RunBonuses = Record<string, boolean>;
   var bonusPicker: { selection: RunBonuses; label: string; accept: (selection: RunBonuses) => void } | null = null;
+  let cancelRunPreparation: (() => void) | null = null;
   var abHintRun = false;
   var abTap = false;
   var lastAbilityTap: any = null;
@@ -128,6 +129,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function to(i: number) { return [() => t('map.city.destination'), () => t('map.jungle.destination'), () => t('map.ice.destination'), () => t('map.lava.destination'), () => t('map.aqua.destination'), () => t('map.space.destination')][i](); }
   function hto(i: number) { return [() => t('hero.pilot.destination'), () => t('hero.pirate.destination'), () => t('hero.ninja.destination'), () => t('hero.robot.destination'), () => t('hero.mage.destination'), () => t('hero.knight.destination')][i](); }
 
+  if (stagingPlayArt) warmStageAssets(save.bg);
   warmHeroSprites();
   warmBonusSprites();
   function isPageBuild() { return typeof HOP_PAGE !== "undefined" && !!HOP_PAGE; }
@@ -991,10 +993,33 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     try { if (world) coinW = textWidth(String(runCoinsCollected(world)), TYPE.M) + 19; } catch (_e) {}
     return { x: 4 + coinW, y: hudY(2), w: 21, h: 21 };
   }
+  function prepareRunStart(map: string, start: () => void) {
+    cancelRunPreparation?.();
+    if (!stagingPlayArt) { start(); return; }
+    const backdrops = preparePlayBackdrops(map);
+    if (backdrops.settled && stageSpritesReady) { start(); return; }
+
+    const previous = phase;
+    const finish = () => {
+      if (cancelRunPreparation !== cancel) return;
+      cancel();
+      if (running && !sessionNote && phase === previous) start();
+    };
+    const timer = window.setTimeout(finish, 10000);
+    function cancel() {
+      window.clearTimeout(timer);
+      cancelRunPreparation = null;
+    }
+    cancelRunPreparation = cancel;
+    Promise.all([backdrops.ready, warmStageSprites()]).then(finish);
+  }
   function startSquad(seed?: number, bonuses?: RunBonuses) {
     /* Bot-only run. Online rooms will call a net start later; keep this off the lobby draw path. */
-    mode = "squad";
-    startRun(seed != null ? seed : (((Date.now() + ((room && room.round) || 0) * 40503) >>> 0)), undefined, bonuses);
+    const map = lobbyMap;
+    prepareRunStart(map, () => {
+      mode = "squad";
+      startRun(seed != null ? seed : (((Date.now() + ((room && room.round) || 0) * 40503) >>> 0)), map, bonuses);
+    });
   }
   function startNet(info: any, bonuses?: RunBonuses) { /* net: synchronized online run, seed + map come from the server */
     if (sessionNote) return;
@@ -1004,6 +1029,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   function startRun(seed?: number, mapId?: string, bonuses?: RunBonuses, netInfo?: any, training = false) {
     if (sessionNote) return;
+    cancelRunPreparation?.();
     cancelPendingStartingBonuses(world);
     /* Menus may be taller than 346 on tall phones; the field is always FIELD_W×346 before the world exists. */
     phase = "play"; fieldLocked = false; resize();
@@ -1011,6 +1037,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     world = createWorld(s, mode, training ? 0 : save.char, training ? makeLook(0, "base", "none") : lookNow(),
       mapId || (mode === "squad" ? lobbyMap : save.bg), netInfo ? netInfo.g || "" : WORLD_GEN, !!netInfo);
     world.training = training;
+    if (stagingPlayArt) preparePlayBackdrops(world.map);
     if (netInfo) NET.attachWorld(world, netInfo);
     var mi = mapIdx(world.map);
     world.recM = mapBest(mi);
@@ -1104,6 +1131,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     resize();
   }
   function goMenu() {
+    cancelRunPreparation?.();
     NET.cancelRanked();
     /* Same payout as a finished run: map record, profile best, and the usual coins. No second pay once world.paid. */
     if (phase === "play" && world && !cancelPendingStartingBonuses(world) && !world.netRanked) payout();
@@ -1113,11 +1141,13 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
 
   function showTutorialLesson(lesson: number) {
-    mode = "solo";
-    startRun(325, "city", undefined, undefined, true);
-    var step = TUTORIAL_STEPS[lesson];
-    tutorial = { lesson, retry: false, used: false, stompAt: 0, target: setUpTutorialLesson(world, step) };
-    if (step) world.players[0].vy = JUMP_V;
+    prepareRunStart("city", () => {
+      mode = "solo";
+      startRun(325, "city", undefined, undefined, true);
+      var step = TUTORIAL_STEPS[lesson];
+      tutorial = { lesson, retry: false, used: false, stompAt: 0, target: setUpTutorialLesson(world, step) };
+      if (step) world.players[0].vy = JUMP_V;
+    });
   }
   function offerTutorial() {
     if (!initialProfileReady || !running || phase !== "menu" || showSet || showProf ||
@@ -1227,6 +1257,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
 
   function activate(id: string | null) {
     if (!id) return;
+    cancelRunPreparation?.();
     if (sessionNote) {
       if (id === "session:takeover" && typeof PROFILE !== "undefined" && PROFILE) PROFILE.takeOver();
       return;
@@ -1267,7 +1298,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         return;
       }
       if (offerTutorial()) return;
-      chooseRunBonuses(t('menu.play_label'), function (bonuses) { mode = "solo"; startRun(undefined, undefined, bonuses); });
+      const map = save.bg;
+      chooseRunBonuses(t('menu.play_label'), bonuses => prepareRunStart(map, () => {
+        mode = "solo";
+        startRun(undefined, map, bonuses);
+      }));
       return;
     }
     if (id === "camp") { phase = "camp"; campCard = -1; return; }
@@ -1403,7 +1438,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         if (mode === "squad") {
           room.round = (room.round || 0) + 1;
           startSquad((Date.now() + room.round * 40503) >>> 0, bonuses);
-        } else startRun(undefined, undefined, bonuses);
+        } else {
+          const map = save.bg;
+          prepareRunStart(map, () => startRun(undefined, map, bonuses));
+        }
       });
     }
   }
@@ -1723,9 +1761,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if ((k === "Enter" || k === " ") && phase === "menu") activate("start");
     if ((k === "Enter" || k === " ") && phase === "results") activate("rematch");
   }
+  let tiltDirection = 0;
   function dirNow() {
     var l = held.left || held.kl, r = held.right || held.kr;
-    return l && !r ? -1 : r && !l ? 1 : 0;
+    if (l || r) return Number(r) - Number(l);
+    return save.tiltSteering === true ? tiltDirection : 0;
   }
   function collectInputs() {
     var inputs: any = {};
@@ -2878,7 +2918,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     drawMenuPlat(mPlatX, platY, mPlatW);
     var heroId = (CHARS[save.char] || CHARS[0]).id;
     var mh = demoHop(lookNow(), L.hopRoom), hop = mh.hop, pose = mh.pose;
-    var heroY = platY - 16 * L.heroSc - hop;
+    var heroY = menuHeroY(heroId, pose, L.heroSc, platY - hop);
     drawJumper(ctx, jumperXForCenter(LW / 2, heroId, pose, L.heroSc), heroY, lookNow(), 1, pose, ui % 170 < 6, true, L.heroSc, true);
     lastHop = { where: "menu", hop: hop, room: L.hopRoom, sc: L.heroSc, k: L.heroK, h: L.heroH, platY: platY, budget: platY - L.previewTop, platW: mPlatW };
     markBox("hero", LW / 2 - 18, platY - hop - L.heroH, 36, L.heroH);
@@ -3310,7 +3350,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     drawMenuPlat(platX, platTop, platW);
     var mh = demoHop(makeLook(i, save.color, save.hat), hopRoom), pose = mh.pose, hop = mh.hop;
     if (hop > hopRoom) hop = hopRoom;
-    drawJumper(ctx, jumperXForCenter(LW / 2, H2.id, pose, fit.sc), platTop - 16 * fit.sc - hop, makeLook(i, save.color, save.hat), 1, pose, ui % 170 < 6, true, fit.sc, true, !own2);
+    drawJumper(ctx, jumperXForCenter(LW / 2, H2.id, pose, fit.sc), menuHeroY(H2.id, pose, fit.sc, platTop - hop), makeLook(i, save.color, save.hat), 1, pose, ui % 170 < 6, true, fit.sc, true, !own2);
     lastHop = { where: "shop", hop: hop, room: hopRoom, sc: fit.sc, k: fit.k, h: fit.h, platY: platTop, budget: budget, platW: platW, y0: y0, ch: ch, textH: textH, name: nameRole, chip: chipRole, desc: descRole, slotH: slotH };
     var ny = textTop;
     var by0 = ny + typeH(nameRole) + 1;
@@ -3419,19 +3459,19 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     return out;
   }
-  function encyItems() {
+  function encyItems(section = encyTab) {
     var prof = typeof PROFILE !== "undefined" && PROFILE && PROFILE.confirmedProfile();
     var owned = (prof && prof.purchases) || {};
-    if (encyTab === "heroes") {
+    if (section === "heroes") {
       var hs: any[] = [];
       for (var i = 0; i < CHARS.length; i++) hs.push({ type: "hero", i: i, open: CHARS[i].price === 0 || !!owned["char:" + i] });
       return hs;
     }
-    if (encyTab === "maps") {
+    if (section === "maps") {
       var best = (prof && prof.campaign && prof.campaign.best) || {};
       return MAPS.map(function (M, i) { return { type: "map", i: i, M: M, open: i === 0 || !!owned["map:" + M.id], best: best[M.id] || 0 }; });
     }
-    if (encyTab === "bonuses") return BONUSES.map(function (B) { return { type: "bonus", B: B, open: true }; });
+    if (section === "bonuses") return BONUSES.map(function (B) { return { type: "bonus", B: B, open: true }; });
     var ms: any[] = [];
     for (var j = 0; j < ENCY_MOBS.length; j++) ms.push({ type: "mob", kind: ENCY_MOBS[j], i: j, open: encyMobUnlocked(ENCY_MOBS[j]) });
     return ms;
@@ -4018,7 +4058,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
      landing squash, poses from animPose (same 64-px state machine and frames as in play). Only the height is
      scaled to the room the menu has (shape and timing are the game's); drawn interpolated between sim ticks
      and snapped to device pixels by drawJumper. */
-  var demoP: any = { x: 0, y: 0, prevY: 0, vy: JUMP_V, squash: 0, alive: true, face: 1, look: null }, demoAcc = 0, demoLast = -1;
+  // Let the menu sprite stay planted for each ground pose before the next bounce.
+  const demoGroundTicks = 4;
+  var demoP: any = { y: 0, prevY: 0, vy: JUMP_V, squash: demoGroundTicks, look: null }, demoAcc = 0, demoLast = -1;
   function demoHop(look: any, room: number) {
     var now = menuNow();
     if (demoLast < 0 || now - demoLast > 250) { demoLast = now; demoAcc = 0; }
@@ -4028,20 +4070,34 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     while (demoAcc >= STEP && n < 10) {
       demoAcc -= STEP; n++;
       demoP.prevY = demoP.y;
+      if (demoP.squash > 0) { demoP.squash--; continue; }
       demoP.vy = Math.min(demoP.vy + GRAVITY, 6.5);
       demoP.y += demoP.vy;
-      if (demoP.squash > 0) demoP.squash--;
-      if (demoP.vy > 0 && demoP.y >= 0) { demoP.y = 0; demoP.squash = 7; demoP.vy = JUMP_V; }
+      if (demoP.vy > 0 && demoP.y >= 0) {
+        demoP.y = 0;
+        demoP.squash = demoGroundTicks;
+        demoP.vy = JUMP_V;
+        animSt?.delete(demoP);
+      }
+    }
+    if (demoP.squash > 0) {
+      return { hop: 0, pose: demoP.squash > demoGroundTicks / 2 ? "squash" : "crouch" };
     }
     var yi = demoP.prevY + (demoP.y - demoP.prevY) * clamp(demoAcc / STEP, 0, 1);
     return { hop: Math.max(0, -yi) / JUMP_H * room, pose: animPose(demoP, now) };
   }
+  function menuHeroY(id: string, pose: string, scale: number, feet: number) {
+    // Pose cells can have different transparent padding under the feet.
+    const box = spriteFrameBox(id, pose);
+    const padding = box ? (box.fh - box.maxY - 1) * heroArtH(id, scale) / box.fh : 0;
+    return feet - 16 * scale + padding;
+  }
   const menuHeroAnchors = new Map<string, number>();
   const menuPoses = ["squash", "crouch", "up", "apex", "fstart", "fall"];
   function drawMenuHero(target: Ctx, center: number, feet: number, room: number, still: boolean,
-      heroIndex?: number, scale = 6) {
+      heroIndex?: number, scale = 6, frame?: { hop: number; pose: string }) {
     const look = heroIndex === undefined || heroIndex === save.char ? lookNow() : makeLook(heroIndex);
-    const sample = still ? { hop: 0, pose: "idle" } : demoHop(look, room);
+    const sample = frame || (still ? { hop: 0, pose: "idle" } : demoHop(look, room));
     const key = look.id + ":" + scale;
     let offset = menuHeroAnchors.get(key);
     if (offset === undefined) {
@@ -4050,8 +4106,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     const x = still ? jumperXForCenter(center, look.id, "idle", scale) : center + offset;
     const locked = heroIndex !== undefined && !heroOwned(heroIndex);
-    drawJumperRaw(target, x, feet - 16 * scale - sample.hop, look, 1,
+    drawJumperRaw(target, x, menuHeroY(look.id, sample.pose, scale, feet - sample.hop), look, 1,
       sample.pose, false, true, scale, "play", locked, 0, true);
+    return { ...sample, hero: look.id };
   }
   function menuHop(periodMs: number, H: number) {
     var ph = (menuNow() % periodMs) / periodMs, G = 0.14;
@@ -4244,7 +4301,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var shx = w.shake > 0 ? (w.tick % 2 ? 1 : -1) * Math.ceil(w.shake / 3) : 0;
     ctx.save();
     ctx.translate(shx, 0);
-    drawBg(ctx, cam, w.tick, w.map);
+    drawBg(ctx, cam, w.tick, w.map, false, 0, me0 ? me0.maxH / PX_PER_M : 0);
     ctx.save();
     /* Clip in device pixels (ceil left / floor right) so a fractional scale cannot leak a 1 px sliver into the pads. */
     var mclip = ctx.getTransform();
@@ -5646,18 +5703,145 @@ function startHoppak(canvas: HTMLCanvasElement): any {
           unlockMap(index, "menu:map:" + index);
           return mapOpen(index) ? "unlocked" : "confirm";
         }
-        chooseRunBonuses(t("menu.play_label"), bonuses => {
+        if (stagingPlayArt) preparePlayBackdrops(id);
+        chooseRunBonuses(t("menu.play_label"), bonuses => prepareRunStart(id, () => {
           if (save.bg !== id) { save.bg = id; writeSave(save); }
           mode = "solo";
           startRun(undefined, id, bonuses);
-        });
+        }));
         return "started";
       },
+      preparingRun: function () { return cancelRunPreparation !== null; },
+      cancelRunPreparation: function () { cancelRunPreparation?.(); },
       pendingPurchase: function () {
         return confirmId?.startsWith("menu:") && Date.now() < confirmAt ? confirmId : null;
       },
       cancelPurchase: function () {
         if (confirmId?.startsWith("menu:")) confirmId = null;
+      },
+      message: function () { return flashT > 0 && flashPh === phase ? flash : ""; },
+      settings: function () {
+        return { volumes: { music: audioOn ? musicVol : 0, effects: audioOn ? sfxVol : 0 },
+          vibration: vibOn, gesture: save.abilityGesture, tilt: save.tiltSteering === true,
+          language: gameLanguage(), languages: languageOptions };
+      },
+      setVolume: function (channel: "music" | "effects", level: number) {
+        if (phase !== "menu" || !showSet || !Number.isFinite(level)) return;
+        const value = clamp(level, 0, 1);
+        if (!audioOn) { musicVol = 0; sfxVol = 0; }
+        if (channel === "music") musicVol = value;
+        else sfxVol = value;
+        masterVol = Math.max(musicVol, sfxVol);
+        setAudioOn(masterVol > 0);
+        save.music = musicVol; save.sfxVol = sfxVol; save.vol = masterVol;
+        save.audioOn = audioOn; save.musicOn = audioOn; save.sfx = audioOn;
+        writeSave(save);
+      },
+      setTilt: function (enabled: boolean) {
+        save.tiltSteering = enabled === true;
+        tiltDirection = 0;
+        writeSave(save);
+      },
+      setTiltDirection: function (direction: number) { tiltDirection = Math.sign(direction) || 0; },
+      setLanguage: chooseLanguage,
+      shop: function () {
+        return {
+          coins: save.coins,
+          products: SHOP_ITEMS.map(item => ({
+            id: item.id, price: shopItemPrice(item), stock: shopItemStock(item),
+            title: t(item.text + ".title"), description: t(item.text + ".shop_description"),
+            pending: PROFILE.pendingConsumable(item.key) || null,
+          })),
+        };
+      },
+      buyItem: async function (id: string, quantity: number) {
+        if (phase !== "items" || !initialProfileReady || buyingItem || !Number.isInteger(quantity) || quantity < 1) return false;
+        const item = SHOP_ITEMS.find(product => product.id === id);
+        if (!item) return false;
+        const price = shopItemPrice(item);
+        if (!PROFILE.pendingConsumable(item.key) && (!price || quantity * price > save.coins)) return false;
+        buyingItem = id;
+        try {
+          if (usesProfileWallet()) return await PROFILE.buyConsumable(item.key, quantity);
+          save.coins -= price * quantity;
+          save[item.stock] = shopItemStock(item) + quantity;
+          writeSave(save);
+          return true;
+        } finally { buyingItem = ""; }
+      },
+      ticket: async function () {
+        if (!campaignComplete() || !PROFILE.live) return null;
+        const result = await PROFILE.ranked();
+        return result?.ok ? result.data?.ranked?.ticketOffer || null : null;
+      },
+      buyTicket: async function (offer: { day: string; coins: number }) {
+        if (phase !== "items" || !campaignComplete() || save.coins < offer.coins) return false;
+        const result = await PROFILE.refillRanked(offer.day, offer.coins, true);
+        return Boolean(result?.ok);
+      },
+      tasks: function () {
+        return { coins: save.coins, busy: dailyBusy, claiming: dailyClaiming,
+          time: dailyTimeLeft(Date.now()), expires: dailyExpires,
+          error: dailyClaimError && Date.now() < dailyClaimError.until ? t(dailyClaimError.key) : "",
+          items: dailyOwner === profileOwner() ? dailyRows.map(task => ({
+            ...task, title: dailyTitle(task), action: dailyClaimButtonId(task),
+          })) : [],
+        };
+      },
+      friends: function () {
+        return { data: socialView(), busy: socialBusy, loading: socialLoading, live: PROFILE.live };
+      },
+      friendAction: function (action: string, value: string) {
+        const data = socialView();
+        if (phase !== "friends" || !data || socialBusy) return false;
+        if (action === "request" && /^[a-z0-9-]{4,16}$/i.test(value)) runSocial("request", { code: value }, "social.requested");
+        else if (action === "remove" && [...data.friends, ...data.requests].some(peer => peer.id === value)) runSocial("remove", { peer: value });
+        else if (action === "accept" && data.incoming.some(peer => peer.id === value)) runSocial("accept", { peer: value }, "social.accepted");
+        else if (action === "invite" && data.friends.some(peer => peer.id === value && peer.online)) inviteFriend(value);
+        else return false;
+        return true;
+      },
+      account: function () {
+        const profile = PROFILE.getState().profile;
+        const linked = telegramLinked();
+        return { name: profile?.displayName || accountName(false), linked,
+          avatar: profile?.avatar || save.localAvatar || "profile", level: profileCareer()?.level,
+          login: !linked && telegramLoginAvailable(), logout: linked && webLogoutAvailable() };
+      },
+      setAvatar: async function (choice: string) {
+        if (phase !== "menu" || !showProf ||
+            !["profile", "pilot", "pirate", "ninja", "robot", "mage", "knight"].includes(choice)) return false;
+        if (usesProfileWallet()) return PROFILE.setAvatar(choice);
+        save.localAvatar = choice;
+        writeSave(save);
+        return true;
+      },
+      takeLevelRewards: PROFILE.takeLevelRewards,
+      guide: function (section: string) {
+        if (section === "leagues") return Object.entries(leagueThresholds || {}).map(([tier, points]) => ({
+          id: "league-" + tier, title: t("league." + tier), open: true,
+          notes: [t("league.points", { n: points })],
+        }));
+        return encyItems(section).map(entry => {
+          const id = entry.type === "hero" ? CHARS[entry.i].id : entry.type === "map" ? entry.M.id
+            : entry.type === "bonus" ? entry.B.id || "bigcoin" : entry.kind;
+          const note = entry.type === "bonus" ? t("ency.bonus." + id + "_effect", { n: BIGCOIN })
+            : encyDesc(entry.type, id);
+          return { id, title: encyItemName(entry), open: entry.open, notes: [note] };
+        });
+      },
+      result: function () {
+        if (phase !== "results" || !world || world.training || world.netRanked) return null;
+        const player = world.players[0];
+        return { map: mapInfo(world.map).name, meters: metersOf(player), record: mapBest(mapIdx(world.map)),
+          newBest: !!world.newBest, earned: world.earned || 0, balance: save.coins,
+          repeat: t(world.mode === "squad" ? "results.rematch" : "results.again"),
+          limit: limitLabel(world.limited), squad: world.mode === "squad",
+          standings: world.players.slice().sort((a: any, b: any) => a.place - b.place).map((entry: any) => ({
+            place: entry.place, name: entry.name, own: entry === player, hero: CHARS[entry.kind].id, meters: metersOf(entry),
+          })),
+          daily: (world.dailyProgress || []).map((task: any) => ({ title: dailyTitle(task), gained: task.gained })),
+        };
       },
       drawHero: drawMenuHero,
     },

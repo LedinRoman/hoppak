@@ -6,6 +6,7 @@ html[data-menu-shell] body {
   display: flex;
   flex-direction: column;
   align-items: center;
+  block-size: var(--menu-viewport-height);
   overflow: auto;
   background: #100b21;
 }
@@ -26,16 +27,25 @@ html[data-menu-shell] body {
 .start-screen[hidden] { display: none; }
 
 .start-screen {
+  --intro-height: clamp(338px, 47svh, 388px);
   position: relative;
   isolation: isolate;
-  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
   inline-size: min(100%, 430px);
-  min-block-size: min(100svh, 850px);
+  block-size: min(var(--menu-viewport-height), 850px);
   padding: max(24px, min(7svh, 64px), var(--menu-safe-top, env(safe-area-inset-top)))
     clamp(18px, 5vw, 25px)
     max(34px, var(--menu-safe-bottom, env(safe-area-inset-bottom)));
 }
 
+:root {
+  --menu-viewport-height: 100svh;
+  --menu-floating-shadow: drop-shadow(0 3px 4px #100a2059);
+}
 :root,
 [data-menu-map="city"] {
   --menu-backdrop: url("art/menu-backgrounds/city.webp");
@@ -76,8 +86,10 @@ html[data-menu-shell] body {
   justify-content: space-between;
   flex-direction: column;
   gap: 8px;
-  block-size: clamp(338px, 47svh, 388px);
+  flex: 0 1 var(--intro-height);
+  min-block-size: 186px;
 }
+.start-screen > :is(nav, .menu-invite, #menu-error) { flex: none; }
 .wordmark { flex: none; margin: 0; }
 .wordmark img { inline-size: 272px; max-inline-size: 100%; block-size: auto; }
 .hero-stage {
@@ -204,8 +216,23 @@ html[data-menu-shell] body {
 .menu-button:enabled:is(:active, [data-pressed], [data-pointer-held]) > * { transform: translateY(2px); }
 
 #menu-error { margin: 12px 0 0; color: #ffcbaf; }
+#run-preparation {
+  position: fixed;
+  z-index: 20;
+  inset: auto 12px calc(88px + var(--menu-safe-bottom, env(safe-area-inset-bottom)));
+  inline-size: fit-content;
+  max-inline-size: calc(100% - 24px);
+  margin: 0 auto;
+  padding: 8px 14px;
+  color: #ffe0a2;
+  background: #211633;
+  border: 1px solid #806c97;
+  box-shadow: 0 3px 4px #100a2059;
+  text-align: center;
+  pointer-events: none;
+}
 @media (max-width: 460px) {
-  .start-screen { min-block-size: 100svh; }
+  .start-screen { block-size: var(--menu-viewport-height); }
 }
 @media (max-width: 365px) {
   .start-actions { gap: 8px; }
@@ -213,7 +240,8 @@ html[data-menu-shell] body {
 }
 @media (max-height: 700px) {
   .start-screen { padding-block-start: max(24px, var(--menu-safe-top, env(safe-area-inset-top))); }
-  .intro { block-size: clamp(298px, calc(100svh - 341px), 344px); gap: 4px; }
+  .start-screen { --intro-height: clamp(298px, calc(var(--menu-viewport-height) - 341px), 344px); }
+  .intro { gap: 4px; }
   .wordmark img { inline-size: 204px; }
   .hero-stage { margin-block-end: 4px; }
   .start-actions { --shortcut-height: 51px; }

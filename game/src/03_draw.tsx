@@ -68,15 +68,167 @@ function drawPeaks(ctx: Ctx, baseY: number, seed: number, col: string, capCol: s
     i++;
   }
 }
-function drawBg(ctx: Ctx, camY: number, tick: number, skin: string, menu?: boolean, contrastBonus = 0) {
+const stagingPlayArt = typeof HOP_STAGING !== "undefined" && HOP_STAGING;
+const playBackdropStep = 450;
+const playBackdropFade = 115;
+const playBackdropLastLevel = 3;
+type PlayBackdropLayer = { image: HTMLImageElement; drawable: boolean; ready: Promise<void> };
+type PlayBackdropSet = { map: string; layers: PlayBackdropLayer[]; settled: boolean; ready: Promise<void> };
+let playBackdrops: PlayBackdropSet | null = null;
+let stageSprites: Promise<void> | null = null;
+let stageSpritesReady = false;
+
+function playBackdropUrl(map: string, level: number) {
+  return "backgrounds/" + map + "-0" + (level + 1) + ".webp?v=" + encodeURIComponent(buildSha());
+}
+function loadPlayBackdrop(map: string, level: number): PlayBackdropLayer {
+  const image = new Image();
+  image.decoding = "async";
+  image.fetchPriority = level === 0 ? "high" : "auto";
+  const ready = new Promise<void>(resolve => {
+    image.onload = async () => {
+      try { await image.decode?.(); } catch (_error) {}
+      layer.drawable = image.naturalWidth > 0;
+      resolve();
+    };
+    image.onerror = () => resolve();
+  });
+  const layer = { image, drawable: false, ready };
+  image.src = playBackdropUrl(map, level);
+  return layer;
+}
+function preparePlayBackdrops(skin: string) {
+  const map = mapInfo(skin).id;
+  if (playBackdrops?.map === map) return playBackdrops;
+
+  const layers = Array.from({ length: playBackdropLastLevel + 1 }, (_value, level) => loadPlayBackdrop(map, level));
+  const ready = Promise.all(layers.map(layer => layer.ready)).then(() => { set.settled = true; });
+  const set = { map, layers, settled: false, ready };
+  playBackdrops = set;
+  return set;
+}
+function warmStageSprites() {
+  if (stageSprites) return stageSprites;
+  const jobs = [
+    () => art64Cv("coin", ART64.coin.src),
+    ...Object.keys(ART64.plat).map(key => () => art64Cv("p:" + key, ART64.plat[key].src)),
+    ...Object.keys(MOB_SPRITES).map(key => () => mobSpriteCanvas(key)),
+    ...Object.keys(FX64).map(key => () => fx64Sheet(key)),
+  ];
+  for (const map of MAPS) {
+    const art = bg64(map.id);
+    for (const key of Object.keys(art || {})) {
+      if (typeof art[key] === "string" && art[key].startsWith("data:image/")) {
+        jobs.push(() => art64Cv("bg:" + art.__id + key, art[key]));
+      }
+    }
+  }
+
+  stageSprites = new Promise<void>(resolve => {
+    let next = 0;
+    function decodeBatch() {
+      const stopAt = performance.now() + 6;
+      do { jobs[next++](); } while (next < jobs.length && performance.now() < stopAt);
+      if (next === jobs.length) {
+        stageSpritesReady = true;
+        resolve();
+      } else if (typeof requestIdleCallback === "function") requestIdleCallback(decodeBatch, { timeout: 100 });
+      else window.setTimeout(decodeBatch, 12);
+    }
+    window.setTimeout(decodeBatch, 0);
+  });
+  return stageSprites;
+}
+function warmStageAssets(map: string) {
+  const { map: initialMap, ready } = preparePlayBackdrops(map);
+  warmStageSprites();
+  const connection = (navigator as any).connection;
+  if (!/^https?:$/.test(location.protocol) || connection?.saveData ||
+      ["slow-2g", "2g"].includes(connection?.effectiveType)) return;
+
+  // Fetch secondary assets into the HTTP cache. Keep decoded backdrops only for the current map.
+  ready.then(async () => {
+    const soundFormat = pickAudioExt();
+    const art = typeof STAGE_STATIC_ART === "undefined" ? [] : STAGE_STATIC_ART;
+    const queue = [
+      ...preloadSoundKinds.map(kind => "audio/" + kind + "." + soundFormat),
+      MUSIC_TRACKS.hush[soundFormat],
+      ...MAPS.filter(entry => entry.id !== initialMap).flatMap(entry =>
+        Array.from({ length: playBackdropLastLevel + 1 }, (_value, level) => playBackdropUrl(entry.id, level))),
+      ...art,
+    ];
+    await Promise.all([0, 1].map(async () => {
+      while (queue.length) {
+        const url = queue.shift()!;
+        try {
+          const response = await fetch(url, { priority: "low" } as RequestInit);
+          if (response.ok) await response.arrayBuffer();
+        } catch (_error) {}
+      }
+    }));
+  });
+}
+function playBackdropMix(height: number, boundary: number) {
+  const progress = clamp((height - boundary + playBackdropFade) / (2 * playBackdropFade), 0, 1);
+  return progress * progress * (3 - 2 * progress);
+}
+function paintPlayBackdrop(ctx: Ctx, image: HTMLImageElement, level: number, cameraMeters: number, opacity: number) {
+  const left = Math.floor(viewX0()) - 1;
+  const top = Math.floor(viewY0() - VIEW_TOPPAD);
+  const width = Math.ceil(viewW()) + 2;
+  const height = Math.ceil(viewY1()) - top;
+  const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight) * 1.1;
+  const displayW = Math.ceil(image.naturalWidth * scale);
+  const displayH = Math.ceil(image.naturalHeight * scale);
+  const travel = displayH - height;
+  const distance = Math.max(0, cameraMeters - level * playBackdropStep + playBackdropFade);
+  const drift = distance / (distance + 480);
+  ctx.save();
+  ctx.globalAlpha *= opacity;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(image, left - Math.floor((displayW - width) / 2),
+    top - Math.round(travel * (1 - drift)), displayW, displayH);
+  ctx.restore();
+}
+function drawPlayBackdrop(ctx: Ctx, map: string, cameraMeters: number, height: number) {
+  const { layers } = playBackdrops?.map === map ? playBackdrops : preparePlayBackdrops(map);
+  const upper = Math.min(playBackdropLastLevel, Math.floor((Math.max(0, height) + playBackdropFade) / playBackdropStep));
+  const lower = Math.max(0, upper - 1);
+  const mixed = upper > 0 ? playBackdropMix(height, upper * playBackdropStep) : 1;
+  const next = layers[upper], previous = layers[lower];
+
+  if (next.drawable && (mixed === 1 || !previous.drawable)) {
+    paintPlayBackdrop(ctx, next.image, upper, cameraMeters, 1);
+    return true;
+  }
+  if (previous.drawable) {
+    paintPlayBackdrop(ctx, previous.image, lower, cameraMeters, 1);
+    if (upper !== lower && mixed > 0 && next.drawable) paintPlayBackdrop(ctx, next.image, upper, cameraMeters, mixed);
+    return true;
+  }
+  for (let distance = 1; distance <= playBackdropLastLevel; distance++) {
+    for (const level of [upper - distance, upper + distance]) {
+      const layer = layers[level];
+      if (!layer?.drawable) continue;
+      paintPlayBackdrop(ctx, layer.image, level, cameraMeters, 1);
+      return true;
+    }
+  }
+  return false;
+}
+
+function drawBg(ctx: Ctx, camY: number, tick: number, skin: string, menu?: boolean, contrastBonus = 0, playHeight?: number) {
   var map = mapInfo(skin).id;
-  applyBgContrast(ctx, function () { drawBgLayers(ctx, camY, tick, map, menu); }, map, contrastBonus);
+  const cameraMeters = Math.max(0, -camY - (LH - 70)) / PX_PER_M;
+  const customBackdrop = stagingPlayArt && playHeight != null &&
+    drawPlayBackdrop(ctx, map, cameraMeters, playHeight);
+  applyBgContrast(ctx, function () { drawBgLayers(ctx, camY, tick, map, menu, playHeight, customBackdrop); }, map, contrastBonus);
 }
 function spaceObjectFade(centerY: number, top: number, bottom: number) {
   var opacity = band(centerY, top - 30, top + 40, bottom - 50, bottom + 30);
   return opacity * opacity * (3 - 2 * opacity);
 }
-function drawBgLayers(ctx: Ctx, camY: number, tick: number, map: string, menu?: boolean) {
+function drawBgLayers(ctx: Ctx, camY: number, tick: number, map: string, menu?: boolean, playHeight?: number, customBackdrop = false) {
   var alt = Math.max(0, -camY - (LH - 70));
   var m = alt / PX_PER_M;
   var sky = skyAt(map, m);
@@ -85,15 +237,21 @@ function drawBgLayers(ctx: Ctx, camY: number, tick: number, map: string, menu?: 
      so layers meet a continuous gradient. */
   var skyTop = Math.floor(viewY0() - VIEW_TOPPAD), skyBot = Math.ceil(viewY1()), skyH = skyBot - skyTop;
   /* One gradient fill: separate 1-px rows leave faint seams once the phone scale is fractional (anti-aliased edges). */
-  var skyG = ctx.createLinearGradient(0, skyTop, 0, skyBot);
-  skyG.addColorStop(0, sky[0]); skyG.addColorStop(0.5, sky[1]); skyG.addColorStop(1, sky[2]);
-  ctx.fillStyle = skyG;
-  ctx.fillRect(Math.floor(viewX0()) - 1, skyTop, Math.ceil(viewW()) + 2, skyH);
+  const height = playHeight ?? m;
+  const waterOpacity = map === "aqua" && customBackdrop
+    ? 1 - playBackdropMix(height, playBackdropLastLevel * playBackdropStep)
+    : 1;
+  if (!customBackdrop) {
+    var skyG = ctx.createLinearGradient(0, skyTop, 0, skyBot);
+    skyG.addColorStop(0, sky[0]); skyG.addColorStop(0.5, sky[1]); skyG.addColorStop(1, sky[2]);
+    ctx.fillStyle = skyG;
+    ctx.fillRect(Math.floor(viewX0()) - 1, skyTop, Math.ceil(viewW()) + 2, skyH);
+  }
   /* v1.0 final layers: s(name, speed) = scroll at this height relative to the layer's shown height */
   var LS = function (name: string, speed: number) { var l = bgL(map, name); return l ? speed * (alt - l.m * PX_PER_M) : 0; };
   /* stars / plankton / embers */
   if (bgL(map, "stars")) {
-    ctx.globalAlpha = clamp(0.55 + m / 2200, 0.55, 1);
+    ctx.globalAlpha = (customBackdrop ? .52 : 1) * waterOpacity * clamp(0.55 + m / 2200, 0.55, 1);
     drawBgTile64(ctx, map, "stars", LS("stars", 0.065), LH, 0);
     ctx.globalAlpha = 1;
   } else if (map === "city" || map === "space" || map === "ice" || (map === "jungle" && m > 500)) {
@@ -104,12 +262,35 @@ function drawBgLayers(ctx: Ctx, camY: number, tick: number, map: string, menu?: 
       var sy = mod(Math.floor(hash(i + 50) * (LH + 40)) + alt * (0.04 + hash(i + 90) * 0.05), LH + 40) - 20;
       if (map !== "space" && m < 300 && sy > LH * 0.65) continue;
       var tw = (Math.floor(tick / 14) + i) % 9 === 0;
-      ctx.globalAlpha = starA * (tw ? 0.5 : 1);
+      ctx.globalAlpha = (customBackdrop ? .42 : 1) * starA * (tw ? 0.5 : 1);
       var scol = map === "space" && i % 5 === 0 ? "#88f4ff" : map === "space" && i % 7 === 0 ? "#ffa8f8" : "#fff6d8";
       rect(ctx, sx, sy, 1, 1, scol);
       if (i % 7 === 0 && !tw) { rect(ctx, sx - 1, sy, 3, 1, scol); rect(ctx, sx, sy - 1, 1, 3, scol); }
     }
     ctx.globalAlpha = 1;
+  }
+  if (customBackdrop) {
+    const cloudOpacity = map === "jungle" ? clamp((height - 280) / 370, 0, 1) : 1;
+    if (bgL(map, "clouds_small")) {
+      ctx.globalAlpha = .26 * cloudOpacity;
+      drawBgTile64(ctx, map, "clouds_small", LS("clouds_small", .18), LH + 60, tick * .035);
+    }
+    if (bgL(map, "clouds_big")) {
+      ctx.globalAlpha = .2 * cloudOpacity;
+      drawBgTile64(ctx, map, "clouds_big", LS("clouds_big", .42), LH + 80, -tick * .07);
+    }
+    if (map === "ice") {
+      ctx.globalAlpha = .45;
+      drawBgTile64(ctx, map, "snow", LS("snow", .28) + tick * .4, LH, Math.sin(tick * .03) * 2);
+    } else if (map === "lava") {
+      ctx.globalAlpha = .50;
+      drawBgTile64(ctx, map, "embers", LS("embers", .30) - tick * .6, LH, Math.sin(tick * .04) * 2);
+    } else if (map === "aqua" && waterOpacity > 0) {
+      ctx.globalAlpha = .42 * waterOpacity;
+      drawBgTile64(ctx, map, "bubbles", LS("bubbles", .25) - tick * .45, LH, 0);
+    }
+    ctx.globalAlpha = 1;
+    return;
   }
   /* sun / moon */
   if (bgL(map, "sun_moon")) {
@@ -685,22 +866,26 @@ function lightVolcanoMob(cv: HTMLCanvasElement) {
   g.putImageData(pixels, 0, 0);
   return out;
 }
-function drawMobSprite(ctx: Ctx, kind: string, x: number, y: number, frame: number, flip: boolean) {
-  var m = MOB_SPRITES[kind];
-  if (!m || !m.src) return false;
-  var cv = mobSprCache[kind];
+function mobSpriteCanvas(kind: string) {
+  const m = MOB_SPRITES[kind];
+  if (!m?.src) return null;
+  let cv = mobSprCache[kind];
   if (cv === undefined) {
     cv = pngToCanvas(m.src) || null;
     if (cv && kind === "hole") holeDarkenCanvas(cv, HOLE_DARKEN);
     mobSprCache[kind] = cv;
   }
-  if (!cv) return false;
-  var f = Math.max(0, Math.min(m.n - 1, frame | 0));
-  var sc = m.scale != null ? m.scale : 1;
-  if (m.lavaLight) {
+  if (cv && m.lavaLight) {
     if (!mobLightCache[kind]) mobLightCache[kind] = lightVolcanoMob(cv);
     cv = mobLightCache[kind];
   }
+  return cv;
+}
+function drawMobSprite(ctx: Ctx, kind: string, x: number, y: number, frame: number, flip: boolean) {
+  var m = MOB_SPRITES[kind], cv = mobSpriteCanvas(kind);
+  if (!cv) return false;
+  var f = Math.max(0, Math.min(m.n - 1, frame | 0));
+  var sc = m.scale != null ? m.scale : 1;
   var fw = m.fw, fh = m.fh, cols = m.cols || m.n;
   var sx = f % cols * fw, sy = Math.floor(f / cols) * fh;
   var dw = fw * sc, dh = fh * sc, dx = x + (m.ox || 0), dy = y + (m.oy || 0);

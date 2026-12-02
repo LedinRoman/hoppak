@@ -46,9 +46,9 @@ var HURT_H = 24;
 var GRAVITY = 0.19;
 var JUMP_V = -5.55;
 var KNIGHT_RAM_V = JUMP_V * 1.42;
-var SECOND_LIFE_KEY = "item:second-life", SECOND_LIFE_PRICE = 250;
-var START_BOOST_KEY = "item:start-boost", START_BOOST_PRICE = 200, START_BOOST_HEIGHT = 500;
-var COOLANT_KEY = "item:coolant", COOLANT_PRICE = 150;
+var SECOND_LIFE_KEY = "item:second-life", SECOND_LIFE_PRICE = 300;
+var START_BOOST_KEY = "item:start-boost", START_BOOST_PRICE = 150, START_BOOST_HEIGHT = 500;
+var COOLANT_KEY = "item:coolant", COOLANT_PRICE = 200;
 var START_BOOST_FLIGHT_TICKS = 200, START_BOOST_LAND_TICKS = 5;
 var SECOND_LIFE_WINDUP = 25, SECOND_LIFE_ANIM = SECOND_LIFE_WINDUP + 22; /* Half a second before takeoff at 50 Hz. */
 var BUBBLE_LIFT_TICKS = 35, BUBBLE_LIFT_SPEED = 2.8;
@@ -688,17 +688,14 @@ function loadSave() {
   if (!(s.abilityGestureChosen === true && s.abilityGesture === "doubleTap")) s.abilityGesture = "swipe";
   if (!s.seen || typeof s.seen !== "object") s.seen = {};
   vibOn = !!s.vib;
-  /* One slider. Old music and sfx volumes become the louder of the two. */
-  if (typeof s.vol !== "number") {
-    var mv = typeof s.music === "number" ? clamp(s.music, 0, 1) : 0.55;
-    var sv = typeof s.sfxVol === "number" ? clamp(s.sfxVol, 0, 1) : 0.8;
-    s.vol = clamp(Math.max(mv, sv), 0, 1);
-  }
-  s.vol = clamp(s.vol, 0, 1);
+  const sharedVolume = Number.isFinite(s.vol) ? clamp(s.vol, 0, 1) : 0.8;
+  s.music = Number.isFinite(s.music) ? clamp(s.music, 0, 1) : sharedVolume;
+  s.sfxVol = Number.isFinite(s.sfxVol) ? clamp(s.sfxVol, 0, 1) : sharedVolume;
+  s.vol = Math.max(s.music, s.sfxVol);
   if (s.audioOn !== true && s.audioOn !== false) s.audioOn = (s.musicOn !== false) || (s.sfx !== false);
-  s.music = s.vol; s.sfxVol = s.vol; s.musicOn = s.audioOn; s.sfx = s.audioOn;
+  s.musicOn = s.audioOn; s.sfx = s.audioOn;
   masterVol = s.vol; audioOn = !!s.audioOn;
-  sfxVol = masterVol; musicVol = masterVol; sfxOn = audioOn; musicOn = audioOn;
+  sfxVol = s.sfxVol; musicVol = s.music; sfxOn = audioOn; musicOn = audioOn;
   if (s.bgContrast != null) delete s.bgContrast;
   return s;
 }
@@ -758,8 +755,10 @@ function ensureMaster() {
   }
   return masterGain;
 }
+function channelMix(level: number) { return masterVol > 0 ? level / masterVol : 0; }
 function applyMaster() {
   if (masterGain) masterGain.gain.value = audioOn ? masterVol * AUDIO_OUTPUT_GAIN : 0;
+  if (musicGain) musicGain.gain.value = 0.85 * channelMix(musicVol);
 }
 function ensureMusicGain() {
   var m = ensureMaster();
@@ -767,7 +766,7 @@ function ensureMusicGain() {
   if (!ctx || !m) return null;
   if (!musicGain) {
     musicGain = ctx.createGain();
-    musicGain.gain.value = 0.85;
+    musicGain.gain.value = 0.85 * channelMix(musicVol);
     var compressor = ctx.createDynamicsCompressor();
     compressor.threshold.value = -18;
     compressor.knee.value = 12;
@@ -799,9 +798,9 @@ function loadSfx(kind: string) {
     sfxLoading[kind] = 0;
   }).catch(function () { sfxLoading[kind] = 0; });
 }
+const preloadSoundKinds = ["jump", "coin", "bonus", "shield", "death", "warn", "deny", "tick", "hit"];
 function preloadSfx() {
-  var kinds = ["jump", "coin", "bonus", "shield", "death", "warn", "deny", "tick", "hit"];
-  for (var i = 0; i < kinds.length; i++) loadSfx(kinds[i]);
+  for (const kind of preloadSoundKinds) loadSfx(kind);
 }
 function resetAudioGraph() {
   const previous = audioCtx;
@@ -884,11 +883,11 @@ function beep(freq: number, dur: number, vol: number, type: string, slide?: numb
   } catch (_e) {}
 }
 function hopSfx(kind: string) {
-  if (!sfxOn || sfxVol <= 0) return;
   if (kind === "bonus") hopVib(18);
   else if (kind === "hit") hopVib(30);
   else if (kind === "death") hopVib([40, 40, 60]);
   else if (kind === "deny") hopVib(12);
+  if (!sfxOn || sfxVol <= 0) return;
   sfxStat.calls[kind] = (sfxStat.calls[kind] || 0) + 1;
   if (!audioUnlocked) return;
   var ctx = audioCtx;
@@ -910,7 +909,7 @@ function hopSfx(kind: string) {
     var node = ctx.createBufferSource();
     var g = ctx.createGain();
     node.buffer = buf;
-    var vol = sfxGain[kind];
+    var vol = sfxGain[kind] * channelMix(sfxVol);
     g.gain.setValueAtTime(Math.max(0.0001, vol), now);
     node.connect(g); g.connect(ensureMaster() || ctx.destination);
     if (masterGain) audioProbe.sfxToMaster = true;
@@ -981,7 +980,7 @@ function loadMusic(src: string) {
 }
 function hopMusic(id: string) {
   if (!audioUnlocked) { musicCur = id || ""; return; }
-  var want = audioOn && masterVol > 0 ? (id || "") : "";
+  var want = audioOn && musicVol > 0 ? (id || "") : "";
   if (want === musicCur && (musicNode || !want)) return;
   musicCur = want;
   if (!want) { stopMusic(); return; }

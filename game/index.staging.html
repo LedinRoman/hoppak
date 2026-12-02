@@ -48,6 +48,7 @@
   <link rel="stylesheet" href="menu/menu.css">
   <link rel="stylesheet" href="menu/campaign.css">
   <link rel="stylesheet" href="menu/heroes.css">
+  <link rel="stylesheet" href="menu/panels.css">
 </head>
 <body>
   <div id="wrap"><canvas id="c" tabindex="0"></canvas><div id="desk-hint" style="display:none;position:fixed;bottom:6px;left:0;right:0;text-align:center;font:600 11px/1 monospace;color:#9a8ab8;letter-spacing:0.4px;pointer-events:none;"></div></div>
@@ -88,7 +89,7 @@
     </nav>
     <nav id="play-actions" class="start-actions" aria-label="Режимы игры" hidden>
       <button class="menu-button menu-button--wide" type="button" data-screen="campaign"><span data-menu-text="campaign.title">Кампания</span></button>
-      <button class="menu-button menu-button--wide" type="button" data-screen="friendly-match"><span data-menu-text="menu.friendly_match">Дружеский матч</span></button>
+      <button class="menu-button menu-button--wide" type="button" data-screen="friendly-match" aria-controls="match-screen"><span data-menu-text="menu.friendly_match">Дружеский матч</span></button>
       <button class="menu-button menu-button--wide menu-button--league" type="button" data-screen="leagues" disabled>
         <img class="league-lock" src="menu/art/menu-icons/league-lock.png" srcset="menu/art/menu-icons/league-lock@2x.png 2x, menu/art/menu-icons/league-lock@3x.png 3x" width="28" height="28" alt="">
         <span data-menu-text="menu.leagues">Лиги</span>
@@ -104,6 +105,7 @@
     </header>
     <div class="hero-picker-stage">
       <canvas id="picker-hero" width="264" height="280" aria-hidden="true"></canvas>
+      <canvas id="picker-hero-unlock" width="264" height="280" aria-hidden="true" hidden></canvas>
       <img class="hero-picker-upcoming-art" id="picker-hero-upcoming" width="174" height="174" alt="" hidden>
       <img class="hero-platform" src="menu/art/platform.png" alt="" width="96" height="17">
       <div class="hero-picker-wallet" id="hero-picker-wallet" role="img" aria-label="Баланс">
@@ -122,6 +124,7 @@
       </div>
       <div class="hero-picker-seal" id="hero-picker-seal" hidden>
         <img class="hero-picker-chains" src="menu/art/hero-selection/chains-crossed.png" alt="">
+        <img class="hero-picker-chains hero-picker-chains--right" src="menu/art/hero-selection/chains-crossed.png" alt="">
         <img class="hero-picker-seal-lock" src="menu/art/hero-selection/chains-lock.png" width="70" height="70" alt="Заперто">
       </div>
     </div>
@@ -149,7 +152,7 @@
         <li class="campaign-card" id="campaign-coming-soon">
           <button class="campaign-card-button" type="button" lang="en" disabled>
             <span class="campaign-map-thumb campaign-map-thumb--soon" aria-hidden="true"></span>
-            <span class="campaign-map-title">Coming Soon</span>
+            <span class="campaign-map-title" data-menu-text="menu.coming_soon">Скоро</span>
           </button>
         </li>
       </ul>
@@ -176,6 +179,364 @@
       </button>
     </li>
   </template>
+  <section class="shop-screen menu-backdrop" id="shop-screen" aria-labelledby="shop-title" hidden>
+    <h1 class="shop-title menu-plaque" id="shop-title" tabindex="-1" data-menu-text="shop.title">Магазин</h1>
+    <div class="shop-scroll" role="region" data-menu-aria="shop.title" aria-label="Товары магазина" tabindex="0">
+      <ul class="shop-products" id="shop-products"></ul>
+      <p class="shop-status" id="shop-status" aria-live="polite"></p>
+    </div>
+    <footer class="shop-footer menu-wallet-footer">
+      <div class="shop-wallet menu-wallet" role="status" data-menu-aria="menu.balance" aria-label="Баланс">
+        <img src="menu/art/menu-icons/shop.png" srcset="menu/art/menu-icons/shop@2x.png 2x, menu/art/menu-icons/shop@3x.png 3x" width="28" height="28" alt="">
+        <span id="shop-balance"></span>
+        <img class="shop-coin" src="menu/art/hero-selection/coin.png" width="16" height="16" alt="">
+      </div>
+      <button class="menu-button menu-button--wide" type="button" data-screen="shop-back"><span data-menu-text="common.back">Назад</span></button>
+    </footer>
+    <dialog class="shop-purchase" id="shop-purchase" aria-labelledby="shop-purchase-title">
+      <div class="shop-purchase-top">
+        <div class="shop-art"><img id="shop-purchase-art" width="64" height="64" alt=""></div>
+        <div>
+          <h2 id="shop-purchase-title"></h2>
+          <p id="shop-purchase-description"></p>
+        </div>
+      </div>
+      <div class="shop-quantity-row">
+        <span data-menu-text="shop.quantity">Количество</span>
+        <div class="shop-stepper" role="group" data-menu-aria="shop.quantity" aria-label="Количество">
+          <button class="menu-button menu-button--wide" id="shop-quantity-less" type="button" data-menu-aria="shop.quantity_less" aria-label="Уменьшить количество"><span>−</span></button>
+          <output id="shop-quantity" aria-live="polite">1</output>
+          <button class="menu-button menu-button--wide" id="shop-quantity-more" type="button" data-menu-aria="shop.quantity_more" aria-label="Увеличить количество"><span>+</span></button>
+        </div>
+      </div>
+      <p class="shop-purchase-notice" id="shop-purchase-notice" aria-live="polite"></p>
+      <div class="shop-purchase-actions">
+        <button class="menu-button menu-button--wide" id="shop-purchase-cancel" type="button" autofocus><span data-menu-text="league.cancel">Отмена</span></button>
+        <button class="menu-button menu-button--wide menu-button--play shop-pay" id="shop-purchase-pay" type="button">
+          <span id="shop-purchase-total"></span><img class="shop-coin" src="menu/art/hero-selection/coin.png" width="16" height="16" alt="">
+        </button>
+      </div>
+    </dialog>
+  </section>
+  <template id="shop-product-template">
+    <li class="shop-product">
+      <div class="shop-art"><img width="64" height="64" alt=""></div>
+      <div class="shop-product-copy">
+        <h3></h3>
+        <p></p>
+      </div>
+      <div class="shop-product-actions">
+        <span class="shop-stock"></span>
+        <button class="menu-button menu-button--wide menu-button--play shop-price" type="button" aria-haspopup="dialog">
+          <span></span><img class="shop-coin" src="menu/art/hero-selection/coin.png" width="16" height="16" alt="">
+        </button>
+      </div>
+    </li>
+  </template>
+  <template id="shop-upcoming-template">
+    <li class="shop-product shop-product--upcoming">
+      <div class="shop-art"><img width="64" height="64" alt=""></div>
+      <div class="shop-product-copy"><h3 data-menu-text="menu.coming_soon">Coming Soon</h3></div>
+      <img class="shop-upcoming-lock" src="menu/art/menu-icons/league-lock.png" srcset="menu/art/menu-icons/league-lock@2x.png 2x, menu/art/menu-icons/league-lock@3x.png 3x" width="28" height="28" alt="">
+    </li>
+  </template>
+
+  <section class="tasks-screen menu-backdrop" id="tasks-screen" aria-labelledby="tasks-title" hidden>
+    <h1 class="tasks-title menu-plaque" id="tasks-title" tabindex="-1" data-menu-text="daily.title">Задания</h1>
+    <div class="tasks-scroll" role="region" data-menu-aria="daily.title" aria-label="Ежедневные задания" tabindex="0">
+      <div class="tasks-reset">
+        <img src="menu/art/menu-icons/tasks.png" srcset="menu/art/menu-icons/tasks@2x.png 2x, menu/art/menu-icons/tasks@3x.png 3x" width="28" height="28" alt="">
+        <span id="tasks-countdown" class="tasks-countdown" role="timer"></span>
+      </div>
+      <ul class="tasks-list" id="tasks-list"></ul>
+      <button id="tasks-retry" class="menu-button menu-button--wide" type="button" hidden><span data-menu-text="common.retry">Повторить</span></button>
+      <p class="tasks-announcement" id="tasks-announcement" aria-live="polite"></p>
+    </div>
+    <footer class="tasks-footer menu-wallet-footer">
+      <div class="menu-wallet" role="status" data-menu-aria="menu.balance" aria-label="Баланс">
+        <img src="menu/art/menu-icons/shop.png" srcset="menu/art/menu-icons/shop@2x.png 2x, menu/art/menu-icons/shop@3x.png 3x" width="28" height="28" alt="">
+        <span id="tasks-balance"></span>
+        <img src="menu/art/hero-selection/coin.png" width="16" height="16" alt="">
+      </div>
+      <button class="menu-button menu-button--wide" type="button" data-screen="tasks-back"><span data-menu-text="common.back">Назад</span></button>
+    </footer>
+  </section>
+  <template id="task-card-template">
+    <li class="task-card">
+      <div class="task-card-heading">
+        <div class="task-symbol"><img alt=""></div>
+        <div class="task-copy">
+          <h2 class="task-name" tabindex="-1"></h2>
+          <p class="task-scope"></p>
+        </div>
+        <span class="task-reward">
+          <span></span><img src="menu/art/hero-selection/coin.png" width="16" height="16" alt="">
+        </span>
+      </div>
+      <div class="task-details">
+        <div class="task-progress">
+          <span class="task-counter"></span>
+          <progress></progress>
+        </div>
+        <button class="menu-button menu-button--wide menu-button--play task-claim" type="button" hidden><span data-menu-text="daily.claim">Забрать</span></button>
+        <span class="task-claimed" hidden data-menu-text="daily.claimed">Получено</span>
+      </div>
+    </li>
+  </template>
+
+  <section class="match-screen menu-backdrop" id="match-screen" aria-labelledby="match-title" hidden>
+    <h1 class="match-title menu-plaque" id="match-title" tabindex="-1" data-menu-text="menu.friendly_match">Дружеский матч</h1>
+    <div class="match-scroll" data-menu-aria="menu.friendly_match" aria-label="Дружеский матч" role="region" tabindex="0">
+      <p id="match-status" class="match-feedback" role="status"></p>
+      <div id="match-home">
+        <button class="menu-button menu-button--wide menu-button--play match-create" id="match-create" type="button"><span data-menu-text="lobby.create">Создать матч</span></button>
+        <form class="match-panel match-join" id="match-join" novalidate>
+          <label for="match-join-code" data-menu-text="lobby.room_code">Код комнаты</label>
+          <div class="match-code-row">
+            <input id="match-join-code" type="text" inputmode="numeric" maxlength="4" autocomplete="off" aria-describedby="match-code-error">
+            <button class="menu-button menu-button--wide" type="submit"><span data-menu-text="lobby.join">Войти</span></button>
+          </div>
+          <p id="match-code-error" class="match-error" role="alert"></p>
+        </form>
+      </div>
+      <div id="match-lobby" hidden>
+        <section class="match-panel match-room" data-menu-aria="lobby.room_code" aria-label="Код комнаты">
+          <label for="match-room-code" data-menu-text="lobby.room_code">Код комнаты</label>
+          <div class="match-code-row">
+            <input id="match-room-code" type="text" readonly>
+            <button class="menu-button menu-button--wide" id="match-copy" type="button"><span data-menu-text="social.copy">Копировать</span></button>
+          </div>
+          <p id="match-copy-status" class="match-feedback" role="status"></p>
+        </section>
+        <section class="match-players" aria-labelledby="match-players-title">
+          <h2 id="match-players-title" tabindex="-1"><span data-menu-text="lobby.participants">Участники</span><span id="match-player-count"></span></h2>
+          <ul id="match-player-list" class="match-player-list"></ul>
+          <button class="menu-button menu-button--wide" id="match-add-bot" type="button"><span data-menu-text="lobby.add_bot">Добавить бота</span></button>
+        </section>
+        <label class="match-panel match-map-row"><span data-menu-text="menu.maps">Карта</span><select id="match-map"></select></label>
+        <div class="match-room-actions">
+          <button class="menu-button menu-button--wide" id="match-hero" type="button"><span></span></button>
+          <button class="menu-button menu-button--wide" id="match-friends" type="button"><span data-menu-text="social.invite_friend">Позвать друга</span></button>
+        </div>
+      </div>
+    </div>
+    <footer class="match-footer">
+      <button class="menu-button menu-button--wide" type="button" data-screen="match-back"><span data-menu-text="common.back">Назад</span></button>
+      <button class="menu-button menu-button--wide menu-button--play" id="match-start" type="button" hidden><span data-menu-text="lobby.start">Начать матч</span></button>
+    </footer>
+  </section>
+  <section class="results-screen menu-backdrop" id="results-screen" aria-labelledby="results-title" hidden>
+    <h1 class="results-title menu-plaque" id="results-title" tabindex="-1" data-menu-text="results.title">Итоги</h1>
+    <div class="results-scroll" data-menu-aria="results.title" aria-label="Результаты забега" role="region" tabindex="0">
+      <div class="results-summary">
+        <p id="results-map" class="results-map"></p>
+        <p id="results-meters" class="results-height"></p>
+        <p id="results-record" class="results-record"></p>
+      </div>
+      <dl class="results-award">
+        <div><dt data-menu-text="results.collected">Заработано</dt><dd><span id="results-earned"></span><img src="menu/art/hero-selection/coin.png" width="17" height="17" alt=""></dd></div>
+        <div><dt data-menu-text="menu.balance">Баланс</dt><dd><span id="results-balance"></span><img src="menu/art/hero-selection/coin.png" width="17" height="17" alt=""></dd></div>
+      </dl>
+      <p id="results-limit" class="results-limit" hidden></p>
+      <section id="results-standings" class="results-group" aria-labelledby="results-standings-title" hidden>
+        <h2 id="results-standings-title" data-menu-text="lobby.participants">Места</h2>
+        <ol class="results-rows" id="results-player-list"></ol>
+      </section>
+      <section id="results-progress" class="results-group" aria-labelledby="results-tasks-title" hidden>
+        <h2 id="results-tasks-title" data-menu-text="daily.title">Прогресс заданий</h2>
+        <ul class="results-rows" id="results-task-list"></ul>
+      </section>
+    </div>
+    <footer class="results-footer">
+      <button class="menu-button menu-button--wide menu-button--play" type="button" data-screen="results-repeat"><span id="results-repeat-label" data-menu-text="results.again">Ещё раз</span></button>
+      <button class="menu-button menu-button--wide" type="button" data-screen="results-home"><span data-menu-text="common.menu">Меню</span></button>
+      <button class="menu-button menu-button--wide" type="button" data-screen="results-share"><span data-menu-text="results.share">Поделиться</span></button>
+      <button class="menu-button menu-button--wide" type="button" data-screen="results-shop"><span data-menu-text="shop.title">Магазин</span></button>
+    </footer>
+  </section>
+  <section class="guide-screen menu-backdrop" id="guide-screen" aria-labelledby="guide-title" hidden>
+    <h1 class="guide-title menu-plaque" id="guide-title" tabindex="-1" data-menu-text="ency.title">Справочник</h1>
+    <div class="guide-scroll" data-menu-aria="ency.title" aria-label="Разделы справочника" role="region" tabindex="0">
+      <nav class="guide-categories" data-menu-aria="ency.title" aria-label="Справочник">
+        <button class="menu-button menu-button--wide guide-category" type="button" data-guide-section="heroes">
+          <img src="menu/art/hero-portraits/large/pirate@2x.png" width="32" height="32" alt=""><span data-menu-text="ency.heroes">Герои</span><i class="guide-chevron" aria-hidden="true"></i>
+        </button>
+        <button class="menu-button menu-button--wide guide-category" type="button" data-guide-section="maps">
+          <img src="ui/menu/icon_grid_map.png" width="32" height="32" alt=""><span data-menu-text="ency.maps">Карты</span><i class="guide-chevron" aria-hidden="true"></i>
+        </button>
+        <button class="menu-button menu-button--wide guide-category" type="button" data-guide-section="bonuses">
+          <img src="menu/art/tasks/coin.png" width="32" height="32" alt=""><span data-menu-text="ency.bonuses">Бонусы</span><i class="guide-chevron" aria-hidden="true"></i>
+        </button>
+        <button class="menu-button menu-button--wide guide-category" type="button" data-guide-section="mobs">
+          <img src="menu/art/menu-icons/tasks@2x.png" width="32" height="32" alt=""><span data-menu-text="ency.mobs">Мобы</span><i class="guide-chevron" aria-hidden="true"></i>
+        </button>
+        <button class="menu-button menu-button--wide guide-category" type="button" data-guide-section="leagues">
+          <img src="menu/art/tasks/trophy.png" width="32" height="32" alt=""><span data-menu-text="menu.leagues">Лиги</span><i class="guide-chevron" aria-hidden="true"></i>
+        </button>
+      </nav>
+      <section id="guide-collection" aria-labelledby="guide-section-title" hidden>
+        <h2 id="guide-section-title" class="guide-section-title" tabindex="-1"></h2>
+        <p id="guide-description" class="guide-description" hidden></p>
+        <div class="guide-entries" id="guide-entries"></div>
+      </section>
+    </div>
+    <footer class="guide-footer">
+      <button class="menu-button menu-button--wide" type="button" data-screen="guide-back"><span data-menu-text="common.back">Назад</span></button>
+    </footer>
+  </section>
+  <section class="settings-screen menu-backdrop" id="settings-screen" aria-labelledby="settings-title" hidden>
+    <h1 class="settings-title menu-plaque" id="settings-title" tabindex="-1" data-menu-text="settings.title">Настройки</h1>
+    <div class="settings-scroll" data-menu-aria="settings.title" aria-label="Параметры игры" role="region" tabindex="0">
+      <section class="settings-group" aria-labelledby="settings-audio-title">
+        <h2 id="settings-audio-title" data-menu-text="settings.volume">Звук и вибрация</h2>
+        <div class="settings-panel">
+          <div class="settings-volume">
+            <label for="settings-music" data-menu-text="settings.music">Музыка</label>
+            <output id="settings-music-value" for="settings-music"></output>
+            <input id="settings-music" data-audio-channel="music" type="range" min="0" max="100" step="10">
+          </div>
+          <div class="settings-volume">
+            <label for="settings-effects" data-menu-text="settings.effects">Эффекты</label>
+            <output id="settings-effects-value" for="settings-effects"></output>
+            <input id="settings-effects" data-audio-channel="effects" type="range" min="0" max="100" step="10">
+          </div>
+          <label class="settings-row"><span data-menu-text="settings.vibration_label">Вибрация</span><input type="checkbox" class="settings-switch" role="switch" id="settings-vibration"></label>
+        </div>
+      </section>
+      <section class="settings-group" aria-labelledby="settings-control-title">
+        <h2 id="settings-control-title" data-menu-text="settings.controls">Управление</h2>
+        <div class="settings-panel settings-control">
+          <label class="settings-row settings-tilt-row"><span data-menu-text="settings.tilt">Движение наклоном</span><input type="checkbox" class="settings-switch" role="switch" id="settings-tilt" aria-describedby="settings-tilt-status"></label>
+          <p id="settings-tilt-status" class="settings-tilt-status" role="status"></p>
+          <div id="settings-gesture-label" data-menu-text="settings.ability_gesture">Активация способности</div>
+          <div class="settings-gestures" role="group" aria-labelledby="settings-gesture-label">
+            <button type="button" class="menu-button menu-button--wide menu-button--play" aria-pressed="false" data-gesture="swipe"><span data-menu-text="settings.swipe_up">Свайп вверх</span></button>
+            <button type="button" class="menu-button menu-button--wide menu-button--play" aria-pressed="false" data-gesture="doubleTap"><span data-menu-text="settings.double_tap">Двойной тап</span></button>
+          </div>
+        </div>
+      </section>
+      <label class="settings-panel settings-row settings-language"><span data-menu-text="settings.language_label">Язык игры</span><select id="settings-language"></select></label>
+      <div class="settings-actions">
+        <button class="menu-button menu-button--wide" type="button" data-screen="settings-tutorial"><span data-menu-text="settings.tutorial">Обучение</span></button>
+        <button class="menu-button menu-button--wide" type="button" data-screen="settings-feedback"><span data-menu-text="feedback.title">Обратная связь</span></button>
+      </div>
+    </div>
+    <footer class="settings-footer">
+      <button class="menu-button menu-button--wide" type="button" data-screen="settings-back"><span data-menu-text="common.back">Назад</span></button>
+    </footer>
+  </section>
+  <section class="profile-screen menu-backdrop" id="profile-screen" aria-labelledby="profile-title" hidden>
+    <h1 class="profile-title menu-plaque" id="profile-title" tabindex="-1" data-menu-text="profile.title">Профиль</h1>
+    <div class="profile-scroll" role="region" data-menu-aria="profile.title" aria-label="Данные профиля" tabindex="0">
+      <div class="profile-identity">
+        <button class="menu-button profile-avatar" id="profile-avatar" type="button" aria-haspopup="dialog" data-menu-aria="profile.avatar" aria-label="Аватар">
+          <img class="profile-portrait" id="profile-portrait" width="120" height="120" alt="">
+          <span data-menu-text="profile.avatar">Аватар</span>
+        </button>
+        <div>
+          <h2 class="profile-name" id="profile-name"></h2>
+          <p class="profile-level" id="profile-level"></p>
+        </div>
+      </div>
+      <dl class="profile-totals">
+        <div>
+          <dt data-menu-text="profile.record">Личный рекорд</dt>
+          <dd id="profile-best"></dd>
+        </div>
+        <div>
+          <dt data-menu-text="menu.balance">Монеты</dt>
+          <dd class="profile-wallet"><span id="profile-coins"></span><img src="menu/art/hero-selection/coin.png" width="16" height="16" alt=""></dd>
+        </div>
+      </dl>
+      <div class="profile-actions">
+        <button class="menu-button menu-button--wide" type="button" data-screen="profile-career"><span data-menu-text="progression.title">Карьера прыгуна</span></button>
+        <button class="menu-button menu-button--wide" type="button" data-screen="profile-leaderboard"><span data-menu-text="leaderboard.title">Таблица лидеров</span></button>
+        <button class="menu-button menu-button--wide" id="profile-auth" type="button" data-screen="profile-login"><span></span></button>
+      </div>
+    </div>
+    <dialog class="friends-dialog profile-avatar-dialog" id="profile-avatar-dialog" aria-labelledby="profile-avatar-title">
+      <h2 id="profile-avatar-title" data-menu-text="profile.avatar">Аватар</h2>
+      <div id="profile-avatar-choices" class="profile-avatar-choices"></div>
+      <p id="profile-avatar-error" role="status"></p>
+      <button class="menu-button menu-button--wide" id="profile-avatar-cancel" type="button"><span data-menu-text="common.close">Закрыть</span></button>
+    </dialog>
+    <footer class="profile-footer">
+      <button class="menu-button menu-button--wide" type="button" data-screen="profile-back"><span data-menu-text="common.back">Назад</span></button>
+    </footer>
+  </section>
+  <section class="friends-screen menu-backdrop" id="friends-screen" aria-labelledby="friends-title" hidden>
+    <h1 class="friends-title menu-plaque" id="friends-title" tabindex="-1" data-menu-text="menu.friends">Друзья</h1>
+    <div class="friends-tabs" role="tablist" data-menu-aria="menu.friends" aria-label="Разделы друзей">
+      <button class="menu-button menu-button--wide menu-button--play" id="friends-tab-friends" type="button" role="tab" aria-controls="friends-panel" aria-selected="true"><span data-menu-text="menu.friends">Друзья</span></button>
+      <button class="menu-button menu-button--wide menu-button--play" id="friends-tab-requests" type="button" role="tab" aria-controls="friends-requests" aria-selected="false" tabindex="-1"><span data-menu-text="social.requests">Заявки</span></button>
+    </div>
+    <div class="friends-scroll" role="region" data-menu-aria="menu.friends" aria-label="Друзья и заявки" tabindex="0">
+      <p class="friends-feedback" id="friends-feedback" role="status"></p>
+      <div id="friends-panel" role="tabpanel" aria-labelledby="friends-tab-friends">
+        <ul class="friends-list" id="friends-list"></ul>
+        <p id="friends-empty" class="friends-empty" hidden data-menu-text="social.no_friends">Друзей пока нет</p>
+      </div>
+      <div id="friends-requests" role="tabpanel" aria-labelledby="friends-tab-requests" hidden>
+        <ul class="friends-list" id="friends-request-list"></ul>
+        <p id="friends-requests-empty" class="friends-empty" hidden data-menu-text="social.no_requests">Заявок пока нет</p>
+      </div>
+      <button class="menu-button menu-button--wide friends-add" id="friends-add" type="button">
+        <span class="friends-add-mark" aria-hidden="true">+</span><span data-menu-text="social.add">Добавить друга</span>
+      </button>
+      <button class="menu-button menu-button--wide friends-add" id="friends-referral" type="button" hidden><span data-menu-text="social.referral">Реферальная ссылка</span></button>
+    </div>
+    <footer class="friends-footer">
+      <button class="menu-button menu-button--wide" type="button" data-screen="friends-back"><span data-menu-text="common.back">Назад</span></button>
+    </footer>
+    <dialog class="friends-dialog" id="friends-add-dialog" aria-labelledby="friends-add-title">
+      <h2 id="friends-add-title" data-menu-text="social.add">Добавить друга</h2>
+      <div class="friends-code-card">
+        <img src="menu/art/menu-icons/profile.png" srcset="menu/art/menu-icons/profile@2x.png 2x, menu/art/menu-icons/profile@3x.png 3x" width="28" height="28" alt="">
+        <div>
+          <span class="friends-code-label" data-menu-text="social.your_code">Мой код</span>
+          <code id="friends-own-code"></code>
+        </div>
+        <button class="menu-button menu-button--wide friends-copy" type="button" id="friends-copy"><span data-menu-text="social.copy">Копировать</span></button>
+      </div>
+      <p class="friends-copy-feedback" id="friends-copy-feedback" role="status"></p>
+      <form id="friends-add-form" novalidate>
+        <label for="friends-code-input" data-menu-text="social.code_prompt">Код друга</label>
+        <input id="friends-code-input" maxlength="16" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <p class="friends-form-error" id="friends-form-error" role="alert" hidden></p>
+        <div class="friends-dialog-actions">
+          <button class="menu-button menu-button--wide" id="friends-add-cancel" type="button"><span data-menu-text="league.cancel">Отмена</span></button>
+          <button class="menu-button menu-button--wide menu-button--play" type="submit"><span data-menu-text="feedback.send">Отправить</span></button>
+        </div>
+      </form>
+    </dialog>
+    <dialog class="friends-dialog" id="friends-remove-dialog" aria-labelledby="friends-remove-title">
+      <h2 id="friends-remove-title"></h2>
+      <div class="friends-dialog-actions">
+        <button class="menu-button menu-button--wide" id="friends-remove-cancel" type="button" autofocus><span data-menu-text="league.cancel">Отмена</span></button>
+        <button class="menu-button menu-button--wide" id="friends-remove-confirm" type="button"><span data-menu-text="social.remove">Удалить</span></button>
+      </div>
+    </dialog>
+  </section>
+  <template id="friend-card-template">
+    <li class="friend-card">
+      <span class="friend-avatar" aria-hidden="true"></span>
+      <div class="friend-copy">
+        <p class="friend-name"></p>
+        <p class="friend-note"></p>
+      </div>
+      <div class="friend-actions">
+        <button class="menu-button menu-button--wide menu-button--play friend-primary" type="button"><span></span></button>
+        <button class="menu-button menu-button--wide friend-secondary" type="button"><span></span></button>
+      </div>
+    </li>
+  </template>
+  <dialog class="friends-dialog level-reward" id="level-reward" aria-labelledby="level-reward-title">
+    <h2 id="level-reward-title" data-menu-text="progression.rewards">Награды</h2>
+    <img class="level-reward-art" src="menu/art/tasks/trophy.png" width="64" height="64" alt="">
+    <ul class="level-reward-list" id="level-reward-list"></ul>
+    <button class="menu-button menu-button--play menu-button--wide" type="button"><span data-menu-text="common.close">Закрыть</span></button>
+  </dialog>
+  <p id="run-preparation" role="status" data-menu-text="menu.loading_map" hidden>Загружаем карту…</p>
   <script src="tg-boot.js"></script>
   <script src="hoppak.js"></script>
   <script src="menu/menu.js"></script>

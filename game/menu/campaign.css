@@ -1,9 +1,9 @@
 .campaign-screen[hidden],
 .campaign-card [hidden] { display: none; }
 
-.campaign-screen {
-  --campaign-gutter: clamp(16px, 5vw, 22px);
-  --card-height: clamp(88px, 13svh, 112px);
+:where(.campaign-screen, .shop-screen, .tasks-screen, .profile-screen, .guide-screen,
+       .settings-screen, .match-screen, .results-screen, .friends-screen) {
+  --menu-list-gutter: clamp(16px, 5vw, 22px);
   --title-top: max(16px, var(--menu-safe-top, env(safe-area-inset-top)));
   --title-height: clamp(55px, 8.2svh, 70px);
   --title-clearance: calc(var(--title-top) + var(--title-height) + 12px);
@@ -11,43 +11,50 @@
   position: relative;
   isolation: isolate;
   inline-size: min(100%, 430px);
-  block-size: min(100svh, 852px);
+  block-size: min(var(--menu-viewport-height), 852px);
   min-block-size: 290px;
-  padding-inline: var(--campaign-gutter) calc(var(--campaign-gutter) - 6px);
+  padding-inline: var(--menu-list-gutter) calc(var(--menu-list-gutter) - 6px);
   display: grid;
   grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
   color: #faebd3;
 }
 
-.campaign-title {
+.campaign-screen { --card-height: clamp(88px, 13svh, 112px); }
+
+:where(.campaign-title, .shop-title, .tasks-title, .profile-title, .guide-title,
+       .settings-title, .match-title, .results-title, .friends-title) {
   position: absolute;
   z-index: 2;
   isolation: isolate;
   inset: var(--title-top) 0 auto;
   display: grid;
   place-items: center;
-  inline-size: min(calc(100% - var(--campaign-gutter) * 2 - 16px), 322px);
+  inline-size: min(calc(100% - var(--menu-list-gutter) * 2 - 16px), 322px);
   block-size: var(--title-height);
   margin: 0 auto;
   padding: 1px 12px 4px;
   color: #ffe0a2;
   text-shadow: 0 2px #a3624d, 0 4px #1c102a;
-  filter: drop-shadow(0 8px 11px #090613ba) drop-shadow(0 2px 3px #100817aa);
+  filter: var(--menu-floating-shadow);
   font: 400 clamp(29px, 8.8vw, 39px)/1 "Schueler SuperHyperXP Plus", system-ui, sans-serif;
   letter-spacing: .025em;
+  text-align: center;
   user-select: none;
 }
 
-.campaign-scroll {
+:where(.campaign-scroll, .shop-scroll, .tasks-scroll, .profile-scroll, .guide-scroll,
+       .settings-scroll, .match-scroll, .results-scroll, .friends-scroll) {
   --ceiling-mask: linear-gradient(
     to bottom,
     transparent,
     #0003 var(--title-top),
     #000b calc(var(--title-top) + var(--title-height) * .63),
-    #000 calc(var(--title-clearance) - 4px)
+    #000 calc(var(--title-clearance) - 4px),
+    var(--list-bottom-fade, #000 100%)
   );
   overflow: auto;
+  touch-action: pan-y;
   overscroll-behavior-y: contain;
   padding: var(--title-clearance) 4px var(--footer-clearance) 2px;
   scroll-padding-block: var(--title-clearance) var(--footer-clearance);
@@ -55,10 +62,16 @@
   mask-image: var(--ceiling-mask);
   scrollbar-width: none;
 }
-.campaign-scroll::-webkit-scrollbar { display: none; }
-.campaign-scroll:focus-visible {
+:where(.campaign-scroll, .shop-scroll, .tasks-scroll, .profile-scroll, .guide-scroll,
+       .settings-scroll, .match-scroll, .results-scroll, .friends-scroll)::-webkit-scrollbar { display: none; }
+:where(.campaign-scroll, .shop-scroll, .tasks-scroll, .profile-scroll, .guide-scroll,
+       .settings-scroll, .match-scroll, .results-scroll, .friends-scroll):focus-visible {
   outline: 2px solid #fff0c4;
   outline-offset: -2px;
+}
+.campaign-scroll {
+  --list-bottom-fade: #000 calc(100% - var(--footer-clearance)),
+    transparent calc(100% - var(--footer-clearance) + 52px);
 }
 .campaign-maps {
   display: grid;
@@ -237,24 +250,49 @@
   transform: translateX(-1px) rotate(45deg);
 }
 
-.campaign-footer {
+:where(.campaign-footer, .shop-footer, .tasks-footer, .profile-footer, .guide-footer,
+       .settings-footer, .match-footer, .results-footer, .friends-footer) {
   position: absolute;
   z-index: 1;
-  inset: auto var(--campaign-gutter) max(25px, var(--menu-safe-bottom, env(safe-area-inset-bottom)));
+  inset: auto var(--menu-list-gutter) max(25px, var(--menu-safe-bottom, env(safe-area-inset-bottom)));
   display: flex;
   justify-content: center;
   pointer-events: none;
 }
-.campaign-footer .menu-button {
+:where(.campaign-footer, .shop-footer, .tasks-footer, .profile-footer, .guide-footer,
+       .settings-footer, .match-footer, .results-footer, .friends-footer) .menu-button {
   pointer-events: auto;
   inline-size: min(100%, 292px);
   min-block-size: 46px;
-  filter: drop-shadow(0 10px 12px #080510bc) drop-shadow(0 3px 3px #0e0819b3);
+  filter: var(--menu-floating-shadow);
 }
+.menu-wallet-footer {
+  justify-content: space-evenly;
+  align-items: center;
+}
+.menu-wallet-footer .menu-button {
+  flex: 0 1 clamp(116px, 51vw, 200px);
+  inline-size: auto;
+  min-inline-size: 104px;
+  min-block-size: 44px;
+  block-size: 44px;
+}
+.menu-wallet {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #ffe4a8;
+  text-shadow: 0 2px #1a102a, 0 0 7px #130a20;
+  font-size: clamp(16px, 5vw, 20px);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.menu-wallet img { flex: none; filter: drop-shadow(0 2px 3px #10091b); }
+
 .campaign-error {
   position: absolute;
   z-index: 2;
-  inset: auto var(--campaign-gutter) calc(82px + var(--menu-safe-bottom, env(safe-area-inset-bottom)));
+  inset: auto var(--menu-list-gutter) calc(82px + var(--menu-safe-bottom, env(safe-area-inset-bottom)));
   margin: 0;
   padding: 8px 10px;
   color: #ffcbaf;
@@ -262,7 +300,8 @@
   font-size: 16px;
 }
 @media (max-width: 460px) {
-  .campaign-screen { block-size: 100svh; }
+  :where(.campaign-screen, .shop-screen, .tasks-screen, .profile-screen, .guide-screen,
+       .settings-screen, .match-screen, .results-screen, .friends-screen) { block-size: var(--menu-viewport-height); }
 }
 @media (max-width: 350px) {
   .campaign-card-button { gap: 8px; padding-inline: 12px 11px; }

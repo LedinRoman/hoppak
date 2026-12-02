@@ -313,6 +313,7 @@ var NET: any = (function () {
     } else if (ev === "room") {
       var wasRecon = N.st === "reconnecting";
       N.room = d; N.you = d.you; N.token = d.token; store("hoppak.net.token", d.token); N.st = "online";
+      if (stagingPlayArt && d.map && N.api?.phase() !== "play") preparePlayBackdrops(d.map);
       if (d.ranked) N.rankedSearching = false;
       sessionFor(d.code);
       if (wasRecon) { stopReconnect(); N.linkTry = 0; var f = N.onOpen; N.onOpen = null; if (f) f(true); }
@@ -478,6 +479,9 @@ var NET: any = (function () {
   };
   N.rankedTime = function () { return Math.max(0, Math.floor((now() - N.rankedSince) / 1000)); };
   N.isHost = function () { return !!N.room && N.room.host === N.you; };
+  N.chooseMap = function (map: string) {
+    if (N.isHost() && N.room.phase === "lobby" && N.api.openMaps().includes(map)) send("map", { map });
+  };
   function hasOpponent(room: any) {
     return room && room.players.some(function (p: any) { return p.pid !== room.host && (p.bot || p.on); });
   }

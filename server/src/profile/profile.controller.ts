@@ -86,6 +86,16 @@ export class ProfileController {
     return this.profiles.claimDaily(player, body?.day, body?.id);
   }
 
+  @Post('profile/avatar')
+  @Header('Cache-Control', 'no-store')
+  async avatar(@Req() req: Request, @Headers('authorization') auth?: string,
+    @Body() body?: { owner?: string; avatar?: string }) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    if (body?.owner !== player.id) throw new HttpException({ ok: false, error: 'PROFILE_CHANGED' }, HttpStatus.CONFLICT);
+    return this.profiles.setAvatar(player, body.avatar);
+  }
+
   @Get('profile/progression')
   @Header('Cache-Control', 'no-store')
   async progression(@Req() req: Request, @Headers('authorization') auth?: string) {
@@ -144,12 +154,12 @@ export class ProfileController {
   @Post('profile/ranked/refill')
   @Header('Cache-Control', 'no-store')
   async refillRanked(@Req() req: Request, @Headers('authorization') auth?: string,
-    @Body() body?: { owner?: string; day?: string; coins?: number }) {
+    @Body() body?: { owner?: string; day?: string; coins?: number; single?: boolean }) {
     const { bearer, cookie } = this.tokens(req, auth);
     const { player } = await this.profiles.playerFromRequest(bearer, cookie);
     if (body?.owner !== player.id) throw new HttpException({ ok: false, error: 'PROFILE_CHANGED' }, HttpStatus.CONFLICT);
     if (!this.rankedService) throw new HttpException({ ok: false, error: 'RANKED_UNAVAILABLE' }, HttpStatus.SERVICE_UNAVAILABLE);
-    const refill = await this.rankedService.refill(player.id, body.day, body.coins);
+    const refill = await this.rankedService.refill(player.id, body.day, body.coins, body.single === true);
     const updated = await this.profiles.playerFromRequest(bearer, cookie);
     return { ok: true, ...refill, profile: this.profiles.toPublic(updated.player) };
   }
@@ -278,13 +288,13 @@ export class ProfileController {
   async finish(
     @Req() req: Request,
     @Headers('authorization') auth?: string,
-    @Body() body?: { height?: number; runCoins?: number; bonusCoins?: number; runId?: string; map?: string; hero?: number; ver?: string; cause?: string; mode?: string; activeMs?: number; dailyEvents?: unknown; dailyProgress?: boolean; matchId?: string },
+    @Body() body?: { height?: number; runCoins?: number; bonusCoins?: number; runId?: string; map?: string; hero?: number; ver?: string; cause?: string; mode?: string; activeMs?: number; dailyEvents?: unknown; dailyProgress?: boolean; matchId?: string; autoLevelRewards?: boolean },
   ) {
     const { bearer, cookie } = this.tokens(req, auth);
     const { player } = await this.profiles.playerFromRequest(bearer, cookie, { allowPrevious: true });
     const result = await this.profiles.finishRun(
       player, body?.height, body?.runCoins, body?.bonusCoins, body?.runId, body?.map, body?.hero, body?.ver,
-      body?.cause, body?.mode, body?.activeMs, body?.dailyEvents, body?.dailyProgress, body?.matchId,
+      body?.cause, body?.mode, body?.activeMs, body?.dailyEvents, body?.dailyProgress, body?.matchId, body?.autoLevelRewards,
     );
     return { ok: true, ...result };
   }

@@ -20,6 +20,9 @@ export class Player {
   @Column({ type: 'int', default: 0, comment: 'Баланс монет на сервере, целое ≥ 0. Начисляется за забеги, списывается в POST /api/profile/buy.' })
   coins: number;
 
+  @Column({ name: 'profile_avatar', type: 'text', nullable: true })
+  avatar: string | null;
+
   @Column({ type: 'jsonb', default: () => "'{}'", comment: 'JSONB купленных предметов. Ключи hero:/char:/map:, значение 1. Открытия карт хранятся здесь, не в player_stats.campaign. Пишется buy(), мерджем и миграцией сейва (карты из сейва не импортируются).' })
   purchases: Record<string, number>;
 

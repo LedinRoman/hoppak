@@ -1061,6 +1061,7 @@ var PROFILE: any = (function () {
     if (head.dailyEvents) body.dailyEvents = head.dailyEvents;
     if (worldOf(head)) body.dailyProgress = true;
     if (head.matchId) body.matchId = head.matchId;
+    if (typeof HOP_STAGING !== "undefined" && HOP_STAGING) body.autoLevelRewards = true;
 
     var start = isLocked() ? Promise.resolve("locked") : ensureStart(head, tok);
     return start.then(function (started: string) {
@@ -1117,6 +1118,9 @@ var PROFILE: any = (function () {
       if (done && res.data.profile?.progression && res.data.xpGained > 0) {
         done.careerXp = res.data.xpGained;
         done.careerProgress = res.data.profile.progression;
+      }
+      if (res.data.levelRewards?.length && res.data.profile?.id) {
+        levelNotices.push({ owner: res.data.profile.id, rewards: res.data.levelRewards });
       }
       if (head && head.runId) delete runRefs[head.runId];
       applyProfile(res.data.profile, done, res.data.awarded, res.data.limited || "");
@@ -1566,6 +1570,23 @@ var PROFILE: any = (function () {
       return res;
     });
   };
+  const levelNotices: { owner: string; rewards: any[] }[] = [];
+  P.takeLevelRewards = function () {
+    const owner = profileId();
+    const rewards = levelNotices.filter(notice => notice.owner === owner).flatMap(notice => notice.rewards);
+    levelNotices.length = 0;
+    return rewards;
+  };
+  P.setAvatar = function (avatar: string) {
+    const owner = profileId();
+    return enqueue(async function () {
+      if (!owner || owner !== profileId()) return false;
+      const res = await profileFeature("/api/profile/avatar", { owner, avatar });
+      if (!res?.ok || !res.data?.profile || owner !== profileId()) return false;
+      applyProfile(res.data.profile);
+      return true;
+    });
+  };
   P.progression = function (level?: number) {
     if (level === undefined) return profileFeature("/api/profile/progression");
     const owner = profileId();
@@ -1578,11 +1599,11 @@ var PROFILE: any = (function () {
   };
   P.leaderboard = function (map: string) { return profileFeature("/api/profile/leaderboard?map=" + encodeURIComponent(map)); };
   P.ranked = function () { return profileFeature("/api/profile/ranked", {}); };
-  P.refillRanked = function (day: string, coins: number) {
+  P.refillRanked = function (day: string, coins: number, single = false) {
     const owner = profileId();
     return enqueue(async function () {
       if (!owner || owner !== profileId()) return { ok: false, data: null };
-      const res = await profileFeature("/api/profile/ranked/refill", { owner, day, coins });
+      const res = await profileFeature("/api/profile/ranked/refill", { owner, day, coins, single });
       if (res.ok && res.data?.profile) applyProfile(res.data.profile);
       return res;
     });

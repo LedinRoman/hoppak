@@ -33,6 +33,7 @@ type LeagueClock = {
 };
 const REFILL_COINS = 500;
 const REFILL_TICKETS = 3;
+const SINGLE_TICKET_COINS = 200;
 const REQUIRED_MAPS = Object.fromEntries(MAP_IDS.slice(1).map(map => [`map:${map}`, 1]));
 const STANDINGS_ORDER = 'rating DESC, cycle_wins DESC, cycle_places::float / NULLIF(cycle_matches, 0) NULLS LAST, member.player_id';
 
@@ -278,7 +279,9 @@ export class RankedService {
     return row.used;
   }
 
-  refill(id: string, expectedDay: unknown, expectedCoins: unknown) {
+  refill(id: string, expectedDay: unknown, expectedCoins: unknown, single = false) {
+    const cost = single ? SINGLE_TICKET_COINS : REFILL_COINS;
+    const count = single ? 1 : REFILL_TICKETS;
     return this.transact(async em => {
       const time = await this.prepare(em);
       if (!time.ticketRefills) rankedError('RANKED_REFILL_UNAVAILABLE', HttpStatus.NOT_FOUND);
@@ -289,16 +292,16 @@ export class RankedService {
       if (!wallet) rankedError('RANKED_UNAVAILABLE');
       const tickets = this.tickets(member, time.day);
       if (await this.refillUsed(em, id, time.day)) return { tickets, alreadyRefilled: true };
-      if (expectedCoins !== REFILL_COINS) rankedError('RANKED_REFILL_PRICE_CHANGED');
+      if (expectedCoins !== cost) rankedError('RANKED_REFILL_PRICE_CHANGED');
       if (time.current !== time.cycle) rankedError('RANKED_ROLLOVER');
       if (member.active_match) rankedError('RANKED_ACTIVE');
       if (tickets !== 0) rankedError('RANKED_REFILL_TICKETS_REMAIN');
-      if (wallet.coins < REFILL_COINS) rankedError('NOT_ENOUGH_COINS');
+      if (wallet.coins < cost) rankedError('NOT_ENOUGH_COINS');
       await em.query(`INSERT INTO ranked_ticket_refill (player_id, ticket_day, coins, tickets)
-        VALUES ($1, $2, $3, $4)`, [id, time.day, REFILL_COINS, REFILL_TICKETS]);
-      await em.query('UPDATE player SET coins = coins - $2 WHERE id = $1', [id, REFILL_COINS]);
-      await em.query('UPDATE ranked_player SET tickets_used = tickets_used - $2 WHERE player_id = $1', [id, REFILL_TICKETS]);
-      return { tickets: REFILL_TICKETS, alreadyRefilled: false };
+        VALUES ($1, $2, $3, $4)`, [id, time.day, cost, count]);
+      await em.query('UPDATE player SET coins = coins - $2 WHERE id = $1', [id, cost]);
+      await em.query('UPDATE ranked_player SET tickets_used = tickets_used - $2 WHERE player_id = $1', [id, count]);
+      return { tickets: count, alreadyRefilled: false };
     });
   }
 
@@ -336,6 +339,7 @@ export class RankedService {
       return {
         tier: RANKED_TIERS[member.tier], group: member.group_no, rating: member.rating,
         tickets, ticketLimit: RANKED_TICKETS, refill,
+        ticketOffer: refill ? { ...refill, coins: SINGLE_TICKET_COINS, tickets: 1 } : null,
         ticketsResetAt: Date.parse(time.next_day + 'T00:00:00Z'), cycleEndsAt: (time.cycle + 1) * RANKED_CYCLE_MS,
         cycleUpdating: time.cycle !== time.current,
         minimums: RANKED_THRESHOLDS,

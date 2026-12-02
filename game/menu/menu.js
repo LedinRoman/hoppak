@@ -1,4 +1,9 @@
-"use strict";
+import { createHeroUnlock } from "./hero-unlock.js";
+import { createShopPanel, createTasksPanel } from "./commerce.js";
+import { createMatchPanel, createFriendsPanel } from "./network-panels.js";
+import { createProfilePanel, createResultsPanel, createLevelRewardDialog } from "./info-panels.js";
+import { createGuidePanel } from "./guide-panel.js";
+import { createSettingsPanel } from "./settings-panel.js";
 
 const startScreen = document.getElementById("start-screen");
 const homeActions = document.getElementById("start-actions");
@@ -27,6 +32,9 @@ const heroPickerError = document.getElementById("hero-picker-error");
 const pickerCanvas = document.getElementById("picker-hero");
 const pickerUpcoming = document.getElementById("picker-hero-upcoming");
 const pickerContext = pickerCanvas.getContext("2d");
+const unlockCanvas = document.getElementById("picker-hero-unlock");
+const heroUnlock = createHeroUnlock(unlockCanvas);
+let pickerFrame = null;
 const gameArea = document.getElementById("wrap");
 const gameCanvas = document.getElementById("c");
 const heroCanvas = document.getElementById("menu-hero");
@@ -34,6 +42,7 @@ const heroContext = heroCanvas.getContext("2d");
 const heroStage = heroCanvas.parentElement;
 const heroFrameHeight = 204;
 const errorNotice = document.getElementById("menu-error");
+const runPreparation = document.getElementById("run-preparation");
 const game = window.__hoppak;
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const shell = game?.menuShell;
@@ -42,6 +51,24 @@ const inviteCopy = document.getElementById("menu-invite-copy");
 const inviteJoin = menuInvite.querySelector('[data-screen="invite:join"]');
 const inviteClose = menuInvite.querySelector('[data-screen="invite:close"]');
 const localizedMenu = document.querySelectorAll("[data-menu-text]");
+const localizedAria = document.querySelectorAll("[data-menu-aria]");
+const panels = shell ? new Map([
+  ["items", createShopPanel(game, shell)],
+  ["daily", createTasksPanel(game, shell)],
+  ["friends", createFriendsPanel(game, shell)],
+  ["profile", createProfilePanel(game, shell)],
+  ["ency", createGuidePanel(game, shell)],
+  ["settings", createSettingsPanel(game, shell)],
+  ["net", createMatchPanel(game, shell)],
+  ["results", createResultsPanel(game, shell)],
+]) : new Map();
+const showLevelReward = shell ? createLevelRewardDialog(shell) : null;
+let activePanel = null;
+let nextPanelTick = 0;
+const panelBackActions = {
+  items: "back", daily: "back", friends: "friend:back", profile: "prof:close",
+  ency: "back", settings: "set", net: "net:back", results: "menu",
+};
 const upcomingHeroes = [
   ["hood", "menu.coming_hood"],
   ["helm", "menu.coming_helm"],
@@ -59,6 +86,16 @@ const screens = {
   campaign: "camp",
   leagues: "tab:leagues",
   "friendly-match": "net:menu",
+  "settings-tutorial": "tutorial:open",
+  "settings-feedback": "set:feedback",
+  "profile-login": "prof:login",
+  "profile-logout": "prof:logout",
+  "profile-career": "prof:progression",
+  "profile-leaderboard": "prof:leaderboard",
+  "results-home": "menu",
+  "results-repeat": "rematch",
+  "results-share": "results:share",
+  "results-shop": "shop",
 };
 
 const knownMaps = new Set();
@@ -214,7 +251,7 @@ function updateHeroPickerWallet(hero) {
   }
   const locked = !hero.available && !hero.upcoming;
   const unaffordable = locked && coins < hero.price;
-  const disabled = !shell.ready() || hero.upcoming || unaffordable;
+  const disabled = !shell.ready() || hero.upcoming || unaffordable || Boolean(heroUnlock.frame);
   if (heroPickerChoose.disabled !== disabled) heroPickerChoose.disabled = disabled;
   heroPickerChoose.toggleAttribute("data-unaffordable", unaffordable);
   if (locked) {
@@ -226,11 +263,25 @@ function updateHeroPickerWallet(hero) {
   }
 }
 
+function stopHeroUnlock() {
+  if (!heroUnlock.frame) return;
+  heroUnlock.stop();
+  heroPicker.removeAttribute("data-unlocking");
+  const hero = heroRoster[previewHeroIndex];
+  heroPickerSeal.hidden = hero.available;
+  updateHeroPickerWallet(hero);
+}
+
 function previewHero(index, immediate = false) {
   const count = heroRoster.length;
   if (!count) return null;
   shell.cancelPurchase();
-  previewHeroIndex = (index % count + count) % count;
+  const next = (index % count + count) % count;
+  if (next !== previewHeroIndex) {
+    stopHeroUnlock();
+    pickerFrame = null;
+  }
+  previewHeroIndex = next;
   const hero = heroRoster[previewHeroIndex];
   const upcoming = Boolean(hero.upcoming);
   const locked = !hero.available && !upcoming;
@@ -239,7 +290,7 @@ function previewHero(index, immediate = false) {
   heroPickerAbility.textContent = hero.available ? heroText(hero.ability) : "";
   heroPickerDescription.textContent = hero.available ? heroText(hero.description) : "";
   heroPicker.toggleAttribute("data-locked", locked);
-  heroPickerSeal.hidden = hero.available;
+  heroPickerSeal.hidden = hero.available && !heroUnlock.frame;
   heroPickerActionCoin.hidden = !locked;
   heroPickerChoose.toggleAttribute("data-upcoming", upcoming);
   heroPickerChoose.toggleAttribute("data-priced", locked);
@@ -247,8 +298,7 @@ function previewHero(index, immediate = false) {
   pickerCanvas.hidden = upcoming;
   if (upcoming) {
     pickerUpcoming.src = "menu/art/hero-portraits/coming-soon/" + hero.id + "-full.png";
-    heroPickerActionLabel.lang = "en";
-    heroPickerActionLabel.textContent = hero.name;
+    heroPickerActionLabel.textContent = heroText(shell.text("menu.coming_soon"));
   } else {
     heroPickerActionLabel.removeAttribute("lang");
     heroPickerActionLabel.textContent = locked ? "" : heroText(shell.text("shop.select"));
@@ -320,6 +370,13 @@ function closeHeroPicker() {
 }
 
 function goBack() {
+  const dialog = document.querySelector("dialog[open]");
+  if (dialog) { dialog.close(); return true; }
+  if (activePanel) {
+    if (!activePanel.back?.()) game.tap(panelBackActions[view]);
+    synchronizeView();
+    return true;
+  }
   if (view === "heroes") closeHeroPicker();
   else if (view === "camp") {
     game.tap("back");
@@ -332,7 +389,7 @@ function goBack() {
 function syncTelegramBack() {
   const button = window.Telegram?.WebApp?.BackButton;
   if (!button) return;
-  const show = view === "heroes" || view === "camp" || (view === "menu" && !playActions.hidden);
+  const show = Boolean(activePanel) || view === "heroes" || view === "camp" || (view === "menu" && !playActions.hidden);
   if (show === backShown) return;
   backShown = show;
   if (show) button.show();
@@ -349,6 +406,11 @@ function syncLocale() {
     element.textContent = locale === "ru" && key === "menu.choose_hero"
       ? "Выбрать Героя" : heroText(shell.text(key));
   }
+  for (const element of localizedAria) {
+    const key = element.dataset.menuAria;
+    element.setAttribute("aria-label", shell.text(key));
+  }
+  for (const navigation of [homeActions, playActions]) navigation.dir = document.documentElement.dir;
   homeActions.setAttribute("aria-label", shell.text("menu.home"));
   playActions.setAttribute("aria-label", shell.text("menu.play_modes"));
   campaignScroll.setAttribute("aria-label", shell.text("menu.campaign_maps"));
@@ -396,6 +458,7 @@ function notice(message) {
   let alert = errorNotice;
   if (!campaignScreen.hidden) alert = campaignError;
   if (!heroPicker.hidden) alert = heroPickerError;
+  if (activePanel) alert = activePanel.screen.querySelector(".menu-panel-notice") || errorNotice;
   alert.textContent = message;
   alert.hidden = !message;
 }
@@ -403,15 +466,22 @@ function notice(message) {
 function synchronizeView() {
   const gameView = shell.screen();
   const next = gameView === "menu" && window.history.state?.hoppakMenu === "heroes" ? "heroes" : gameView;
-  if (next === view) return;
+  const candidate = panels.get(next);
+  const panel = candidate && (next !== "net" || game.net.sub !== "update") &&
+    (!candidate.available || candidate.available()) ? candidate : null;
+  if (next === view && panel === activePanel) return;
 
   const previous = view;
+  const previousPanel = activePanel;
   view = next;
+  activePanel = panel;
+  previousPanel?.close?.();
+  if (previous === "heroes") stopHeroUnlock();
   shell.cancelPurchase();
   const isHome = next === "menu";
   const isCampaign = next === "camp";
   const isHeroPicker = next === "heroes";
-  const showCanvas = !isHome && !isCampaign && !isHeroPicker;
+  const showCanvas = !isHome && !isCampaign && !isHeroPicker && !activePanel;
   if (next === "play") {
     const run = game.getWorld();
     if (run && !run.training) rememberLastPlayedMap(run.map);
@@ -425,6 +495,11 @@ function synchronizeView() {
   startScreen.hidden = !isHome;
   campaignScreen.hidden = !isCampaign;
   heroPicker.hidden = !isHeroPicker;
+  for (const entry of panels.values()) entry.screen.hidden = entry !== activePanel;
+  if (activePanel) {
+    activePanel.open?.();
+    activePanel.screen.querySelector("h1")?.focus({ preventScroll: true });
+  }
   document.documentElement.toggleAttribute("data-menu-shell", !showCanvas);
   gameArea.inert = !showCanvas;
   gameArea.setAttribute("aria-hidden", String(!showCanvas));
@@ -438,12 +513,12 @@ function synchronizeView() {
   } else if (isHome && returnFocus) {
     returnFocus.focus({ preventScroll: true });
     returnFocus = null;
-  } else if (showCanvas && (previous === "menu" || previous === "camp" || previous === "heroes")) {
+  } else if (showCanvas && (previousPanel || previous === "menu" || previous === "camp" || previous === "heroes")) {
     gameCanvas.focus({ preventScroll: true });
   }
 }
 
-function fitJump(canvas, compact = false) {
+function fitJump(canvas) {
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
   if (!width || !height) return null;
@@ -453,7 +528,8 @@ function fitJump(canvas, compact = false) {
   const pixelHeight = Math.round(height * ratio);
   if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
   if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
-  const spriteScale = compact && (width < 216 || height < 232) ? 4 : 6;
+  // Keep the 72 × 68 pixel-art cells at whole-number scales.
+  const spriteScale = width < 144 || height < 148 ? 2 : width < 216 || height < 220 ? 4 : 6;
   return {
     width, height, spriteScale,
     scaleX: pixelWidth / width,
@@ -464,24 +540,36 @@ function fitJump(canvas, compact = false) {
 
 function resizeHeroStages() {
   const { top, bottom } = shell.insets();
-  document.documentElement.style.setProperty("--menu-safe-top", Math.max(0, top) + "px");
-  document.documentElement.style.setProperty("--menu-safe-bottom", Math.max(0, bottom) + "px");
+  const rootStyle = document.documentElement.style;
+  const visualHeight = window.visualViewport?.height || window.innerHeight;
+  const telegramHeight = window.Telegram?.WebApp?.viewportHeight;
+  const height = Math.min(window.innerHeight, visualHeight, telegramHeight > 0 ? telegramHeight : Infinity);
+  rootStyle.setProperty("--menu-viewport-height", height + "px");
+  rootStyle.setProperty("--menu-safe-top", Math.max(0, top) + "px");
+  rootStyle.setProperty("--menu-safe-bottom", Math.max(0, bottom) + "px");
   heroViewport = fitJump(heroCanvas) || heroViewport;
-  pickerViewport = fitJump(pickerCanvas, true) || pickerViewport;
+  pickerViewport = fitJump(pickerCanvas) || pickerViewport;
 }
 
-function drawJump(canvas, context, viewport, index) {
+function drawJump(canvas, context, viewport, index, frame) {
   const { width, height, scaleX, scaleY, room, spriteScale } = viewport;
   context.setTransform(1, 0, 0, 1, 0, 0);
   context.clearRect(0, 0, canvas.width, canvas.height);
   context.setTransform(scaleX, 0, 0, scaleY, 0, 0);
   context.imageSmoothingEnabled = false;
-  shell.drawHero(context, width / 2, height, room, reducedMotion.matches, index, spriteScale);
+  return shell.drawHero(context, width / 2, height, room, reducedMotion.matches, index, spriteScale, frame);
 }
 
-function tick() {
+function tick(time) {
   syncLocale();
   synchronizeView();
+  const preparing = shell.preparingRun();
+  if (runPreparation.hidden === preparing) runPreparation.hidden = !preparing;
+  if (time >= nextPanelTick) {
+    activePanel?.tick?.();
+    showLevelReward?.(view);
+    nextPanelTick = time + 120;
+  }
   if (view === "menu") {
     if (heroViewport) drawJump(heroCanvas, heroContext, heroViewport);
     if (!playActions.hidden) syncLeagueAvailability();
@@ -493,7 +581,11 @@ function tick() {
     const hero = heroRoster[previewHeroIndex];
     if (hero) {
       updateHeroPickerWallet(hero);
-      if (!hero.upcoming && pickerViewport) drawJump(pickerCanvas, pickerContext, pickerViewport, hero.index);
+      if (!hero.upcoming && pickerViewport) {
+        if (heroUnlock.frame && (reducedMotion.matches || pickerCanvas.width !== unlockCanvas.width ||
+          pickerCanvas.height !== unlockCanvas.height || !heroUnlock.draw(time))) stopHeroUnlock();
+        pickerFrame = drawJump(pickerCanvas, pickerContext, pickerViewport, hero.index, heroUnlock.frame);
+      }
     }
   }
   window.requestAnimationFrame(tick);
@@ -534,8 +626,10 @@ function act(event) {
   window.setTimeout(() => {
     try {
       if (screen === "play" || screen === "back-to-home") {
+        shell.cancelRunPreparation();
         showPlayActions(screen === "play", fromKeyboard);
       } else if (screen === "heroes") {
+        shell.cancelRunPreparation();
         returnFocus = fromKeyboard ? button : null;
         window.history.pushState({ ...window.history.state, hoppakMenu: "heroes" }, "");
         synchronizeView();
@@ -543,7 +637,13 @@ function act(event) {
         const hero = heroRoster[previewHeroIndex];
         if (view !== "heroes" || !hero || hero.upcoming) return;
         const result = shell.chooseHero(hero.index);
-        if (result === "selected") closeHeroPicker();
+        if (result === "selected" && hero.available) closeHeroPicker();
+        else if (result === "selected") {
+          if (!reducedMotion.matches && pickerFrame?.hero === hero.id && heroUnlock.start(pickerCanvas, pickerViewport, pickerFrame)) {
+            heroPicker.setAttribute("data-unlocking", "");
+          }
+          renderHeroPicker(previewHeroIndex);
+        }
         else if (result === "blocked") notice(shell.text("menu.open_failed"));
         else updateHeroPickerWallet(hero);
       } else if (screen === "campaign-start" || screen === "campaign-unlock") {
@@ -555,6 +655,8 @@ function act(event) {
       } else if (screen === "invite:join" || screen === "invite:close") {
         game.tap(screen);
         synchronizeView();
+      } else if (activePanel && screen.endsWith("-back")) {
+        goBack();
       } else if (screen === "campaign-back") {
         game.tap("back");
         synchronizeView();
@@ -582,7 +684,9 @@ if (shell && heroContext && pickerContext) {
     syncTelegramBack();
     resizeHeroStages();
     const tg = window.Telegram?.WebApp;
-    for (const event of ["safeAreaChanged", "contentSafeAreaChanged", "fullscreenChanged"]) tg?.onEvent?.(event, resizeHeroStages);
+    for (const event of ["safeAreaChanged", "contentSafeAreaChanged", "fullscreenChanged", "viewportChanged", "activated"]) {
+      tg?.onEvent?.(event, resizeHeroStages);
+    }
   });
   syncLocale();
   synchronizeView();
@@ -607,16 +711,16 @@ if (shell && heroContext && pickerContext) {
     event.preventDefault();
     previewHero(previewHeroIndex + (event.key === "ArrowRight" ? 1 : -1))?.focus({ preventScroll: true });
   });
-  for (const shell of [startScreen, campaignScreen, heroPicker]) {
-    shell.addEventListener("pointerdown", press);
-    shell.addEventListener("click", act);
+  for (const section of [startScreen, campaignScreen, heroPicker, ...Array.from(panels.values(), panel => panel.screen)]) {
+    section.addEventListener("pointerdown", press);
+    section.addEventListener("click", act);
   }
   window.addEventListener("pointerup", release);
   window.addEventListener("pointercancel", release);
   // The actual game receives keyboard input only while its screen is visible.
   for (const type of ["keydown", "keyup"]) {
     document.addEventListener(type, event => {
-      if (startScreen.hidden && campaignScreen.hidden && heroPicker.hidden) return;
+      if (startScreen.hidden && campaignScreen.hidden && heroPicker.hidden && !activePanel && !document.querySelector("dialog[open]")) return;
       if (type === "keydown" && event.key === "Escape" && !pendingAction) {
         if (goBack()) event.preventDefault();
       }

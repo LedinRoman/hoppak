@@ -28,6 +28,7 @@ latest=$(docker exec hs-postgres sh -ec '
 ')
 case "$latest" in
   StartBoostAndConsumablePurchases1795720000000|Coolant1795730000000|FriendsAndRunStats1795740000000|RankedLeagues1795750000000|RankedPointLosses1795760000000|RankedGroupsOfHundred1795770000000|RankedRatingStep1795780000000|RankedLeagueBots1795790000000|RankedGroupOccupancy1795800000000|PlayerEncyclopedia1795810000000|DailyTaskCatalog1795820000000|PlayerDailyTasks1795820100000|GameTranslationLocales1795830000000|DailyTaskRewards1795840000000|ScopedDailyTaskAssignments1795850000000|HeroAbilityTranslations1795860000000|DailyTaskTranslations1795870000000|PlayerFeedback1795880000000|PlayerRegistrationUtm1795890000000|PlayerReferrals1795900000000|PlayerTutorial1795910000000|DailyTaskEligibility1795920000000|StartingBonusReservations1795930000000|ShopAdClicks1795940000000|ImproveGameTranslations1795950000000|PlayerProgression1795960000000|RankedRefillsAndTelemetry1795970000000) ;;
+  ProfileAppearanceAndRunRewards1795980000000|StagingMenuTranslations1795990000000) ;;
   *) echo "Unexpected staging migration: $latest" >&2; exit 1 ;;
 esac
 
@@ -92,6 +93,7 @@ if "${compose[@]}" up -d --no-deps --no-build profile; then
       const origin = "http://127.0.0.1:" + (process.env.PORT || 8787);
       const checks = ["stats", "social", "progression"].map(path => fetch(origin + "/api/profile/" + path));
       checks.push(fetch(origin + "/api/profile/feedback", { method: "POST" }));
+      checks.push(fetch(origin + "/api/profile/avatar", { method: "POST" }));
       Promise.all(checks)
         .then(responses => process.exit(responses.every(response => response.status === 401) ? 0 : 1))
         .catch(() => process.exit(1))

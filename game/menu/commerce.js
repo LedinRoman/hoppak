@@ -1,0 +1,222 @@
+import { panelUI } from "./panel-ui.js";
+
+export function createShopPanel(game, shell) {
+  const screen = document.getElementById("shop-screen");
+  const find = id => screen.querySelector("#" + id);
+  const ui = panelUI(shell);
+  const list = find("shop-products");
+  const dialog = find("shop-purchase");
+  const less = find("shop-quantity-less");
+  const more = find("shop-quantity-more");
+  const pay = find("shop-purchase-pay");
+  const status = find("shop-status");
+  const template = document.getElementById("shop-product-template");
+  const upcoming = document.getElementById("shop-upcoming-template");
+  let offer = null;
+  let active = null;
+  let quantity = 1;
+  let busy = false;
+  let revision = 0;
+  let signature = "";
+  let opener = null;
+
+  function state() {
+    const { coins, products } = shell.shop();
+    products.push({ id: "league-ticket", title: ui.text("shop.league_ticket"),
+      description: ui.text("league.play"), price: offer?.coins || 200, unavailable: !offer });
+    return { coins, products };
+  }
+
+  function render() {
+    const { coins, products } = state();
+    const next = JSON.stringify([coins, products, busy, shell.ready(), shell.language()]);
+    if (signature === next) return;
+    signature = next;
+    find("shop-balance").textContent = ui.number(coins);
+    const rows = products.map(product => {
+      const row = template.content.firstElementChild.cloneNode(true);
+      row.dataset.product = product.id;
+      row.querySelector(".shop-art img").src = "menu/art/shop/" + product.id + ".png";
+      row.querySelector("h3").textContent = product.title;
+      row.querySelector("p").textContent = product.description;
+      const stock = row.querySelector(".shop-stock");
+      stock.hidden = product.stock === undefined;
+      if (!stock.hidden) stock.textContent = ui.text("shop.stock", { n: ui.number(product.stock) });
+      const action = row.querySelector(".shop-price");
+      action.dataset.shopItem = product.id;
+      const unaffordable = !product.pending && coins < product.price;
+      action.disabled = !shell.ready() || busy || product.unavailable || !product.price || unaffordable;
+      action.toggleAttribute("data-unaffordable", unaffordable || Boolean(product.unavailable));
+      action.firstElementChild.textContent = product.price ? ui.number(product.price) : "—";
+      return row;
+    });
+    for (const suffix of ["a", "b"]) {
+      const row = upcoming.content.firstElementChild.cloneNode(true);
+      row.querySelector(".shop-art img").src = "menu/art/shop/coming-soon-" + suffix + ".png";
+      row.querySelector("h3").textContent = ui.text("menu.coming_soon");
+      rows.push(row);
+    }
+    const focused = document.activeElement?.dataset.shopItem;
+    list.replaceChildren(...rows);
+    if (focused) list.querySelector('[data-shop-item="' + focused + '"]:enabled')?.focus({ preventScroll: true });
+  }
+
+  function details() {
+    const { coins, products } = state();
+    const product = products.find(candidate => candidate.id === active);
+    if (!product) return;
+    const single = product.id === "league-ticket";
+    const max = single ? 1 : Math.max(1, Math.floor(coins / product.price));
+    const retryQuantity = product.pending?.quantity;
+    quantity = retryQuantity || Math.min(max, quantity);
+    find("shop-purchase-art").src = "menu/art/shop/" + product.id + ".png";
+    find("shop-purchase-title").textContent = product.title;
+    find("shop-purchase-description").textContent = product.description;
+    find("shop-quantity").value = ui.number(quantity);
+    dialog.querySelector(".shop-quantity-row").hidden = single;
+    less.disabled = busy || !!retryQuantity || quantity <= 1;
+    more.disabled = busy || !!retryQuantity || quantity >= max;
+    pay.disabled = busy || product.unavailable || !product.price || (!retryQuantity && coins < quantity * product.price);
+    find("shop-purchase-total").textContent = busy ? ui.text("shop.wait") : ui.number(quantity * product.price);
+  }
+
+  function refreshOffer() {
+    const request = ++revision;
+    shell.ticket().then(value => {
+      if (request !== revision) return;
+      offer = value;
+      render();
+      if (dialog.open) details();
+    }).catch(() => {});
+  }
+
+  list.addEventListener("click", event => {
+    const button = event.target.closest("[data-shop-item]");
+    if (!button || button.disabled) return;
+    active = button.dataset.shopItem;
+    quantity = 1;
+    opener = button;
+    find("shop-purchase-notice").textContent = "";
+    details();
+    dialog.showModal();
+  });
+  find("shop-purchase-cancel").addEventListener("click", () => dialog.close());
+  less.addEventListener("click", () => { quantity--; details(); });
+  more.addEventListener("click", () => { quantity++; details(); });
+  dialog.addEventListener("close", () => {
+    if (opener?.isConnected) opener.focus({ preventScroll: true });
+    else if (active) list.querySelector('[data-shop-item="' + active + '"]:enabled')?.focus({ preventScroll: true });
+    active = null;
+  });
+  pay.addEventListener("click", async () => {
+    if (!active || busy || pay.disabled) return;
+    const item = active;
+    const purchase = offer;
+    game.audioUnlock();
+    busy = true;
+    details();
+    render();
+    let ok = false;
+    try {
+      ok = item === "league-ticket" ? await shell.buyTicket(purchase) : await shell.buyItem(item, quantity);
+    } catch {
+      ok = false;
+    } finally {
+      busy = false;
+    }
+    if (item === "league-ticket") {
+      offer = null;
+      if (!screen.hidden) refreshOffer();
+    }
+    if (ok) {
+      if (dialog.open) dialog.close();
+      status.textContent = ui.text("shop.purchased");
+    } else {
+      find("shop-purchase-notice").textContent = ui.text("shop.item_buy_failed");
+    }
+    render();
+    if (dialog.open) details();
+  });
+  return { screen, open() {
+    status.textContent = "";
+    screen.querySelector(".shop-scroll").scrollTop = 0;
+    offer = null;
+    render();
+    refreshOffer();
+  }, tick: render, close() { ++revision; if (dialog.open) dialog.close(); } };
+}
+
+export function createTasksPanel(game, shell) {
+  const screen = document.getElementById("tasks-screen");
+  const ui = panelUI(shell);
+  const list = screen.querySelector("#tasks-list");
+  const timer = screen.querySelector("#tasks-countdown");
+  const balance = screen.querySelector("#tasks-balance");
+  const retry = screen.querySelector("#tasks-retry");
+  const notice = screen.querySelector("#tasks-announcement");
+  const template = document.getElementById("task-card-template");
+  const icons = { height: "tasks/trophy.png", collect_coins: "tasks/coin.png" };
+  let signature = "";
+  let reloading = 0;
+
+  function render() {
+    const state = shell.tasks();
+    const remaining = ui.text("daily.refresh_in", { time: state.time });
+    if (timer.textContent !== remaining) timer.textContent = remaining;
+    if (state.expires && Date.now() >= state.expires && !state.busy && reloading !== state.expires) {
+      reloading = state.expires;
+      game.tap("daily:reload");
+    }
+    const next = JSON.stringify([shell.language(), state.coins, state.items, state.busy, state.error, state.claiming]);
+    if (signature === next) return;
+    signature = next;
+    balance.textContent = ui.number(state.coins);
+    retry.hidden = state.busy || state.items.length > 0;
+    notice.textContent = state.error || (state.busy && !state.items.length ? ui.text("net.connecting") : "");
+    const rows = state.items.map(task => {
+      const row = template.content.firstElementChild.cloneNode(true);
+      const ready = !task.claimed && task.progress >= task.target;
+      const title = row.querySelector(".task-name");
+      title.textContent = task.title;
+      title.id = "task-title-" + task.id;
+      row.dataset.state = task.claimed ? "claimed" : ready ? "ready" : "active";
+      row.querySelector(".task-scope").textContent = task.scope === "run" && shell.language() === "ru" ? ui.text("daily.run") : "";
+      const art = icons[task.objective];
+      const icon = row.querySelector(".task-symbol img");
+      icon.src = "menu/art/" + (art || "menu-icons/tasks.png");
+      icon.width = art ? 32 : 28;
+      icon.toggleAttribute("data-placeholder", !art);
+      row.querySelector(".task-reward span").textContent = "+" + ui.number(task.reward_coins);
+      row.querySelector(".task-counter").textContent = task.objective === "height"
+        ? shell.text("unit.meter_progress", { n: ui.number(task.progress), goal: ui.number(task.target) })
+        : ui.number(task.progress) + " / " + ui.number(task.target);
+      const progress = row.querySelector("progress");
+      progress.value = task.progress;
+      progress.max = task.target;
+      progress.setAttribute("aria-labelledby", title.id);
+      const claim = row.querySelector(".task-claim");
+      claim.hidden = !ready;
+      claim.disabled = state.busy;
+      claim.dataset.claimTask = task.action;
+      claim.firstElementChild.textContent = ui.text("daily.claim");
+      const claimed = row.querySelector(".task-claimed");
+      claimed.hidden = !task.claimed;
+      claimed.textContent = ui.text("daily.claimed");
+      return row;
+    });
+    const focused = document.activeElement?.dataset.claimTask;
+    list.replaceChildren(...rows);
+    if (focused) Array.from(list.querySelectorAll("[data-claim-task]:enabled:not([hidden])"))
+      .find(button => button.dataset.claimTask === focused)?.focus({ preventScroll: true });
+  }
+  retry.addEventListener("click", () => game.tap("daily:reload"));
+  list.addEventListener("click", event => {
+    const claim = event.target.closest("button[data-claim-task]:enabled:not([hidden])");
+    if (claim) game.tap(claim.dataset.claimTask);
+  });
+  return { screen, open() {
+    signature = "";
+    screen.querySelector(".tasks-scroll").scrollTop = 0;
+    render();
+  }, tick: render };
+}

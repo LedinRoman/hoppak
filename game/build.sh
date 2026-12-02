@@ -48,6 +48,13 @@ if hero_slot not in art:
     raise ValueError("Missing hero atlas slot in src/01b_art64.tsx")
 parts.append(art.replace(hero_slot, '"hero":' + json.dumps(heroes, separators=(",", ":")), 1))
 if staging_art:
+    web_art = {".png", ".webp", ".woff2"}
+    static_art = sorted(
+        p.as_posix() for directory in ("menu/art", "ui")
+        for p in Path(directory).rglob("*") if p.is_file() and p.suffix in web_art
+    )
+    static_art.extend("ui/fonts/" + p.name for p in sorted(Path("staging/fonts").glob("*.ttf")))
+    parts.append("var STAGE_STATIC_ART = " + json.dumps(static_art) + ";")
     platform_dir = art_dir / "platforms-staging"
     platform_names = (
         "bounce", "break", "bubble", "grav", "ice", "lava", "move",
@@ -177,8 +184,10 @@ PYHTML
   cp tg-boot.js site/tg-boot.js
   if [ "${1:-}" = "staging" ]; then
     mkdir -p site/menu
-    cp -R menu/. site/menu/
-    "$ESB" menu/menu.js --format=iife --target=es2017 --outfile=site/menu/menu.js --log-level=warning
+    for style in menu campaign heroes panels; do cp "menu/$style.css" site/menu/; done
+    cp -R menu/art site/menu/
+    "$ESB" menu/menu.js --bundle --format=iife --target=es2017 --outfile=site/menu/menu.js --log-level=warning
+    cp -R staging/backgrounds site/
     cp art64/platforms-staging/normal_city.png site/menu/art/platform.png
   fi
   # Cache-bust like the live page: first 8 hex chars of SHA-1 of the file bytes.
@@ -202,7 +211,7 @@ def stamp(html, name, file):
 html = stamp(html, "tg-boot.js", "site/tg-boot.js")
 html = stamp(html, "hoppak.js", "site/hoppak.js")
 if 'href="menu/menu.css"' in html:
-    for name in ("menu/menu.css", "menu/campaign.css", "menu/heroes.css", "menu/menu.js"):
+    for name in ("menu/menu.css", "menu/campaign.css", "menu/heroes.css", "menu/panels.css", "menu/menu.js"):
         html = stamp(html, name, "site/" + name)
 html_path.write_text(html)
 PY
