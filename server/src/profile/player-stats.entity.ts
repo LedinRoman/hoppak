@@ -21,6 +21,9 @@ export class PlayerStats {
   @Column({ name: 'campaign_epoch', type: 'int', default: 0, comment: 'Эпоха сброса рекордов. 0 у новых игроков. После сброса сервер поднимает значение; POST /api/profile/campaign с меньшим epoch не поднимает рекорды из старого локального сейва.' })
   campaignEpoch: number;
 
+  @Column({ name: 'progress_reset_at', type: 'timestamptz', nullable: true })
+  progressResetAt: Date | null;
+
   @Column({ name: 'xp_total', type: 'int', default: 0 })
   xpTotal: number;
 

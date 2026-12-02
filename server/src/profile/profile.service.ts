@@ -55,6 +55,7 @@ export type PublicProfile = {
   campaign: Campaign;
   /** Server campaign-reset epoch. Client overwrites local mapBest when this is newer. */
   campaignEpoch: number;
+  progressResetAt: string | null;
   encyclopedia: ReturnType<typeof encyclopediaOf>;
   needsTutorial: boolean;
   migratedAt: string | null;
@@ -138,6 +139,7 @@ export class ProfileService implements OnModuleInit {
       coolantPrice: COOLANT_PRICE,
       campaign: mergeCampaign(p.campaign, emptyCampaign()),
       campaignEpoch: Math.max(0, Math.floor(Number(p.campaignEpoch) || 0)),
+      progressResetAt: p.progressResetAt?.toISOString() ?? null,
       encyclopedia: encyclopediaOf(p),
       needsTutorial: !p.tutorialResolvedAt,
       migratedAt: p.migratedAt ? p.migratedAt.toISOString() : null,
@@ -260,15 +262,52 @@ export class ProfileService implements OnModuleInit {
     });
   }
 
+  async resetProgress(player: Player, owner: unknown, epoch: unknown): Promise<PublicProfile> {
+    if (owner !== player.id || typeof epoch !== 'number' || !Number.isSafeInteger(epoch) || epoch < 0) {
+      throw new HttpException({ ok: false, error: 'PROFILE_CHANGED' }, HttpStatus.CONFLICT);
+    }
+    return this.requireDb().manager.transaction(async em => {
+      const repo = em.getRepository(Player);
+      const fresh = await this.loadLocked(repo, player.id);
+      if (!fresh || fresh.mergedInto) throw new HttpException({ ok: false, error: 'PROFILE_CHANGED' }, HttpStatus.CONFLICT);
+      if (fresh.campaignEpoch !== epoch) this.progressStale(fresh);
+
+      fresh.coins = 0;
+      fresh.purchases = {};
+      fresh.best = 0;
+      fresh.campaign = emptyCampaign();
+      fresh.campaignEpoch++;
+      fresh.xpTotal = 0;
+      fresh.encyclopediaMobs = [];
+      fresh.progressResetAt = new Date(Math.max(Date.now(), (fresh.progressResetAt?.getTime() ?? 0) + 1));
+      fresh.migratedAt ??= fresh.progressResetAt;
+
+      const accounts = '(SELECT $1::uuid UNION ALL SELECT id FROM player WHERE merged_into = $1)';
+      await em.query('DELETE FROM player_level_claim WHERE player_id IN ' + accounts, [fresh.id]);
+      await em.query('DELETE FROM daily_task_claim WHERE player_id IN ' + accounts, [fresh.id]);
+      await em.query("DELETE FROM player_xp_award WHERE source = 'daily' AND player_id IN " + accounts, [fresh.id]);
+      await repo.save(fresh);
+      return this.toPublic(fresh);
+    });
+  }
+
+  private progressStale(player: Player): never {
+    throw new HttpException({ ok: false, error: 'PROGRESS_STALE', profile: this.toPublic(player) }, HttpStatus.CONFLICT);
+  }
+
+  private requireCurrentProgress(player: Player, resetAt: unknown): void {
+    if (player.progressResetAt && player.progressResetAt.toISOString() !== resetAt) this.progressStale(player);
+  }
+
   async runStats(player: Player) {
     if (!this.runs) throw new HttpException({ ok: false, error: 'PROFILE_UNAVAILABLE' }, HttpStatus.SERVICE_UNAVAILABLE);
     const [totals] = await this.runs.query(`
       SELECT COUNT(DISTINCT run_id)::int AS runs, MAX(active_duration_ms) AS "longestMs"
-      FROM player_run
-      WHERE finished_at IS NOT NULL AND player_id IN (
-        SELECT $1::uuid UNION ALL SELECT id FROM player WHERE merged_into = $1
-      )
-    `, [player.id]);
+      FROM player_run run JOIN player source ON source.id = run.player_id
+      LEFT JOIN player_stats stats ON stats.player_id = source.id
+      WHERE (source.id = $1 OR source.merged_into = $1)
+        AND run.finished_at >= COALESCE(GREATEST(stats.progress_reset_at, $2::timestamptz), '-infinity')
+    `, [player.id, player.progressResetAt]);
     return { runs: totals.runs, best: player.best || 0, longestMs: totals.longestMs };
   }
 
@@ -285,7 +324,10 @@ export class ProfileService implements OnModuleInit {
       await this.requireDb().manager.query(`WITH best AS (
         SELECT COALESCE(source.merged_into, source.id) AS id, MAX(run.height_m) AS height
         FROM player_run run JOIN player source ON source.id = run.player_id
-        WHERE run.finished_at IS NOT NULL AND run.height_m > 0 AND ($2::text IS NULL OR run.map = $2)
+        LEFT JOIN player_stats source_stats ON source_stats.player_id = source.id
+        LEFT JOIN player_stats root_stats ON root_stats.player_id = source.merged_into
+        WHERE run.finished_at >= COALESCE(GREATEST(source_stats.progress_reset_at, root_stats.progress_reset_at), '-infinity')
+          AND run.height_m > 0 AND ($2::text IS NULL OR run.map = $2)
         GROUP BY 1
       ), ranked AS (
         SELECT best.id, best.height, (RANK() OVER (ORDER BY best.height DESC))::int AS place,
@@ -368,6 +410,7 @@ export class ProfileService implements OnModuleInit {
     const execute = async (playerRepo: Repository<Player>): Promise<PublicProfile> => {
       const fresh = (await this.loadLocked(playerRepo, p.id)) || p;
       if (fresh.migratedAt || fresh.mergedAt) return this.publicOf(fresh, p);
+      if (fresh.progressResetAt) return this.publicOf(fresh, p);
       const incomingBest = clamp(Math.floor(Number(best) || 0), 0, RUN_HEIGHT_MAX);
       fresh.best = Math.max(fresh.best || 0, incomingBest);
       /* Map opens arrive only through buy(). A localStorage blob cannot grant them. */
@@ -382,7 +425,7 @@ export class ProfileService implements OnModuleInit {
     return execute(repo);
   }
 
-  async buy(p: Player, rawKey: unknown, rawQuantity?: unknown, rawRequestId?: unknown): Promise<{ profile: PublicProfile; alreadyOwned?: boolean }> {
+  async buy(p: Player, rawKey: unknown, rawQuantity?: unknown, rawRequestId?: unknown, resetAt?: unknown): Promise<{ profile: PublicProfile; alreadyOwned?: boolean }> {
     const repo = this.requireDb();
     const key = typeof rawKey === 'string' ? rawKey.trim() : '';
     if (!Object.prototype.hasOwnProperty.call(ITEM_PRICES, key)) {
@@ -400,6 +443,7 @@ export class ProfileService implements OnModuleInit {
     const runBuy = async (playerRepo: Repository<Player>, orders?: Repository<ConsumablePurchase>) => {
       const fresh = (await this.loadLocked(playerRepo, p.id)) || p;
       if (fresh.mergedInto) throw new HttpException({ ok: false, error: 'UNAUTHORIZED' }, HttpStatus.UNAUTHORIZED);
+      this.requireCurrentProgress(fresh, resetAt);
       const owned = fresh.purchases || {};
       if (requestId && orders) {
         const order = await orders.findOne({ where: { playerId: fresh.id, requestId } });
@@ -462,6 +506,7 @@ export class ProfileService implements OnModuleInit {
       const fresh = await this.loadLocked(em.getRepository(Player), p.id, true);
       if (!fresh || fresh.mergedInto) throw new HttpException({ ok: false, error: 'UNAUTHORIZED' }, HttpStatus.UNAUTHORIZED);
       const start = await em.getRepository(RunStart).findOne({ where: { playerId: fresh.id, runId } });
+      if (start && fresh.progressResetAt && start.startedAt < fresh.progressResetAt) this.progressStale(fresh);
       return operation(em, fresh, start, runId);
     });
   }
@@ -595,7 +640,7 @@ export class ProfileService implements OnModuleInit {
     return execute(repo);
   }
 
-  async discoverMobs(p: Player, owner: unknown, kinds: unknown): Promise<PublicProfile['encyclopedia']> {
+  async discoverMobs(p: Player, owner: unknown, kinds: unknown, resetAt?: unknown): Promise<PublicProfile['encyclopedia']> {
     if (owner !== p.id) {
       throw new HttpException({ ok: false, error: 'PROFILE_CHANGED' }, HttpStatus.CONFLICT);
     }
@@ -607,6 +652,7 @@ export class ProfileService implements OnModuleInit {
       const repo = em.getRepository(Player);
       const fresh = await this.loadLocked(repo, p.id);
       if (!fresh || fresh.mergedInto) throw new HttpException({ ok: false, error: 'UNAUTHORIZED' }, HttpStatus.UNAUTHORIZED);
+      this.requireCurrentProgress(fresh, resetAt);
       const mobs = Array.from(new Set([...fresh.encyclopediaMobs, ...kinds]));
       if (mobs.length !== fresh.encyclopediaMobs.length) {
         fresh.encyclopediaMobs = mobs;
@@ -632,6 +678,7 @@ export class ProfileService implements OnModuleInit {
     showDailyProgress?: unknown,
     rawMatchId?: unknown,
     autoLevelRewards?: unknown,
+    resetAt?: unknown,
   ) {
     const repo = this.requireDb();
     const runId = sanitizeRunId(rawRunId);
@@ -653,11 +700,15 @@ export class ProfileService implements OnModuleInit {
       const startRepo = em ? em.getRepository(RunStart) : this.starts;
       const susRepo = em ? em.getRepository(SuspiciousRun) : this.suspicious;
       const fresh = (await this.loadLocked(playerRepo, p.id)) || p;
+      this.requireCurrentProgress(fresh, resetAt);
       const progressForRun = () => showDailyProgress === true && runId && em
         ? dailyProgressForRun(em, fresh.id, runId, matchId) : undefined;
       if (runId && runRepo) {
         const dup = await runRepo.findOne({ where: { playerId: fresh.id, runId } });
         if (dup) {
+          if (dup.finishedAt && fresh.progressResetAt && dup.finishedAt < fresh.progressResetAt) {
+            return { awarded: 0, duplicate: true, limited: 'DUPLICATE', profile: this.toPublic(fresh) };
+          }
           return { awarded: dup.awarded, duplicate: true, limited: 'DUPLICATE', profile: this.toPublic(fresh),
             dailyProgress: dup.finishedAt ? await progressForRun() : undefined,
             levelRewards: autoLevelRewards === true && em && dup.finishedAt
@@ -674,7 +725,7 @@ export class ProfileService implements OnModuleInit {
       const mapIdEarly = typeof rawMap === 'string' && (MAP_IDS as readonly string[]).indexOf(rawMap) >= 0 ? rawMap : 'city';
       const finishedAt = new Date();
       const validated = await this.checkRunPlausibility(
-        susRepo, startRepo, fresh.id, runId || '', mapIdEarly, claimedH, claimedC, claimedB, rawHero, rawVer, finishedAt, rules,
+        susRepo, startRepo, fresh.id, runId || '', mapIdEarly, claimedH, claimedC, claimedB, rawHero, rawVer, finishedAt, rules, fresh.progressResetAt,
       );
       if (validated === null) {
         if (runId && runRepo) {
@@ -1049,13 +1100,15 @@ export class ProfileService implements OnModuleInit {
     }
   }
 
-  async beginRun(p: Player, rawRunId: unknown, rawMap: unknown, rawHero: unknown) {
+  async beginRun(p: Player, rawRunId: unknown, rawMap: unknown, rawHero: unknown, resetAt?: unknown) {
+    const startedAt = new Date();
+    this.requireCurrentProgress(p, resetAt);
     const runId = sanitizeRunId(rawRunId);
     if (!runId || !this.starts) return;
     const map = typeof rawMap === 'string' && (MAP_IDS as readonly string[]).indexOf(rawMap) >= 0 ? rawMap : 'city';
     const hero = Math.max(0, Math.min(5, Math.floor(Number(rawHero) || 0)));
     await this.starts.createQueryBuilder().insert().values({
-      playerId: p.id, runId, map, hero, startedAt: new Date(),
+      playerId: p.id, runId, map, hero, startedAt,
     }).orIgnore().execute();
   }
 
@@ -1104,6 +1157,7 @@ export class ProfileService implements OnModuleInit {
     startRepo: Repository<RunStart> | undefined,
     playerId: string, runId: string, map: string,
     height: number, coins: number, bonusCoins: number, rawHero: unknown, rawVer: unknown, finishedAt: Date, rules: PlausRule[],
+    resetAt: Date | null,
   ): Promise<{ duration: number; startHeightM: number } | null> {
     const treasures = Math.ceil(Math.max(0, bonusCoins) / 25);
     const hero = Math.max(0, Math.min(5, Math.floor(Number(rawHero) || 0)));
@@ -1148,6 +1202,7 @@ export class ProfileService implements OnModuleInit {
       return reject('NO_RUN_START', 0);
     }
     if (!start?.startedAt) return reject('NO_RUN_START', 0);
+    if (resetAt && new Date(start.startedAt) < resetAt) return null;
     const duration = Math.max(0, (finishedAt.getTime() - new Date(start.startedAt).getTime()) / 1000);
     if (start.startingBonusState === 'cancelled') return reject('STARTING_BONUSES_CANCELLED', duration);
     const startHeightM = start.startHeightM || 0;

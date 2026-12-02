@@ -117,14 +117,17 @@ export function createResultsPanel(game, shell) {
     find("results-progress").hidden = !run.daily.length;
     find("results-task-list").replaceChildren(...run.daily.map(task => {
       const row = textNode("li", "");
-      row.append(textNode("span", task.title), textNode("span", "+" + ui.number(task.gained), "results-gain"));
+      const progress = textNode("span", "", "results-task-progress");
+      progress.append(textNode("span", ui.taskProgress(task)));
+      if (task.gained > 0) progress.append(textNode("span", "+" + ui.number(task.gained), "results-gain"));
+      row.append(textNode("span", task.title), progress);
       return row;
     }));
-    find("results-repeat-label").textContent = run.repeat.replace(/▶/g, "").trim();
   }
   return { screen, available: () => !!shell.result(), open() {
     signature = "";
     screen.querySelector(".results-scroll").scrollTop = 0;
+    shell.refreshResultTasks();
     render();
   }, tick: render };
 }

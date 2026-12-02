@@ -17,6 +17,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var playAfterProfile = false;
   var tutorial: { lesson: number; retry: boolean; used: boolean; stompAt: number; target: ReturnType<typeof setUpTutorialLesson> } | null = null;
   var save = loadSave();
+  const fpsCounter = document.getElementById("fps-counter");
+  let fpsSince = 0, fpsFrames = 0;
+  if (fpsCounter) fpsCounter.hidden = save.showFps !== true;
   if (typeof PROFILE !== "undefined" && PROFILE.apiOrigin()) save.coins = PROFILE.cachedCoins();
   var mode = "solo";
   var room: any = { round: 0 };
@@ -24,7 +27,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var buyingItem = "";
   var shopQuantities: Record<string, number> = {};
   type RunBonuses = Record<string, boolean>;
-  var bonusPicker: { selection: RunBonuses; label: string; accept: (selection: RunBonuses) => void } | null = null;
+  var bonusPicker: { selection: RunBonuses; label: string; map: string; accept: (selection: RunBonuses) => void } | null = null;
   let cancelRunPreparation: (() => void) | null = null;
   var abHintRun = false;
   var abTap = false;
@@ -930,9 +933,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (usesProfileWallet() && PROFILE.pendingConsumable(item.key)) submit();
     else tryBuy("items:" + item.id, price * quantity, submit);
   }
-  function chooseRunBonuses(label: string, accept: (selection: RunBonuses) => void) {
+  function chooseRunBonuses(label: string, accept: (selection: RunBonuses) => void, map = menuMap()) {
     if (!SHOP_ITEMS.some(function (item) { return shopItemStock(item) > 0; })) { accept({}); return; }
-    bonusPicker = { selection: {}, label: label, accept: accept };
+    bonusPicker = { selection: {}, label, map, accept };
   }
   function prepareRunBonuses(run: any, selection?: RunBonuses) {
     if (!selection) return;
@@ -1087,9 +1090,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var climbed = Math.max(0, mtr - (world.startHeightM || 0));
     var plan = (typeof PROFILE !== "undefined" && PROFILE && PROFILE.computeAward)
       ? PROFILE.computeAward(climbed, runC, bonC)
-      : { awarded: (climbed >= 100 ? Math.floor(Math.max(0, Math.min(20000, climbed)) / 25) : 0) + Math.max(0, runC) + Math.max(0, bonC), limited: climbed < 100 ? "HEIGHT_MIN" : "" };
-    world.earnH = climbed >= 100 ? Math.floor(Math.max(0, Math.min(20000, climbed)) / 25) : 0;
-    var roomLeft = Math.max(0, plan.awarded - world.earnH);
+      : { awarded: Math.max(0, runC) + Math.max(0, bonC), limited: "" };
+    var roomLeft = Math.max(0, plan.awarded);
     world.earnB = Math.min(Math.max(0, bonC), roomLeft);
     world.earnC = Math.max(0, roomLeft - world.earnB);
     world.earned = plan.awarded;
@@ -1438,7 +1440,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (id === "resume") { startResumeCountdown(); return; }
     if (id === "font") { phase = "font"; return; }
     if (id === "rematch") {
-      chooseRunBonuses(t('results.again'), function (bonuses) {
+      chooseRunBonuses(t('results.restart'), function (bonuses) {
         if (mode === "squad") {
           room.round = (room.round || 0) + 1;
           startSquad((Date.now() + room.round * 40503) >>> 0, bonuses);
@@ -2147,6 +2149,21 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     const seconds = day - moscowSeconds % day;
     return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
       .map(value => String(value).padStart(2, "0")).join(":");
+  }
+
+  function resultDailyTasks(run: any) {
+    const cached = dailyOwner === profileOwner() && Date.now() < dailyExpires ? dailyRows : [];
+    return run.dailyProgress ?? run.dailyTasks ?? cached.filter(task => task.progress < task.target);
+  }
+
+  function refreshResultTasks() {
+    const run = world, owner = profileOwner();
+    if (!run || run.dailyProgress || !PROFILE.live) return;
+    // The finish receipt carries progress. The daily endpoint also covers rejected or queued finishes.
+    PROFILE.dailyTasks().then(result => {
+      if (world !== run || owner !== profileOwner() || !result?.ok || !Array.isArray(result.data?.tasks)) return;
+      run.dailyTasks = result.data.tasks.filter(task => task.progress < task.target);
+    }).catch(() => {});
   }
 
   function dailyTitle(task: any) {
@@ -4912,7 +4929,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     return null;
   }
   function limitLabel(code: string) {
-    if (code === "HEIGHT_MIN") return t('reward.height_min');
     if (code === "HEIGHT_CAP") return t('reward.height_cap');
     if (code === "COINS_CAP") return t('reward.coins_cap');
     if (code === "BONUS_CAP") return t('reward.bonus_cap');
@@ -5002,7 +5018,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     /* Place-card heroes: keep scale 1, pin feet resPad above the card bottom so the sprite sits fully inside with padding. */
     var resPad = 3;
     var resRow = Math.max(33, Math.ceil(resVis + resPad * 2)), resStep = resRow + 3;
-    const dailyProgress: any[] = world.dailyProgress || [];
+    const dailyProgress: any[] = resultDailyTasks(world);
     const progressRows = dailyProgress.map(task => typeLines(dailyTitle(task), "S", 140));
     const dailyHeight = dailyProgress.length ? 15 + progressRows.reduce((total, lines) => total + lines.length * 8 + 11, 0) : 0;
     var full = list.length * (squad ? Math.max(28, resStep) : resStep) + (whyCount ? 18 + whyExtra : 0) + (hasGoal ? (met ? 26 : 32) : 0) + (note ? 72 : 60) + (evN ? (13 + evN * 11 + 6) : 0) + 16 + (nh ? 26 : 0);
@@ -5077,7 +5093,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (y + ah + 4 <= limitY) {
       box(ctx, x, y, 152, ah, C.navy, C.gold);
       pushRes("award", x, y, 152, ah);
-      drawText(ctx, t('results.height', { n: mtr }), x + 6, y + 3, TYPECOL.primary, TYPE.M, "left"); coinsLabel(x + 146, y + 3, world.earnH || 0, "right");
+      drawText(ctx, t('results.height', { n: mtr }), x + 6, y + 3, TYPECOL.primary, TYPE.M, "left");
       drawText(ctx, t('results.collected'), x + 6, y + (compact ? 12 : 15), TYPECOL.primary, TYPE.M, "left"); coinsLabel(x + 146, y + (compact ? 12 : 15), world.earnC || 0, "right");
       drawText(ctx, t('results.treasures'), x + 6, y + (compact ? 21 : 27), TYPECOL.primary, TYPE.M, "left"); coinsLabel(x + 146, y + (compact ? 21 : 27), world.earnB || 0, "right");
       var dur = 700, nowA = (typeof performance !== "undefined" ? performance.now() : Date.now());
@@ -5158,7 +5174,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
           drawTiny(ctx, line, x + 6, y, TYPECOL.primary, "left");
           y += 8;
         }
-        drawTiny(ctx, "+" + task.gained, x + 6, y, TYPECOL.mint, "left");
+        if (task.gained > 0) drawTiny(ctx, "+" + task.gained, x + 6, y, TYPECOL.mint, "left");
         drawTiny(ctx, task.progress + " / " + task.target, x + 146, y, TYPECOL.primary, "right");
         y += 11;
       });
@@ -5169,15 +5185,13 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       drawText(ctx, points == null ? t('league.points_pending') : t('league.points', { n: points > 0 ? "+" + points : points }),
         LW / 2, btnY - 14, points < 0 ? TYPECOL.danger : TYPECOL.accent, TYPE.M, "center");
     }
-    var lab = world.netRanked ? t('menu.leagues') : squad ? t('results.rematch') : t('results.again');
-    btn("rematch", x, btnY, 72, 28, C.mint, lab, TYPECOL.ink);
-    btn("results:share", x + 80, btnY, 72, 28, C.navy, t('results.share'));
-    btn("menu", x, btnY + 32, 72, 22, C.navy, t('common.menu'));
-    btn("shop", x + 80, btnY + 32, 72, 22, C.navy, t('shop.title'));
-    pushRes("rematch", x, btnY, 72, 28);
-    pushRes("results:share", x + 80, btnY, 72, 28);
-    pushRes("menu", x, btnY + 32, 72, 22);
-    pushRes("shop", x + 80, btnY + 32, 72, 22);
+    var lab = world.netRanked ? t('menu.leagues') : t('results.restart');
+    btn("rematch", x, btnY, 152, 28, C.mint, lab, TYPECOL.ink);
+    btn("results:share", x, btnY + 32, 72, 22, C.navy, t('results.share'));
+    btn("menu", x + 80, btnY + 32, 72, 22, C.navy, t('common.menu'));
+    pushRes("rematch", x, btnY, 152, 28);
+    pushRes("results:share", x, btnY + 32, 72, 22);
+    pushRes("menu", x + 80, btnY + 32, 72, 22);
   }
   function drawFontSheet() {
     hits = [];
@@ -5326,7 +5340,43 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     if (netFixedLW() !== netLW || (fieldLocked && phase === "play" && !isWide) !== lastFill) resize();
     if (audioUnlocked) hopMusic(musicCue(phase, (phase === "play" && world && world.map) || save.bg || "city"));
+    if (fpsCounter && !fpsCounter.hidden && !driving && !document.hidden) {
+      if (!fpsSince || frameMs > 1500) { fpsSince = now; fpsFrames = 0; }
+      else fpsFrames++;
+      if (now - fpsSince >= 600) {
+        const label = Math.round(fpsFrames * 1000 / (now - fpsSince)) + " FPS";
+        if (fpsCounter.textContent !== label) fpsCounter.textContent = label;
+        fpsSince = now;
+        fpsFrames = 0;
+      }
+    }
     if (running && !driving) raf = requestAnimationFrame(frame);
+  }
+
+  function clearLocalProgress() {
+    if (world) {
+      world.paid = true;
+      world.dailyProgress = [];
+    }
+    save.coins = 0;
+    save.best = 0;
+    save.mapBest = {};
+    save.owned = {};
+    save.char = shopHero = 0;
+    save.bg = MAPS[0].id;
+    save.color = "base";
+    save.hat = "none";
+    for (const item of SHOP_ITEMS) save[item.stock] = 0;
+    dailyRequest++;
+    dailyRows = [];
+    dailyOwner = "";
+    dailyExpires = 0;
+    dailyBusy = false;
+    dailyClaiming = null;
+    dailyClaimError = null;
+    storageSet("hoppak.menu.lastMap", save.bg);
+    window.dispatchEvent(new Event("hoppak-progress-reset"));
+    if (phase === "daily") refreshDaily();
   }
 
   /* net: what the online module may use from the shell */
@@ -5380,6 +5430,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     },
     apply: function (prof: any, wRef?: any, awarded?: number, effectiveCoins?: number, limited?: string) {
       if (!prof) return;
+      if (prof.progressResetAt && prof.progressResetAt !== save.progressResetAt) {
+        clearLocalProgress();
+        save.progressResetAt = prof.progressResetAt;
+      }
       if (typeof effectiveCoins === "number" && effectiveCoins >= 0) save.coins = effectiveCoins;
       else if (typeof prof.coins === "number" && prof.coins >= 0) save.coins = prof.coins;
       var serverEpoch = Math.max(0, Math.floor(Number(prof.campaignEpoch) || 0));
@@ -5438,7 +5492,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     PROFILE.init(profileApi).then(profileReady, profileReady);
   } else { NET.tryResume(netApi); offerTutorial(); }
   function onVis() {
-    acc = 0; uiAcc = 0; lastT = -1;
+    acc = 0; uiAcc = 0; lastT = -1; fpsSince = 0;
     lastAbilityTap = null;
     audioForeground();
     if (document.hidden && phase === "play" && !world.netRanked) paused = true;
@@ -5576,7 +5630,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var onKU = function (e: any) { onKey(e, false); };
   var noScroll = function (e: Event) {
     if (activeDialog?.contains(e.target as Node)) return;
-    if (e.target instanceof Element && e.target.closest("#start-screen, #campaign-screen, #hero-picker")) return;
+    if (e.target instanceof Element && e.target.closest(".menu-backdrop, dialog[open]")) return;
     e.preventDefault();
   };
   function onListWheel(e: any) {
@@ -5712,8 +5766,15 @@ function startHoppak(canvas: HTMLCanvasElement): any {
           if (save.bg !== id) { save.bg = id; writeSave(save); }
           mode = "solo";
           startRun(undefined, id, bonuses);
-        }));
+        }), id);
         return "started";
+      },
+      bonuses: function () {
+        const picker = bonusPicker;
+        if (!picker) return null;
+        return { label: picker.label, map: picker.map, items: SHOP_ITEMS.map(item => ({
+          id: item.id, title: t(item.text + ".title"), stock: shopItemStock(item), selected: !!picker.selection[item.id],
+        })) };
       },
       preparingRun: function () { return cancelRunPreparation !== null; },
       cancelRunPreparation: function () { cancelRunPreparation?.(); },
@@ -5727,7 +5788,25 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       settings: function () {
         return { volumes: { music: audioOn ? musicVol : 0, effects: audioOn ? sfxVol : 0 },
           vibration: vibOn, gesture: save.abilityGesture, tilt: save.tiltSteering === true,
-          language: gameLanguage(), languages: languageOptions };
+          language: gameLanguage(), languages: languageOptions, showFps: save.showFps === true };
+      },
+      setFps: function (enabled: boolean) {
+        if (phase !== "menu" || !showSet) return;
+        save.showFps = enabled === true;
+        fpsSince = fpsFrames = 0;
+        if (fpsCounter) {
+          fpsCounter.hidden = !save.showFps;
+          fpsCounter.textContent = "— FPS";
+        }
+        writeSave(save);
+      },
+      resetProgressTarget: function () { return usesProfileWallet() ? PROFILE.resetProgressTarget() : null; },
+      resetProgress: async function (target: { owner: string; epoch: number } | null) {
+        if (phase !== "menu" || !showSet || !initialProfileReady) return false;
+        if (usesProfileWallet()) return PROFILE.resetProgress(target);
+        clearLocalProgress();
+        writeSave(save);
+        return true;
       },
       setVolume: function (channel: "music" | "effects", level: number) {
         if (phase !== "menu" || !showSet || !Number.isFinite(level)) return;
@@ -5834,17 +5913,19 @@ function startHoppak(canvas: HTMLCanvasElement): any {
           return { id, title: encyItemName(entry), open: entry.open, notes: [note] };
         });
       },
+      refreshResultTasks,
       result: function () {
         if (phase !== "results" || !world || world.training || world.netRanked) return null;
         const player = world.players[0];
         return { map: mapInfo(world.map).name, meters: metersOf(player), record: mapBest(mapIdx(world.map)),
           newBest: !!world.newBest, earned: world.earned || 0, balance: save.coins,
-          repeat: t(world.mode === "squad" ? "results.rematch" : "results.again"),
           limit: limitLabel(world.limited), squad: world.mode === "squad",
           standings: world.players.slice().sort((a: any, b: any) => a.place - b.place).map((entry: any) => ({
             place: entry.place, name: entry.name, own: entry === player, hero: CHARS[entry.kind].id, meters: metersOf(entry),
           })),
-          daily: (world.dailyProgress || []).map((task: any) => ({ title: dailyTitle(task), gained: task.gained })),
+          daily: resultDailyTasks(world).map((task: any) => ({
+            title: dailyTitle(task), objective: task.objective, progress: task.progress, target: task.target, gained: task.gained || 0,
+          })),
         };
       },
       drawHero: drawMenuHero,

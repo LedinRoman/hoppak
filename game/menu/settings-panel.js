@@ -11,6 +11,8 @@ export function createSettingsPanel(game, shell) {
     channel: range.dataset.audioChannel,
   }));
   const vibration = screen.querySelector("#settings-vibration");
+  const fps = screen.querySelector("#settings-fps");
+  bindProgressReset(shell, ui);
   const language = screen.querySelector("#settings-language");
   const gestures = screen.querySelectorAll("[data-gesture]");
   bindTiltControl(shell, ui, screen.querySelector("#settings-tilt"), screen.querySelector("#settings-tilt-status"));
@@ -28,6 +30,7 @@ export function createSettingsPanel(game, shell) {
       range.style.setProperty("--volume-fill", output.value);
     }
     vibration.checked = state.vibration;
+    fps.checked = state.showFps;
     language.value = state.language;
     for (const button of gestures) {
       button.setAttribute("aria-pressed", String(button.dataset.gesture === state.gesture));
@@ -44,6 +47,7 @@ export function createSettingsPanel(game, shell) {
       if (channel === "effects") game.sfxPlay("tick");
     });
   }
+  fps.addEventListener("change", () => { shell.setFps(fps.checked); render(); });
   vibration.addEventListener("change", () => { game.tap("vib"); render(); });
   language.addEventListener("change", () => { shell.setLanguage(language.value); render(); });
   for (const button of gestures) {
@@ -60,6 +64,40 @@ export function createSettingsPanel(game, shell) {
       render();
     },
   };
+}
+
+function bindProgressReset(shell, ui) {
+  const button = document.getElementById("settings-reset");
+  const dialog = document.getElementById("settings-reset-dialog");
+  const cancel = document.getElementById("settings-reset-cancel");
+  const confirm = document.getElementById("settings-reset-confirm");
+  const error = document.getElementById("settings-reset-error");
+  const status = document.getElementById("settings-reset-status");
+  let target = null;
+
+  button.addEventListener("click", () => {
+    target = shell.resetProgressTarget();
+    error.textContent = status.textContent = "";
+    dialog.showModal();
+  });
+  cancel.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("cancel", event => { if (confirm.disabled) event.preventDefault(); });
+  confirm.addEventListener("click", async () => {
+    confirm.disabled = cancel.disabled = true;
+    error.textContent = "";
+    try {
+      if (await shell.resetProgress(target)) {
+        dialog.close();
+        status.textContent = ui.text("settings.reset_done");
+      } else {
+        error.textContent = ui.text("settings.reset_error");
+      }
+    } catch {
+      error.textContent = ui.text("settings.reset_error");
+    } finally {
+      confirm.disabled = cancel.disabled = false;
+    }
+  });
 }
 
 function bindTiltControl(shell, ui, control, status) {

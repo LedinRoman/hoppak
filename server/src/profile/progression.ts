@@ -75,6 +75,9 @@ export async function mergedXpTotal(em: EntityManager, playerId: string): Promis
   const [row] = await em.query(`${ACCOUNTS}
     SELECT COALESCE(SUM(xp), 0)::int AS xp FROM (
       SELECT MAX(xp) AS xp FROM player_xp_award award JOIN accounts ON accounts.id = award.player_id
+      LEFT JOIN player_stats stats ON stats.player_id = accounts.id
+      WHERE award.awarded_at >= COALESCE(GREATEST(stats.progress_reset_at,
+        (SELECT progress_reset_at FROM player_stats WHERE player_id = $1)), '-infinity')
       GROUP BY award.source, award.source_key
     ) awards`, [playerId]);
   return row.xp;

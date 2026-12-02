@@ -151,7 +151,7 @@ async function offlineGuestRunStaysQueued() {
   const tab = makeClient(makeStorage(), () => { throw new Error('no network'); });
   await tab.init();
   const runId = tab.p.beginRun('city', 0);
-  const world = { limited: 'HEIGHT_MIN' };
+  const world = { limited: 'HEIGHT_CAP' };
   await tab.p.finishRun(99, 1, 0, world, { runId, map: 'city' });
   assert.equal(world.limited, 'OFFLINE');
   assert.equal(tab.p.getState().queueLen, 1);

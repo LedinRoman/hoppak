@@ -23,11 +23,6 @@ export const RUN_COINS_MAX = 15801;
  */
 export const RUN_BONUS_MAX = 2500;
 
-/** Height-to-coin conversion: floor(height / 25), and only when height >= HEIGHT_AWARD_MIN. */
-export const COINS_PER_HEIGHT = 25;
-
-/** Metres required before the height part of the award is paid. */
-export const HEIGHT_AWARD_MIN = 100;
 export const SECOND_LIFE_KEY = 'item:second-life';
 export const SECOND_LIFE_PRICE = 300;
 export const START_BOOST_KEY = 'item:start-boost';
@@ -163,16 +158,13 @@ export function awardForRun(
   const rawH = Math.floor(Number(height) || 0);
   const rawC = Math.floor(Number(runCoins) || 0);
   const rawB = Math.floor(Number(bonusCoins) || 0);
-  const h = clamp(rawH, 0, RUN_HEIGHT_MAX);
   const c = clamp(rawC, 0, RUN_COINS_MAX);
   const b = clamp(rawB, 0, RUN_BONUS_MAX);
-  const heightPay = h >= HEIGHT_AWARD_MIN ? Math.floor(h / COINS_PER_HEIGHT) : 0;
   let limited: string | undefined;
   if (rawH > RUN_HEIGHT_MAX) limited = 'HEIGHT_CAP';
   else if (rawC > RUN_COINS_MAX) limited = 'COINS_CAP';
   else if (rawB > RUN_BONUS_MAX) limited = 'BONUS_CAP';
-  else if (h < HEIGHT_AWARD_MIN) limited = 'HEIGHT_MIN';
-  return { awarded: heightPay + c + b, limited };
+  return { awarded: c + b, limited };
 }
 
 export function clamp(n: number, lo: number, hi: number): number {

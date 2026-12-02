@@ -4,9 +4,19 @@ export function angleText(value, locale) {
 }
 
 export function panelUI(shell) {
+  function number(value) { return Number(value || 0).toLocaleString(shell.language()); }
   return {
     text(key, values) { return angleText(shell.text(key, values), shell.language()); },
-    number(value) { return Number(value || 0).toLocaleString(shell.language()); },
+    sentence(value) {
+      const locale = shell.language();
+      return value === value.toLocaleUpperCase(locale) ? angleText(value, locale) : value;
+    },
+    number,
+    taskProgress(task) {
+      const n = number(task.progress);
+      const goal = number(task.target);
+      return task.objective === "height" ? shell.text("unit.meter_progress", { n, goal }) : n + " / " + goal;
+    },
     meters(value) {
       return shell.text("unit.meters", { n: Number(value || 0).toLocaleString(shell.language()) }).toLocaleLowerCase(shell.language());
     },

@@ -82,6 +82,9 @@ export class Player {
   get previousTokenAt(): Date | null { return this.auth ? this.auth.previousTokenAt : null; }
   set previousTokenAt(v: Date | null) { if (v != null || this.auth) this.ensureAuth().previousTokenAt = v; }
 
+  get progressResetAt(): Date | null { return this.stats?.progressResetAt ?? null; }
+  set progressResetAt(v: Date | null) { this.ensureStats().progressResetAt = v; }
+
   get xpTotal(): number { return this.stats?.xpTotal ?? 0; }
   set xpTotal(v: number) { this.ensureStats().xpTotal = v; }
 

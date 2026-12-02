@@ -1,5 +1,5 @@
 import { createHeroUnlock } from "./hero-unlock.js";
-import { createShopPanel, createTasksPanel } from "./commerce.js";
+import { createBonusesPanel, createShopPanel, createTasksPanel } from "./commerce.js";
 import { createMatchPanel, createFriendsPanel } from "./network-panels.js";
 import { createProfilePanel, createResultsPanel, createLevelRewardDialog } from "./info-panels.js";
 import { createGuidePanel } from "./guide-panel.js";
@@ -54,6 +54,7 @@ const localizedMenu = document.querySelectorAll("[data-menu-text]");
 const localizedAria = document.querySelectorAll("[data-menu-aria]");
 const panels = shell ? new Map([
   ["items", createShopPanel(game, shell)],
+  ["bonuses", createBonusesPanel(game, shell)],
   ["daily", createTasksPanel(game, shell)],
   ["friends", createFriendsPanel(game, shell)],
   ["profile", createProfilePanel(game, shell)],
@@ -67,7 +68,7 @@ let activePanel = null;
 let nextPanelTick = 0;
 const panelBackActions = {
   items: "back", daily: "back", friends: "friend:back", profile: "prof:close",
-  ency: "back", settings: "set", net: "net:back", results: "menu",
+  ency: "back", settings: "set", net: "net:back", results: "menu", bonuses: "bonus:cancel",
 };
 const upcomingHeroes = [
   ["hood", "menu.coming_hood"],
@@ -95,10 +96,11 @@ const screens = {
   "results-home": "menu",
   "results-repeat": "rematch",
   "results-share": "results:share",
-  "results-shop": "shop",
+  "bonuses-confirm": "bonus:confirm",
 };
 
 const knownMaps = new Set();
+const campaignArt = new Map();
 const lastMapKey = "hoppak.menu.lastMap";
 let lastPlayedMap = "city";
 let view = "";
@@ -141,6 +143,8 @@ function rememberLastPlayedMap(id) {
     // Keep the new background for the current session.
   }
 }
+
+window.addEventListener("hoppak-progress-reset", () => rememberLastPlayedMap("city"));
 
 function campaignKey() {
   const { owned, mapBest, coins } = game.getSave();
@@ -194,9 +198,7 @@ function renderCampaign(preservePosition = false) {
       button.disabled = !ready;
       button.setAttribute("aria-label", shell.text(completed ? "menu.map_best" : "menu.map_progress", { name, n: best, goal }));
 
-      const image = row.querySelector(".campaign-map-art");
-      image.src = "menu/art/map-previews/panoramas/" + map.id + ".webp";
-      image.hidden = false;
+      row.querySelector(".campaign-map-art").replaceWith(campaignImage(map.id, "high"));
       if (completed) {
         const record = row.querySelector(".campaign-record");
         record.textContent = " · " + metric;
@@ -228,6 +230,20 @@ function renderCampaign(preservePosition = false) {
     campaignList.querySelector('[data-map="' + focusedMap + '"]:enabled')?.focus({ preventScroll: true });
   }
   return (current?.disabled ? null : current) || campaignList.querySelector("button:enabled");
+}
+
+function campaignImage(id, priority) {
+  let image = campaignArt.get(id);
+  if (!image) {
+    image = new Image();
+    image.className = "campaign-map-art";
+    image.alt = "";
+    image.decoding = "async";
+    image.fetchPriority = priority;
+    image.src = "menu/art/map-previews/panoramas/" + id + ".webp";
+    campaignArt.set(id, image);
+  } else if (priority === "high") image.fetchPriority = "high";
+  return image;
 }
 
 function heroText(value) {
@@ -680,6 +696,7 @@ function act(event) {
 if (shell && heroContext && pickerContext) {
   for (const map of shell.maps()) knownMaps.add(map.id);
   lastPlayedMap = readLastPlayedMap();
+  for (const id of knownMaps) campaignImage(id, id === "city" || id === lastPlayedMap ? "high" : "low");
   document.documentElement.dataset.menuMap = lastPlayedMap;
   shell.setBackHandler(goBack);
   window.__tgReady?.then(() => {

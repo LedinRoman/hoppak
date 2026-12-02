@@ -184,7 +184,6 @@
 .shop-screen :is(.shop-price[data-unaffordable], .shop-pay:disabled) .shop-coin {
   filter: grayscale(1) brightness(.8);
 }
-.shop-price[data-unaffordable]:focus-visible { outline-color: #e4ddec; }
 
 @media (max-width: 350px) {
   .shop-product { column-gap: 8px; padding-inline: 8px; }
@@ -510,29 +509,38 @@
 }
 .friends-add-mark { color: #ffe0a5; font-size: 20px; }
 
-.friends-code-card {
+.friends-code {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) max-content;
+  grid-template-columns: minmax(0, 1fr) max-content;
   align-items: center;
   gap: 8px;
-  padding: 8px 10px;
-  background: #231b33ef;
-  border: 1px solid #6b567a;
-  box-shadow: inset 0 1px #ae8dbb42, 0 3px #130d21;
 }
+#friends-add-dialog, #friends-referral-dialog { border: 0; }
+#friends-referral-dialog p { margin-block: 0 8px; line-height: 1.3; }
+#friends-referral-dialog .referral-copy-buffer {
+  position: fixed;
+  inset: auto;
+  inline-size: 1px;
+  block-size: 1px;
+  opacity: 0;
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+#friends-code-input { border-width: 0 0 1px; }
+#friends-code-input:focus-visible { outline: none; border-color: #ffe0a2; }
 .friends-code-label {
   display: block;
   margin-block-end: 3px;
   color: #cbbbb0;
   font-size: 14px;
 }
-.friends-code-card code {
+.friends-code code {
   color: #ffe0a6;
   font: 400 clamp(14px, 4.6vw, 18px)/1 "Schueler SuperHyperXP Plus", system-ui, sans-serif;
   letter-spacing: .012em;
   user-select: all;
 }
-.friends-code-card .friends-copy {
+.friends-code .friends-copy {
   --edge: 4px 4px 5px 4px;
   grid-column: auto;
   block-size: 44px;
@@ -697,8 +705,6 @@
 .friends-dialog-actions .menu-button { grid-column: auto; block-size: 46px; }
 
 @media (max-width: 350px) {
-  .friends-code-card { grid-template-columns: 24px minmax(0, 1fr) max-content; gap: 6px; padding-inline: 7px; }
-  .friends-code-card > img { inline-size: 24px; block-size: auto; }
   .friend-card { grid-template-columns: 39px minmax(0, 1fr) max-content; column-gap: 7px; }
   .friend-avatar { inline-size: 39px; block-size: 39px; }
 }
@@ -883,7 +889,34 @@
 }
 .settings-gestures .menu-button[aria-pressed="false"]::after { opacity: 0; }
 .settings-gestures .menu-button[aria-pressed="true"] { color: #ffe0a4; }
+.settings-fps { margin-block-end: 10px; }
 .settings-language { margin-block-end: 13px; }
+#settings-reset { grid-column: 1 / -1; color: #ffc4a4; }
+#settings-reset-dialog {
+  inset: 0;
+  margin: auto;
+  border-width: 1px;
+}
+#settings-reset-dialog p { margin-block: 0 8px; line-height: 1.3; }
+#settings-reset-dialog .menu-button { --edge: 4px 4px 5px 4px; }
+#settings-reset-confirm {
+  color: #ffc4a4;
+  font-size: clamp(13px, 3.8vw, 16px);
+}
+#settings-reset-confirm span { white-space: normal; }
+.settings-reset-status { margin-block: 8px 0; color: #adedd0; font-size: 15px; }
+.settings-reset-status:empty, #settings-reset-error:empty { display: none; }
+#fps-counter {
+  position: fixed;
+  z-index: 20;
+  top: calc(max(var(--menu-safe-top, 0px), env(safe-area-inset-top)) + 6px);
+  right: max(8px, env(safe-area-inset-right));
+  padding: 3px 6px;
+  background: #19112bcc;
+  color: #f7e6d3;
+  font: 400 14px/1 "Schueler SuperHyperXP Plus", system-ui, sans-serif;
+  pointer-events: none;
+}
 .settings-language select {
   max-inline-size: 62%;
   min-block-size: 39px;
@@ -1134,6 +1167,49 @@ summary.guide-entry-row:active,
   font-size: clamp(16px, 4.4vw, 19px);
 }
 
+/* Run bonuses */
+.bonuses-screen[hidden] { display: none; }
+.bonus-options {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bonus-options .bonus-option {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) 22px;
+  justify-items: start;
+  gap: 10px;
+  inline-size: 100%;
+  min-block-size: 78px;
+  block-size: auto;
+  padding: 8px 12px;
+}
+.bonus-option[aria-pressed="true"] { --lightness: 1.1; color: #ffe0a4; }
+.bonus-options .bonus-art { width: 52px; height: 52px; filter: drop-shadow(0 0 4px #f4c18b40); }
+.bonus-option:disabled .bonus-art { opacity: .63; }
+.bonus-option .bonus-copy { display: grid; min-inline-size: 0; gap: 4px; }
+.bonus-option .bonus-name { white-space: normal; }
+.bonus-option .bonus-stock { color: #cabbdb; font-size: 14px; }
+.bonus-option .bonus-check {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid #7d6a8e;
+  background: #1c142b;
+  color: #ffe0a4;
+}
+.bonus-option[aria-pressed="true"] .bonus-check { border-color: #d7ae70; }
+.bonuses-footer {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.bonuses-footer .menu-button { inline-size: 100%; grid-column: auto; }
+.bonuses-footer .menu-button span { white-space: normal; text-align: center; }
+
 /* Results */
 .results-screen[hidden],
 .results-screen [hidden] { display: none; }
@@ -1218,7 +1294,15 @@ summary.guide-entry-row:active,
 .results-player[data-own] { color: #b0e8cd; }
 .results-player .results-place { flex: 0 0 18px; text-align: center; }
 .results-distance { margin-inline-start: auto; white-space: nowrap; }
-.results-gain { color: #a9e3c9; }
+.results-gain { color: #a9e3c9; font-size: .83em; }
+.results-task-progress {
+  display: grid;
+  justify-items: end;
+  flex: none;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 
 .results-footer {
   display: grid;
@@ -1233,6 +1317,7 @@ summary.guide-entry-row:active,
   padding: 0 7px;
   font-size: clamp(16px, 4.7vw, 19px);
 }
+.results-footer [data-screen="results-repeat"] { grid-column: 1 / -1; }
 .match-room-actions, .profile-actions {
   display: grid;
   gap: 7px;

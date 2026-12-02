@@ -155,7 +155,7 @@ function warmStageAssets(map: string) {
       MUSIC_TRACKS.hush[soundFormat],
       ...MAPS.filter(entry => entry.id !== initialMap).flatMap(entry =>
         Array.from({ length: playBackdropLastLevel + 1 }, (_value, level) => playBackdropUrl(entry.id, level))),
-      ...art,
+      ...art.filter(url => !url.startsWith("menu/art/map-previews/")),
     ];
     await Promise.all([0, 1].map(async () => {
       while (queue.length) {

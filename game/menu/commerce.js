@@ -1,10 +1,11 @@
-import { angleText, panelUI } from "./panel-ui.js";
+import { panelUI, textNode } from "./panel-ui.js";
 
 export function createShopPanel(game, shell) {
   const screen = document.getElementById("shop-screen");
   const find = id => screen.querySelector("#" + id);
   const ui = panelUI(shell);
   const list = find("shop-products");
+  const scroll = screen.querySelector(".shop-scroll");
   const dialog = find("shop-purchase");
   const less = find("shop-quantity-less");
   const more = find("shop-quantity-more");
@@ -22,11 +23,9 @@ export function createShopPanel(game, shell) {
 
   function state() {
     const { coins, products } = shell.shop();
-    const locale = shell.language();
-    const sentenceCase = value => value === value.toLocaleUpperCase(locale) ? angleText(value, locale) : value;
     for (const product of products) {
-      product.title = sentenceCase(product.title);
-      product.description = sentenceCase(product.description);
+      product.title = ui.sentence(product.title);
+      product.description = ui.sentence(product.description);
     }
     products.push({ id: "league-ticket", title: shell.text("shop.league_ticket"),
       description: shell.text("shop.league_ticket_description"), price: offer?.coins || 200, unavailable: !offer });
@@ -63,7 +62,9 @@ export function createShopPanel(game, shell) {
       rows.push(row);
     }
     const focused = document.activeElement?.dataset.shopItem;
+    const position = scroll.scrollTop;
     list.replaceChildren(...rows);
+    scroll.scrollTop = position;
     if (focused) list.querySelector('[data-shop-item="' + focused + '"]:enabled')?.focus({ preventScroll: true });
   }
 
@@ -145,7 +146,7 @@ export function createShopPanel(game, shell) {
   });
   return { screen, open() {
     status.textContent = "";
-    screen.querySelector(".shop-scroll").scrollTop = 0;
+    scroll.scrollTop = 0;
     offer = null;
     render();
     refreshOffer();
@@ -193,9 +194,7 @@ export function createTasksPanel(game, shell) {
       icon.width = art ? 32 : 28;
       icon.toggleAttribute("data-placeholder", !art);
       row.querySelector(".task-reward span").textContent = "+" + ui.number(task.reward_coins);
-      row.querySelector(".task-counter").textContent = task.objective === "height"
-        ? shell.text("unit.meter_progress", { n: ui.number(task.progress), goal: ui.number(task.target) })
-        : ui.number(task.progress) + " / " + ui.number(task.target);
+      row.querySelector(".task-counter").textContent = ui.taskProgress(task);
       const progress = row.querySelector("progress");
       progress.value = task.progress;
       progress.max = task.target;
@@ -225,4 +224,55 @@ export function createTasksPanel(game, shell) {
     screen.querySelector(".tasks-scroll").scrollTop = 0;
     render();
   }, tick: render };
+}
+
+export function createBonusesPanel(game, shell) {
+  const screen = document.getElementById("bonuses-screen");
+  const scroll = screen.querySelector(".bonuses-scroll");
+  const list = screen.querySelector("#bonus-options");
+  const confirm = screen.querySelector("#bonuses-confirm-label");
+  const ui = panelUI(shell);
+  let signature = "";
+
+  function render() {
+    const state = shell.bonuses();
+    if (!state) return;
+    const next = JSON.stringify([shell.language(), state]);
+    if (signature === next) return;
+    signature = next;
+    screen.dataset.menuMap = state.map;
+    confirm.textContent = ui.sentence(state.label);
+    const focused = document.activeElement?.dataset.bonus;
+    const position = scroll.scrollTop;
+    list.replaceChildren(...state.items.map(item => {
+      const row = document.createElement("li");
+      const button = textNode("button", "", "menu-button menu-button--wide bonus-option");
+      button.type = "button";
+      button.dataset.bonus = item.id;
+      button.disabled = !item.stock;
+      button.setAttribute("aria-pressed", String(item.selected));
+      const image = new Image(52, 52);
+      image.className = "bonus-art";
+      image.alt = "";
+      image.src = "menu/art/shop/" + item.id + ".png";
+      const copy = textNode("span", "", "bonus-copy");
+      copy.append(textNode("span", ui.sentence(item.title), "bonus-name"),
+        textNode("span", ui.text("shop.stock", { n: ui.number(item.stock) }), "bonus-stock"));
+      const check = textNode("span", item.selected ? "✓" : "", "bonus-check");
+      check.setAttribute("aria-hidden", "true");
+      button.append(image, copy, check);
+      row.append(button);
+      return row;
+    }));
+    scroll.scrollTop = position;
+    if (focused) list.querySelector('[data-bonus="' + focused + '"]:enabled')?.focus({ preventScroll: true });
+  }
+  list.addEventListener("click", event => {
+    const button = event.target.closest("[data-bonus]:enabled");
+    if (!button) return;
+    game.audioUnlock();
+    game.tap("bonus:toggle:" + button.dataset.bonus);
+    render();
+  });
+  return { screen, open() { signature = ""; scroll.scrollTop = 0; render(); }, tick: render };
 }

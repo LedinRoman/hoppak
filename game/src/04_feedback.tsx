@@ -63,47 +63,62 @@ function createFeedbackDialog() {
 function createReferralDialog(referral: { url: string; coins: number; enabled: boolean }) {
   const label = t("social.referral");
   const dialog = createGameDialog(label);
+  if (STAGING_UI_FONT) {
+    dialog.removeAttribute("style");
+    dialog.id = "friends-referral-dialog";
+    dialog.className = "friends-dialog";
+  }
   const title = document.createElement("h2");
   title.textContent = label;
-  title.style.cssText = "font-size:18px; margin:0 0 12px;";
   const note = document.createElement("p");
   note.textContent = t("social.referral_reward", { n: referral.coins });
-  note.style.cssText = "font-size:15px; margin:0 0 12px;";
-  const input = document.createElement("textarea");
-  input.setAttribute("aria-label", label);
-  input.readOnly = true;
-  input.dir = "ltr";
-  input.rows = 6;
-  input.value = referral.url;
-  input.style.cssText = "width:100%; box-sizing:border-box; resize:none; padding:8px; color:inherit; background:#1a1430; border:1px solid #9385a8; font:16px system-ui,sans-serif; overflow-wrap:anywhere;";
+  const status = document.createElement("p");
+  status.setAttribute("role", "status");
+  status.className = "friends-copy-feedback";
   const buttons = document.createElement("div");
-  buttons.style.cssText = "display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; margin-top:10px;";
+  buttons.className = "friends-dialog-actions";
+  if (!STAGING_UI_FONT) buttons.style.cssText = "display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;";
   const close = document.createElement("button");
   close.type = "button";
   close.autofocus = true;
+  close.className = "menu-button menu-button--wide";
   close.textContent = t("common.close");
-  close.style.cssText = "padding:9px 12px; border:1px solid #f6ecd0; background:#1a1430; color:inherit; font:inherit;";
   close.addEventListener("click", () => dialog.close());
   const copy = document.createElement("button");
   copy.type = "button";
+  copy.className = "menu-button menu-button--wide menu-button--play";
   copy.textContent = t(referral.enabled ? "social.copy" : "profile.login_telegram");
-  copy.style.cssText = "padding:9px 12px; border:1px solid #f6ecd0; background:#62e6be; color:#171525; font:inherit;";
-  const selectLink = () => {
-    input.focus();
-    input.select();
-    input.setSelectionRange(0, input.value.length);
-  };
-  copy.addEventListener("click", () => {
+  copy.addEventListener("click", async () => {
     if (!referral.enabled) {
       dialog.close();
       PROFILE.startTelegramWebLogin();
       return;
     }
-    if (navigator.clipboard?.writeText) {
-      navigator.clipboard.writeText(input.value).then(() => { copy.textContent = t("social.copied"); }, selectLink);
-    } else selectLink();
+    try {
+      await navigator.clipboard.writeText(referral.url);
+      status.textContent = t("social.referral_copied");
+    } catch (_error) {
+      if (!dialog.open) return;
+      const input = document.createElement("input");
+      input.readOnly = true;
+      input.tabIndex = -1;
+      input.value = referral.url;
+      input.className = "referral-copy-buffer";
+      if (!STAGING_UI_FONT) input.style.cssText = "position:fixed;opacity:0;pointer-events:none;";
+      dialog.append(input);
+      try {
+        input.select();
+        input.setSelectionRange(0, input.value.length);
+        status.textContent = document.execCommand("copy") ? t("social.referral_copied") : t("common.retry");
+      } catch (_copyError) {
+        status.textContent = t("common.retry");
+      } finally {
+        input.remove();
+        copy.focus({ preventScroll: true });
+      }
+    }
   });
   buttons.append(close, copy);
-  dialog.append(title, note, input, buttons);
+  dialog.append(title, note, status, buttons);
   return dialog;
 }

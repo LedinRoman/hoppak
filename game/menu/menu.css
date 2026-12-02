@@ -48,6 +48,7 @@ html[data-menu-shell] body {
   --menu-backdrop-frame-width: min(100vw, 430px);
   --menu-description-background: linear-gradient(90deg, transparent, #161026ed 14%, #161026ed 86%, transparent);
 }
+[data-menu-map] { --menu-backdrop-ratio: 1.7768; }
 :root,
 [data-menu-map="city"] {
   --menu-backdrop: url("art/menu-backgrounds/city.webp");
@@ -238,8 +239,6 @@ html[data-menu-shell] body {
 .menu-button:enabled:focus-visible {
   --skin: var(--hover-skin);
   --lightness: 1.05;
-  outline: 2px solid #fff0c4;
-  outline-offset: 3px;
   z-index: 1;
 }
 .menu-button:enabled:is(:active, [data-pressed], [data-pointer-held]) { --skin: var(--pressed-skin); --lightness: .71; }

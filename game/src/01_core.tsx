@@ -774,7 +774,7 @@ function ensureMusicGain() {
     compressor.attack.value = 0.02;
     compressor.release.value = 0.25;
     const musicOutput = ctx.createGain();
-    musicOutput.gain.value = 1 / 3;
+    musicOutput.gain.value = 1 / 6;
     musicGain.connect(compressor);
     compressor.connect(musicOutput);
     musicOutput.connect(m);

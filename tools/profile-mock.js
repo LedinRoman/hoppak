@@ -377,13 +377,11 @@ function createServer() {
         const h = clamp(rawH, 0, 20000);
         const c = clamp(rawC, 0, 15801);
         const bc = clamp(rawB, 0, 2500);
-        const heightPay = h >= 100 ? Math.floor(h / 25) : 0;
-        const awarded = Math.min(heightPay + c + bc, Math.max(0, WALLET_COINS_MAX - runner.coins));
+        const awarded = Math.min(c + bc, Math.max(0, WALLET_COINS_MAX - runner.coins));
         let limited;
         if (rawH > 20000) limited = 'HEIGHT_CAP';
         else if (rawC > 15801) limited = 'COINS_CAP';
         else if (rawB > 2500) limited = 'BONUS_CAP';
-        else if (h < 100) limited = 'HEIGHT_MIN';
         runner.coins += awarded;
         if (mode === 'v06') runner.best = Math.max(runner.best || 0, h);
         if (mode === 'v06' && MAP_IDS.indexOf(b.map) >= 0 && h > 0) {

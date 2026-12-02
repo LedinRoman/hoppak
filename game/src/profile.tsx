@@ -25,7 +25,6 @@ var PROFILE: any = (function () {
   var RUN_HEIGHT_MAX = 20000;
   var RUN_COINS_MAX = 15801;
   var RUN_BONUS_MAX = 2500;
-  var HEIGHT_AWARD_MIN = 100;
   var P: any = {
     st: "idle", /* idle | syncing | ready | offline | unavailable | locked */
     profile: null as any,
@@ -93,11 +92,12 @@ var PROFILE: any = (function () {
     var mobs = Array.from(pendingEncy(owner));
     if (!mobs.length) return;
     encyRequest = owner;
-    req("POST", "/api/profile/encyclopedia", { profileId: owner, mobs: mobs }, getToken(), true).then(function (res: any) {
+    var resetAt = progressMarker();
+    req("POST", "/api/profile/encyclopedia", { profileId: owner, mobs: mobs, progressResetAt: resetAt }, getToken(), true).then(function (res: any) {
       encyRequest = null;
       if (!P.live || !P.profile || isLocked()) return;
-      if (P.profile.id !== owner) { flushEncy(); return; }
-      if (!res.ok || !res.data || !res.data.encyclopedia) return;
+      if (P.profile.id !== owner || resetAt !== progressMarker()) { flushEncy(); return; }
+      if (applyProgressConflict(res) || !res.ok || !res.data || !res.data.encyclopedia) return;
       confirmEncy(P.profile, res.data.encyclopedia);
       writeJson(CACHE_KEY, P.profile);
       flushEncy();
@@ -284,6 +284,7 @@ var PROFILE: any = (function () {
   function setPendingBuys(b: any[]) { saveOwnerEntries(BUYS_KEY, profileId(), b); }
 
   var runOwners = new Map<string, string>();
+  var runProgressMarkers = new Map<string, string>();
   function movePendingProgress(from: string, to: string) {
     if (!to || from === to) return;
     for (var key of [QUEUE_KEY, BUYS_KEY]) {
@@ -339,7 +340,10 @@ var PROFILE: any = (function () {
     var q = getRunQueue();
     var tot = 0;
     for (var i = 0; i < q.length; i++) {
-      tot += Math.max(0, Math.floor(Number(q[i] && q[i].estAward) || 0));
+      const entry = q[i];
+      if (!entry) continue;
+      const pickups = computeAward(entry.height, entry.runCoins, entry.bonusCoins).awarded;
+      tot += Math.min(pickups, Math.max(0, Math.floor(Number(entry.estAward) || 0)));
     }
     return tot;
   }
@@ -348,16 +352,13 @@ var PROFILE: any = (function () {
     var rawH = Math.max(0, Math.floor(Number(height) || 0));
     var rawC = Math.max(0, Math.floor(Number(runCoins) || 0));
     var rawB = Math.max(0, Math.floor(Number(bonusCoins) || 0));
-    var h = Math.min(rawH, RUN_HEIGHT_MAX);
     var c = Math.min(rawC, RUN_COINS_MAX);
     var b = Math.min(rawB, RUN_BONUS_MAX);
-    var heightPay = h >= HEIGHT_AWARD_MIN ? Math.floor(h / 25) : 0;
     var limited = "";
     if (rawH > RUN_HEIGHT_MAX) limited = "HEIGHT_CAP";
     else if (rawC > RUN_COINS_MAX) limited = "COINS_CAP";
     else if (rawB > RUN_BONUS_MAX) limited = "BONUS_CAP";
-    else if (h < HEIGHT_AWARD_MIN) limited = "HEIGHT_MIN";
-    var awarded = heightPay + c + b;
+    var awarded = c + b;
     return { want: awarded, awarded: awarded, limited: limited };
   }
 
@@ -705,6 +706,7 @@ var PROFILE: any = (function () {
           save.best = 0;
           save.mapBest = {};
           save.campaignEpoch = 0;
+          delete save.progressResetAt;
           save.owned = {};
         }
       }
@@ -725,6 +727,40 @@ var PROFILE: any = (function () {
       return res.data.profile;
     });
   }
+  function progressMarker(): string {
+    return P.profile?.progressResetAt || "";
+  }
+
+  function applyProgressConflict(res: any): boolean {
+    const profile = res?.data?.profile;
+    if (res?.data?.error !== "PROGRESS_STALE" || !profile || profile.id !== profileId()) return false;
+    applyProfile(profile);
+    return true;
+  }
+
+  function discardObsoleteProgress(owner: string, marker: string) {
+    const runs = getRunQueue(owner);
+    for (const run of runs) {
+      if (run.progressResetAt === marker) continue;
+      delete runRefs[run.runId];
+      delete startDone[run.runId];
+      delete startInflight[run.runId];
+    }
+    setRunQueue(runs.filter(run => run.progressResetAt === marker), owner);
+    saveOwnerEntries(BUYS_KEY, owner, ownerEntries(BUYS_KEY, owner).filter(order => order.progressResetAt === marker));
+    const orders = consumableOrders();
+    for (const key of Object.keys(orders)) {
+      if (key.startsWith(owner + ":") && orders[key]?.progressResetAt !== marker) delete orders[key];
+    }
+    writeJson(ORDERS_KEY, orders);
+    pendingEncy(owner).clear();
+    savePendingEncy(owner);
+    for (const key of startingBonusIntentKeys(owner)) saveStartingBonusIntent(key, "");
+    for (let i = levelNotices.length - 1; i >= 0; i--) {
+      if (levelNotices[i].owner === owner) levelNotices.splice(i, 1);
+    }
+  }
+
   function applyProfile(prof: any, wRef?: any, awarded?: number, limited?: string) {
     if (!prof) return;
     if (isTelegramProf(P.profile) && !isTelegramProf(prof)) {
@@ -739,7 +775,13 @@ var PROFILE: any = (function () {
     }
     if (!prof.auth) prof.auth = isTelegramProf(prof) ? "telegram" : "guest";
     if (!profileId() && !readJson(CACHE_KEY, null)?.id) movePendingProgress("", prof.id);
-    if (P.profile && P.profile.id === prof.id) confirmEncy(prof, P.profile.encyclopedia);
+    const previous = P.profile || readJson(CACHE_KEY, null);
+    const sameOwner = previous?.id === prof.id;
+    const previousMarker = sameOwner ? previous.progressResetAt || "" : "";
+    const marker = prof.progressResetAt || "";
+    if (marker < previousMarker) return;
+    if (marker > previousMarker) discardObsoleteProgress(prof.id, marker);
+    else if (sameOwner) confirmEncy(prof, previous.encyclopedia);
     confirmEncy(prof, prof.encyclopedia);
     P.profile = prof;
     P.live = true;
@@ -961,8 +1003,8 @@ var PROFILE: any = (function () {
     var buys = getPendingBuys();
     if (!buys.length || (!tok && !hasCookieSession())) return Promise.resolve();
     var item = buys[0];
-    return req("POST", "/api/profile/buy", { key: item.key }, tok).then(function (res: any) {
-      if (isLocked() || replaced(res.status, res.data)) return;
+    return req("POST", "/api/profile/buy", { key: item.key, progressResetAt: item.progressResetAt }, tok).then(function (res: any) {
+      if (isLocked() || replaced(res.status, res.data) || applyProgressConflict(res)) return;
       if (res.status === 404 || res.status === 405 || res.status === 501) {
         P.buySupported = false;
         return;
@@ -996,8 +1038,10 @@ var PROFILE: any = (function () {
   var runRefs: any = {};
   var startInflight: any = {};
   var startDone: any = {};
-  function postStart(id: string, map: string, hero: number, tok: string) {
-    return req("POST", "/api/run/start", { runId: id, map: map || "", hero: hero == null ? 0 : hero }, tok).then(function (res: any) {
+  function postStart(id: string, map: string, hero: number, tok: string, resetAt: string) {
+    return req("POST", "/api/run/start", {
+      runId: id, map: map || "", hero: hero == null ? 0 : hero, progressResetAt: resetAt,
+    }, tok).then(function (res: any) {
       if (res && res.ok && res.data && res.data.ok) startDone[id] = 1;
       return res;
     });
@@ -1018,10 +1062,12 @@ var PROFILE: any = (function () {
     return pending.then(function (res: any) {
       if (startDone[head.runId]) { markStarted(head.runId); return "ok"; }
       if (res && (res.status === 404 || res.status === 405 || res.status === 501)) return "skip";
+      if (applyProgressConflict(res)) return "reset";
       if (res && res.status === 401) return "auth";
       if (isLocked()) return "locked";
       if (!tok && !hasCookieSession()) return "later";
-      return postStart(head.runId, head.map || "", head.hero, tok).then(function (again: any) {
+      return postStart(head.runId, head.map || "", head.hero, tok, head.progressResetAt || "").then(function (again: any) {
+        if (applyProgressConflict(again)) return "reset";
         if (startDone[head.runId]) { markStarted(head.runId); return "ok"; }
         if (again && (again.status === 404 || again.status === 405 || again.status === 501)) return "skip";
         if (again && again.status === 401) return "auth";
@@ -1050,7 +1096,8 @@ var PROFILE: any = (function () {
       runId: head.runId,
       height: head.height,
       runCoins: head.runCoins,
-      bonusCoins: head.bonusCoins
+      bonusCoins: head.bonusCoins,
+      progressResetAt: head.progressResetAt,
     };
     if (head.mode) body.mode = head.mode;
     if (head.map) body.map = head.map;
@@ -1065,6 +1112,7 @@ var PROFILE: any = (function () {
 
     var start = isLocked() ? Promise.resolve("locked") : ensureStart(head, tok);
     return start.then(function (started: string) {
+      if (started === "reset") return null;
       if (started === "later" && !isLocked()) {
         markRun(head, "OFFLINE");
         var waitS = P.backoffMs;
@@ -1074,7 +1122,7 @@ var PROFILE: any = (function () {
       }
       return req("POST", "/api/run/finish", body, tok);
     }).then(function (res: any) {
-      if (!res || replaced(res.status, res.data)) return null;
+      if (!res || replaced(res.status, res.data) || applyProgressConflict(res)) return null;
       if (res.status === 401) {
         if (isLocked()) return null;
         dropToken(tok);
@@ -1257,8 +1305,10 @@ var PROFILE: any = (function () {
       ? "room_" + roomInstance + "_" + round.toString(36)
       : makeRunId();
     runOwners.set(id, profileId());
+    const resetAt = progressMarker();
+    runProgressMarkers.set(id, resetAt);
     var tok = getToken();
-    if (hasVerifiedSession()) startInflight[id] = postStart(id, map || "", hero, tok);
+    if (hasVerifiedSession()) startInflight[id] = postStart(id, map || "", hero, tok, resetAt);
     return id;
   };
 
@@ -1324,7 +1374,7 @@ var PROFILE: any = (function () {
       if (res.ok && res.data?.ok && res.data.profile?.id === owner) {
         saveStartingBonusIntent(key, "");
         applyProfile(res.data.profile);
-      } else if ([400, 404, 405].includes(res.status)) {
+      } else if (applyProgressConflict(res) || [400, 404, 405].includes(res.status)) {
         saveStartingBonusIntent(key, "");
       } else {
         scheduleRetry(P.backoffMs);
@@ -1339,10 +1389,11 @@ var PROFILE: any = (function () {
       if (isLocked() || !owner || owner !== profileId() || !hasVerifiedSession()) return false;
       var index = orderIndex(key);
       var orders = consumableOrders();
-      var order = orders[index] || { requestId: makeRunId(), key: key, quantity: quantity };
+      var order = orders[index] || { requestId: makeRunId(), key, quantity, progressResetAt: progressMarker() };
       orders[index] = order;
       writeJson(ORDERS_KEY, orders);
       return postConsumable("/api/profile/buy", order, tok).then(function (res: any) {
+        if (applyProgressConflict(res)) return false;
         var ok = handleStatus(res) && res.data.profile;
         if (ok || res.status === 400 || res.status === 404) {
           var current = consumableOrders();
@@ -1362,7 +1413,7 @@ var PROFILE: any = (function () {
       if (isLocked() || !w.runId || w.startingBonusesAbandoned || w.paid ||
           (runOwners.has(w.runId) && runOwners.get(w.runId) !== owner)) return false;
       if (!owner || !hasVerifiedSession()) return null;
-      var status = await ensureStart({ runId: w.runId, map: w.map, hero: hero }, tok);
+      var status = await ensureStart({ runId: w.runId, map: w.map, hero, progressResetAt: runProgressMarkers.get(w.runId) }, tok);
       if (status === "later") return null;
       if (status !== "ok" || w.startingBonusesAbandoned || w.paid || isLocked() ||
           profileId() !== owner || !hasVerifiedSession()) return false;
@@ -1396,7 +1447,7 @@ var PROFILE: any = (function () {
       var tok = getToken();
       if (isLocked() || !w.runId || !hasVerifiedSession() ||
         (runOwners.has(w.runId) && runOwners.get(w.runId) !== profileId())) return false;
-      return ensureStart({ runId: w.runId, map: w.map, hero: hero }, tok).then(function (status: string) {
+      return ensureStart({ runId: w.runId, map: w.map, hero, progressResetAt: runProgressMarkers.get(w.runId) }, tok).then(function (status: string) {
         if (status !== "ok" || isLocked() || w.paid) return false;
         var body = { runId: w.runId };
         return req("POST", "/api/run/second-life", body, tok).then(function (res: any) {
@@ -1417,10 +1468,14 @@ var PROFILE: any = (function () {
     var pre = meta && typeof meta.awarded === "number" ? Math.max(0, Math.floor(meta.awarded)) : computeAward(h, c, b).awarded;
     var runId = meta?.runId || "";
     var owner = runOwners.get(runId) ?? profileId();
+    const resetAt = runProgressMarkers.get(runId) ?? progressMarker();
     runOwners.delete(runId);
+    runProgressMarkers.delete(runId);
+    if (owner === profileId() && resetAt !== progressMarker()) return Promise.resolve(null);
     var item: any = {
       runId: runId,
       owner: owner,
+      progressResetAt: resetAt,
       hero: meta && meta.hero != null ? meta.hero : 0,
       height: h,
       runCoins: c,
@@ -1451,7 +1506,8 @@ var PROFILE: any = (function () {
     var found = false;
     for (var i = 0; i < buys.length; i++) if (buys[i] && buys[i].key === key) { found = true; break; }
     if (!found) {
-      buys.push({ owner: profileId(), key: key, price: Math.max(0, Math.floor(Number(price) || 0)), at: Date.now() });
+      buys.push({ owner: profileId(), key, price: Math.max(0, Math.floor(Number(price) || 0)), at: Date.now(),
+        progressResetAt: progressMarker() });
       setPendingBuys(buys);
     }
     return enqueue(function () {
@@ -1478,6 +1534,21 @@ var PROFILE: any = (function () {
       return res;
     });
   }
+
+  P.resetProgressTarget = function () {
+    const profile = P.profile;
+    return profile && { owner: profile.id, epoch: profile.campaignEpoch || 0 };
+  };
+
+  P.resetProgress = function (target: { owner: string; epoch: number } | null) {
+    return enqueue(async function () {
+      if (!target || target.owner !== profileId()) return false;
+      const res = await profileFeature("/api/profile/reset-progress", target);
+      if (applyProgressConflict(res) || !res.ok || !res.data?.profile?.progressResetAt) return false;
+      applyProfile(res.data.profile);
+      return true;
+    });
+  };
 
   P.tutorialPending = function () {
     var profile = P.profile;

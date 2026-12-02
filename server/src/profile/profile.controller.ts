@@ -114,6 +114,15 @@ export class ProfileController {
     return this.profiles.claimLevel(player, body?.level);
   }
 
+  @Post('profile/reset-progress')
+  @Header('Cache-Control', 'no-store')
+  async resetProgress(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { owner?: string; epoch?: number }) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    const profile = await this.profiles.resetProgress(player, body?.owner, body?.epoch);
+    return { ok: true, profile };
+  }
+
   @Get('profile/stats')
   @Header('Cache-Control', 'no-store')
   async stats(@Req() req: Request, @Headers('authorization') auth?: string) {
@@ -194,10 +203,10 @@ export class ProfileController {
   }
 
   @Post('profile/buy')
-  async buy(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { key?: string; quantity?: number; requestId?: string }) {
+  async buy(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { key?: string; quantity?: number; requestId?: string; progressResetAt?: string }) {
     const { bearer, cookie } = this.tokens(req, auth);
     const { player } = await this.profiles.playerFromRequest(bearer, cookie);
-    const result = await this.profiles.buy(player, body?.key, body?.quantity, body?.requestId);
+    const result = await this.profiles.buy(player, body?.key, body?.quantity, body?.requestId, body?.progressResetAt);
     if (typeof body?.key === 'string' && body.key.startsWith('map:')) {
       await this.rankedService?.registerUnlocked(player.id, result.profile.purchases)
         .catch(error => this.log.error('Could not register newly eligible player in ranked leagues', error));
@@ -221,11 +230,11 @@ export class ProfileController {
   async encyclopedia(
     @Req() req: Request,
     @Headers('authorization') auth?: string,
-    @Body() body?: { profileId?: string; mobs?: string[] },
+    @Body() body?: { profileId?: string; mobs?: string[]; progressResetAt?: string },
   ) {
     const { bearer, cookie } = this.tokens(req, auth);
     const { player } = await this.profiles.playerFromRequest(bearer, cookie);
-    const encyclopedia = await this.profiles.discoverMobs(player, body?.profileId, body?.mobs);
+    const encyclopedia = await this.profiles.discoverMobs(player, body?.profileId, body?.mobs, body?.progressResetAt);
     return { ok: true, encyclopedia };
   }
 
@@ -233,11 +242,11 @@ export class ProfileController {
   async start(
     @Req() req: Request,
     @Headers('authorization') auth?: string,
-    @Body() body?: { runId?: string; map?: string; hero?: number },
+    @Body() body?: { runId?: string; map?: string; hero?: number; progressResetAt?: string },
   ) {
     const { bearer, cookie } = this.tokens(req, auth);
     const { player } = await this.profiles.playerFromRequest(bearer, cookie);
-    await this.profiles.beginRun(player, body?.runId, body?.map, body?.hero);
+    await this.profiles.beginRun(player, body?.runId, body?.map, body?.hero, body?.progressResetAt);
     this.seen(player.id);
     return { ok: true };
   }
@@ -288,13 +297,13 @@ export class ProfileController {
   async finish(
     @Req() req: Request,
     @Headers('authorization') auth?: string,
-    @Body() body?: { height?: number; runCoins?: number; bonusCoins?: number; runId?: string; map?: string; hero?: number; ver?: string; cause?: string; mode?: string; activeMs?: number; dailyEvents?: unknown; dailyProgress?: boolean; matchId?: string; autoLevelRewards?: boolean },
+    @Body() body?: { height?: number; runCoins?: number; bonusCoins?: number; runId?: string; map?: string; hero?: number; ver?: string; cause?: string; mode?: string; activeMs?: number; dailyEvents?: unknown; dailyProgress?: boolean; matchId?: string; autoLevelRewards?: boolean; progressResetAt?: string },
   ) {
     const { bearer, cookie } = this.tokens(req, auth);
     const { player } = await this.profiles.playerFromRequest(bearer, cookie, { allowPrevious: true });
     const result = await this.profiles.finishRun(
       player, body?.height, body?.runCoins, body?.bonusCoins, body?.runId, body?.map, body?.hero, body?.ver,
-      body?.cause, body?.mode, body?.activeMs, body?.dailyEvents, body?.dailyProgress, body?.matchId, body?.autoLevelRewards,
+      body?.cause, body?.mode, body?.activeMs, body?.dailyEvents, body?.dailyProgress, body?.matchId, body?.autoLevelRewards, body?.progressResetAt,
     );
     return { ok: true, ...result };
   }

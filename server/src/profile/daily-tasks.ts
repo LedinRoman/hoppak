@@ -15,20 +15,23 @@ export function dailyTasks(em: EntityManager, playerId: string, excludeRun?: str
     WITH tasks AS MATERIALIZED (
       SELECT * FROM daily_task_assignments($1)
     ), accounts AS MATERIALIZED (
-      SELECT $1::uuid AS id UNION ALL SELECT id FROM player WHERE merged_into=$1
+      SELECT p.id, stats.progress_reset_at AS reset_at
+      FROM player p LEFT JOIN player_stats stats ON stats.player_id=p.id
+      WHERE p.id=$1 OR p.merged_into=$1
     ), bounds AS (
-      SELECT DISTINCT task_day::timestamp AT TIME ZONE 'Europe/Moscow' AS since,
+      SELECT DISTINCT GREATEST(task_day::timestamp AT TIME ZONE 'Europe/Moscow',
+        (SELECT reset_at FROM accounts WHERE id=$1)) AS since,
         (task_day+1)::timestamp AT TIME ZONE 'Europe/Moscow' AS until FROM tasks
     ), runs AS MATERIALIZED (
       SELECT DISTINCT ON (r.run_id) r.* FROM accounts a JOIN player_run r ON r.player_id=a.id, bounds b
-      WHERE r.finished_at>=b.since AND r.finished_at<b.until
+      WHERE r.finished_at>=GREATEST(b.since,a.reset_at) AND r.finished_at<b.until
         AND (r.player_id<>$1 OR r.run_id IS DISTINCT FROM $2)
       ORDER BY r.run_id, r.finished_at, r.player_id
     ), boosters AS MATERIALIZED (
       SELECT bool_or(s.second_life_used) AS second_life_used,
         bool_or(s.start_height_m>0) AS start_boost_used, bool_or(s.coolant_used) AS coolant_used
       FROM accounts a JOIN run_start s ON s.player_id=a.id, bounds b
-      WHERE s.started_at>=b.since AND s.started_at<b.until
+      WHERE s.started_at>=GREATEST(b.since,a.reset_at) AND s.started_at<b.until
         AND (s.player_id<>$1 OR s.run_id IS DISTINCT FROM $2)
       GROUP BY s.run_id
     ), receipts AS (
@@ -43,7 +46,7 @@ export function dailyTasks(em: EntityManager, playerId: string, excludeRun?: str
         WHEN t.objective = 'ranked_runs' THEN (
           SELECT count(DISTINCT m.id) FROM accounts a JOIN ranked_match_player p ON p.player_id=a.id
           JOIN ranked_match m ON m.id=p.match_id, bounds b
-          WHERE p.place IS NOT NULL AND m.closed_at>=b.since AND m.closed_at<b.until
+          WHERE p.place IS NOT NULL AND m.closed_at>=GREATEST(b.since,a.reset_at) AND m.closed_at<b.until
             AND (p.player_id<>$1 OR m.id IS DISTINCT FROM $3::uuid))
         WHEN t.objective = 'use_booster' THEN (
           SELECT coalesce(sum(
@@ -68,11 +71,11 @@ export function dailyTasks(em: EntityManager, playerId: string, excludeRun?: str
 }
 
 export async function dailyProgressForRun(em: EntityManager, playerId: string, runId: string, matchId?: string) {
-  const before = new Map((await dailyTasks(em, playerId, runId, matchId)).map(task => [task.id, task.progress]));
+  const before = new Map((await dailyTasks(em, playerId, runId, matchId)).map(task => [task.day + ':' + task.id, task.progress]));
   const tasks = await dailyTasks(em, playerId);
   return tasks.flatMap(task => {
-    const gained = task.progress - (before.get(task.id) ?? task.progress);
-    return gained > 0 ? [{ ...task, gained }] : [];
+    const gained = Math.max(0, task.progress - (before.get(task.day + ':' + task.id) ?? task.progress));
+    return task.progress < task.target || gained > 0 ? [{ ...task, gained }] : [];
   });
 }
 

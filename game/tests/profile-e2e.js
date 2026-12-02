@@ -314,14 +314,14 @@ async function admin(base, body) {
         const g = window.__hoppak;
         g.start('solo', 8, 'city');
         let w = g.getWorld();
-        w.players[0].maxH = 200 * 8; // +8
-        w.runCoins = 4; // +4 => +12 (coins 50 -> 62)
+        w.players[0].maxH = 200 * 8;
+        w.runCoins = 4; // 50 -> 54
         g.forceResults();
 
         g.start('solo', 9, 'city');
         w = g.getWorld();
-        w.players[0].maxH = 100 * 8; // +4
-        w.runCoins = 4; // +4 => +8 (coins 62 -> 70)
+        w.players[0].maxH = 100 * 8;
+        w.runCoins = 4; // 54 -> 58
         g.forceResults();
       });
       await pg.evaluate(() => window.__hoppak.profile.flush());
@@ -331,9 +331,9 @@ async function admin(base, body) {
       }));
       assert.strictEqual(offlineState.st.st, 'unavailable');
       assert.strictEqual(offlineState.st.queueLen, 2);
-      assert.strictEqual(offlineState.save.coins, 70);
+      assert.strictEqual(offlineState.save.coins, 58);
 
-      // Server recovers in v06 mode -> flushes pendingBuy (map:jungle -80) and both queued runs (+12, +8)!
+      // Server recovers in v06 mode -> flushes pendingBuy (map:jungle -80) and both queued runs (+4 each).
       await admin(base, { mode: 'v06', resetCooldown: true });
       await pg.evaluate(async () => {
         // Clear session buySupported=false as a fresh reload would, then flush first run
@@ -344,12 +344,12 @@ async function admin(base, body) {
         st: window.__hoppak.profile.getState(),
         save: window.__hoppak.getSave(),
       }));
-      // Buy (-80 => 50) and both queued runs (+12 and +8) land in one flush. No 8s gap.
-      assert.strictEqual(finalState.st.profile.coins, 70);
+      // Buy (-80 => 50) and both queued runs (+4 each) land in one flush. No 8s gap.
+      assert.strictEqual(finalState.st.profile.coins, 58);
       assert.strictEqual(finalState.st.profile.purchases['map:jungle'], 1);
       assert.strictEqual(finalState.st.queueLen, 0);
       assert.strictEqual(finalState.st.pendingBuysLen, 0);
-      assert.strictEqual(finalState.save.coins, 70);
+      assert.strictEqual(finalState.save.coins, 58);
       assert.strictEqual(finalState.st.profile.best, 2000);
       assert.strictEqual(finalState.save.best, 2000);
 
@@ -357,15 +357,15 @@ async function admin(base, body) {
         const g = window.__hoppak;
         g.start('solo', 10, 'city');
         const w = g.getWorld();
-        w.players[0].maxH = 350 * 8; // +14
-        w.runCoins = 1; // +15 => 85
+        w.players[0].maxH = 350 * 8;
+        w.runCoins = 1; // 58 -> 59
         g.forceResults();
         await g.profile.flush();
       });
       const bestState = await pg.evaluate(() => window.__hoppak.profile.getState());
       assert.strictEqual(bestState.queueLen, 0);
       assert.strictEqual(bestState.profile.best, 2000);
-      assert.strictEqual(bestState.profile.coins, 85);
+      assert.strictEqual(bestState.profile.coins, 59);
 
       await ctx.close();
       console.log('PASS 2: /v/0.58 <-> /v/0.6 sharing, 2284797 compat, offline queue, 503->v06 recovery, best & buy sync');
@@ -552,17 +552,17 @@ async function admin(base, body) {
         return { formula, earned: g.getWorld().earned, limited: g.getWorld().limited, coins: g.getSave().coins };
       });
       assert.strictEqual(caps.formula.low.awarded, 3);
-      assert.strictEqual(caps.formula.low.limited, 'HEIGHT_MIN');
-      assert.strictEqual(caps.formula.edge.awarded, 4);
+      assert.strictEqual(caps.formula.low.limited, '');
+      assert.strictEqual(caps.formula.edge.awarded, 0);
       assert.strictEqual(caps.formula.edge.limited, '');
-      assert.strictEqual(caps.formula.long.awarded, 300);
+      assert.strictEqual(caps.formula.long.awarded, 0);
       assert.strictEqual(caps.formula.coins.limited, 'COINS_CAP');
-      assert.strictEqual(caps.formula.coins.awarded, 4 + 15801);
+      assert.strictEqual(caps.formula.coins.awarded, 15801);
       assert.strictEqual(caps.earned, 3);
       assert.strictEqual(caps.coins, 3);
       assert.strictEqual(caps.limited, 'OFFLINE');
       await ctx.close();
-      console.log('PASS 6: height threshold, full long award, offline reason');
+      console.log('PASS 6: pickup rewards, no height payout, offline reason');
     }
 
     // 7. 400 from /buy rolls back optimistic owned flag and restores coins
@@ -641,7 +641,7 @@ async function admin(base, body) {
           g.profile.beginRun('city', 0);
           await g.profile.flush();
         });
-        await waitCoins(pg, 1409, '8 ' + label + ' all run rewards settle', tg ? '7771' : '');
+        await waitCoins(pg, 105, '8 ' + label + ' all run rewards settle', tg ? '7771' : '');
         if (!tg) {
           const started = await (await fetch(origin + '/__mock/log')).json();
           const order = started.log.map((x) => x.path).filter((p) => p === '/api/run/start' || p === '/api/run/finish');
@@ -659,10 +659,10 @@ async function admin(base, body) {
           return { q: st.queueLen, coins: st.profile && st.profile.coins, save: window.__hoppak.getSave().coins, earned: w && w.earned, limited: w && w.limited };
         });
         assert.strictEqual(last.q, 0, label + ' queue ' + JSON.stringify(last));
-        assert.strictEqual(last.coins, 1409, label + ' coins ' + JSON.stringify(last));
-        assert.strictEqual(last.save, 1409, label + ' save');
+        assert.strictEqual(last.coins, 105, label + ' coins ' + JSON.stringify(last));
+        assert.strictEqual(last.save, 105, label + ' save');
         assert.strictEqual(last.earned, 5, label + ' 99m keeps pickup coins');
-        assert.strictEqual(last.limited, 'HEIGHT_MIN', label);
+        assert.strictEqual(last.limited, '', label);
         const tok = await pg.evaluate(() => window.__hoppak.profile.getToken());
         const post = (runId) => fetch(origin + '/api/run/finish', {
           method: 'POST',
@@ -671,12 +671,12 @@ async function admin(base, body) {
         }).then((r) => r.json());
         const first = await post(label + '-dup');
         const again = await post(label + '-dup');
-        assert.strictEqual(first.awarded, 100, label + ' dup first');
+        assert.strictEqual(first.awarded, 0, label + ' dup first');
         assert.strictEqual(again.duplicate, true, label);
         assert.strictEqual(again.limited, 'DUPLICATE');
         assert.strictEqual(again.profile.coins, first.profile.coins);
         await ctx.close();
-        console.log('PASS 8 ' + label + ': 10x100 + 300 + 4 + 5, duplicate ignored');
+        console.log('PASS 8 ' + label + ': only pickups pay, duplicate ignored');
       }
       await admin(base, { mode: 'v06', tgAuth: 'ok', clearLog: true });
       await series('guest', base, false);
@@ -748,7 +748,7 @@ async function admin(base, body) {
       assert.strictEqual(solo.map, 250, 'solo map best ' + JSON.stringify(solo));
       assert.strictEqual(solo.best, 250, 'solo profile local');
       assert.strictEqual(solo.server, 250, 'solo profile server');
-      assert.strictEqual(solo.coins, solo.startCoins + 10, 'solo coins follow the normal award ' + JSON.stringify(solo));
+      assert.strictEqual(solo.coins, solo.startCoins, 'solo height yields no coins ' + JSON.stringify(solo));
       const net = await pg.evaluate(async () => {
         const g = window.__hoppak;
         g.start('solo', 5, 'lava');
@@ -767,7 +767,7 @@ async function admin(base, body) {
       assert.strictEqual(net.city, 250, 'city best stays');
       assert.strictEqual(net.best, 400);
       assert.strictEqual(net.server, 400);
-      assert.strictEqual(net.coins, solo.startCoins + 10 + 16, '400m pays 16 ' + JSON.stringify(net));
+      assert.strictEqual(net.coins, solo.startCoins, 'online height yields no coins ' + JSON.stringify(net));
       const lay = await pg.evaluate(async () => {
         const g = window.__hoppak;
         g.tap('menu');
