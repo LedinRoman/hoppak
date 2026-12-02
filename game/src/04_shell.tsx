@@ -1137,7 +1137,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (phase === "play" && world && !cancelPendingStartingBonuses(world) && !world.netRanked) payout();
     bonusPicker = null; tutorial = null;
     phase = "menu"; world = null; showSet = false; showProf = false; campCard = -1; encyCard = -1; paused = false; landPause = false; manualPause = false; fieldLocked = false; resize();
-    offerTutorial();
+    // In the staged menu, automatic onboarding is offered at startup only.
+    if (!stagingPlayArt) offerTutorial();
   }
 
   function showTutorialLesson(lesson: number) {
