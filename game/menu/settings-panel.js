@@ -49,7 +49,10 @@ export function createSettingsPanel(game, shell) {
   }
   fps.addEventListener("change", () => { shell.setFps(fps.checked); render(); });
   vibration.addEventListener("change", () => { game.tap("vib"); render(); });
-  language.addEventListener("change", () => { shell.setLanguage(language.value); render(); });
+  language.addEventListener("change", async () => {
+    await shell.setLanguage(language.value);
+    render();
+  });
   for (const button of gestures) {
     button.addEventListener("click", () => {
       game.tap("set:gesture:" + button.dataset.gesture);

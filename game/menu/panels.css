@@ -190,7 +190,8 @@
 .tasks-screen[hidden],
 .tasks-screen [hidden] { display: none; }
 
-.task-name:focus-visible { outline: 2px solid #ffe0a2; outline-offset: 3px; }
+.task-name:focus { outline: none; }
+.task-name:focus-visible { color: #ffe0a2; }
 
 .tasks-scroll {
   --list-bottom-fade: #000 calc(100% - var(--footer-clearance)),
@@ -841,7 +842,7 @@ html[data-menu-shell][data-friend-dialog] body { overflow: hidden; overscroll-be
 .pause-menu .menu-button[hidden] { display: none; }
 .pause-menu .menu-button span { white-space: normal; }
 .pause-sound-row { display: flex; justify-content: space-between; align-items: center; min-block-size: 41px; padding-inline: 8px; }
-.pause-sound-row input:focus-visible { outline: 1px solid #ab9ada; outline-offset: 2px; }
+.settings-switch:focus-visible { filter: brightness(1.24); }
 #resume-countdown {
   position: fixed;
   inset: 0;
@@ -857,7 +858,7 @@ html[data-menu-shell][data-friend-dialog] body { overflow: hidden; overscroll-be
 
 /* Settings */
 .settings-screen[hidden] { display: none; }
-.settings-screen :is(input, select):focus-visible { outline: 1px solid #ab9ada; outline-offset: 2px; }
+.settings-screen :is(input:not([role="switch"]), select):focus-visible { outline: 1px solid #ab9ada; outline-offset: 2px; }
 .settings-scroll {
   --list-bottom-fade: #000 calc(100% - var(--footer-clearance)),
     transparent calc(100% - var(--footer-clearance) + 40px);
@@ -1019,7 +1020,7 @@ html[data-menu-shell][data-friend-dialog] body { overflow: hidden; overscroll-be
   touch-action: pan-y;
 }
 .guide-section-title:focus-visible { outline: none; }
-.guide-entry-row:focus-visible { outline: 1px solid #ab9ada; outline-offset: -2px; }
+.guide-entry-row:focus-visible { background: #39294aa6; }
 
 .guide-entries { display: grid; gap: 8px; }
 .guide-categories {
@@ -1288,7 +1289,7 @@ summary.guide-entry-row:active,
   background: linear-gradient(transparent 25%, #120b21f2);
 }
 .match-map-card[data-centered] { border-color: #efbd72; }
-.match-map-card:focus-visible { outline: 1px solid #ab9ada; outline-offset: -4px; }
+.match-map-card:focus-visible { filter: brightness(1.13); }
 .match-map-card:enabled:active { filter: brightness(.8); }
 .match-map-card:disabled { cursor: default; }
 @media (hover: hover) {
@@ -1407,7 +1408,7 @@ summary.guide-entry-row:active,
   cursor: pointer;
   touch-action: manipulation;
 }
-.bonus-option:focus-visible { outline: 1px solid #ab9ada; outline-offset: -2px; }
+.bonus-option:focus-visible { background: #9c7abd24; }
 .bonus-option:enabled:active { background: #9c7abd17; }
 .bonus-option[aria-pressed="true"] { color: #ffe0a4; background: #9c7abd1c; }
 @media (hover: hover) {

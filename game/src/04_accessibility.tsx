@@ -26,9 +26,10 @@ function createCanvasControls(canvas: HTMLCanvasElement, activateControl: (id: s
     .hoppak-canvas-controls > input::-moz-range-track, .hoppak-canvas-controls > input::-moz-range-thumb {
       border:0; background:transparent;
     }
-    .hoppak-canvas-controls > :focus {
+    .hoppak-canvas-controls > ${stagingPlayArt ? "input" : ""}:focus {
       outline:3px solid #fff2ae; outline-offset:-2px; box-shadow:inset 0 0 0 4px #120b22;
     }
+    ${stagingPlayArt ? ".hoppak-canvas-controls > button:focus-visible { background:#fff2ae24; }" : ""}
   `;
   root.append(style);
   (canvas.parentElement || document.body).append(root);

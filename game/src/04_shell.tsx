@@ -249,13 +249,26 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (typeof PROFILE === "undefined" || !PROFILE || !PROFILE.apiOrigin) return;
     loadGameTranslations(PROFILE.apiOrigin(), function () { if (running) { updateDesktopLanguage(); resize(); } });
   }
-  function chooseLanguage(locale: string) {
+  let languageChange = 0;
+  function chooseLanguage(locale: string, remember = true) {
     languageOpen = false;
-    if (locale === gameLanguage()) return;
-    setGameLanguage(locale);
-    updateDesktopLanguage();
-    resize();
-    refreshGameTranslations();
+    const change = ++languageChange;
+    if (locale === gameLanguage()) {
+      if (remember && stagingPlayArt) setGameLanguage(locale);
+      return;
+    }
+    const apply = () => {
+      if (!running || change !== languageChange) return;
+      setGameLanguage(locale, remember);
+      updateDesktopLanguage();
+      resize();
+      refreshGameTranslations();
+    };
+    if (GAME_I18N_BUILTIN[locale]) { apply(); return; }
+    return loadBuiltinGameLanguage(locale).then(loaded => {
+      if (loaded) apply();
+      else if (!remember && change === languageChange && running) refreshGameTranslations();
+    });
   }
   function drawLanguagePicker() {
     var anchor = languagePickerBounds;
@@ -5717,7 +5730,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     });
   } else raf = requestAnimationFrame(frame);
 
-  refreshGameTranslations();
+  if (preferredGameLanguage === gameLanguage()) refreshGameTranslations();
+  else chooseLanguage(preferredGameLanguage, false);
   var socialPollTick = 0;
   var socialPoll = setInterval(function () {
     socialPollTick++;
@@ -5844,10 +5858,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
           id: item.id, title: t(item.text + ".title"), stock: shopItemStock(item), selected: !!picker.selection[item.id],
         })) };
       },
-      warmRun: function () {
+      warmRun: function (map?: string) {
         const connection = (navigator as any).connection;
         if (!stagingPlayArt || connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType || "")) return;
-        preparePlayBackdrops(save.bg, true);
+        preparePlayBackdrops(map || save.bg, true);
+        warmStageSprites();
       },
       warmCanvasArt: warmUiImages,
       preparingRun: function () { return cancelRunPreparation !== null; },

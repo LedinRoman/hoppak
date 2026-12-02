@@ -24,7 +24,10 @@ html[data-menu-shell] { background: #100b21; overscroll-behavior: none; }
 .menu-backdrop button { -webkit-tap-highlight-color: transparent; }
 .start-actions .menu-button span { white-space: normal; }
 #wrap[inert] { visibility: hidden; }
-#c { outline: none; }
+#c,
+:where(button, summary, [role="button"], [role="switch"], .menu-button):focus {
+  outline: none;
+}
 .start-screen[hidden] { display: none; }
 
 .start-screen {
@@ -277,8 +280,6 @@ a.menu-button { text-decoration: none; }
 .menu-button:is(:enabled, [href]):focus-visible:where(:not(#friends-add-dialog *)) {
   --skin: var(--hover-skin);
   --lightness: 1.05;
-  outline: 1px solid #ab9ada;
-  outline-offset: 2px;
   z-index: 1;
 }
 .menu-button:is(:enabled, [href]):is(:active, [data-pressed], [data-pointer-held]) { --skin: var(--pressed-skin); --lightness: .71; }

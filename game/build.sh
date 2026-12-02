@@ -36,14 +36,15 @@ def png_uri(path):
 core = Path("src/01_core.tsx").read_text(encoding="utf-8")
 header, core = core.split("\n", 1)
 languages = json.loads(Path("i18n/locales.json").read_text(encoding="utf-8"))
-catalog = {lang: json.loads(Path(f"i18n/{lang}.json").read_text(encoding="utf-8")) for lang in languages}
+staging_art = os.environ["HOP_BUILD_TARGET"] == "staging"
+catalog = {lang: json.loads(Path(f"i18n/{lang}.json").read_text(encoding="utf-8"))
+           for lang in languages if not staging_art or lang in ("en", "ru")}
 localization = Path("src/00_i18n.tsx").read_text(encoding="utf-8")
 parts = [header, "var GAME_I18N_LANGUAGES = " + json.dumps(languages, ensure_ascii=False) + ";",
          "var GAME_I18N_BUILTIN = " + json.dumps(catalog, ensure_ascii=False) + ";",
          "\n".join(line for line in localization.splitlines() if not line.startswith("declare const GAME_I18N_")), core]
 art_dir = Path("art64")
 hero_ids = ("pilot", "pirate", "ninja", "robot", "mage", "knight")
-staging_art = os.environ["HOP_BUILD_TARGET"] == "staging"
 hero_dir = art_dir / ("heroes-staging" if staging_art else "heroes")
 heroes = {name: (hero_dir / f"{name}.png").as_posix() if staging_art else png_uri(hero_dir / f"{name}.png")
           for name in hero_ids}
@@ -187,7 +188,8 @@ PYHTML
     cp -R menu/art site/menu/
     "$ESB" menu/menu.js --bundle --format=iife --target=es2017 --outfile=site/menu/menu.js --log-level=warning
     cp -R staging/backgrounds site/
-    mkdir -p site/art64
+    mkdir -p site/i18n site/art64
+    cp i18n/*.json site/i18n/
     cp -R art64/heroes-staging art64/hazards-staging site/art64/
     cp art64/platforms-staging/normal_city.png site/menu/art/platform.png
   fi
@@ -203,9 +205,9 @@ if asset_marker in html:
     assets = {}
     for folder in ("menu/art/menu-backgrounds", "menu/art/map-previews/panoramas",
                    "menu/art/shop", "menu/art/profile", "backgrounds", "art64/heroes-staging",
-                   "art64/hazards-staging"):
+                   "art64/hazards-staging", "i18n"):
         for path in sorted((site / folder).iterdir()):
-            if path.suffix not in (".png", ".webp"):
+            if path.suffix not in (".png", ".webp", ".json") or path.name == "locales.json":
                 continue
             url = path.relative_to(site).as_posix()
             assets[url] = f"{url}?v={hashlib.sha1(path.read_bytes()).hexdigest()[:8]}"
@@ -214,8 +216,8 @@ if asset_marker in html:
     css.write_text(re.sub(r'url\("(art/menu-backgrounds/[^"]+)"\)',
         lambda match: 'url("' + assets["menu/" + match[1]][5:] + '")',
         css.read_text(encoding="utf-8")), encoding="utf-8")
-    src = "menu/art/profile/default-avatar.png"
-    html = html.replace('src="' + src + '"', 'src="' + assets[src] + '"')
+    for src, url in assets.items():
+        html = html.replace('src="' + src + '"', 'src="' + url + '"')
 def stamp(html, name, file):
     ver = hashlib.sha1(Path(file).read_bytes()).hexdigest()[:8]
     new, n = re.subn(

@@ -42,22 +42,47 @@ try {
   if (supportsGameLanguage(storedGameLanguage)) gameLanguageChoice = storedGameLanguage;
 } catch (_e) {}
 
+const preferredGameLanguage = gameLanguageChoice;
+if (!GAME_I18N_BUILTIN[gameLanguageChoice]) gameLanguageChoice = "en";
+const pendingGameLanguages = new Map<string, Promise<boolean>>();
+
+function loadBuiltinGameLanguage(locale: string) {
+  if (GAME_I18N_BUILTIN[locale]) return Promise.resolve(true);
+  const existing = pendingGameLanguages.get(locale);
+  if (existing) return existing;
+
+  const path = (window as any).hoppakArt?.["i18n/" + locale + ".json"];
+  if (!path || !supportsGameLanguage(locale)) return Promise.resolve(false);
+  const early = (window as any).hoppakLanguageAsset;
+  const options = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+    ? { signal: AbortSignal.timeout(5000) } : undefined;
+  const load = (early?.language === locale ? early.response : Promise.resolve(null))
+    .then((catalog: GameDictionary | null) => catalog || fetch(path, options).then(response => response.ok ? response.json() : null))
+    .then((catalog: GameDictionary | null) => {
+      if (!catalog || Array.isArray(catalog) || typeof catalog["menu.play_label"] !== "string") return false;
+      GAME_I18N_BUILTIN[locale] = catalog;
+      return true;
+    }).catch(() => false).finally(() => pendingGameLanguages.delete(locale));
+  pendingGameLanguages.set(locale, load);
+  return load;
+}
+
 function gameLanguage() { return gameLanguageChoice; }
 function gameLanguageLabel() { return GAME_I18N_LANGUAGES[gameLanguage()]; }
 function gameDirection(locale = gameLanguage()): "ltr" | "rtl" {
   return locale === "ar" || locale === "fa" ? "rtl" : "ltr";
 }
 
-function setGameLanguage(locale: string) {
-  if (!supportsGameLanguage(locale) || locale === gameLanguageChoice) return;
+function setGameLanguage(locale: string, remember = true) {
+  if (!supportsGameLanguage(locale)) return;
   gameLanguageChoice = locale;
-  try { localStorage.setItem(gameLanguageKey, locale); } catch (_e) {}
+  if (remember) try { localStorage.setItem(gameLanguageKey, locale); } catch (_e) {}
 }
 
 function t(key: string, params: Record<string, string | number> = {}) {
   var lang = gameLanguage();
   function resolve(locale: string) {
-    var message = gameTranslations[locale]?.[key] ?? GAME_I18N_BUILTIN[locale][key];
+    var message = gameTranslations[locale]?.[key] ?? GAME_I18N_BUILTIN[locale]?.[key];
     if (typeof message === "string" || !message) return message;
     var rules = gamePluralRules[locale] || (gamePluralRules[locale] = new Intl.PluralRules(locale));
     return message[rules.select(Number(params.n))] ?? message.other;
@@ -94,7 +119,7 @@ function loadGameTranslations(origin: string, onLoaded: () => void) {
 function validGameDictionary(value: unknown, language: string): value is GameDictionary {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   var builtin = GAME_I18N_BUILTIN[language];
-  return Object.keys(builtin).every(function (key) {
+  return !!builtin && Object.keys(builtin).every(function (key) {
     if (!Object.prototype.hasOwnProperty.call(value, key)) return true;
     var fallback = builtin[key], message = (value as GameDictionary)[key];
     if (typeof fallback === "string") return typeof message === "string" && !!message.trim();

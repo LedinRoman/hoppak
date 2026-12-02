@@ -15,13 +15,14 @@
       window.hoppakArt = assets;
       const maps = ["city", "jungle", "ice", "lava", "aqua", "space"];
       const heroes = ["pilot", "pirate", "ninja", "robot", "mage", "knight"];
-      let map = "city", hero = "pilot";
+      let map = "city", hero = "pilot", language;
       try {
         const save = JSON.parse(localStorage.getItem("hoppak_save") || "{}");
         const last = localStorage.getItem("hoppak.menu.lastMap");
         if (maps.includes(last)) map = last;
         else if (maps.includes(save.bg) && save.mapBest?.[save.bg] > 0) map = save.bg;
         if (save.v5 && heroes[save.char]) hero = heroes[save.char];
+        language = localStorage.getItem("hoppak.language");
       } catch {}
       document.documentElement.dataset.menuMap = map;
       function preload(path, priority) {
@@ -34,8 +35,15 @@
       }
       preload("menu/art/menu-backgrounds/" + map + ".webp", "high");
       preload("art64/heroes-staging/" + hero + ".png", "auto");
-      for (const path of Object.keys(assets)) {
-        if (path.startsWith("menu/art/shop/")) preload(path, "low");
+      if (language && language !== "en" && language !== "ru") {
+        const path = assets["i18n/" + language + ".json"];
+        if (path) {
+          const options = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+            ? { signal: AbortSignal.timeout(5000) } : undefined;
+          window.hoppakLanguageAsset = {
+            language, response: fetch(path, options).then(response => response.ok ? response.json() : null).catch(() => null)
+          };
+        }
       }
     })();
   </script>
@@ -187,7 +195,7 @@
     </footer>
     <p class="hero-picker-error" id="hero-picker-error" role="alert" hidden></p>
   </section>
-  <section class="campaign-screen menu-backdrop menu-stacked" id="campaign-screen" aria-labelledby="campaign-title" hidden>
+  <section class="campaign-screen menu-backdrop" id="campaign-screen" aria-labelledby="campaign-title" hidden>
     <h1 class="campaign-title menu-plaque" id="campaign-title" data-menu-text="campaign.title">Кампания</h1>
     <div class="campaign-scroll" id="campaign-scroll" role="region" aria-label="Карты кампании" tabindex="0">
       <ul class="campaign-maps" id="campaign-maps">
@@ -681,7 +689,7 @@
   <output id="fps-counter" aria-live="off" hidden>— FPS</output>
   <p id="run-preparation" role="status" data-menu-text="menu.loading_map" hidden>Загружаем карту…</p>
   <script defer src="tg-boot.js"></script>
-  <script defer src="hoppak.js"></script>
+  <script defer fetchpriority="high" src="hoppak.js"></script>
   <script defer src="menu/menu.js"></script>
 </body>
 </html>

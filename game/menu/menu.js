@@ -511,12 +511,22 @@ function syncLeagueAvailability() {
   leagueLockNote.hidden = available;
 }
 
+function warmMenuAssets() {
+  const connection = navigator.connection;
+  if (connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType || "")) return;
+  panels.get("items")?.warm();
+  campaignImage("city", "low");
+  if (lastPlayedMap !== "city") campaignImage(lastPlayedMap, "low");
+}
+
 function showPlayActions(open, moveFocus) {
   if (open) {
     syncLeagueAvailability();
     campaignImage("city", "low");
-    if (lastPlayedMap !== "city") campaignImage(lastPlayedMap, "low");
-    shell.warmRun();
+    for (const map of shell.maps()) {
+      if (map.available && map.id !== "city") campaignImage(map.id, "low");
+    }
+    shell.warmRun(lastPlayedMap);
   }
   homeActions.hidden = open;
   playActions.hidden = !open;
@@ -711,6 +721,7 @@ function press(event) {
   if (!button || button.disabled || !event.isPrimary || event.button !== 0 || pendingAction) return;
   heldPointer = { button, id: event.pointerId };
   button.dataset.pointerHeld = "";
+  if (button.dataset.screen === "campaign-start") shell.warmRun(button.dataset.map);
 }
 
 function release(event) {
@@ -738,7 +749,7 @@ function act(event) {
   notice("");
   game.audioUnlock();
 
-  window.setTimeout(() => {
+  queueMicrotask(() => {
     try {
       if (screen === "play" || screen === "back-to-home") {
         shell.cancelRunPreparation();
@@ -795,7 +806,7 @@ function act(event) {
       delete button.dataset.pressed;
       pendingAction = false;
     }
-  }, 92);
+  });
 }
 
 if (shell && heroContext && pickerContext) {
@@ -872,4 +883,8 @@ if (shell && heroContext && pickerContext) {
   startScreen.inert = false;
   startScreen.removeAttribute("aria-busy");
   window.requestAnimationFrame(tick);
+  window.requestAnimationFrame(() => {
+    if (typeof requestIdleCallback === "function") requestIdleCallback(warmMenuAssets, { timeout: 500 });
+    else window.setTimeout(warmMenuAssets, 80);
+  });
 }

@@ -13,6 +13,8 @@ export function createShopPanel(game, shell) {
   const status = find("shop-status");
   const template = document.getElementById("shop-product-template");
   const upcoming = document.getElementById("shop-upcoming-template");
+  const upcomingIds = ["coming-soon-a", "coming-soon-b"];
+  const images = new Map();
   let offer = null;
   let active = null;
   let quantity = 1;
@@ -20,6 +22,19 @@ export function createShopPanel(game, shell) {
   let revision = 0;
   let signature = "";
   let opener = null;
+
+  function illustration(id, priority) {
+    let image = images.get(id);
+    if (!image) {
+      image = new Image(64, 64);
+      image.alt = "";
+      image.decoding = "async";
+      image.fetchPriority = priority;
+      image.src = stageArtUrl("menu/art/shop/" + id + ".png");
+      images.set(id, image);
+    } else if (priority === "high") image.fetchPriority = priority;
+    return image;
+  }
 
   function state() {
     const { coins, products } = shell.shop();
@@ -41,7 +56,7 @@ export function createShopPanel(game, shell) {
     const rows = products.map(product => {
       const row = template.content.firstElementChild.cloneNode(true);
       row.dataset.product = product.id;
-      row.querySelector(".shop-art img").src = stageArtUrl("menu/art/shop/" + product.id + ".png");
+      row.querySelector(".shop-art img").replaceWith(illustration(product.id, "high"));
       row.querySelector("h3").textContent = product.title;
       row.querySelector("p").textContent = product.description;
       const stock = row.querySelector(".shop-stock");
@@ -55,9 +70,9 @@ export function createShopPanel(game, shell) {
       action.firstElementChild.textContent = product.price ? ui.number(product.price) : "—";
       return row;
     });
-    for (const suffix of ["a", "b"]) {
+    for (const id of upcomingIds) {
       const row = upcoming.content.firstElementChild.cloneNode(true);
-      row.querySelector(".shop-art img").src = stageArtUrl("menu/art/shop/coming-soon-" + suffix + ".png");
+      row.querySelector(".shop-art img").replaceWith(illustration(id, "auto"));
       row.querySelector("h3").textContent = ui.text("menu.coming_soon");
       rows.push(row);
     }
@@ -144,7 +159,10 @@ export function createShopPanel(game, shell) {
     render();
     if (dialog.open) details();
   });
-  return { screen, open() {
+  return { screen, warm() {
+    const ids = shell.shop().products.map(product => product.id);
+    for (const id of [...ids, "league-ticket", ...upcomingIds]) illustration(id, "low");
+  }, open() {
     status.textContent = "";
     scroll.scrollTop = 0;
     offer = null;

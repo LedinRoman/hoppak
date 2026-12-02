@@ -64,7 +64,7 @@
 }
 :where(.campaign-scroll, .shop-scroll, .tasks-scroll, .profile-scroll, .guide-scroll,
        .settings-scroll, .match-scroll, .results-scroll, .friends-scroll, .bonuses-scroll, .records-scroll, .league-scroll)::-webkit-scrollbar { display: none; }
-:where(.campaign-scroll, .shop-scroll, .tasks-scroll, .profile-scroll, .guide-scroll,
+:where(.shop-scroll, .tasks-scroll, .profile-scroll, .guide-scroll,
        .settings-scroll, .match-scroll, .results-scroll, .friends-scroll, .bonuses-scroll, .records-scroll, .league-scroll):focus-visible {
   outline: 1px solid #ab9ada;
   outline-offset: -2px;
@@ -83,16 +83,17 @@
   padding-block: 7px 10px;
   text-wrap: balance;
 }
-.menu-stacked :is(.campaign-scroll, .match-scroll, .results-scroll, .records-scroll, .league-scroll) {
+.menu-stacked :is(.match-scroll, .results-scroll, .records-scroll, .league-scroll) {
   min-block-size: 0;
   padding: 4px 2px 6px;
   scroll-padding-block: 6px;
   mask-image: none;
 }
-.menu-stacked .campaign-scroll {
-  padding-block-start: 8px;
-  mask-image: linear-gradient(transparent, #000 7px);
+.campaign-scroll {
+  --list-bottom-fade: #000 calc(100% - var(--footer-clearance)),
+    transparent calc(100% - var(--footer-clearance) + 40px);
 }
+.campaign-scroll:focus { outline: none; }
 .menu-stacked > footer { position: relative; inset: auto; }
 .campaign-maps {
   display: grid;
@@ -318,6 +319,9 @@
 .menu-wallet img { flex: none; filter: drop-shadow(0 2px 3px #10091b); }
 
 .campaign-error {
+  position: absolute;
+  z-index: 2;
+  inset: auto var(--menu-list-gutter) var(--footer-clearance);
   margin: 0;
   padding: 8px 10px;
   color: #ffcbaf;

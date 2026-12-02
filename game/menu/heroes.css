@@ -137,7 +137,7 @@
   .hero-portrait:hover { background: #4a385b; }
 }
 .hero-portrait:is(:active,[data-pointer-held]) { background: #231930; }
-.hero-portrait:focus-visible { outline: 1px solid #ab9ada; outline-offset: -4px; filter: brightness(1.19); }
+.hero-portrait:focus-visible { filter: brightness(1.19); }
 
 .hero-picker-stage {
   --platform-width: calc(96px * var(--platform-scale));

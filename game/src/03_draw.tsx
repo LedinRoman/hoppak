@@ -101,6 +101,10 @@ function loadPlayBackdrop(file: string, priority: "low" | "high"): PlayBackdropL
   return layer;
 }
 
+function playBackdropFile(map: string) {
+  return map + (map === "city" || map === "jungle" ? "-ascent-sunny" : "-ascent");
+}
+
 function preparePlayBackdrops(skin: string, warm = false) {
   const map = mapInfo(skin).id;
   if (playBackdrops?.map === map) {
@@ -108,7 +112,7 @@ function preparePlayBackdrops(skin: string, warm = false) {
     return playBackdrops;
   }
 
-  const panorama = loadPlayBackdrop(map + "-ascent", warm ? "low" : "high");
+  const panorama = loadPlayBackdrop(playBackdropFile(map), warm ? "low" : "high");
   const ready = panorama.ready.then(() => { set.settled = true; });
   const set = { map, panorama, settled: false, ready };
   playBackdrops = set;
@@ -247,9 +251,8 @@ function drawBgLayers(ctx: Ctx, camY: number, tick: number, map: string, menu?: 
     ctx.globalAlpha = 1;
   }
   if (customBackdrop) {
-    const cloudOpacity = map === "aqua" ? 0
-      : map === "ice" ? clamp((m - 900) / 1000, 0, 1)
-      : map === "jungle" ? clamp((m - 280) / 370, 0, 1) : 1;
+    const cloudOpacity = map === "aqua" || map === "city" || map === "jungle" ? 0
+      : map === "ice" ? clamp((m - 900) / 1000, 0, 1) : 1;
     if (cloudOpacity > 0 && bgL(map, "clouds_small")) {
       ctx.globalAlpha = .17 * cloudOpacity;
       drawBgTile64(ctx, map, "clouds_small", LS("clouds_small", .18), LH + 60, tick * .035);
