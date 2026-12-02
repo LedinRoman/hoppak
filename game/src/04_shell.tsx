@@ -6,6 +6,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   if (!raw) return { destroy: noop };
   var ctx: Ctx = raw;
   var wrap = canvas.parentElement;
+  const stagePauseDialog = document.getElementById("pause-screen") as HTMLDialogElement | null;
   let menuBackHandler: (() => boolean) | null = null;
   var phase = "menu"; /* menu | shop | items | camp | ency | lobby | play | results | font */
   var world: any = null;
@@ -510,6 +511,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     paused = true;
     resumeCd = 3;
     resumeAt = (typeof performance !== "undefined" ? performance.now() : Date.now());
+    if (stagePauseDialog) held.kl = held.kr = false;
     acc = 0; uiAcc = 0; lastT = -1;
   }
   function heroHasAb(me: any) { var dbg: any = (window as any).__dbg; if (dbg && dbg.noAb) return false; return !!(me && CHARS[me.kind] && CHARS[me.kind].ab); }
@@ -1501,7 +1503,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   var volGeom = { x: 0, w: 1 };
   function setSlider(id: string, x: number) {
-    var v = Math.round(clamp((x - volGeom.x) / Math.max(1, volGeom.w), 0, 1) * 10) / 10;
+    setVolumeLevel((x - volGeom.x) / Math.max(1, volGeom.w));
+  }
+  function setVolumeLevel(level: number) {
+    var v = Math.round(clamp(level, 0, 1) * 10) / 10;
     if (v > 0 && !audioOn) setAudioOn(true);
     setMasterVol(v);
     save.vol = masterVol; save.music = masterVol; save.sfxVol = masterVol;
@@ -1687,7 +1692,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     pressId = null;
   }
   function onKey(e: any, down: boolean) {
-    if (activeDialog?.open) return;
+    if (activeDialog?.open || stagePauseDialog?.open) return;
     var k = e.key;
     if (sessionNote) {
       if (down && !e.repeat && (k === "Enter" || k === " ")) activate("session:takeover");
@@ -4521,25 +4526,29 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       btn("bonuses:retry", retryX + 8, retryY + 23, 136, 17, C.mint, t('shop.retry'), TYPECOL.ink);
       btn("menu", retryX + 8, retryY + 43, 136, 17, C.navy, t('common.menu'));
     }
-    if (paused) {
+    pauseLay.length = 0;
+    if (paused && !stagePauseDialog) {
+      hits = [];
+      if (resumeCd > 0) {
+        drawText(ctx, String(resumeCd), LW / 2, Math.round((viewY0() + viewY1()) / 2 - 4),
+          TYPECOL.primary, TYPE.M, "center");
+        return;
+      }
       dimView(ctx, "rgba(8,6,20,0.55)");
       var px = colX();
-      var land = !!(landPause && resumeCd <= 0);
-      var top = Math.round(LH / 2 - (resumeCd > 0 ? 62 : land ? 78 : 64));
-      var panelH = resumeCd > 0 ? 124 : land ? 150 : 128;
+      var land = landPause;
+      var top = Math.round(LH / 2 - (land ? 78 : 64));
+      var panelH = land ? 150 : 128;
       box(ctx, px, top, 152, panelH, C.navy, C.gold);
       drawBig(ctx, t('play.pause'), LW / 2, top + 8, C.gold, 2, "center", INK);
       var py = top + 28;
-      if (resumeCd > 0) {
-        drawText(ctx, String(resumeCd), LW / 2, py, TYPECOL.accent, TYPE.XL, "center");
-        py += 26;
-      } else if (land) {
+      if (land) {
         drawText(ctx, t('play.rotate'), LW / 2, py, TYPECOL.primary, TYPE.M, "center");
         py += 14;
       }
       volRow("vol", px + 8, py, 136, t('settings.volume'), masterVol, audioOn);
       py += 28;
-      if (resumeCd > 0 || land) btn("menu", px + 10, py, 132, 22, C.navy, t('common.menu'));
+      if (land) btn("menu", px + 10, py, 132, 22, C.navy, t('common.menu'));
       else {
         btn("resume", px + 10, py, 132, 22, C.mint, t('play.resume'), TYPECOL.ink);
         btn("menu", px + 10, py + 26, 132, 22, C.navy, t('common.menu'));
@@ -5225,7 +5234,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   };
   function syncCanvasControls() {
     // A native modal dialog handles focus and makes the canvas controls inert until it closes.
-    if (activeDialog?.open) return;
+    if (activeDialog?.open || stagePauseDialog?.open) return;
     let view = phase;
     if (sessionNote) view = "replaced";
     else if (bonusPicker) view = "bonuses";
@@ -5235,7 +5244,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     else if (showSet) view = "settings";
     else if (phase === "play" && paused) view = "paused";
     const label = bonusPicker?.label || t(canvasControlTitles[view] || "menu.title");
-    const active = view === "play" ? [] : hits;
+    const active = view === "play" || (view === "paused" && (stagePauseDialog || resumeCd > 0)) ? [] : hits;
     const section = view === "net" ? view + ":" + NET.sub : view;
     const modal = view !== phase;
     if (cinemaBtn && cinemaBtn.inert !== modal) cinemaBtn.inert = modal;
@@ -5734,6 +5743,13 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       language: gameLanguage,
       text: t,
       insets: function () { return { top: insetTopCss(), bottom: insetBottomUiCss() }; },
+      pauseState: function () {
+        if (phase !== "play" || !paused || world?.netRanked || sessionNote || bonusPicker || tutorialModal()) return null;
+        return { countdown: resumeCd, rotate: landPause, volume: audioOn ? masterVol : 0, sound: audioOn };
+      },
+      setPauseVolume: function (level: number) {
+        if (phase === "play" && paused && resumeCd === 0 && Number.isFinite(level)) setVolumeLevel(level);
+      },
       ready: function () { return initialProfileReady; },
       canOpenLeagues: campaignComplete,
       invite: function () {

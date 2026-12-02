@@ -817,6 +817,61 @@ html[data-menu-shell][data-friend-dialog] body { overflow: hidden; overscroll-be
 }
 
 
+/* Pause */
+.pause-menu {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  inline-size: min(calc(100% - 32px), 314px);
+  block-size: fit-content;
+  max-block-size: calc(100dvh - 24px);
+  margin: auto;
+  padding: 14px;
+  overflow: auto;
+  border: 1px solid #7e658d;
+  color: #faebd3;
+  background: linear-gradient(160deg, #30223f, #191326 80%);
+  box-shadow: 0 5px 16px #0f081c70;
+}
+.pause-menu[open] { display: grid; gap: 8px; }
+.pause-menu::backdrop { background: #100a205c; }
+.pause-title {
+  --hoppak-ui-size: 30px;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  block-size: 52px;
+  margin: 0;
+  padding-block-end: 2px;
+  color: #ffe0a2;
+}
+#pause-rotate { margin: 3px 4px; text-align: center; }
+.pause-menu .menu-button { justify-content: center; block-size: 43px; }
+.pause-menu .menu-button[hidden] { display: none; }
+.pause-menu .menu-button span { white-space: normal; }
+.pause-volume { padding: 3px 6px 1px; }
+.pause-volume input:focus-visible { outline: 1px solid #ffe0a2; }
+.pause-volume .menu-button {
+  --hoppak-ui-size: 14px;
+  --edge: 4px 4px 5px 4px;
+  grid-column: auto;
+  min-inline-size: 54px;
+  block-size: 34px;
+}
+#resume-countdown {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  color: #fff0d6;
+  font: 400 22px/1 "Schueler SuperHyperXP Plus", system-ui, sans-serif;
+  text-shadow: 0 1px 3px #100a1d;
+  pointer-events: none;
+}
+#resume-countdown[hidden] { display: none; }
+
 /* Settings */
 .settings-screen[hidden] { display: none; }
 .settings-title:focus-visible,

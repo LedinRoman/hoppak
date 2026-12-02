@@ -82,6 +82,18 @@
 </head>
 <body>
   <div id="wrap" inert aria-hidden="true"><canvas id="c" tabindex="0"></canvas><div id="desk-hint" style="display:none;position:fixed;bottom:6px;left:0;right:0;text-align:center;font:600 11px/1 monospace;color:#9a8ab8;letter-spacing:0.4px;pointer-events:none;"></div></div>
+  <dialog class="pause-menu" id="pause-screen" aria-labelledby="pause-title">
+    <h1 class="menu-plaque pause-title" id="pause-title" data-menu-text="play.pause">Пауза</h1>
+    <p id="pause-rotate" data-menu-text="play.rotate" hidden>Поверни телефон</p>
+    <div class="settings-volume pause-volume">
+      <label id="pause-volume-label" for="pause-volume" data-menu-text="settings.volume">Громкость</label>
+      <button id="pause-sound" class="menu-button menu-button--wide" type="button" aria-labelledby="pause-volume-label" aria-pressed="false"></button>
+      <input type="range" id="pause-volume" min="0" max="100" step="10" dir="ltr">
+    </div>
+    <button id="pause-resume" class="menu-button menu-button--play menu-button--wide" type="button" autofocus><span data-menu-text="play.resume">Продолжить</span></button>
+    <button id="pause-home" class="menu-button menu-button--wide" type="button"><span data-menu-text="common.menu">Меню</span></button>
+  </dialog>
+  <output id="resume-countdown" role="timer" aria-live="off" hidden></output>
   <main class="start-screen menu-backdrop" id="start-screen" inert aria-busy="true">
     <header class="intro">
       <h1 class="wordmark"><img src="ui/menu/logo_x2.png" alt="Хоппак" width="272" height="60"></h1>

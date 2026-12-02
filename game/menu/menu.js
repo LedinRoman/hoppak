@@ -38,6 +38,13 @@ const heroUnlock = createHeroUnlock(unlockCanvas);
 let pickerFrame = null;
 const gameArea = document.getElementById("wrap");
 const gameCanvas = document.getElementById("c");
+const pauseDialog = document.getElementById("pause-screen");
+const pauseResume = document.getElementById("pause-resume");
+const pauseHome = document.getElementById("pause-home");
+const pauseRotate = document.getElementById("pause-rotate");
+const pauseVolume = document.getElementById("pause-volume");
+const pauseSound = document.getElementById("pause-sound");
+const resumeCountdown = document.getElementById("resume-countdown");
 const heroCanvas = document.getElementById("menu-hero");
 const heroContext = heroCanvas.getContext("2d");
 const heroStage = heroCanvas.parentElement;
@@ -387,6 +394,7 @@ function closeHeroPicker() {
 
 function goBack() {
   const dialog = document.querySelector("dialog[open]");
+  if (dialog === pauseDialog) { resumePausedRun(); return true; }
   if (dialog) { dialog.close(); return true; }
   if (activePanel) {
     if (!activePanel.back?.()) game.tap(panelBackActions[view]);
@@ -405,11 +413,46 @@ function goBack() {
 function syncTelegramBack() {
   const button = window.Telegram?.WebApp?.BackButton;
   if (!button) return;
-  const show = Boolean(activePanel) || view === "heroes" || view === "camp" || (view === "menu" && !playActions.hidden);
+  const show = pauseDialog.open || Boolean(activePanel) || view === "heroes" || view === "camp" ||
+    (view === "menu" && !playActions.hidden);
   if (show === backShown) return;
   backShown = show;
   if (show) button.show();
   else button.hide();
+}
+
+function syncPause() {
+  const state = view === "play" ? shell.pauseState() : null;
+  const count = state?.countdown || 0;
+  if (resumeCountdown.hidden === Boolean(count)) resumeCountdown.hidden = !count;
+  if (count && resumeCountdown.textContent !== String(count)) resumeCountdown.textContent = String(count);
+  if (!state || count) {
+    if (pauseDialog.open) {
+      pauseDialog.close();
+      syncTelegramBack();
+    }
+    return;
+  }
+  pauseResume.hidden = state.rotate;
+  pauseRotate.hidden = !state.rotate;
+  const volume = Math.round(state.volume * 100);
+  if (pauseVolume.valueAsNumber !== volume) pauseVolume.valueAsNumber = volume;
+  const fill = volume + "%";
+  if (pauseVolume.style.getPropertyValue("--volume-fill") !== fill) pauseVolume.style.setProperty("--volume-fill", fill);
+  const on = String(state.sound);
+  if (pauseSound.getAttribute("aria-pressed") !== on) pauseSound.setAttribute("aria-pressed", on);
+  const sound = heroText(shell.text(state.sound ? "common.on" : "common.off"));
+  if (pauseSound.textContent !== sound) pauseSound.textContent = sound;
+  if (!pauseDialog.open) {
+    pauseDialog.showModal();
+    syncTelegramBack();
+  }
+}
+
+function resumePausedRun() {
+  if (!pauseDialog.open || pauseResume.hidden) return;
+  game.tap("resume");
+  syncPause();
 }
 
 function syncLocale() {
@@ -604,6 +647,7 @@ function drawJump(canvas, context, viewport, index, frame) {
 function tick(time) {
   syncLocale();
   synchronizeView();
+  syncPause();
   const preparing = shell.preparingRun();
   if (runPreparation.hidden === preparing) runPreparation.hidden = !preparing;
   if (time >= nextPanelTick) {
@@ -723,6 +767,26 @@ if (shell && heroContext && pickerContext) {
   lastPlayedMap = readLastPlayedMap();
   document.documentElement.dataset.menuMap = lastPlayedMap;
   shell.setBackHandler(goBack);
+  pauseResume.addEventListener("click", resumePausedRun);
+  pauseDialog.addEventListener("cancel", event => {
+    event.preventDefault();
+    resumePausedRun();
+  });
+  pauseHome.addEventListener("click", () => {
+    game.tap("menu");
+    syncPause();
+    showPlayActions(false, false);
+    synchronizeView();
+    playButton.focus({ preventScroll: true });
+  });
+  pauseVolume.addEventListener("input", () => {
+    shell.setPauseVolume(pauseVolume.valueAsNumber / 100);
+    syncPause();
+  });
+  pauseSound.addEventListener("click", () => {
+    game.tap("vol:mute");
+    syncPause();
+  });
   window.__tgReady?.then(() => {
     syncTelegramBack();
     resizeHeroStages();
