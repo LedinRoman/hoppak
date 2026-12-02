@@ -4478,7 +4478,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         }
         ctx.restore();
         if (p.id === 0) drawReadyPip(p, sy);
-        drawFxFront(p, sy, w.tick);
+        drawFxFront(p, sy, w.tick, pose);
         p.x = ox;
       };
       drawHeroAt(p.wallT > 0 ? sx : wrapDrawX(sx, PW));
@@ -4761,13 +4761,15 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       rect(ctx, Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r * ysc), 1, 1, col);
     }
   }
-  function drawFxFront(p: any, sy: number, tick: number) {
+  function drawFxFront(p: any, sy: number, tick: number, pose: string) {
     if (!p.alive) return;
     var cx = Math.round(p.x + 6), cy = Math.round(sy + 6);
     /* Robot and bonus share drawShieldAura (activation, idle, blink, break). Old dome ring is unused. */
     if (p.shieldT > 0) drawShieldAura(ctx, p, sy, tick);
     if (p.knightGuardT > 0 && (p.remote || p.knightGuardT > 25 || (tick >> 2) % 2 === 0)) {
-      drawAbilityAtlas(ctx, "knightShield", tick, cx + 6 * p.face, cy + 3, 29, 0.94, p.face);
+      var raised = pose === "ab2";
+      drawAbilityAtlas(ctx, "knightShield", tick, cx + (raised ? 5 : 8) * p.face,
+        sy + (raised ? -9 : 5), 28, 1, p.face);
     }
     var boosting = p.startBoostFlight && p.startBoostFlight.tick < START_BOOST_FLIGHT_TICKS;
     if (p.rocketT > 0 || boosting) {
