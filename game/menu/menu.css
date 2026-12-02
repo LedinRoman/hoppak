@@ -274,7 +274,7 @@ a.menu-button { text-decoration: none; }
 @media (hover: hover) {
   .menu-button:is(:enabled, [href]):hover { --skin: var(--hover-skin); --lightness: 1.05; }
 }
-.menu-button:is(:enabled, [href]):focus-visible {
+.menu-button:is(:enabled, [href]):focus-visible:where(:not(#friends-add-dialog *)) {
   --skin: var(--hover-skin);
   --lightness: 1.05;
   outline: 1px solid #ab9ada;

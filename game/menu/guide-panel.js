@@ -64,7 +64,7 @@ export function createGuidePanel(game, shell) {
       content.className = "guide-entry-details";
       for (const note of entry.notes.filter(Boolean)) {
         const paragraph = document.createElement("p");
-        paragraph.textContent = note;
+        paragraph.textContent = ui.sentence(note);
         content.append(paragraph);
       }
       card.append(content);

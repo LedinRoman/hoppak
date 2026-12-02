@@ -1808,33 +1808,6 @@ function drawJumper(ctx: Ctx, x: number, y: number, lk: any, face: number, pose:
   if (locked) { drawJumperRaw(ctx, x, y, lk, face, pose, blink, alive, sc, fine, true); return; }
   applyHeroContrast(ctx, function () { drawJumperRaw(ctx, x, y, lk, face, pose, blink, alive, sc, fine, false, frostT); });
 }
-const playOutlineCache = new WeakMap<HTMLCanvasElement, Map<number, HTMLCanvasElement>>();
-function playHeroOutline(source: HTMLCanvasElement, index: number, width: number, height: number, pad: number) {
-  let frames = playOutlineCache.get(source);
-  if (!frames) {
-    frames = new Map<number, HTMLCanvasElement>();
-    playOutlineCache.set(source, frames);
-  }
-  const cached = frames.get(index);
-  if (cached) return cached;
-  const outline = document.createElement("canvas");
-  outline.width = width + pad * 2;
-  outline.height = height + pad * 2;
-  const g = outline.getContext("2d");
-  if (!g) return null;
-  g.imageSmoothingEnabled = false;
-  const diagonal = Math.round(pad * .7);
-  for (const [x, y] of [[pad, 0], [0, pad], [-pad, 0], [0, -pad],
-    [diagonal, diagonal], [-diagonal, diagonal], [-diagonal, -diagonal], [diagonal, -diagonal]]) {
-    g.drawImage(source, index * width, 0, width, height, pad + x, pad + y, width, height);
-  }
-  g.globalCompositeOperation = "source-in";
-  g.fillStyle = "#1a1225";
-  g.fillRect(0, 0, outline.width, outline.height);
-  frames.set(index, outline);
-  return outline;
-}
-
 function drawJumperRaw(ctx: Ctx, x: number, y: number, lk: any, face: number, pose: string, blink: boolean, alive: boolean, sc?: number, fine?: boolean | "play", locked?: boolean, frostT?: number, detailPreview = false) {
   var s = sc || 1;
   var mt: any = fine && ctx.getTransform ? ctx.getTransform() : null;
@@ -1867,20 +1840,12 @@ function drawJumperRaw(ctx: Ctx, x: number, y: number, lk: any, face: number, po
   if (flip) { ctx.translate(cx, 0); ctx.scale(-1, 1); }
   var dx = (flip ? 0 : cx) - ax, dy = by - dh;
   var detail = spriteDetailCache.get(spr);
-  const highDetail = detail && (detailPreview || !locked && dw % (fw * 2) === 0 && dh % (fh * 2) === 0);
-  const source = highDetail ? detail : spr;
-  const density = highDetail ? 2 : 1;
-  const frameWidth = fw * density, frameHeight = fh * density;
-  if (STAGING_UI_FONT && fine === "play" && alive && !locked) {
-    const pad = (is64 ? 2 : 1) * density;
-    const outline = playHeroOutline(source, fi, frameWidth, frameHeight, pad);
-    if (outline) {
-      const ox = mt ? Math.max(1, Math.round(pad * dw / frameWidth)) : pad * dw / frameWidth;
-      const oy = mt ? Math.max(1, Math.round(pad * dh / frameHeight)) : pad * dh / frameHeight;
-      ctx.drawImage(outline, dx - ox, dy - oy, dw + ox * 2, dh + oy * 2);
-    }
+  if (detail && (detailPreview || !locked && dw % (fw * 2) === 0 && dh % (fh * 2) === 0)) {
+    const art = locked ? spriteSilhouette(detail, detailPreview) : detail;
+    ctx.drawImage(art, fi * fw * 2, 0, fw * 2, fh * 2, dx, dy, dw, dh);
+  } else {
+    ctx.drawImage(locked ? spriteSilhouette(spr, detailPreview) : spr, fi * fw, 0, fw, fh, dx, dy, dw, dh);
   }
-  ctx.drawImage(locked ? spriteSilhouette(source, detailPreview) : source, fi * frameWidth, 0, frameWidth, frameHeight, dx, dy, dw, dh);
   if (alive && frostT > 0) {
     var frosted = heroFrostArt(spr, fw, frostT <= PLAYER_FROST_THAW);
     if (frosted) {

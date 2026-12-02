@@ -1,4 +1,4 @@
-import { bindCopy, panelUI, portrait, textNode } from "./panel-ui.js";
+import { bindCopy, bindRailWheel, centerRailItem, panelUI, portrait, stageArtUrl, textNode } from "./panel-ui.js";
 
 export function createMatchPanel(game, shell) {
   const screen = document.getElementById("match-screen");
@@ -12,12 +12,64 @@ export function createMatchPanel(game, shell) {
   const start = find("match-start");
   const startNote = find("match-start-note");
   const retryCode = find("match-retry-code");
-  const mapPicker = find("match-map");
+  const mapPicker = find("match-map-picker");
+  const mapRail = find("match-map-rail");
+  const mapArrows = mapPicker.querySelectorAll("[data-map-step]");
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const playerList = find("match-player-list");
   const resetCopy = bindCopy(find("match-copy"), () => share.value, find("match-copy-status"), ui);
   let signature = "";
   let roomCode = "";
   let outcome = "";
+  let mapState = "";
+
+  function renderMaps(room, maps, host, editable) {
+    const options = host ? maps : maps.filter(map => map.id === room.map);
+    const next = JSON.stringify([shell.language(), room.instance, room.map, options.map(map => [map.id, map.name, map.available]), editable]);
+    if (next === mapState) return;
+    const firstRender = !mapState;
+    mapState = next;
+    const focused = document.activeElement?.dataset.matchMap;
+    let selected;
+    const items = options.map(map => {
+      const card = textNode("button", "", "match-map-card");
+      card.type = "button";
+      card.dataset.matchMap = map.id;
+      card.disabled = !editable || !map.available;
+      card.setAttribute("aria-pressed", String(map.id === room.map));
+      const image = new Image(960, 320);
+      image.alt = "";
+      image.loading = "lazy";
+      image.decoding = "async";
+      image.draggable = false;
+      image.src = stageArtUrl("menu/art/map-previews/panoramas/" + map.id + ".webp");
+      card.append(image, textNode("span", ui.text("map." + map.id + ".name")));
+      if (map.id === room.map) selected = card;
+      return card;
+    });
+    mapRail.replaceChildren(...items);
+    mapPicker.toggleAttribute("data-single", options.length <= 1);
+    for (const button of mapArrows) {
+      button.hidden = options.length <= 1;
+      button.disabled = !editable;
+    }
+    centerRailItem(mapRail, selected, firstRender || reducedMotion.matches ? "auto" : "smooth");
+    if (focused && editable) items.find(card => card.dataset.matchMap === focused && !card.disabled)?.focus({ preventScroll: true });
+  }
+
+  function selectMap(card, focus = false) {
+    if (!card || card.disabled || !net.isHost() || net.st !== "online" || net.room?.phase !== "lobby") return;
+    if (focus) card.focus({ preventScroll: true });
+    centerRailItem(mapRail, card, reducedMotion.matches ? "auto" : "smooth");
+    if (card.dataset.matchMap !== net.room.map) net.chooseMap(card.dataset.matchMap);
+  }
+
+  function stepMap(step, focus) {
+    const cards = [...mapRail.querySelectorAll("button:enabled")];
+    if (cards.length < 2) return;
+    const current = cards.findIndex(card => card.dataset.matchMap === net.room?.map);
+    selectMap(cards[(current + step + cards.length) % cards.length], focus);
+  }
 
   function render() {
     const room = net.room;
@@ -28,7 +80,7 @@ export function createMatchPanel(game, shell) {
     const hasOpponent = room?.players.some(player => player.pid !== net.you && (player.bot || player.on));
     const waiting = room?.players.some(player => player.pid !== net.you && player.on && !player.bot && !player.ready);
     const maps = room ? shell.maps().filter(map => map.available || map.id === room.map) : [];
-    const key = JSON.stringify([shell.language(), room, net.st, net.err, maps.map(map => [map.id, map.name]), outcome]);
+    const key = JSON.stringify([shell.language(), room, net.st, net.err, maps.map(map => [map.id, map.name, map.available]), outcome]);
     if (signature === key) return;
     signature = key;
     screen.toggleAttribute("data-in-room", Boolean(room));
@@ -45,6 +97,7 @@ export function createMatchPanel(game, shell) {
     form.querySelector("button").disabled = outcome === "pending";
     if (!room) {
       roomCode = "";
+      mapState = "";
       resetCopy();
       return;
     }
@@ -77,9 +130,7 @@ export function createMatchPanel(game, shell) {
     find("match-friends").hidden = room.players.length >= 4 || playing;
     find("match-hero").firstElementChild.textContent = ui.text("lobby.hero_label", { name: shell.heroes()[game.getSave().char].name });
     find("match-hero").disabled = !online || playing;
-    mapPicker.replaceChildren(...maps.map(map => new Option(ui.text("map." + map.id + ".name"), map.id)));
-    mapPicker.value = room.map;
-    mapPicker.disabled = !host || !online || playing;
+    renderMaps(room, maps, host, host && online && !playing);
     start.disabled = !online || playing || (host && (!hasOpponent || waiting));
     start.firstElementChild.textContent = ui.text(host ? "lobby.start" : own?.ready ? "lobby.ready" : "lobby.set_ready");
     if (host && online && !playing && (!hasOpponent || waiting)) {
@@ -129,7 +180,15 @@ export function createMatchPanel(game, shell) {
   find("match-add-bot").addEventListener("click", () => game.tap("net:addbot"));
   find("match-hero").addEventListener("click", () => game.tap("net:hero"));
   find("match-friends").addEventListener("click", () => game.tap("net:friends"));
-  mapPicker.addEventListener("change", () => net.chooseMap(mapPicker.value));
+  mapRail.addEventListener("click", event => selectMap(event.target.closest("[data-match-map]")));
+  for (const button of mapArrows) button.addEventListener("click", () => stepMap(Number(button.dataset.mapStep), false));
+  mapRail.addEventListener("keydown", event => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const forward = (event.key === "ArrowRight") !== (document.documentElement.dir === "rtl");
+    stepMap(forward ? 1 : -1, true);
+  });
+  bindRailWheel(mapRail);
   playerList.addEventListener("click", event => {
     const button = event.target.closest("button[data-kick]");
     if (button && net.isHost()) game.tap("net:kick" + button.dataset.kick);

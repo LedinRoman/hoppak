@@ -2,7 +2,7 @@
 .campaign-card [hidden] { display: none; }
 
 :where(.campaign-screen, .shop-screen, .tasks-screen, .profile-screen, .guide-screen,
-       .settings-screen, .match-screen, .results-screen, .friends-screen, .bonuses-screen, .records-screen) {
+       .settings-screen, .match-screen, .results-screen, .friends-screen, .bonuses-screen, .records-screen, .league-screen) {
   --menu-list-gutter: clamp(16px, 5vw, 22px);
   --title-top: max(16px, var(--menu-safe-top, env(safe-area-inset-top)));
   --title-height: clamp(55px, 8.2svh, 70px);
@@ -23,7 +23,7 @@
 .campaign-screen { --card-height: clamp(88px, 13svh, 112px); }
 
 :where(.campaign-title, .shop-title, .tasks-title, .profile-title, .guide-title,
-       .settings-title, .match-title, .results-title, .friends-title, .bonuses-title, .records-title) {
+       .settings-title, .match-title, .results-title, .friends-title, .bonuses-title, .records-title, .league-title) {
   position: absolute;
   z-index: 2;
   isolation: isolate;
@@ -44,7 +44,7 @@
 }
 
 :where(.campaign-scroll, .shop-scroll, .tasks-scroll, .profile-scroll, .guide-scroll,
-       .settings-scroll, .match-scroll, .results-scroll, .friends-scroll, .bonuses-scroll, .records-scroll) {
+       .settings-scroll, .match-scroll, .results-scroll, .friends-scroll, .bonuses-scroll, .records-scroll, .league-scroll) {
   --ceiling-mask: linear-gradient(
     to bottom,
     transparent,
@@ -63,9 +63,9 @@
   scrollbar-width: none;
 }
 :where(.campaign-scroll, .shop-scroll, .tasks-scroll, .profile-scroll, .guide-scroll,
-       .settings-scroll, .match-scroll, .results-scroll, .friends-scroll, .bonuses-scroll, .records-scroll)::-webkit-scrollbar { display: none; }
+       .settings-scroll, .match-scroll, .results-scroll, .friends-scroll, .bonuses-scroll, .records-scroll, .league-scroll)::-webkit-scrollbar { display: none; }
 :where(.campaign-scroll, .shop-scroll, .tasks-scroll, .profile-scroll, .guide-scroll,
-       .settings-scroll, .match-scroll, .results-scroll, .friends-scroll, .bonuses-scroll, .records-scroll):focus-visible {
+       .settings-scroll, .match-scroll, .results-scroll, .friends-scroll, .bonuses-scroll, .records-scroll, .league-scroll):focus-visible {
   outline: 1px solid #ab9ada;
   outline-offset: -2px;
 }
@@ -83,7 +83,7 @@
   padding-block: 7px 10px;
   text-wrap: balance;
 }
-.menu-stacked :is(.campaign-scroll, .match-scroll, .results-scroll, .records-scroll) {
+.menu-stacked :is(.campaign-scroll, .match-scroll, .results-scroll, .records-scroll, .league-scroll) {
   min-block-size: 0;
   padding: 4px 2px 6px;
   scroll-padding-block: 6px;
@@ -139,33 +139,22 @@
   color: #c7bad6;
   cursor: not-allowed;
 }
-.campaign-card[data-locked] .campaign-card-button {
-  grid-template-columns: 54px minmax(0, 1fr);
+.campaign-card-button[data-screen="campaign-unlock"]:enabled {
+  grid-template-columns: 60px minmax(0, 1fr);
   padding-inline-start: 10px;
 }
-.campaign-card[data-locked] .campaign-map-art { filter: brightness(.51) saturate(.50); }
-.campaign-card[data-locked] .campaign-map-thumb {
-  inline-size: 50px;
-  block-size: 50px;
-  background: #23193176;
-  box-shadow: none;
-  border: 0;
-}
-.campaign-card[data-locked] .campaign-map-lock { filter: saturate(.67); }
 .campaign-card-button:enabled:focus-visible {
-  outline: 1px solid #ab9ada;
-  outline-offset: -4px;
+  outline: none;
   filter: brightness(1.16);
 }
-.campaign-map-copy::before {
+.campaign-card-button:enabled::before {
   content: "";
   position: absolute;
-  inset: -5px -5px -5px -10px;
+  inset: 0;
   z-index: -1;
-  background: linear-gradient(90deg, #151023ed, #151023d9 46%, #151023a1 74%, transparent);
+  background: linear-gradient(90deg, #151023bf, #15102394 26%, #1510234a 48%, #1510230d 72%, #15102335);
   pointer-events: none;
 }
-[dir="rtl"] .campaign-map-copy::before { transform: scaleX(-1); }
 .campaign-card-button:enabled .campaign-map-copy { text-shadow: 0 2px #100b1c; }
 @media (hover: hover) {
   .campaign-card-button:enabled:hover {
@@ -212,7 +201,7 @@
   padding-block: 0;
   padding-inline-start: 0;
 }
-.campaign-screen[data-card-art="square"] .campaign-map-copy::before { content: none; }
+.campaign-screen[data-card-art="square"] .campaign-card-button:enabled::before { content: none; }
 .campaign-screen[data-card-art="square"] .campaign-map-art {
   position: static;
   z-index: auto;
@@ -232,13 +221,10 @@
   line-height: 1.15;
 }
 .campaign-map-copy {
-  position: relative;
-  isolation: isolate;
   display: grid;
   justify-items: start;
   gap: 6px;
   min-inline-size: 0;
-  padding-block: 3px;
 }
 .campaign-map-title {
   font-size: clamp(19px, 5.3vw, 23px);
@@ -264,7 +250,7 @@
   block-size: 5px;
   inline-size: min(100%, 151px);
   background: #1b1427;
-  box-shadow: 0 0 0 1px #9a86aa;
+  box-shadow: 0 1px #594867;
   color: #7aebc0;
 }
 .campaign-meter::-webkit-progress-bar { background: #1b1427; }
@@ -283,15 +269,16 @@
 }
 .campaign-map-chevron::after {
   content: "";
-  inline-size: 10px;
-  block-size: 10px;
-  background: currentColor;
-  clip-path: var(--menu-chevron-shape);
+  inline-size: 7px;
+  block-size: 7px;
+  border: solid currentColor;
+  border-width: 1.75px 1.75px 0 0;
+  border-radius: 0 1px 0 0;
+  transform: translateX(-1px) rotate(45deg);
 }
-[dir="rtl"] .campaign-map-chevron::after { scale: -1 1; }
 
 :where(.campaign-footer, .shop-footer, .tasks-footer, .profile-footer, .guide-footer,
-       .settings-footer, .match-footer, .results-footer, .friends-footer, .bonuses-footer, .records-footer) {
+       .settings-footer, .match-footer, .results-footer, .friends-footer, .bonuses-footer, .records-footer, .league-footer) {
   position: absolute;
   z-index: 1;
   inset: auto var(--menu-list-gutter) max(25px, var(--menu-safe-bottom, env(safe-area-inset-bottom)));
@@ -300,7 +287,7 @@
   pointer-events: none;
 }
 :where(.campaign-footer, .shop-footer, .tasks-footer, .profile-footer, .guide-footer,
-       .settings-footer, .match-footer, .results-footer, .friends-footer, .bonuses-footer, .records-footer) .menu-button {
+       .settings-footer, .match-footer, .results-footer, .friends-footer, .bonuses-footer, .records-footer, .league-footer) .menu-button {
   pointer-events: auto;
   inline-size: min(100%, 292px);
   min-block-size: 46px;
@@ -339,7 +326,7 @@
 }
 @media (max-width: 460px) {
   :where(.campaign-screen, .shop-screen, .tasks-screen, .profile-screen, .guide-screen,
-       .settings-screen, .match-screen, .results-screen, .friends-screen, .bonuses-screen, .records-screen) { block-size: var(--menu-viewport-height); }
+       .settings-screen, .match-screen, .results-screen, .friends-screen, .bonuses-screen, .records-screen, .league-screen) { block-size: var(--menu-viewport-height); }
 }
 @media (max-width: 350px) {
   .campaign-card-button { gap: 8px; padding-inline: 12px 11px; }

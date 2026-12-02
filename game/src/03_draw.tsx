@@ -70,11 +70,13 @@ function drawPeaks(ctx: Ctx, baseY: number, seed: number, col: string, capCol: s
 }
 const stagingPlayArt = typeof HOP_STAGING !== "undefined" && HOP_STAGING;
 const playBackdropStep = 450;
-const playBackdropFade = 115;
+const playBackdropJoinRange = 90;
+const playBackdropFeather = 22;
 const playBackdropLastLevel = 3;
 type PlayBackdropLayer = { image: HTMLImageElement; drawable: boolean; ready: Promise<void> };
 type PlayBackdropSet = { map: string; layers: PlayBackdropLayer[]; settled: boolean; ready: Promise<void> };
 let playBackdrops: PlayBackdropSet | null = null;
+let playBackdropJoin: HTMLCanvasElement | null = null;
 let stageSprites: Promise<void> | null = null;
 let stageSpritesReady = false;
 
@@ -143,23 +145,22 @@ function warmStageSprites() {
   });
   return stageSprites;
 }
-function playBackdropMix(height: number, boundary: number) {
-  const progress = clamp((height - boundary + playBackdropFade) / (2 * playBackdropFade), 0, 1);
+function playBackdropProgress(height: number, boundary: number) {
+  const progress = clamp((height - boundary + playBackdropJoinRange) / (2 * playBackdropJoinRange), 0, 1);
   return progress * progress * (3 - 2 * progress);
 }
-function paintPlayBackdrop(ctx: Ctx, image: HTMLImageElement, level: number, cameraMeters: number, opacity: number) {
+function paintPlayBackdrop(ctx: Ctx, image: HTMLImageElement, level: number, cameraMeters: number, offset = 0) {
   const left = Math.floor(viewX0()) - 1;
   const top = Math.floor(viewY0() - VIEW_TOPPAD);
   const width = Math.ceil(viewW()) + 2;
   const displayW = Math.ceil(width * 1.08);
   const displayH = Math.ceil(image.naturalHeight * displayW / image.naturalWidth);
   const travel = Math.max(0, displayH - LH);
-  const distance = Math.max(0, cameraMeters - level * playBackdropStep + playBackdropFade);
+  const distance = Math.max(0, cameraMeters - level * playBackdropStep + playBackdropJoinRange);
   const drift = distance / (distance + 480);
   const x = left - Math.floor((displayW - width) / 2);
-  const y = LH - displayH + Math.round(travel * drift);
+  const y = LH - displayH + Math.round(travel * drift + offset);
   ctx.save();
-  ctx.globalAlpha *= opacity;
   ctx.imageSmoothingEnabled = false;
   if (y > top) {
     // Mirror the upper edge into the extra viewport space at the same pixel scale.
@@ -174,27 +175,84 @@ function paintPlayBackdrop(ctx: Ctx, image: HTMLImageElement, level: number, cam
   ctx.drawImage(image, x, y, displayW, displayH);
   ctx.restore();
 }
-function drawPlayBackdrop(ctx: Ctx, map: string, cameraMeters: number, height: number) {
+function paintBackdropJoin(ctx: Ctx, image: HTMLImageElement, level: number, cameraMeters: number, progress: number) {
+  const left = Math.floor(viewX0()) - 1;
+  const right = left + Math.ceil(viewW()) + 2;
+  const top = Math.floor(viewY0() - VIEW_TOPPAD);
+  const bottom = Math.ceil(viewY1());
+  const seam = lerp(top - playBackdropFeather, bottom + playBackdropFeather, progress);
+  const fadeTop = seam - playBackdropFeather;
+  const fadeBottom = seam + playBackdropFeather;
+  const offset = Math.min(0, fadeBottom - bottom);
+  const transform = ctx.getTransform();
+  const spanTop = Math.ceil(Math.max(top, fadeTop) * transform.d + transform.f);
+  const spanBottom = Math.ceil(Math.min(bottom, fadeBottom) * transform.d + transform.f);
+  const clipTop = (spanTop - transform.f) / transform.d;
+
+  if (clipTop > top) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(left, top, right - left, clipTop - top);
+    ctx.clip();
+    paintPlayBackdrop(ctx, image, level, cameraMeters, offset);
+    ctx.restore();
+  }
+  if (spanBottom <= spanTop) return;
+
+  // Soften the moving edge while drawing the rest of each backdrop at full opacity.
+  const x = Math.floor(left * transform.a + transform.e);
+  const width = Math.ceil(right * transform.a + transform.e) - x;
+  const height = spanBottom - spanTop;
+  playBackdropJoin ||= document.createElement("canvas");
+  if (playBackdropJoin.width !== width) playBackdropJoin.width = width;
+  if (playBackdropJoin.height < height) playBackdropJoin.height = Math.ceil(2 * playBackdropFeather * transform.d) + 2;
+  const strip = playBackdropJoin.getContext("2d");
+  if (!strip) return;
+  strip.setTransform(1, 0, 0, 1, 0, 0);
+  strip.clearRect(0, 0, width, height);
+  strip.save();
+  strip.setTransform(transform.a, 0, 0, transform.d, transform.e - x, transform.f - spanTop);
+  paintPlayBackdrop(strip, image, level, cameraMeters, offset);
+  strip.setTransform(1, 0, 0, 1, 0, 0);
+  const fade = strip.createLinearGradient(0, fadeTop * transform.d + transform.f - spanTop,
+    0, fadeBottom * transform.d + transform.f - spanTop);
+  fade.addColorStop(0, "#000");
+  fade.addColorStop(1, "transparent");
+  strip.globalCompositeOperation = "destination-in";
+  strip.fillStyle = fade;
+  strip.fillRect(0, 0, width, height);
+  strip.restore();
+
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(playBackdropJoin, 0, 0, width, height, x, spanTop, width, height);
+  ctx.restore();
+}
+
+function drawPlayBackdrop(ctx: Ctx, map: string, cameraMeters: number) {
   const { layers } = playBackdrops?.map === map ? playBackdrops : preparePlayBackdrops(map);
-  const upper = Math.min(playBackdropLastLevel, Math.floor((Math.max(0, height) + playBackdropFade) / playBackdropStep));
+  const upper = Math.min(playBackdropLastLevel, Math.floor((cameraMeters + playBackdropJoinRange) / playBackdropStep));
   const lower = Math.max(0, upper - 1);
-  const mixed = upper > 0 ? playBackdropMix(height, upper * playBackdropStep) : 1;
+  const progress = upper > 0 ? playBackdropProgress(cameraMeters, upper * playBackdropStep) : 1;
   const next = layers[upper], previous = layers[lower];
 
-  if (next.drawable && (mixed === 1 || !previous.drawable)) {
-    paintPlayBackdrop(ctx, next.image, upper, cameraMeters, 1);
+  if (next.drawable && (progress === 1 || !previous.drawable)) {
+    paintPlayBackdrop(ctx, next.image, upper, cameraMeters);
     return true;
   }
   if (previous.drawable) {
-    paintPlayBackdrop(ctx, previous.image, lower, cameraMeters, 1);
-    if (upper !== lower && mixed > 0 && next.drawable) paintPlayBackdrop(ctx, next.image, upper, cameraMeters, mixed);
+    paintPlayBackdrop(ctx, previous.image, lower, cameraMeters);
+    if (upper !== lower && progress > 0) {
+      if (next.drawable) paintBackdropJoin(ctx, next.image, upper, cameraMeters, progress);
+      else if (next.image.fetchPriority !== "high") next.image.fetchPriority = "high";
+    }
     return true;
   }
   for (let distance = 1; distance <= playBackdropLastLevel; distance++) {
     for (const level of [upper - distance, upper + distance]) {
       const layer = layers[level];
       if (!layer?.drawable) continue;
-      paintPlayBackdrop(ctx, layer.image, level, cameraMeters, 1);
+      paintPlayBackdrop(ctx, layer.image, level, cameraMeters);
       return true;
     }
   }
@@ -205,7 +263,7 @@ function drawBg(ctx: Ctx, camY: number, tick: number, skin: string, menu?: boole
   var map = mapInfo(skin).id;
   const cameraMeters = Math.max(0, -camY - (LH - 70)) / PX_PER_M;
   const customBackdrop = stagingPlayArt && playHeight != null &&
-    drawPlayBackdrop(ctx, map, cameraMeters, playHeight);
+    drawPlayBackdrop(ctx, map, cameraMeters);
   applyBgContrast(ctx, function () { drawBgLayers(ctx, camY, tick, map, menu, playHeight, customBackdrop); }, map, contrastBonus);
 }
 function spaceObjectFade(centerY: number, top: number, bottom: number) {
@@ -223,7 +281,7 @@ function drawBgLayers(ctx: Ctx, camY: number, tick: number, map: string, menu?: 
   /* One gradient fill: separate 1-px rows leave faint seams once the phone scale is fractional (anti-aliased edges). */
   const height = playHeight ?? m;
   const waterOpacity = map === "aqua" && customBackdrop
-    ? 1 - playBackdropMix(height, playBackdropLastLevel * playBackdropStep)
+    ? 1 - playBackdropProgress(m, playBackdropLastLevel * playBackdropStep)
     : 1;
   if (!customBackdrop) {
     var skyG = ctx.createLinearGradient(0, skyTop, 0, skyBot);
@@ -876,6 +934,10 @@ function drawMobSprite(ctx: Ctx, kind: string, x: number, y: number, frame: numb
   var dw = fw * sc, dh = fh * sc, dx = x + (m.ox || 0), dy = y + (m.oy || 0);
   ctx.save();
   ctx.imageSmoothingEnabled = false;
+  if (stagingPlayArt && kind !== "hole" && kind !== "whirl") {
+    ctx.shadowColor = "rgba(214, 147, 255, .30)";
+    ctx.shadowBlur = 2.2 * Math.abs(ctx.getTransform().a);
+  }
   if (flip) {
     ctx.translate(dx + dw, dy);
     ctx.scale(-1, 1);

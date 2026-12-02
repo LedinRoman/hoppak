@@ -2442,6 +2442,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     drawText(ctx, entry.rating, x + 146, ty, up ? green : TYPECOL.primary, TYPE.M, "right");
   }
   function drawLeague() {
+    if (stagingPlayArt && wrap?.inert) return;
     var theme = currentLeagueTheme();
     var art = leagueArt();
     if (art) {
@@ -4454,6 +4455,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
             ctx.scale(1 - p.pullShrink, 1 - p.pullShrink);
             ctx.translate(-x, -y);
           }
+          if (stagingPlayArt && p.alive && p.magnetT > 0) {
+            ctx.shadowColor = "rgba(255, 54, 75, .72)";
+            ctx.shadowBlur = 4 * pScale;
+          }
           drawJumper(ctx, p.x, sy, p.look, faceDraw, pose, blink, p.alive, 1, "play", false, p.freezeT);
         }
         ctx.restore();
@@ -4497,16 +4502,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var meter = gameMeters(metersOf(me));
     var pb = pauseBox();
     const showAbility = (!tutorial || TUTORIAL_STEPS[tutorial.lesson] === "ability") && heroHasAb(me);
-    if (stagingPlayArt) {
-      const coin = abBar();
-      const charges = CHARS[me.kind].charges || 1;
-      const extras = (charges > 1 ? charges * 7 : 0) + (me.coolant ? 14 : 0);
-      const left = showAbility ? coin.x + coin.w + extras : coin.x;
-      rect(ctx, 3, hudY(1), left, 22, "#140d25df");
-      const right = wantPause ? pb.x - 4 : LW - edgePad("right");
-      const width = textWidth(meter, TYPE.M) + 10;
-      rect(ctx, right - width + 4, hudY(3), width, 16, "#140d25df");
-    }
     coinsLabel(5, hudY(6), runCoinsCollected(w));
     drawTextO(ctx, meter, wantPause ? pb.x - 4 : LW - edgePad("right"), hudY(6), TYPECOL.primary, "right");
     drawRankColumn(w);
@@ -4728,7 +4723,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       }
     }
     if (p.grabT > 0 && p.grabMob) { for (k = 0; k < 4; k++) rect(ctx, cx - 5 + k * 3, cy - 2 + (k % 2) * 3, 3, 2, "#3a9a2a"); }
-    if (p.magnetT > 0) drawMagnetCloud(ctx, p, sy, pose || "idle", faceDraw || 1, tick || 0);
+    if (!stagingPlayArt && p.magnetT > 0) drawMagnetCloud(ctx, p, sy, pose || "idle", faceDraw || 1, tick || 0);
     if (p.teleFx > 0) { ctx.globalAlpha = p.teleFx / 18; for (k = 0; k < 10; k++) { var a2 = k * 0.63 + ui * 0.2, r2 = 18 - p.teleFx * 0.6; rect(ctx, cx + Math.cos(a2) * r2, cy + Math.sin(a2) * r2, 2, 2, k % 2 ? "#e8c8ff" : "#a060ff"); } ctx.globalAlpha = 1; }
   }
   /* Robot shield: a solid violet band from the first tick. Render only; domeT is unchanged. */
@@ -5778,13 +5773,28 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       insets: function () { return { top: insetTopCss(), bottom: insetBottomUiCss() }; },
       pauseState: function () {
         if (phase !== "play" || !paused || world?.netRanked || sessionNote || bonusPicker || tutorialModal()) return null;
-        return { countdown: resumeCd, rotate: landPause, volume: audioOn ? masterVol : 0, sound: audioOn };
-      },
-      setPauseVolume: function (level: number) {
-        if (phase === "play" && paused && resumeCd === 0 && Number.isFinite(level)) setVolumeLevel(level);
+        return { countdown: resumeCd, rotate: landPause, sound: audioOn };
       },
       ready: function () { return initialProfileReady; },
       canOpenLeagues: campaignComplete,
+      league: function () {
+        const now = Date.now();
+        const searching = NET.rankedSearching;
+        if (phase === "league" && !searching && now >= leagueRefreshAt) loadLeague();
+        const data = leagueOwner === profileOwner() ? leagueData : null;
+        const updating = !!data && leagueCycleUpdating(data, now);
+        const theme = currentLeagueTheme();
+        return {
+          data, rows: data ? leagueRows : [], loading: leagueLoading, updating, refilling: leagueRefilling,
+          refillMessage: leagueRefillMessage, error: leagueError,
+          connectionError: updating && NET.err === t("league.rollover") ? "" : NET.err,
+          search: searching ? { elapsed: NET.rankedTime(), seats: NET.rankedSeats } : null,
+          ticketsReset: data ? leagueTime(data.ticketsResetAt, now) : "",
+          cycleEnd: data ? leagueTime(data.cycleEndsAt, now) : "",
+          cover: theme ? "ui/menu/league_" + data.tier + ".png" : "",
+          accent: theme?.accent || "",
+        };
+      },
       invite: function () {
         const invite = visibleInviteNotice();
         return invite ? { name: invite.name, busy: socialBusy } : null;

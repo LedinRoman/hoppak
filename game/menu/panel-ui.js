@@ -7,7 +7,8 @@ export function angleText(value, locale) {
   if (text !== text.toLocaleUpperCase(locale)) return text;
   return text.toLocaleLowerCase(locale).replace(/(^|[.!?]\s+)(\p{L})/gu,
     (_match, prefix, letter) => prefix + letter.toLocaleUpperCase(locale))
-    .replace(/\b(?:fps|xp)\b/gi, word => word.toUpperCase());
+    .replace(/(^|[^\p{L}])(fps|xp|ufo|нло)(?=$|[^\p{L}])/giu,
+      (_match, prefix, abbreviation) => prefix + abbreviation.toLocaleUpperCase(locale));
 }
 
 export function panelUI(shell) {
@@ -96,4 +97,23 @@ export function portrait(id, width) {
   image.alt = "";
   image.src = "menu/art/hero-portraits/large/" + id + "@2x.png";
   return image;
+}
+
+export function centerRailItem(rail, item, behavior) {
+  if (!item) return;
+  const viewport = rail.getBoundingClientRect();
+  const card = item.getBoundingClientRect();
+  rail.scrollBy({ left: card.left + card.width / 2 - viewport.left - viewport.width / 2, behavior });
+}
+
+export function bindRailWheel(rail) {
+  rail.parentElement.addEventListener("wheel", event => {
+    if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+    let movement = event.deltaY;
+    if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) movement *= 16;
+    if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) movement *= rail.clientWidth;
+    const before = rail.scrollLeft;
+    rail.scrollLeft += getComputedStyle(rail).direction === "rtl" ? -movement : movement;
+    if (rail.scrollLeft !== before) event.preventDefault();
+  }, { passive: false });
 }

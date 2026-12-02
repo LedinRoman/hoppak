@@ -1,7 +1,8 @@
 import { createHeroUnlock } from "./hero-unlock.js";
-import { angleText, stageArtUrl } from "./panel-ui.js";
+import { angleText, bindRailWheel, centerRailItem, stageArtUrl } from "./panel-ui.js";
 import { createBonusesPanel, createShopPanel, createTasksPanel } from "./commerce.js";
 import { createMatchPanel, createFriendsPanel } from "./network-panels.js";
+import { createLeaguePanel } from "./league-panel.js";
 import { createProfilePanel, createResultsPanel, createRecordsPanel, createSessionPanel, createLevelRewardDialog } from "./info-panels.js";
 import { createGuidePanel } from "./guide-panel.js";
 import { createSettingsPanel } from "./settings-panel.js";
@@ -43,7 +44,6 @@ const pauseDialog = document.getElementById("pause-screen");
 const pauseResume = document.getElementById("pause-resume");
 const pauseHome = document.getElementById("pause-home");
 const pauseRotate = document.getElementById("pause-rotate");
-const pauseVolume = document.getElementById("pause-volume");
 const pauseSound = document.getElementById("pause-sound");
 const resumeCountdown = document.getElementById("resume-countdown");
 const heroCanvas = document.getElementById("menu-hero");
@@ -72,6 +72,7 @@ const panels = shell ? new Map([
   ["ency", createGuidePanel(game, shell)],
   ["settings", createSettingsPanel(game, shell)],
   ["net", createMatchPanel(game, shell)],
+  ["league", createLeaguePanel(game, shell)],
   ["results", createResultsPanel(game, shell)],
 ]) : new Map();
 const showLevelReward = shell ? createLevelRewardDialog(shell) : null;
@@ -80,7 +81,7 @@ let nextPanelTick = 0;
 const panelBackActions = {
   items: "back", daily: "back", friends: "friend:back", profile: "prof:close",
   ency: "back", settings: "set", net: "net:back", results: "menu", bonuses: "bonus:cancel",
-  leaderboard: "board:back",
+  leaderboard: "board:back", league: "league:back",
 };
 const upcomingHeroes = [
   ["hood", "menu.coming_hood"],
@@ -179,10 +180,8 @@ function renderCampaign(preservePosition = false) {
     const button = row.querySelector("button");
     const nameElement = row.querySelector(".campaign-map-name");
     button.dataset.map = map.id;
-    row.querySelector(".campaign-map-art").replaceWith(campaignImage(map.id, map.available ? "high" : "low"));
 
     if (!map.available) {
-      row.setAttribute("data-locked", "");
       button.disabled = true;
       nameElement.textContent = heroText(shell.text("shop.unavailable_short"));
       row.querySelector(".campaign-map-thumb").hidden = false;
@@ -198,7 +197,7 @@ function renderCampaign(preservePosition = false) {
           : shell.text("menu.unlock_price", { n: price });
         hint.hidden = false;
       } else if (previous?.available && previous.goal && previous.best < previous.goal) {
-        hint.textContent = shell.text("menu.reach_previous_map", { name: heroText(previous.name), n: distance(previous.goal) });
+        hint.textContent = shell.text("menu.complete_previous_map");
         hint.hidden = false;
       }
     } else {
@@ -211,6 +210,7 @@ function renderCampaign(preservePosition = false) {
       button.disabled = !ready;
       button.setAttribute("aria-label", shell.text(completed ? "menu.map_best" : "menu.map_progress", { name, n: best, goal }));
 
+      row.querySelector(".campaign-map-art").replaceWith(campaignImage(map.id, "high"));
       if (shell.preparingRun() && loadingCampaignMap === map.id) {
         row.setAttribute("data-loading", "");
         const status = row.querySelector(".campaign-map-loading");
@@ -350,10 +350,7 @@ function previewHero(index, immediate = false) {
     choice.setAttribute("aria-pressed", String(Number(choice.dataset.hero) === previewHeroIndex));
   }
   const active = heroRail.children[previewHeroIndex];
-  heroRail.scrollTo({
-    left: active.offsetLeft - (heroRail.clientWidth - active.offsetWidth) / 2,
-    behavior: immediate || reducedMotion.matches ? "auto" : "smooth",
-  });
+  centerRailItem(heroRail, active, immediate || reducedMotion.matches ? "auto" : "smooth");
   return active;
 }
 
@@ -452,10 +449,6 @@ function syncPause() {
   }
   pauseResume.hidden = state.rotate;
   pauseRotate.hidden = !state.rotate;
-  const volume = Math.round(state.volume * 100);
-  if (pauseVolume.valueAsNumber !== volume) pauseVolume.valueAsNumber = volume;
-  const fill = volume + "%";
-  if (pauseVolume.style.getPropertyValue("--volume-fill") !== fill) pauseVolume.style.setProperty("--volume-fill", fill);
   pauseSound.checked = state.sound;
   if (!pauseDialog.open) {
     pauseDialog.showModal();
@@ -802,10 +795,6 @@ if (shell && heroContext && pickerContext) {
     synchronizeView();
     playButton.focus({ preventScroll: true });
   });
-  pauseVolume.addEventListener("input", () => {
-    shell.setPauseVolume(pauseVolume.valueAsNumber / 100);
-    syncPause();
-  });
   pauseSound.addEventListener("change", () => {
     game.tap("vol:mute");
     syncPause();
@@ -838,19 +827,12 @@ if (shell && heroContext && pickerContext) {
   });
   document.getElementById("friends-add").addEventListener("click", resizeHeroStages);
   window.addEventListener("popstate", synchronizeView);
-  heroRail.parentElement.addEventListener("wheel", event => {
-    if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
-    let movement = event.deltaY;
-    if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) movement *= 16;
-    if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) movement *= heroRail.clientWidth;
-    const before = heroRail.scrollLeft;
-    heroRail.scrollLeft += movement;
-    if (heroRail.scrollLeft !== before) event.preventDefault();
-  }, { passive: false });
+  bindRailWheel(heroRail);
   heroRail.addEventListener("keydown", event => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
-    previewHero(previewHeroIndex + (event.key === "ArrowRight" ? 1 : -1))?.focus({ preventScroll: true });
+    const forward = (event.key === "ArrowRight") !== (document.documentElement.dir === "rtl");
+    previewHero(previewHeroIndex + (forward ? 1 : -1))?.focus({ preventScroll: true });
   });
   for (const section of [startScreen, campaignScreen, heroPicker, ...Array.from(panels.values(), panel => panel.screen)]) {
     section.addEventListener("pointerdown", press);

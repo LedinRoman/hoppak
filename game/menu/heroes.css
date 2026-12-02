@@ -32,7 +32,7 @@
   font: 400 clamp(29px, 8.8vw, 38px)/1 "Schueler SuperHyperXP Plus", system-ui, sans-serif;
   letter-spacing: .025em;
 }
-.hero-picker .hero-direction {
+.menu-rail-strip .menu-rail-arrow {
   --shortcut-height: var(--menu-control-square);
   position: absolute;
   z-index: 1;
@@ -43,8 +43,8 @@
   padding: 0 0 2px;
   filter: var(--menu-floating-shadow);
 }
-.hero-direction--prev { inset-inline-start: var(--rail-arrow-inset); }
-.hero-direction--next { inset-inline-end: var(--rail-arrow-inset); }
+.menu-rail-arrow--prev { inset-inline-start: var(--rail-arrow-inset); }
+.menu-rail-arrow--next { inset-inline-end: var(--rail-arrow-inset); }
 .hero-chevron {
   --chevron-turn: 45deg;
   --chevron-shift: -2px;
@@ -64,17 +64,18 @@
   transform: translateX(var(--chevron-shift)) rotate(var(--chevron-turn));
 }
 .hero-chevron--left { --chevron-turn: -135deg; --chevron-shift: 2px; }
+[dir="rtl"] .hero-chevron { scale: -1 1; }
 
-.hero-picker-strip {
+.menu-rail-strip {
   --rail-arrow-inset: 8px;
   --rail-edge: calc(var(--rail-arrow-inset) + var(--menu-control-square));
   --rail-end-space: calc(var(--rail-edge) + 10px);
   position: relative;
   isolation: isolate;
   min-inline-size: 0;
-  margin-inline: calc(-1 * var(--picker-gutter));
 }
-.hero-rail {
+.hero-picker-strip { margin-inline: calc(-1 * var(--picker-gutter)); }
+.menu-rail {
   position: relative;
   display: flex;
   gap: 6px;
@@ -87,7 +88,7 @@
     #000 calc(100% - var(--rail-end-space)), transparent calc(100% - var(--rail-edge)));
   touch-action: pan-x pan-y pinch-zoom;
 }
-.hero-rail::-webkit-scrollbar { display: none; }
+.menu-rail::-webkit-scrollbar { display: none; }
 .hero-portrait {
   position: relative;
   flex: 0 0 64px;

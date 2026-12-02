@@ -248,7 +248,7 @@ export function createBonusesPanel(game, shell) {
     const position = scroll.scrollTop;
     list.replaceChildren(...state.items.map(item => {
       const row = document.createElement("li");
-      const button = textNode("button", "", "menu-button menu-button--wide bonus-option");
+      const button = textNode("button", "", "bonus-option");
       button.type = "button";
       button.dataset.bonus = item.id;
       button.disabled = !item.stock;
