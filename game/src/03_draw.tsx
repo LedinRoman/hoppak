@@ -69,9 +69,10 @@ function drawPeaks(ctx: Ctx, baseY: number, seed: number, col: string, capCol: s
   }
 }
 const stagingPlayArt = typeof HOP_STAGING !== "undefined" && HOP_STAGING;
-const playBackdropCeiling = 3300;
+const playBackdropCeiling = 2000;
 const playBackdropEaseRange = 350;
 const playBackdropScreenHeights = 2.5;
+const playBackdropFade = "rgba(17, 15, 28, .30)";
 type PlayBackdropLayer = { image: HTMLImageElement; drawable: boolean; ready: Promise<void> };
 type PlayBackdropSet = {
   map: string;
@@ -188,6 +189,7 @@ function drawBg(ctx: Ctx, camY: number, tick: number, skin: string, menu?: boole
   const cameraMeters = Math.max(0, -camY - (LH - 70)) / PX_PER_M;
   const backdrop = stagingPlayArt && playHeight != null ? drawPlayBackdrop(ctx, map, cameraMeters) : null;
   applyBgContrast(ctx, function () { drawBgLayers(ctx, camY, tick, map, menu, playHeight, !!backdrop, backdrop?.waterline); }, map, contrastBonus);
+  if (backdrop) dimView(ctx, playBackdropFade);
 }
 function spaceObjectFade(centerY: number, top: number, bottom: number) {
   var opacity = band(centerY, top - 30, top + 40, bottom - 50, bottom + 30);
