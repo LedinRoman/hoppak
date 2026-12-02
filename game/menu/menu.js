@@ -300,8 +300,9 @@ function renderHeroPicker(previousIndex) {
     if (locked) {
       const lock = document.createElement("img");
       lock.className = "hero-portrait-lock";
-      lock.src = "menu/art/menu-icons/league-lock.png";
-      lock.srcset = "menu/art/menu-icons/league-lock@2x.png 2x, art/menu-icons/league-lock@3x.png 3x";
+      const lockPath = "menu/art/menu-icons/league-lock";
+      lock.src = lockPath + ".png";
+      lock.srcset = lockPath + "@2x.png 2x, " + lockPath + "@3x.png 3x";
       lock.width = lock.height = 20;
       lock.alt = "";
       lock.draggable = false;
@@ -415,7 +416,12 @@ function synchronizeView() {
     const run = game.getWorld();
     if (run && !run.training) rememberLastPlayedMap(run.map);
   }
-  if (isHome && !playActions.hidden) syncLeagueAvailability();
+  if (next === "results") {
+    showPlayActions(false, false);
+    returnFocus = playButton;
+  } else if (isHome && !playActions.hidden) {
+    syncLeagueAvailability();
+  }
   startScreen.hidden = !isHome;
   campaignScreen.hidden = !isCampaign;
   heroPicker.hidden = !isHeroPicker;
