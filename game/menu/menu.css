@@ -45,38 +45,53 @@ html[data-menu-shell] body {
 :root {
   --menu-viewport-height: 100svh;
   --menu-floating-shadow: drop-shadow(0 3px 4px #100a2059);
+  --menu-backdrop-frame-width: min(100vw, 430px);
+  --menu-description-background: linear-gradient(90deg, transparent, #161026ed 14%, #161026ed 86%, transparent);
 }
 :root,
 [data-menu-map="city"] {
   --menu-backdrop: url("art/menu-backgrounds/city.webp");
-  --menu-backdrop-position: 64% center;
+  --menu-backdrop-position: 64% bottom;
+  --menu-backdrop-sky: #1e1f51;
 }
+[data-menu-map="city"], :root:not([data-menu-map]) { --menu-backdrop-ratio: 1.7314; }
 [data-menu-map="jungle"] {
   --menu-backdrop: url("art/menu-backgrounds/jungle.webp");
-  --menu-backdrop-position: 60% center;
+  --menu-backdrop-position: 60% bottom;
+  --menu-backdrop-sky: #10243b;
 }
 [data-menu-map="ice"] {
   --menu-backdrop: url("art/menu-backgrounds/ice.webp");
-  --menu-backdrop-position: center;
+  --menu-backdrop-position: center bottom;
+  --menu-backdrop-sky: #172556;
 }
 [data-menu-map="lava"] {
   --menu-backdrop: url("art/menu-backgrounds/lava.webp");
-  --menu-backdrop-position: 60% center;
+  --menu-backdrop-position: 60% bottom;
+  --menu-backdrop-sky: #2d1b2c;
 }
 [data-menu-map="aqua"] {
   --menu-backdrop: url("art/menu-backgrounds/aqua.webp");
-  --menu-backdrop-position: center;
+  --menu-backdrop-position: center bottom;
+  --menu-backdrop-sky: #103b55;
 }
 [data-menu-map="space"] {
   --menu-backdrop: url("art/menu-backgrounds/space.webp");
-  --menu-backdrop-position: 64% center;
+  --menu-backdrop-position: 64% bottom;
+  --menu-backdrop-sky: #201744;
 }
 .menu-backdrop,
 #wrap[data-menu-backdrop] #c {
-  background-color: #211737;
-  background-image: linear-gradient(180deg, #1710271a, #1710273d 50%, #18102c3d), var(--menu-backdrop);
+  /* Keep the same art scale when Telegram changes the available height. */
+  --menu-backdrop-width: calc(var(--menu-backdrop-frame-width) * 1.08);
+  --menu-backdrop-edge: max(0px, calc(100% - var(--menu-backdrop-width) * var(--menu-backdrop-ratio, 1.7768)));
+  background-color: var(--menu-backdrop-sky);
+  background-image:
+    linear-gradient(180deg, var(--menu-backdrop-sky) var(--menu-backdrop-edge),
+      #1710271a calc(var(--menu-backdrop-edge) + 48px), #1710273d 60%, #18102c3d),
+    var(--menu-backdrop);
   background-position: center, var(--menu-backdrop-position);
-  background-size: cover;
+  background-size: 100% 100%, var(--menu-backdrop-width) auto;
   background-repeat: no-repeat;
 }
 
@@ -124,6 +139,21 @@ html[data-menu-shell] body {
   gap: 10px;
 }
 .start-actions[hidden] { display: none; }
+.start-screen:has(#play-actions:not([hidden])) {
+  padding-block-end: max(25px, var(--menu-safe-bottom, env(safe-area-inset-bottom)));
+}
+#play-actions:not([hidden]) {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+#play-actions [data-screen="back-to-home"] {
+  align-self: center;
+  inline-size: min(100%, 292px);
+  min-block-size: 46px;
+  margin-block-start: auto;
+  filter: var(--menu-floating-shadow);
+}
 .menu-button,
 .menu-plaque {
   --skin: url("../ui/menu/btn_sec_idle.png");

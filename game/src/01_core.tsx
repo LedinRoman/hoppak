@@ -773,8 +773,11 @@ function ensureMusicGain() {
     compressor.ratio.value = 2.5;
     compressor.attack.value = 0.02;
     compressor.release.value = 0.25;
+    const musicOutput = ctx.createGain();
+    musicOutput.gain.value = 1 / 3;
     musicGain.connect(compressor);
-    compressor.connect(m);
+    compressor.connect(musicOutput);
+    musicOutput.connect(m);
     audioProbe.musicToMaster = true;
   }
   return musicGain;

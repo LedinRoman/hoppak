@@ -518,6 +518,7 @@
   "profile.avatar": "Avatar",
   "social.remove": "Odstrániť",
   "shop.league_ticket": "Ligový lístok",
+  "shop.league_ticket_description": "Umožní odohrať ešte jeden ligový zápas.",
   "results.share": "Zdieľať",
   "results.share_text": "Môj výsledok v Hoppaku, {map} · {height}!",
   "menu.invitation": "{name} ťa pozýva na priateľský zápas",

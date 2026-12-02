@@ -524,6 +524,7 @@
   "profile.avatar": "الصورة الرمزية",
   "social.remove": "إزالة",
   "shop.league_ticket": "تذكرة دوري",
+  "shop.league_ticket_description": "يتيح لك لعب مباراة إضافية في الدوري.",
   "results.share": "مشاركة",
   "results.share_text": "نتيجتي في هوباك، {map} · {height}!",
   "menu.invitation": "يدعوك {name} إلى مباراة ودية",

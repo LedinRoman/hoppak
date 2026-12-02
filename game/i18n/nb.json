@@ -512,6 +512,7 @@
   "profile.avatar": "Avatar",
   "social.remove": "Fjern",
   "shop.league_ticket": "Ligabillett",
+  "shop.league_ticket_description": "Lar deg spille én ligakamp til.",
   "results.share": "Del",
   "results.share_text": "Resultatet mitt i Hoppak, {map} · {height}!",
   "menu.invitation": "{name} inviterer deg til en vennskapskamp",

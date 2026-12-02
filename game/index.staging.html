@@ -480,12 +480,14 @@
         <ul class="friends-list" id="friends-request-list"></ul>
         <p id="friends-requests-empty" class="friends-empty" hidden data-menu-text="social.no_requests">Заявок пока нет</p>
       </div>
-      <button class="menu-button menu-button--wide friends-add" id="friends-add" type="button">
-        <span class="friends-add-mark" aria-hidden="true">+</span><span data-menu-text="social.add">Добавить друга</span>
-      </button>
-      <button class="menu-button menu-button--wide friends-add" id="friends-referral" type="button" hidden><span data-menu-text="social.referral">Реферальная ссылка</span></button>
     </div>
     <footer class="friends-footer">
+      <div class="friends-tools">
+        <button class="menu-button menu-button--wide" id="friends-referral" type="button" hidden><span data-menu-text="social.referral">Реферальная ссылка</span></button>
+        <button class="menu-button menu-button--wide" id="friends-add" type="button">
+          <span class="friends-add-mark" aria-hidden="true">+</span><span data-menu-text="social.add">Добавить друга</span>
+        </button>
+      </div>
       <button class="menu-button menu-button--wide" type="button" data-screen="friends-back"><span data-menu-text="common.back">Назад</span></button>
     </footer>
     <dialog class="friends-dialog" id="friends-add-dialog" aria-labelledby="friends-add-title">

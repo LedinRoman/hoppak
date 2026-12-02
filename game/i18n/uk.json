@@ -518,6 +518,7 @@
   "profile.avatar": "Аватар",
   "social.remove": "Видалити",
   "shop.league_ticket": "Квиток ліги",
+  "shop.league_ticket_description": "Дозволяє зіграти ще один матч у лізі.",
   "results.share": "Поділитися",
   "results.share_text": "Мій результат у Хоппаку, {map} · {height}!",
   "menu.invitation": "{name} запрошує тебе на дружній матч",

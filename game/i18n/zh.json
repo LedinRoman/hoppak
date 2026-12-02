@@ -509,6 +509,7 @@
   "profile.avatar": "头像",
   "social.remove": "移除",
   "shop.league_ticket": "联赛门票",
+  "shop.league_ticket_description": "可再参加一场联赛对局。",
   "results.share": "分享",
   "results.share_text": "我在 Hoppak 的成绩，{map} · {height}！",
   "menu.invitation": "{name} 邀请你参加好友对战",

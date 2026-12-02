@@ -509,6 +509,7 @@
   "profile.avatar": "아바타",
   "social.remove": "삭제",
   "shop.league_ticket": "리그 티켓",
+  "shop.league_ticket_description": "리그 경기를 한 번 더 플레이할 수 있습니다.",
   "results.share": "공유",
   "results.share_text": "Hoppak에서 내 기록, {map} · {height}!",
   "menu.invitation": "{name} 님이 친선 경기에 초대했습니다",

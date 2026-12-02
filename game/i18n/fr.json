@@ -515,6 +515,7 @@
   "profile.avatar": "Avatar",
   "social.remove": "Supprimer",
   "shop.league_ticket": "Ticket de ligue",
+  "shop.league_ticket_description": "Te permet de jouer un match de ligue de plus.",
   "results.share": "Partager",
   "results.share_text": "Mon résultat dans Hoppak, {map} · {height} !",
   "menu.invitation": "{name} t’invite à un match amical",

@@ -512,6 +512,7 @@
   "profile.avatar": "Avatar",
   "social.remove": "Poista",
   "shop.league_ticket": "Liigalippu",
+  "shop.league_ticket_description": "Voit pelata vielä yhden liigaottelun.",
   "results.share": "Jaa",
   "results.share_text": "Hoppak-tulokseni, {map} · {height}!",
   "menu.invitation": "{name} kutsuu sinut ystävyysotteluun",

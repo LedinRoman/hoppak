@@ -1,4 +1,4 @@
-import { panelUI } from "./panel-ui.js";
+import { angleText, panelUI } from "./panel-ui.js";
 
 export function createShopPanel(game, shell) {
   const screen = document.getElementById("shop-screen");
@@ -22,8 +22,14 @@ export function createShopPanel(game, shell) {
 
   function state() {
     const { coins, products } = shell.shop();
-    products.push({ id: "league-ticket", title: ui.text("shop.league_ticket"),
-      description: ui.text("league.play"), price: offer?.coins || 200, unavailable: !offer });
+    const locale = shell.language();
+    const sentenceCase = value => value === value.toLocaleUpperCase(locale) ? angleText(value, locale) : value;
+    for (const product of products) {
+      product.title = sentenceCase(product.title);
+      product.description = sentenceCase(product.description);
+    }
+    products.push({ id: "league-ticket", title: shell.text("shop.league_ticket"),
+      description: shell.text("shop.league_ticket_description"), price: offer?.coins || 200, unavailable: !offer });
     return { coins, products };
   }
 

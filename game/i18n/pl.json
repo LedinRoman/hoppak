@@ -518,6 +518,7 @@
   "profile.avatar": "Awatar",
   "social.remove": "Usuń",
   "shop.league_ticket": "Bilet do ligi",
+  "shop.league_ticket_description": "Pozwala rozegrać jeszcze jeden mecz ligowy.",
   "results.share": "Udostępnij",
   "results.share_text": "Mój wynik w Hoppaku, {map} · {height}!",
   "menu.invitation": "{name} zaprasza cię na mecz towarzyski",

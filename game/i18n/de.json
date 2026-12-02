@@ -512,6 +512,7 @@
   "profile.avatar": "Avatar",
   "social.remove": "Entfernen",
   "shop.league_ticket": "Ligaticket",
+  "shop.league_ticket_description": "Ermöglicht ein zusätzliches Ligaspiel.",
   "results.share": "Teilen",
   "results.share_text": "Mein Ergebnis in Hoppak, {map} · {height}!",
   "menu.invitation": "{name} lädt dich zu einem Freundschaftsspiel ein",

@@ -176,18 +176,27 @@ function paintPlayBackdrop(ctx: Ctx, image: HTMLImageElement, level: number, cam
   const left = Math.floor(viewX0()) - 1;
   const top = Math.floor(viewY0() - VIEW_TOPPAD);
   const width = Math.ceil(viewW()) + 2;
-  const height = Math.ceil(viewY1()) - top;
-  const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight) * 1.1;
-  const displayW = Math.ceil(image.naturalWidth * scale);
-  const displayH = Math.ceil(image.naturalHeight * scale);
-  const travel = displayH - height;
+  const displayW = Math.ceil(width * 1.08);
+  const displayH = Math.ceil(image.naturalHeight * displayW / image.naturalWidth);
+  const travel = Math.max(0, displayH - LH);
   const distance = Math.max(0, cameraMeters - level * playBackdropStep + playBackdropFade);
   const drift = distance / (distance + 480);
+  const x = left - Math.floor((displayW - width) / 2);
+  const y = LH - displayH + Math.round(travel * drift);
   ctx.save();
   ctx.globalAlpha *= opacity;
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(image, left - Math.floor((displayW - width) / 2),
-    top - Math.round(travel * (1 - drift)), displayW, displayH);
+  if (y > top) {
+    // Mirror the upper edge into the extra viewport space at the same pixel scale.
+    const extra = y - top;
+    const sourceHeight = Math.min(image.naturalHeight, extra * image.naturalHeight / displayH);
+    ctx.save();
+    ctx.translate(0, y);
+    ctx.scale(1, -1);
+    ctx.drawImage(image, 0, 0, image.naturalWidth, sourceHeight, x, 0, displayW, extra);
+    ctx.restore();
+  }
+  ctx.drawImage(image, x, y, displayW, displayH);
   ctx.restore();
 }
 function drawPlayBackdrop(ctx: Ctx, map: string, cameraMeters: number, height: number) {

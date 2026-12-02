@@ -512,6 +512,7 @@
   "profile.avatar": "Avatar",
   "social.remove": "Kaldır",
   "shop.league_ticket": "Lig bileti",
+  "shop.league_ticket_description": "Bir lig maçı daha oynamanı sağlar.",
   "results.share": "Paylaş",
   "results.share_text": "Hoppak sonucum, {map} · {height}!",
   "menu.invitation": "{name} seni bir dostluk maçına davet ediyor",

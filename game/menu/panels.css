@@ -397,9 +397,23 @@
 .tasks-screen .tasks-reset > img { display: none; }
 
 .tasks-screen .tasks-list {
+  position: relative;
+  isolation: isolate;
   gap: 0;
   padding-inline: 9px;
-  background: #19132bdc;
+  background: var(--menu-description-background);
+}
+.tasks-screen .tasks-list::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: repeating-conic-gradient(#231831 0% 25%, transparent 0% 50%) 0 0 / 4px 4px;
+  --dither-mask: linear-gradient(90deg, transparent, #000 7%, transparent 17%, transparent 83%, #000 93%, transparent);
+  -webkit-mask-image: var(--dither-mask);
+  mask-image: var(--dither-mask);
+  opacity: .46;
 }
 .tasks-screen .task-card {
   padding: 11px 3px 8px;
@@ -407,21 +421,7 @@
   background: transparent;
   box-shadow: none;
 }
-.tasks-screen .task-card + .task-card { border-block-start: 1px solid #7764868c; }
-
-
-
-
-.tasks-screen .tasks-list {
-  --dither-fill: #161026ed;
-  position: relative;
-  isolation: isolate;
-  background: transparent;
-}
-.tasks-screen .task-card + .task-card {
-  position: relative;
-  border-block-start: 0;
-}
+.tasks-screen .task-card + .task-card { position: relative; }
 .tasks-screen .task-card + .task-card::before {
   content: "";
   position: absolute;
@@ -435,6 +435,7 @@
 .friends-screen [hidden] { display: none; }
 
 .friends-screen {
+  --footer-clearance: calc(146px + var(--menu-safe-bottom, env(safe-area-inset-bottom)));
   --friends-tabs-top: var(--title-clearance);
   --friends-tab-height: 44px;
 }
@@ -464,7 +465,12 @@
     transparent calc(100% - var(--footer-clearance) + 40px);
   touch-action: pan-y;
 }
-.friends-title:focus-visible { outline: 2px solid #ffe0a2; outline-offset: 3px; }
+.friends-scroll:focus-visible { outline: none; }
+.friends-title:focus-visible,
+.friends-screen:has(.friends-scroll:focus-visible) .friends-title {
+  outline: 2px solid #ffe0a2;
+  outline-offset: 3px;
+}
 .friends-screen .menu-button {
   align-items: center;
   justify-content: center;
@@ -472,26 +478,37 @@
   text-align: center;
 }
 .friends-screen .menu-button--play { --edge: 4px 4px 5px 4px; }
-.friends-scroll .friends-add {
-  --edge: 4px 4px 5px 4px;
-  inline-size: max-content;
-  max-inline-size: 100%;
-  block-size: 44px;
-  margin-block-start: 6px;
-  margin-inline-start: auto;
-  padding-inline: 12px;
-  font-size: 16px;
+.friends-footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 7px;
 }
-.friends-add::before { inset-block: var(--friends-add-inset, 4px); }
-.friends-add-mark { color: #ffe0a5; font-size: 20px; }
-.friends-scroll:has(#friends-panel:not([hidden]) #friends-empty:not([hidden])) { padding-inline: 0 6px; }
-#friends-panel:not([hidden]):has(#friends-empty:not([hidden])) ~ .friends-add {
-  --friends-add-inset: 0;
+.friends-tools {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  inline-size: 100%;
+}
+.friends-tools .menu-button {
+  --edge: 4px 4px 5px 4px;
+  grid-column: auto;
+  inline-size: 100%;
+  min-block-size: 44px;
+  block-size: 44px;
+  padding-inline: 7px;
+  font-size: clamp(14px, 4.25vw, 17px);
+  line-height: 1.12;
+}
+.friends-tools .menu-button span { white-space: normal; }
+#friends-referral[hidden] + #friends-add {
+  grid-column: 1 / -1;
+  justify-self: center;
   inline-size: min(100%, 292px);
-  block-size: 46px;
-  margin-inline: auto;
+  min-block-size: 46px;
   font-size: 19px;
 }
+.friends-add-mark { color: #ffe0a5; font-size: 20px; }
 
 .friends-code-card {
   display: grid;

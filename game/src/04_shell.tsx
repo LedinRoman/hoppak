@@ -465,7 +465,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     lastFill = fieldLocked && phase === "play" && !isWide;
     netLW = netFixedLW();
     LW = lw; LH = lh; SCALE = cssScale;
-    if (STAGING_UI_FONT) document.documentElement.style.setProperty("--hoppak-ui-size", STAGING_UI_FONT_SIZE * cssScale + "px");
+    if (STAGING_UI_FONT) {
+      document.documentElement.style.setProperty("--hoppak-ui-size", STAGING_UI_FONT_SIZE * cssScale + "px");
+      canvas.style.setProperty("--menu-backdrop-frame-width", cssWpx + "px");
+    }
     canvas.style.width = cssWpx + "px";
     canvas.style.height = cssHpx + "px";
     canvas.style.imageRendering = "pixelated";

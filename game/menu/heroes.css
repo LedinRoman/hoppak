@@ -193,7 +193,7 @@
   align-self: stretch;
   min-block-size: 156px;
   padding: 9px 14px 12px;
-  background: linear-gradient(90deg, transparent, #161026ed 14%, #161026ed 86%, transparent);
+  background: var(--menu-description-background);
   text-align: center;
   text-shadow: 0 2px #0d0919;
 }

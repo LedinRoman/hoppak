@@ -537,6 +537,7 @@
   "profile.avatar": "Аватар",
   "social.remove": "Удалить",
   "shop.league_ticket": "Билет для лиги",
+  "shop.league_ticket_description": "Даёт сыграть ещё один матч в лиге.",
   "shop.quantity_less": "Количество −",
   "shop.quantity_more": "Количество +"
 }

@@ -512,6 +512,7 @@
   "profile.avatar": "آواتار",
   "social.remove": "حذف",
   "shop.league_ticket": "بلیت لیگ",
+  "shop.league_ticket_description": "به شما اجازه می‌دهد یک مسابقهٔ دیگر در لیگ بازی کنید.",
   "results.share": "اشتراک‌گذاری",
   "results.share_text": "نتیجهٔ من در هاپاک، {map} · {height}!",
   "menu.invitation": "{name} تو را به یک مسابقهٔ دوستانه دعوت می‌کند",

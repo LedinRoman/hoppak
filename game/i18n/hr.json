@@ -515,6 +515,7 @@
   "profile.avatar": "Avatar",
   "social.remove": "Ukloni",
   "shop.league_ticket": "Ulaznica za ligu",
+  "shop.league_ticket_description": "Omogućuje ti da odigraš još jednu utakmicu u ligi.",
   "results.share": "Podijeli",
   "results.share_text": "Moj rezultat u Hoppaku, {map} · {height}!",
   "menu.invitation": "{name} te poziva na prijateljsku utakmicu",
