@@ -327,11 +327,48 @@ var PIRATE_HOOK_ART: any = {
   ab2: { hand: [50, 23], cut: [50, 21] },
   ab3: { hand: [47, 21], cut: [49, 19] }
 };
+type StageSprite = { image: HTMLImageElement; ready: Promise<void> };
+const stageSpritesByUrl = new Map<string, StageSprite>();
+
+function stageArtUrl(path: string) {
+  return (window as any).hoppakArt?.[path] || path;
+}
+
+function requestStageSprite(src: string, priority: "low" | "auto" | "high" = "auto") {
+  let asset = stageSpritesByUrl.get(src);
+  if (!asset) {
+    const image = new Image();
+    image.fetchPriority = priority;
+    image.decoding = "async";
+    const ready = new Promise<void>(resolve => {
+      image.onload = image.onerror = () => resolve();
+    });
+    asset = { image, ready };
+    stageSpritesByUrl.set(src, asset);
+    image.src = stageArtUrl(src);
+  } else if (priority === "high") asset.image.fetchPriority = priority;
+  return asset;
+}
+
+function spriteToCanvas(src: string) {
+  if (!src.startsWith("art64/")) return pngToCanvas(src);
+  const { image } = requestStageSprite(src);
+  if (!image.complete || !image.naturalWidth) return null;
+  const canvas = document.createElement("canvas");
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(image, 0, 0);
+  return canvas;
+}
+
 function heroSprite(id: string) {
   if (spriteCache[id]) return spriteCache[id];
   var src = HERO_SPRITES[id];
   if (!src) return null;
-  var cv = pngToCanvas(src);
+  var cv = spriteToCanvas(src);
   if (!cv) return null;
   var density = HERO64[id] && cv.height === ART64.cell.h * 2
     && cv.width === ART64.cell.w * HERO64_POSES.length * 2 ? 2 : 1;
@@ -1508,7 +1545,10 @@ function loadLeagueArt(tier: string) {
   loadUiImage("menu_league_" + tier, "ui/menu/league_" + tier + ".png" + version,
     function () { requestedLeagueArt.delete(tier); });
 }
+let uiImagesWarming = false;
 function warmUiImages() {
+  if (uiImagesWarming) return;
+  uiImagesWarming = true;
   var tabs = ["shop", "leagues", "home", "friends", "settings"];
   var grids = ["maps", "multiplayer", "encyclopedia", "quests"];
   var ports = ["pilot", "pirate", "ninja", "robot", "mage", "knight"];
@@ -1545,7 +1585,7 @@ function warmUiImages() {
   var encyIds = ["pilot", "pirate", "ninja", "robot", "mage", "knight", "blob", "frog", "parrot", "bat"];
   for (i = 0; i < encyIds.length; i++) loadUiImage("ency_" + encyIds[i], "ui/ency/" + encyIds[i] + ".png");
 }
-warmUiImages();
+if (!STAGING_UI_FONT) warmUiImages();
 /* Nearest-neighbour only, dest size an integer multiple of the source. */
 function drawUiPx(ctx: Ctx, key: string, x: number, y: number, mul?: number) {
   x = Math.round(x); y = Math.round(y);

@@ -1,6 +1,7 @@
 {
   "league.refill_offer": "{n} квитки за {coins} монет",
   "progression.title": "Кар’єра стрибуна",
+  "progression.xp_remaining": "Ще {n} XP до рівня",
   "progression.level": "Рівень {n}",
   "progression.next_reward": "Наступна нагорода",
   "progression.max": "Макс. рівень",
@@ -366,6 +367,7 @@
   "social.your_code": "Моє кодове",
   "social.copy": "Копіювати",
   "social.referral_copied": "Посилання скопійовано",
+  "social.copy_referral": "Скопіювати реферальне посилання",
   "social.referral": "Реферальне посилання",
   "social.referral_reward": "Отримаєш {n} монет за кожного друга, який уперше зайде в Хоппак через Telegram за твоїм посиланням.",
   "social.add": "Додати друзів",
@@ -517,6 +519,7 @@
   "settings.tilt": "Керування нахилом",
   "settings.language_label": "Мова",
   "settings.fps": "Лічильник FPS",
+  "settings.reset_confirm": "Скинути",
   "settings.reset_progress": "Скинути прогрес",
   "settings.reset_warning": "Монети, покупки, рекорди, рівень, завдання й відкриття в довіднику буде скинуто.",
   "settings.reset_done": "Прогрес скинуто.",

@@ -235,6 +235,7 @@ export function createFriendsPanel(game, shell) {
       selection.removeAllRanges();
       selection.addRange(choice);
       if (document.execCommand("copy")) find("friends-copy-feedback").textContent = ui.text("social.copied");
+      selection.removeAllRanges();
     }
   });
   form.addEventListener("submit", event => {
@@ -251,7 +252,10 @@ export function createFriendsPanel(game, shell) {
     setPane("requests");
   });
   find("friends-referral").addEventListener("click", () => game.tap("friend:referral"));
-  find("friends-add-cancel").addEventListener("click", () => addDialog.close());
+  find("friends-add-cancel").addEventListener("click", () => {
+    input.blur();
+    addDialog.close();
+  });
   find("friends-remove-cancel").addEventListener("click", () => removeDialog.close());
   find("friends-remove-confirm").addEventListener("click", () => {
     if (selectedPeer) shell.friendAction("remove", selectedPeer);

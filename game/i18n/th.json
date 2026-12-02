@@ -1,6 +1,7 @@
 {
   "league.refill_offer": "ตั๋ว {n} ใบ ราคา {coins} เหรียญ",
   "progression.title": "เส้นทางนักกระโดด",
+  "progression.xp_remaining": "อีก {n} XP ถึงเลเวลถัดไป",
   "progression.level": "เลเวล {n}",
   "progression.next_reward": "รางวัลถัดไป",
   "progression.max": "เลเวลสูงสุด",
@@ -363,6 +364,7 @@
   "social.your_code": "รหัสของฉัน",
   "social.copy": "คอมโพสิต",
   "social.referral_copied": "คัดลอกลิงก์แล้ว",
+  "social.copy_referral": "คัดลอกลิงก์แนะนำ",
   "social.referral": "ลิงก์เชิญเพื่อน",
   "social.referral_reward": "รับ {n} เหรียญเมื่อเพื่อนสมัครครั้งแรกใน Telegram ผ่านลิงก์ของคุณ",
   "social.add": "เพิ่มเพื่อน",
@@ -508,6 +510,7 @@
   "settings.tilt": "เอียงเพื่อควบคุม",
   "settings.language_label": "ภาษา",
   "settings.fps": "ตัวนับ FPS",
+  "settings.reset_confirm": "รีเซ็ต",
   "settings.reset_progress": "รีเซ็ตความคืบหน้า",
   "settings.reset_warning": "เหรียญ การซื้อ สถิติ ระดับ ภารกิจ และสิ่งที่พบในคู่มือจะถูกรีเซ็ต",
   "settings.reset_done": "รีเซ็ตความคืบหน้าแล้ว",

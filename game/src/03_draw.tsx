@@ -79,12 +79,12 @@ let stageSprites: Promise<void> | null = null;
 let stageSpritesReady = false;
 
 function playBackdropUrl(map: string, level: number) {
-  return "backgrounds/" + map + "-0" + (level + 1) + ".webp?v=" + encodeURIComponent(buildSha());
+  return stageArtUrl("backgrounds/" + map + "-0" + (level + 1) + ".webp");
 }
-function loadPlayBackdrop(map: string, level: number): PlayBackdropLayer {
+function loadPlayBackdrop(map: string, level: number, warm: boolean): PlayBackdropLayer {
   const image = new Image();
   image.decoding = "async";
-  image.fetchPriority = level === 0 ? "high" : "auto";
+  image.fetchPriority = level === 0 && !warm ? "high" : "low";
   const ready = new Promise<void>(resolve => {
     image.onload = async () => {
       try { await image.decode?.(); } catch (_error) {}
@@ -97,12 +97,15 @@ function loadPlayBackdrop(map: string, level: number): PlayBackdropLayer {
   image.src = playBackdropUrl(map, level);
   return layer;
 }
-function preparePlayBackdrops(skin: string) {
+function preparePlayBackdrops(skin: string, warm = false) {
   const map = mapInfo(skin).id;
-  if (playBackdrops?.map === map) return playBackdrops;
+  if (playBackdrops?.map === map) {
+    if (!warm) playBackdrops.layers[0].image.fetchPriority = "high";
+    return playBackdrops;
+  }
 
-  const layers = Array.from({ length: playBackdropLastLevel + 1 }, (_value, level) => loadPlayBackdrop(map, level));
-  const ready = Promise.all(layers.map(layer => layer.ready)).then(() => { set.settled = true; });
+  const layers = Array.from({ length: playBackdropLastLevel + 1 }, (_value, level) => loadPlayBackdrop(map, level, warm));
+  const ready = layers[0].ready.then(() => { set.settled = true; });
   const set = { map, layers, settled: false, ready };
   playBackdrops = set;
   return set;
@@ -112,7 +115,8 @@ function warmStageSprites() {
   const jobs = [
     () => art64Cv("coin", ART64.coin.src),
     ...Object.keys(ART64.plat).map(key => () => art64Cv("p:" + key, ART64.plat[key].src)),
-    ...Object.keys(MOB_SPRITES).map(key => () => mobSpriteCanvas(key)),
+    ...Object.keys(MOB_SPRITES).filter(key => !MOB_SPRITES[key].src?.startsWith("art64/"))
+      .map(key => () => mobSpriteCanvas(key)),
     ...Object.keys(FX64).map(key => () => fx64Sheet(key)),
   ];
   for (const map of MAPS) {
@@ -138,35 +142,6 @@ function warmStageSprites() {
     window.setTimeout(decodeBatch, 0);
   });
   return stageSprites;
-}
-function warmStageAssets(map: string) {
-  const { map: initialMap, ready } = preparePlayBackdrops(map);
-  warmStageSprites();
-  const connection = (navigator as any).connection;
-  if (!/^https?:$/.test(location.protocol) || connection?.saveData ||
-      ["slow-2g", "2g"].includes(connection?.effectiveType)) return;
-
-  // Fetch secondary assets into the HTTP cache. Keep decoded backdrops only for the current map.
-  ready.then(async () => {
-    const soundFormat = pickAudioExt();
-    const art = typeof STAGE_STATIC_ART === "undefined" ? [] : STAGE_STATIC_ART;
-    const queue = [
-      ...preloadSoundKinds.map(kind => "audio/" + kind + "." + soundFormat),
-      MUSIC_TRACKS.hush[soundFormat],
-      ...MAPS.filter(entry => entry.id !== initialMap).flatMap(entry =>
-        Array.from({ length: playBackdropLastLevel + 1 }, (_value, level) => playBackdropUrl(entry.id, level))),
-      ...art.filter(url => !url.startsWith("menu/art/map-previews/")),
-    ];
-    await Promise.all([0, 1].map(async () => {
-      while (queue.length) {
-        const url = queue.shift()!;
-        try {
-          const response = await fetch(url, { priority: "low" } as RequestInit);
-          if (response.ok) await response.arrayBuffer();
-        } catch (_error) {}
-      }
-    }));
-  });
 }
 function playBackdropMix(height: number, boundary: number) {
   const progress = clamp((height - boundary + playBackdropFade) / (2 * playBackdropFade), 0, 1);
@@ -880,7 +855,8 @@ function mobSpriteCanvas(kind: string) {
   if (!m?.src) return null;
   let cv = mobSprCache[kind];
   if (cv === undefined) {
-    cv = pngToCanvas(m.src) || null;
+    cv = spriteToCanvas(m.src);
+    if (!cv && m.src.startsWith("art64/")) return null;
     if (cv && kind === "hole") holeDarkenCanvas(cv, HOLE_DARKEN);
     mobSprCache[kind] = cv;
   }

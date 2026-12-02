@@ -1,6 +1,7 @@
 {
   "league.refill_offer": "{coins} tangaga {n} chipta",
   "progression.title": "Sakrovchi karyerasi",
+  "progression.xp_remaining": "Keyingi darajagacha {n} XP",
   "progression.level": "{n}-daraja",
   "progression.next_reward": "Keyingi mukofot",
   "progression.max": "Eng yuqori daraja",
@@ -364,6 +365,7 @@
   "social.your_code": "Kodim",
   "social.copy": "Kopi",
   "social.referral_copied": "Havola nusxalandi",
+  "social.copy_referral": "Taklif havolasini nusxalash",
   "social.referral": "Taklif havolasi",
   "social.referral_reward": "Do‘sting havolang orqali Telegram’da birinchi marta ro‘yxatdan o‘tsa, {n} tanga olasan.",
   "social.add": "Bir dost qo‘yadi",
@@ -511,6 +513,7 @@
   "settings.tilt": "Qiyalatib boshqarish",
   "settings.language_label": "Til",
   "settings.fps": "FPS hisoblagichi",
+  "settings.reset_confirm": "Nollash",
   "settings.reset_progress": "Taraqqiyotni tiklash",
   "settings.reset_warning": "Tangalar, xaridlar, rekordlar, daraja, vazifalar va qo‘llanmadagi kashfiyotlar avvalgi holatiga qaytariladi.",
   "settings.reset_done": "Taraqqiyot tiklandi.",

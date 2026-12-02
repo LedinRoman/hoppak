@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-menu-shell>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
@@ -9,7 +9,36 @@
   <meta name="theme-color" content="#120c28" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" />
   <title>Хоппак v0.91</title>
-  <link rel="preload" href="menu/art/map-previews/panoramas/city.webp" as="image" fetchpriority="high">
+  <script>
+    (() => {
+      const assets = /* stage asset URLs */ {};
+      window.hoppakArt = assets;
+      const maps = ["city", "jungle", "ice", "lava", "aqua", "space"];
+      const heroes = ["pilot", "pirate", "ninja", "robot", "mage", "knight"];
+      let map = "city", hero = "pilot";
+      try {
+        const save = JSON.parse(localStorage.getItem("hoppak_save") || "{}");
+        const last = localStorage.getItem("hoppak.menu.lastMap");
+        if (maps.includes(last)) map = last;
+        else if (maps.includes(save.bg) && save.mapBest?.[save.bg] > 0) map = save.bg;
+        if (save.v5 && heroes[save.char]) hero = heroes[save.char];
+      } catch {}
+      document.documentElement.dataset.menuMap = map;
+      function preload(path, priority) {
+        const link = document.createElement("link");
+        link.rel = "preload";
+        link.as = "image";
+        link.setAttribute("fetchpriority", priority);
+        link.href = assets[path] || path;
+        document.head.append(link);
+      }
+      preload("menu/art/menu-backgrounds/" + map + ".webp", "high");
+      preload("art64/heroes-staging/" + hero + ".png", "auto");
+      for (const path of Object.keys(assets)) {
+        if (path.startsWith("menu/art/shop/")) preload(path, "low");
+      }
+    })();
+  </script>
   <link rel="preload" href="ui/fonts/schueler-superhyperxp-plus-regular.ttf" as="font" type="font/ttf" crossorigin />
   <style>
     @font-face {
@@ -52,8 +81,8 @@
   <link rel="stylesheet" href="menu/panels.css">
 </head>
 <body>
-  <div id="wrap"><canvas id="c" tabindex="0"></canvas><div id="desk-hint" style="display:none;position:fixed;bottom:6px;left:0;right:0;text-align:center;font:600 11px/1 monospace;color:#9a8ab8;letter-spacing:0.4px;pointer-events:none;"></div></div>
-  <main class="start-screen menu-backdrop" id="start-screen" hidden>
+  <div id="wrap" inert aria-hidden="true"><canvas id="c" tabindex="0"></canvas><div id="desk-hint" style="display:none;position:fixed;bottom:6px;left:0;right:0;text-align:center;font:600 11px/1 monospace;color:#9a8ab8;letter-spacing:0.4px;pointer-events:none;"></div></div>
+  <main class="start-screen menu-backdrop" id="start-screen" inert aria-busy="true">
     <header class="intro">
       <h1 class="wordmark"><img src="ui/menu/logo_x2.png" alt="Хоппак" width="272" height="60"></h1>
       <div class="hero-stage" aria-hidden="true">
@@ -108,7 +137,7 @@
       <canvas id="picker-hero" width="264" height="280" aria-hidden="true"></canvas>
       <canvas id="picker-hero-unlock" width="264" height="280" aria-hidden="true" hidden></canvas>
       <img class="hero-picker-upcoming-art" id="picker-hero-upcoming" width="174" height="174" alt="" hidden>
-      <img class="hero-platform" src="menu/art/platform.png" alt="" width="96" height="17">
+      <img loading="lazy" class="hero-platform" src="menu/art/platform.png" alt="" width="96" height="17">
       <div class="hero-picker-wallet" id="hero-picker-wallet" role="img" aria-label="Баланс">
         <img src="menu/art/menu-icons/shop.png" srcset="menu/art/menu-icons/shop@2x.png 2x, menu/art/menu-icons/shop@3x.png 3x" width="28" height="28" alt="">
         <span class="hero-picker-wallet-amount">
@@ -124,9 +153,9 @@
         <p class="hero-picker-description" id="hero-picker-description"></p>
       </div>
       <div class="hero-picker-seal" id="hero-picker-seal" hidden>
-        <img class="hero-picker-chains" src="menu/art/hero-selection/chains-crossed.png" alt="">
-        <img class="hero-picker-chains hero-picker-chains--right" src="menu/art/hero-selection/chains-crossed.png" alt="">
-        <img class="hero-picker-seal-lock" src="menu/art/hero-selection/chains-lock.png" width="70" height="70" alt="Заперто">
+        <img loading="lazy" class="hero-picker-chains" src="menu/art/hero-selection/chains-crossed.png" alt="">
+        <img loading="lazy" class="hero-picker-chains hero-picker-chains--right" src="menu/art/hero-selection/chains-crossed.png" alt="">
+        <img loading="lazy" class="hero-picker-seal-lock" src="menu/art/hero-selection/chains-lock.png" width="70" height="70" alt="Заперто">
       </div>
     </div>
     <nav class="hero-picker-strip" aria-label="Выбор героя">
@@ -142,7 +171,7 @@
       <button class="menu-button menu-button--wide" type="button" data-screen="hero-back"><span data-menu-text="common.back">Назад</span></button>
       <button class="menu-button menu-button--wide menu-button--play hero-picker-choose" id="hero-picker-choose" type="button" data-screen="hero-confirm">
         <span id="hero-picker-action-label">Выбрать</span>
-        <img id="hero-picker-action-coin" src="menu/art/hero-selection/coin.png" width="28" height="28" alt="монет" hidden>
+        <img loading="lazy" id="hero-picker-action-coin" src="menu/art/hero-selection/coin.png" width="28" height="28" alt="монет" hidden>
       </button>
     </footer>
     <p class="hero-picker-error" id="hero-picker-error" role="alert" hidden></p>
@@ -169,7 +198,7 @@
       <button class="campaign-card-button" type="button" data-screen="campaign-start">
         <img class="campaign-map-art" width="960" height="320" alt="" draggable="false" hidden>
         <span class="campaign-map-thumb" hidden>
-          <img class="campaign-map-lock" src="menu/art/menu-icons/league-lock.png" srcset="menu/art/menu-icons/league-lock@2x.png 2x, menu/art/menu-icons/league-lock@3x.png 3x" width="28" height="28" alt="" draggable="false">
+          <img loading="lazy" class="campaign-map-lock" src="menu/art/menu-icons/league-lock.png" srcset="menu/art/menu-icons/league-lock@2x.png 2x, menu/art/menu-icons/league-lock@3x.png 3x" width="28" height="28" alt="" draggable="false">
         </span>
         <span class="campaign-map-copy">
           <span class="campaign-map-title"><span class="campaign-map-name"></span><span class="campaign-record" hidden></span></span>
@@ -191,7 +220,7 @@
       <div class="shop-wallet menu-wallet" role="status" data-menu-aria="menu.balance" aria-label="Баланс">
         <img src="menu/art/menu-icons/shop.png" srcset="menu/art/menu-icons/shop@2x.png 2x, menu/art/menu-icons/shop@3x.png 3x" width="28" height="28" alt="">
         <span id="shop-balance"></span>
-        <img class="shop-coin" src="menu/art/hero-selection/coin.png" width="16" height="16" alt="">
+        <img loading="lazy" class="shop-coin" src="menu/art/hero-selection/coin.png" width="16" height="16" alt="">
       </div>
       <button class="menu-button menu-button--wide" type="button" data-screen="shop-back"><span data-menu-text="common.back">Назад</span></button>
     </footer>
@@ -215,7 +244,7 @@
       <div class="shop-purchase-actions">
         <button class="menu-button menu-button--wide" id="shop-purchase-cancel" type="button" autofocus><span data-menu-text="league.cancel">Отмена</span></button>
         <button class="menu-button menu-button--wide menu-button--play shop-pay" id="shop-purchase-pay" type="button">
-          <span id="shop-purchase-total"></span><img class="shop-coin" src="menu/art/hero-selection/coin.png" width="16" height="16" alt="">
+          <span id="shop-purchase-total"></span><img loading="lazy" class="shop-coin" src="menu/art/hero-selection/coin.png" width="16" height="16" alt="">
         </button>
       </div>
     </dialog>
@@ -230,7 +259,7 @@
       <div class="shop-product-actions">
         <span class="shop-stock"></span>
         <button class="menu-button menu-button--wide menu-button--play shop-price" type="button" aria-haspopup="dialog">
-          <span></span><img class="shop-coin" src="menu/art/hero-selection/coin.png" width="16" height="16" alt="">
+          <span></span><img loading="lazy" class="shop-coin" src="menu/art/hero-selection/coin.png" width="16" height="16" alt="">
         </button>
       </div>
     </li>
@@ -239,7 +268,7 @@
     <li class="shop-product shop-product--upcoming">
       <div class="shop-art"><img width="64" height="64" alt=""></div>
       <div class="shop-product-copy"><h3 data-menu-text="menu.coming_soon">Coming Soon</h3></div>
-      <img class="shop-upcoming-lock" src="menu/art/menu-icons/league-lock.png" srcset="menu/art/menu-icons/league-lock@2x.png 2x, menu/art/menu-icons/league-lock@3x.png 3x" width="28" height="28" alt="">
+      <img loading="lazy" class="shop-upcoming-lock" src="menu/art/menu-icons/league-lock.png" srcset="menu/art/menu-icons/league-lock@2x.png 2x, menu/art/menu-icons/league-lock@3x.png 3x" width="28" height="28" alt="">
     </li>
   </template>
 
@@ -445,20 +474,24 @@
     <p class="friends-form-error" id="settings-reset-error" role="status"></p>
     <div class="friends-dialog-actions">
       <button class="menu-button menu-button--wide" type="button" id="settings-reset-cancel" autofocus><span data-menu-text="league.cancel">Отмена</span></button>
-      <button class="menu-button menu-button--wide" type="button" id="settings-reset-confirm"><span data-menu-text="settings.reset_progress">Сбросить прогресс</span></button>
+      <button class="menu-button menu-button--wide" type="button" id="settings-reset-confirm"><span data-menu-text="settings.reset_confirm">Сброс</span></button>
     </div>
   </dialog>
   <section class="profile-screen menu-backdrop" id="profile-screen" aria-labelledby="profile-title" hidden>
     <h1 class="profile-title menu-plaque" id="profile-title" tabindex="-1" data-menu-text="profile.title">Профиль</h1>
     <div class="profile-scroll" role="region" data-menu-aria="profile.title" aria-label="Данные профиля" tabindex="0">
       <div class="profile-identity">
-        <button class="menu-button profile-avatar" id="profile-avatar" type="button" aria-haspopup="dialog" data-menu-aria="profile.avatar" aria-label="Аватар">
-          <img class="profile-portrait" id="profile-portrait" width="120" height="120" alt="">
-          <span data-menu-text="profile.avatar">Аватар</span>
-        </button>
+        <img loading="lazy" class="profile-portrait" id="profile-portrait" src="menu/art/profile/default-avatar.png" decoding="async" width="96" height="96" alt="">
         <div>
           <h2 class="profile-name" id="profile-name"></h2>
           <p class="profile-level" id="profile-level"></p>
+          <div class="profile-experience" id="profile-experience" hidden>
+            <progress id="profile-xp-bar" value="0" max="1" aria-labelledby="profile-level"></progress>
+            <div class="profile-xp-copy">
+              <span id="profile-xp-total"></span>
+              <span id="profile-xp-next"></span>
+            </div>
+          </div>
         </div>
       </div>
       <dl class="profile-totals">
@@ -472,17 +505,10 @@
         </div>
       </dl>
       <div class="profile-actions">
-        <button class="menu-button menu-button--wide" type="button" data-screen="profile-career"><span data-menu-text="progression.title">Карьера прыгуна</span></button>
         <button class="menu-button menu-button--wide" type="button" data-screen="profile-leaderboard"><span data-menu-text="leaderboard.title">Таблица лидеров</span></button>
         <button class="menu-button menu-button--wide" id="profile-auth" type="button" data-screen="profile-login"><span></span></button>
       </div>
     </div>
-    <dialog class="friends-dialog profile-avatar-dialog" id="profile-avatar-dialog" aria-labelledby="profile-avatar-title">
-      <h2 id="profile-avatar-title" data-menu-text="profile.avatar">Аватар</h2>
-      <div id="profile-avatar-choices" class="profile-avatar-choices"></div>
-      <p id="profile-avatar-error" role="status"></p>
-      <button class="menu-button menu-button--wide" id="profile-avatar-cancel" type="button"><span data-menu-text="common.close">Закрыть</span></button>
-    </dialog>
     <footer class="profile-footer">
       <button class="menu-button menu-button--wide" type="button" data-screen="profile-back"><span data-menu-text="common.back">Назад</span></button>
     </footer>
@@ -513,22 +539,20 @@
       </div>
       <button class="menu-button menu-button--wide" type="button" data-screen="friends-back"><span data-menu-text="common.back">Назад</span></button>
     </footer>
-    <dialog class="friends-dialog" id="friends-add-dialog" aria-labelledby="friends-add-title">
+    <dialog class="friends-dialog friends-action-dialog" id="friends-add-dialog" aria-labelledby="friends-add-title">
       <h2 id="friends-add-title" data-menu-text="social.add">Добавить друга</h2>
       <div class="friends-code">
-        <div>
-          <span class="friends-code-label" data-menu-text="social.your_code">Мой код</span>
-          <code id="friends-own-code"></code>
-        </div>
-        <button class="menu-button menu-button--wide friends-copy" type="button" id="friends-copy"><span data-menu-text="social.copy">Копировать</span></button>
+        <span class="friends-code-label" data-menu-text="social.your_code">Мой код</span>
+        <code id="friends-own-code" dir="ltr"></code>
+        <button class="friends-copy" type="button" id="friends-copy" data-menu-text="social.copy">Копировать</button>
+        <p class="friends-copy-feedback" id="friends-copy-feedback" role="status"></p>
       </div>
-      <p class="friends-copy-feedback" id="friends-copy-feedback" role="status"></p>
       <form id="friends-add-form" novalidate>
         <label for="friends-code-input" data-menu-text="social.code_prompt">Код друга</label>
         <input id="friends-code-input" maxlength="16" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false">
         <p class="friends-form-error" id="friends-form-error" role="alert" hidden></p>
         <div class="friends-dialog-actions">
-          <button class="menu-button menu-button--wide" id="friends-add-cancel" type="button"><span data-menu-text="league.cancel">Отмена</span></button>
+          <button class="menu-button menu-button--wide" id="friends-add-cancel" type="button" autofocus><span data-menu-text="league.cancel">Отмена</span></button>
           <button class="menu-button menu-button--wide menu-button--play" type="submit"><span data-menu-text="feedback.send">Отправить</span></button>
         </div>
       </form>
@@ -556,14 +580,14 @@
   </template>
   <dialog class="friends-dialog level-reward" id="level-reward" aria-labelledby="level-reward-title">
     <h2 id="level-reward-title" data-menu-text="progression.rewards">Награды</h2>
-    <img class="level-reward-art" src="menu/art/tasks/trophy.png" width="64" height="64" alt="">
+    <img loading="lazy" class="level-reward-art" src="menu/art/tasks/trophy.png" width="64" height="64" alt="">
     <ul class="level-reward-list" id="level-reward-list"></ul>
     <button class="menu-button menu-button--play menu-button--wide" type="button"><span data-menu-text="common.close">Закрыть</span></button>
   </dialog>
   <output id="fps-counter" aria-live="off" hidden>— FPS</output>
   <p id="run-preparation" role="status" data-menu-text="menu.loading_map" hidden>Загружаем карту…</p>
-  <script src="tg-boot.js"></script>
-  <script src="hoppak.js"></script>
-  <script src="menu/menu.js"></script>
+  <script defer src="tg-boot.js"></script>
+  <script defer src="hoppak.js"></script>
+  <script defer src="menu/menu.js"></script>
 </body>
 </html>

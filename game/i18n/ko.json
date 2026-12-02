@@ -1,6 +1,7 @@
 {
   "league.refill_offer": "코인 {coins}개로 티켓 {n}장",
   "progression.title": "점퍼 커리어",
+  "progression.xp_remaining": "다음 레벨까지 {n} XP",
   "progression.level": "레벨 {n}",
   "progression.next_reward": "다음 보상",
   "progression.max": "최고 레벨",
@@ -363,6 +364,7 @@
   "social.your_code": "내 코드",
   "social.copy": "복사본",
   "social.referral_copied": "링크를 복사했습니다",
+  "social.copy_referral": "추천 링크 복사",
   "social.referral": "초대 링크",
   "social.referral_reward": "친구가 내 링크로 텔레그램에서 처음 가입하면 코인 {n}개를 받아요.",
   "social.add": "친구를 추가하십시오",
@@ -508,6 +510,7 @@
   "settings.tilt": "기울여 조작",
   "settings.language_label": "언어",
   "settings.fps": "FPS 표시",
+  "settings.reset_confirm": "초기화",
   "settings.reset_progress": "진행 상황 초기화",
   "settings.reset_warning": "코인, 구매 내역, 기록, 레벨, 과제 및 도감에서 발견한 항목이 초기화됩니다.",
   "settings.reset_done": "진행 상황을 초기화했습니다.",

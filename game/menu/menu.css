@@ -10,6 +10,7 @@ html[data-menu-shell] body {
   overflow: auto;
   background: #100b21;
 }
+html[data-menu-shell] { background: #100b21; overscroll-behavior: none; }
 .menu-backdrop {
   flex: none;
   margin-block: auto;

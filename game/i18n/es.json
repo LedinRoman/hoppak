@@ -1,6 +1,7 @@
 {
   "league.refill_offer": "{n} boletos por {coins} monedas",
   "progression.title": "Carrera de saltador",
+  "progression.xp_remaining": "Faltan {n} XP para el siguiente nivel",
   "progression.level": "Nivel {n}",
   "progression.next_reward": "Próxima recompensa",
   "progression.max": "Nivel máximo",
@@ -365,6 +366,7 @@
   "social.your_code": "Mi código",
   "social.copy": "Copia",
   "social.referral_copied": "Enlace copiado",
+  "social.copy_referral": "Copiar enlace de referido",
   "social.referral": "Enlace de invitación",
   "social.referral_reward": "Recibes {n} monedas por cada amigo que se registre por primera vez en Telegram con tu enlace.",
   "social.add": "Añadir un amigo",
@@ -514,6 +516,7 @@
   "settings.tilt": "Control por inclinación",
   "settings.language_label": "Idioma",
   "settings.fps": "Contador de FPS",
+  "settings.reset_confirm": "Restablecer",
   "settings.reset_progress": "Restablecer progreso",
   "settings.reset_warning": "Se restablecerán las monedas, compras, récords, nivel, tareas y descubrimientos de la guía.",
   "settings.reset_done": "Progreso restablecido.",

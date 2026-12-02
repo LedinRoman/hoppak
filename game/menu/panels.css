@@ -513,10 +513,37 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content;
   align-items: center;
-  gap: 8px;
+  column-gap: 12px;
+  padding-block: 4px 11px;
+  margin-block-end: 14px;
+  border-block-end: 1px solid #735b814f;
 }
-#friends-add-dialog, #friends-referral-dialog { border: 0; }
-#friends-referral-dialog p { margin-block: 0 8px; line-height: 1.3; }
+.friends-code-label, .friends-code .friends-copy-feedback { grid-column: 1 / -1; }
+#friends-referral-dialog p { margin-block: 0 8px; color: #dac9e1; line-height: 1.36; }
+.friends-referral-actions {
+  display: grid;
+  gap: 8px;
+  margin-block-start: 16px;
+}
+.friends-referral-actions .menu-button { min-block-size: 46px; }
+.friends-referral-actions .menu-button span { white-space: normal; }
+.friends-copy, .friends-referral-close {
+  padding: 5px 2px;
+  min-block-size: 36px;
+  color: #f0ce99;
+  outline: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.friends-copy:is(:focus-visible, :hover, :active),
+.friends-referral-close:is(:focus-visible, :hover, :active) {
+  color: #fff0cf;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.friends-referral-close { justify-self: center; padding-inline: 12px; }
 #friends-referral-dialog .referral-copy-buffer {
   position: fixed;
   inset: auto;
@@ -526,7 +553,7 @@
   clip-path: inset(50%);
   pointer-events: none;
 }
-#friends-code-input { border-width: 0 0 1px; }
+#friends-code-input { box-sizing: border-box; border-width: 0 0 1px; background: #100e20a6; }
 #friends-code-input:focus-visible { outline: none; border-color: #ffe0a2; }
 .friends-code-label {
   display: block;
@@ -535,20 +562,14 @@
   font-size: 14px;
 }
 .friends-code code {
+  justify-self: start;
+  overflow-wrap: anywhere;
   color: #ffe0a6;
-  font: 400 clamp(14px, 4.6vw, 18px)/1 "Schueler SuperHyperXP Plus", system-ui, sans-serif;
+  --hoppak-ui-size: clamp(16px, 4.8vw, 21px);
   letter-spacing: .012em;
   user-select: all;
 }
-.friends-code .friends-copy {
-  --edge: 4px 4px 5px 4px;
-  grid-column: auto;
-  block-size: 44px;
-  min-inline-size: 94px;
-  padding-inline: 8px;
-  font-size: 15px;
-}
-.friends-copy::before { inset-block: 4px; }
+.friends-code .friends-copy { --hoppak-ui-size: 15px; }
 .friends-copy-feedback {
   margin: 0;
   color: #adedd0;
@@ -675,6 +696,30 @@
 }
 #friends-remove-dialog .menu-button { --edge: 4px 4px 5px 4px; }
 .friends-dialog::backdrop { background: #120b2195; }
+.friends-action-dialog {
+  --hoppak-ui-size: 16px;
+  position: fixed;
+  inset: 0;
+  inline-size: min(calc(100% - 32px), 366px);
+  block-size: fit-content;
+  margin: auto;
+  padding: 17px 18px 14px;
+  border: 1px solid #7e658d;
+  background: radial-gradient(ellipse at 2% 0%, #332442 0%, transparent 65%),
+    linear-gradient(165deg, #211831, #171327 83%);
+  box-shadow: 0 6px 20px #0e091c82, inset 0 1px #cfb3dc22;
+  overscroll-behavior: contain;
+}
+.friends-action-dialog h2 { --hoppak-ui-size: clamp(20px, 6vw, 24px); }
+.friends-action-dialog input { --hoppak-ui-size: 18px; }
+.friends-action-dialog .menu-button span { white-space: normal; }
+.friends-action-dialog::backdrop { background: #130b209e; }
+#friends-add-dialog {
+  inset-block: var(--friend-dialog-top, 0px) var(--friend-dialog-bottom, 0px);
+  max-block-size: calc(var(--friend-dialog-height, 100dvh) - 24px);
+}
+html[data-menu-shell][data-friend-dialog] body { overflow: hidden; overscroll-behavior: none; }
+[data-friend-dialog] .friends-screen { translate: var(--friend-view-x, 0px) var(--friend-view-y, 0px); }
 .friends-dialog h2 {
   margin: 0 0 14px;
   color: #ffe0a2;
@@ -1336,20 +1381,37 @@ summary.guide-entry-row:active,
 }
 [dir="rtl"] .guide-chevron { transform: rotate(135deg); }
 
-.profile-avatar {
-  min-height: 0;
-  display: grid;
-  padding: 8px;
-  justify-items: center;
-  gap: 5px;
+.profile-identity .profile-portrait {
+  inline-size: clamp(72px, 23vw, 96px);
+  block-size: auto;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 6px #160c26);
 }
-.profile-avatar img { width: 76px; height: 76px; object-fit: contain; }
 .profile-level { margin-block: 4px 0; color: #ffe4a8; font-size: 1.18em; }
-.profile-avatar-choices { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
-.profile-avatar-choice { min-height: 52px; padding: 3px; }
-.profile-avatar-choice img { max-width: 100%; }
-.profile-avatar-choice[aria-pressed="true"] { outline: 1px solid #ffd78d; }
-.profile-avatar-dialog > .menu-button { inline-size: 100%; }
+.profile-experience { margin-block-start: 8px; }
+.profile-experience progress {
+  display: block;
+  inline-size: 100%;
+  block-size: 8px;
+  padding: 1px;
+  appearance: none;
+  border: 1px solid #78607f;
+  background: #1a122d;
+  accent-color: #e8ab69;
+}
+.profile-experience progress::-webkit-progress-bar { background: #1a122d; }
+.profile-experience progress::-webkit-progress-value { background: #e8ab69; }
+.profile-experience progress::-moz-progress-bar { background: #e8ab69; }
+.profile-xp-copy {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 6px;
+  margin-block-start: 5px;
+  color: #dbc9e3;
+  font-size: 14px;
+}
+#profile-xp-total { color: #ffe4a8; white-space: nowrap; }
 .level-reward { text-align: center; }
 .level-reward-art { display: block; margin-inline: auto; object-fit: contain; image-rendering: pixelated; }
 .level-reward-list { padding: 0; margin: 8px 0 16px; list-style: none; }

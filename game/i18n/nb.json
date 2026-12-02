@@ -1,6 +1,7 @@
 {
   "league.refill_offer": "{n} billetter for {coins} mynter",
   "progression.title": "Hopperkarriere",
+  "progression.xp_remaining": "{n} XP til neste nivå",
   "progression.level": "Nivå {n}",
   "progression.next_reward": "Neste belønning",
   "progression.max": "Maksnivå",
@@ -364,6 +365,7 @@
   "social.your_code": "Min kode",
   "social.copy": "Kopierer",
   "social.referral_copied": "Lenken er kopiert",
+  "social.copy_referral": "Kopier henvisningslenken",
   "social.referral": "Invitasjonslenke",
   "social.referral_reward": "Du får {n} mynter når en venn registrerer seg for første gang i Telegram via lenken din.",
   "social.add": "Legg til en venn",
@@ -511,6 +513,7 @@
   "settings.tilt": "Styr med vipping",
   "settings.language_label": "Språk",
   "settings.fps": "FPS-teller",
+  "settings.reset_confirm": "Nullstill",
   "settings.reset_progress": "Nullstill fremdriften",
   "settings.reset_warning": "Mynter, kjøp, rekorder, nivå, oppgaver og oppdagelser i håndboken nullstilles.",
   "settings.reset_done": "Fremdriften er nullstilt.",

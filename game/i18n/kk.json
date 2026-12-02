@@ -1,6 +1,7 @@
 {
   "league.refill_offer": "{coins} тиынға {n} билет",
   "progression.title": "Секіруші мансабы",
+  "progression.xp_remaining": "Келесі деңгейге дейін {n} XP",
   "progression.level": "{n}-деңгей",
   "progression.next_reward": "Келесі сыйлық",
   "progression.max": "Ең жоғары деңгей",
@@ -364,6 +365,7 @@
   "social.your_code": "Менің кодексі",
   "social.copy": "Жүктесі",
   "social.referral_copied": "Сілтеме көшірілді",
+  "social.copy_referral": "Шақыру сілтемесін көшіру",
   "social.referral": "Шақыру сілтемесі",
   "social.referral_reward": "Досың сілтемең арқылы Telegram-да алғаш рет тіркелсе, {n} монета аласың.",
   "social.add": "Ауыз іші",
@@ -511,6 +513,7 @@
   "settings.tilt": "Еңкейту арқылы басқару",
   "settings.language_label": "Тіл",
   "settings.fps": "FPS есептегіші",
+  "settings.reset_confirm": "Нөлдеу",
   "settings.reset_progress": "Прогресті қалпына келтіру",
   "settings.reset_warning": "Монеталар, сатып алулар, рекордтар, деңгей, тапсырмалар және анықтамалықтағы ашылулар нөлденеді.",
   "settings.reset_done": "Прогресс нөлденді.",

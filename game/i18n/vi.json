@@ -1,6 +1,7 @@
 {
   "league.refill_offer": "{n} vé giá {coins} xu",
   "progression.title": "Sự nghiệp vận động viên nhảy",
+  "progression.xp_remaining": "Còn {n} XP đến cấp tiếp theo",
   "progression.level": "Cấp {n}",
   "progression.next_reward": "Phần thưởng tiếp theo",
   "progression.max": "Cấp tối đa",
@@ -363,6 +364,7 @@
   "social.your_code": "Mã của tôi",
   "social.copy": "Bản sao",
   "social.referral_copied": "Đã sao chép liên kết",
+  "social.copy_referral": "Sao chép liên kết giới thiệu",
   "social.referral": "Liên kết mời bạn",
   "social.referral_reward": "Bạn nhận {n} xu khi một người bạn đăng ký lần đầu trong Telegram qua liên kết của bạn.",
   "social.add": "thêm một người bạn",
@@ -508,6 +510,7 @@
   "settings.tilt": "Nghiêng để điều khiển",
   "settings.language_label": "Ngôn ngữ",
   "settings.fps": "Bộ đếm FPS",
+  "settings.reset_confirm": "Đặt lại",
   "settings.reset_progress": "Đặt lại tiến trình",
   "settings.reset_warning": "Xu, vật phẩm đã mua, kỷ lục, cấp độ, nhiệm vụ và khám phá trong cẩm nang sẽ được đặt lại.",
   "settings.reset_done": "Đã đặt lại tiến trình.",

@@ -41,20 +41,14 @@ art_dir = Path("art64")
 hero_ids = ("pilot", "pirate", "ninja", "robot", "mage", "knight")
 staging_art = os.environ["HOP_BUILD_TARGET"] == "staging"
 hero_dir = art_dir / ("heroes-staging" if staging_art else "heroes")
-heroes = {name: png_uri(hero_dir / f"{name}.png") for name in hero_ids}
+heroes = {name: (hero_dir / f"{name}.png").as_posix() if staging_art else png_uri(hero_dir / f"{name}.png")
+          for name in hero_ids}
 art = Path("src/01b_art64.tsx").read_text(encoding="utf-8")
 hero_slot = '"hero":{}'
 if hero_slot not in art:
     raise ValueError("Missing hero atlas slot in src/01b_art64.tsx")
 parts.append(art.replace(hero_slot, '"hero":' + json.dumps(heroes, separators=(",", ":")), 1))
 if staging_art:
-    web_art = {".png", ".webp", ".woff2"}
-    static_art = sorted(
-        p.as_posix() for directory in ("menu/art", "ui")
-        for p in Path(directory).rglob("*") if p.is_file() and p.suffix in web_art
-    )
-    static_art.extend("ui/fonts/" + p.name for p in sorted(Path("staging/fonts").glob("*.ttf")))
-    parts.append("var STAGE_STATIC_ART = " + json.dumps(static_art) + ";")
     platform_dir = art_dir / "platforms-staging"
     platform_names = (
         "bounce", "break", "bubble", "grav", "ice", "lava", "move",
@@ -105,7 +99,7 @@ parts.append("Object.assign(MOB_SPRITES, " + json.dumps(space, separators=(",", 
 if staging_art:
     # Each 10 × 10 atlas is a four-second loop sampled at 25 FPS, one frame per two game ticks.
     hazards = {
-        kind: dict(src=png_uri(art_dir / "hazards-staging" / f"{kind}.png"), fw=96, fh=96,
+        kind: dict(src=(art_dir / "hazards-staging" / f"{kind}.png").as_posix(), fw=96, fh=96,
                    n=100, cols=10, frameTicks=2, ox=(hitbox - 48) / 2, oy=(hitbox - 48) / 2, scale=0.5)
         for kind, hitbox in (("hole", 17), ("whirl", 14))
     }
@@ -157,15 +151,17 @@ if [ "${1:-}" = "site" ] || [ "${1:-}" = "staging" ]; then
   if [ -f versions.json ]; then cp versions.json site/versions.json; fi
   DEFS="--define:HOP_SERVER=\"${SITE_ORIGIN}\""
   HTML_SRC="index.html"
+  SITE_FLAGS=""
   if [ -n "${HOP_API:-}" ]; then DEFS="${DEFS} --define:HOP_API=\"${HOP_API}\""; fi
   # tg-boot.js loads telegram.org only inside Telegram. HOP_STAGING is the alpha toggle, not login.
   VER_LABEL="${HOP_VER_LABEL:-$BUILD_LABEL}"
   if [ "${1:-}" = "staging" ]; then
     DEFS="${DEFS} --define:HOP_STAGING=true"
     HTML_SRC="index.staging.html"
+    SITE_FLAGS="--minify --charset=utf8"
   fi
   $ESB /tmp/hoppak.game.ts --loader:.ts=ts --format=iife --target=es2017 \
-    ${DEFS} ${BUILD_DEFS} \
+    ${DEFS} ${BUILD_DEFS} ${SITE_FLAGS} \
     --outfile=site/hoppak.js --log-level=warning
   sed -i "1i /* Хоппак ${VER_LABEL} site — HOP_SERVER baked in, do not edit */" site/hoppak.js
   HTML_SRC="$HTML_SRC" VER_LABEL="$VER_LABEL" python3 - << 'PYHTML'
@@ -188,14 +184,35 @@ PYHTML
     cp -R menu/art site/menu/
     "$ESB" menu/menu.js --bundle --format=iife --target=es2017 --outfile=site/menu/menu.js --log-level=warning
     cp -R staging/backgrounds site/
+    mkdir -p site/art64
+    cp -R art64/heroes-staging art64/hazards-staging site/art64/
     cp art64/platforms-staging/normal_city.png site/menu/art/platform.png
   fi
   # Cache-bust like the live page: first 8 hex chars of SHA-1 of the file bytes.
   python3 - << 'PY'
-import hashlib, re
+import hashlib, json, re
 from pathlib import Path
-html_path = Path("site/index.html")
-html = html_path.read_text()
+site = Path("site")
+html_path = site / "index.html"
+html = html_path.read_text(encoding="utf-8")
+asset_marker = "/* stage asset URLs */ {}"
+if asset_marker in html:
+    assets = {}
+    for folder in ("menu/art/menu-backgrounds", "menu/art/map-previews/panoramas",
+                   "menu/art/shop", "menu/art/profile", "backgrounds", "art64/heroes-staging",
+                   "art64/hazards-staging"):
+        for path in sorted((site / folder).iterdir()):
+            if path.suffix not in (".png", ".webp"):
+                continue
+            url = path.relative_to(site).as_posix()
+            assets[url] = f"{url}?v={hashlib.sha1(path.read_bytes()).hexdigest()[:8]}"
+    html = html.replace(asset_marker, json.dumps(assets, separators=(",", ":")), 1)
+    css = site / "menu/menu.css"
+    css.write_text(re.sub(r'url\("(art/menu-backgrounds/[^"]+)"\)',
+        lambda match: 'url("' + assets["menu/" + match[1]][5:] + '")',
+        css.read_text(encoding="utf-8")), encoding="utf-8")
+    src = "menu/art/profile/default-avatar.png"
+    html = html.replace('src="' + src + '"', 'src="' + assets[src] + '"')
 def stamp(html, name, file):
     ver = hashlib.sha1(Path(file).read_bytes()).hexdigest()[:8]
     new, n = re.subn(
@@ -213,7 +230,7 @@ html = stamp(html, "hoppak.js", "site/hoppak.js")
 if 'href="menu/menu.css"' in html:
     for name in ("menu/menu.css", "menu/campaign.css", "menu/heroes.css", "menu/panels.css", "menu/menu.js"):
         html = stamp(html, name, "site/" + name)
-html_path.write_text(html)
+html_path.write_text(html, encoding="utf-8")
 PY
   rm -rf site/audio
   mkdir -p site/audio

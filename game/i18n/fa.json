@@ -1,6 +1,7 @@
 {
   "league.refill_offer": "{n} بلیت به قیمت {coins} سکه",
   "progression.title": "مسیر پرش‌گر",
+  "progression.xp_remaining": "{n} XP تا سطح بعدی",
   "progression.level": "سطح {n}",
   "progression.next_reward": "پاداش بعدی",
   "progression.max": "بالاترین سطح",
@@ -364,6 +365,7 @@
   "social.your_code": "کد من",
   "social.copy": "کپی",
   "social.referral_copied": "پیوند کپی شد",
+  "social.copy_referral": "کپی پیوند دعوت",
   "social.referral": "پیوند دعوت",
   "social.referral_reward": "وقتی دوستی برای اولین بار از طریق پیوندت در تلگرام ثبت‌نام کند، {n} سکه می‌گیری.",
   "social.add": "اضافه کردن یک دوست",
@@ -511,6 +513,7 @@
   "settings.tilt": "کنترل با کج کردن",
   "settings.language_label": "زبان",
   "settings.fps": "شمارشگر FPS",
+  "settings.reset_confirm": "بازنشانی",
   "settings.reset_progress": "بازنشانی پیشرفت",
   "settings.reset_warning": "سکه‌ها، خریدها، رکوردها، سطح، وظایف و موارد کشف‌شده در راهنما بازنشانی می‌شوند.",
   "settings.reset_done": "پیشرفت بازنشانی شد.",

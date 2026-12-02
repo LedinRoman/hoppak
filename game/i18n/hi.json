@@ -1,6 +1,7 @@
 {
   "league.refill_offer": "{coins} सिक्कों में {n} टिकट",
   "progression.title": "जंपर का करियर",
+  "progression.xp_remaining": "अगले स्तर के लिए {n} XP",
   "progression.level": "स्तर {n}",
   "progression.next_reward": "अगला इनाम",
   "progression.max": "अधिकतम स्तर",
@@ -364,6 +365,7 @@
   "social.your_code": "मेरे कोड",
   "social.copy": "कॉपी",
   "social.referral_copied": "लिंक कॉपी हो गया",
+  "social.copy_referral": "रेफ़रल लिंक कॉपी करें",
   "social.referral": "आमंत्रण लिंक",
   "social.referral_reward": "जब कोई दोस्त तुम्हारे लिंक से Telegram में पहली बार रजिस्टर करता है, तो तुम्हें {n} सिक्के मिलते हैं।",
   "social.add": "एक दोस्त जोड़ें",
@@ -511,6 +513,7 @@
   "settings.tilt": "झुकाकर चलाएँ",
   "settings.language_label": "भाषा",
   "settings.fps": "FPS काउंटर",
+  "settings.reset_confirm": "रीसेट करें",
   "settings.reset_progress": "प्रगति रीसेट करें",
   "settings.reset_warning": "सिक्के, खरीदारी, रिकॉर्ड, स्तर, कार्य और गाइड में खोजी गई चीज़ें रीसेट हो जाएँगी।",
   "settings.reset_done": "प्रगति रीसेट हो गई।",

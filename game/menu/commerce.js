@@ -1,4 +1,4 @@
-import { panelUI, textNode } from "./panel-ui.js";
+import { panelUI, stageArtUrl, textNode } from "./panel-ui.js";
 
 export function createShopPanel(game, shell) {
   const screen = document.getElementById("shop-screen");
@@ -41,7 +41,7 @@ export function createShopPanel(game, shell) {
     const rows = products.map(product => {
       const row = template.content.firstElementChild.cloneNode(true);
       row.dataset.product = product.id;
-      row.querySelector(".shop-art img").src = "menu/art/shop/" + product.id + ".png";
+      row.querySelector(".shop-art img").src = stageArtUrl("menu/art/shop/" + product.id + ".png");
       row.querySelector("h3").textContent = product.title;
       row.querySelector("p").textContent = product.description;
       const stock = row.querySelector(".shop-stock");
@@ -57,7 +57,7 @@ export function createShopPanel(game, shell) {
     });
     for (const suffix of ["a", "b"]) {
       const row = upcoming.content.firstElementChild.cloneNode(true);
-      row.querySelector(".shop-art img").src = "menu/art/shop/coming-soon-" + suffix + ".png";
+      row.querySelector(".shop-art img").src = stageArtUrl("menu/art/shop/coming-soon-" + suffix + ".png");
       row.querySelector("h3").textContent = ui.text("menu.coming_soon");
       rows.push(row);
     }
@@ -76,7 +76,7 @@ export function createShopPanel(game, shell) {
     const max = single ? 1 : Math.max(1, Math.floor(coins / product.price));
     const retryQuantity = product.pending?.quantity;
     quantity = retryQuantity || Math.min(max, quantity);
-    find("shop-purchase-art").src = "menu/art/shop/" + product.id + ".png";
+    find("shop-purchase-art").src = stageArtUrl("menu/art/shop/" + product.id + ".png");
     find("shop-purchase-title").textContent = product.title;
     find("shop-purchase-description").textContent = product.description;
     find("shop-quantity").value = ui.number(quantity);
@@ -254,7 +254,7 @@ export function createBonusesPanel(game, shell) {
       const image = new Image(52, 52);
       image.className = "bonus-art";
       image.alt = "";
-      image.src = "menu/art/shop/" + item.id + ".png";
+      image.src = stageArtUrl("menu/art/shop/" + item.id + ".png");
       const copy = textNode("span", "", "bonus-copy");
       copy.append(textNode("span", ui.sentence(item.title), "bonus-name"),
         textNode("span", ui.text("shop.stock", { n: ui.number(item.stock) }), "bonus-stock"));

@@ -1,3 +1,7 @@
+export function stageArtUrl(path) {
+  return window.hoppakArt?.[path] || path;
+}
+
 export function angleText(value, locale) {
   return String(value || "").toLocaleLowerCase(locale).replace(/(^|[.!?]\s+)(\p{L})/gu,
     (_match, prefix, letter) => prefix + letter.toLocaleUpperCase(locale));

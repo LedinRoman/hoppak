@@ -1,6 +1,7 @@
 {
   "league.refill_offer": "{n} tickets pour {coins} pièces",
   "progression.title": "Carrière du sauteur",
+  "progression.xp_remaining": "{n} XP avant le niveau suivant",
   "progression.level": "Niveau {n}",
   "progression.next_reward": "Prochaine récompense",
   "progression.max": "Niveau max.",
@@ -365,6 +366,7 @@
   "social.your_code": "Mon code",
   "social.copy": "Copie",
   "social.referral_copied": "Lien copié",
+  "social.copy_referral": "Copier le lien de parrainage",
   "social.referral": "Lien de parrainage",
   "social.referral_reward": "Tu gagnes {n} pièces quand un ami s’inscrit pour la première fois dans Telegram via ton lien.",
   "social.add": "Ajoutez un ami",
@@ -514,6 +516,7 @@
   "settings.tilt": "Contrôle par inclinaison",
   "settings.language_label": "Langue",
   "settings.fps": "Compteur d’IPS",
+  "settings.reset_confirm": "Réinitialiser",
   "settings.reset_progress": "Réinitialiser la progression",
   "settings.reset_warning": "Les pièces, les achats, les records, le niveau, les missions et les découvertes du guide seront remis à zéro.",
   "settings.reset_done": "Progression réinitialisée.",

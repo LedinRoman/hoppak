@@ -1,6 +1,7 @@
 {
   "league.refill_offer": "{n} tiket untuk {coins} syiling",
   "progression.title": "Kerjaya Pelompat",
+  "progression.xp_remaining": "{n} XP lagi ke tahap seterusnya",
   "progression.level": "Tahap {n}",
   "progression.next_reward": "Ganjaran seterusnya",
   "progression.max": "Tahap maks.",
@@ -363,6 +364,7 @@
   "social.your_code": "Kod saya",
   "social.copy": "Kalinan",
   "social.referral_copied": "Pautan disalin",
+  "social.copy_referral": "Salin pautan rujukan",
   "social.referral": "Pautan jemputan",
   "social.referral_reward": "Kamu mendapat {n} syiling apabila rakan mendaftar buat kali pertama dalam Telegram melalui pautanmu.",
   "social.add": "Tambah kawan",
@@ -508,6 +510,7 @@
   "settings.tilt": "Kawal dengan mencondongkan",
   "settings.language_label": "Bahasa",
   "settings.fps": "Pengira FPS",
+  "settings.reset_confirm": "Tetapkan semula",
   "settings.reset_progress": "Tetapkan semula kemajuan",
   "settings.reset_warning": "Syiling, pembelian, rekod, tahap, tugasan dan penemuan dalam panduan akan ditetapkan semula.",
   "settings.reset_done": "Kemajuan telah ditetapkan semula.",

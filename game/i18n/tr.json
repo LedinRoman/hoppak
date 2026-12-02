@@ -1,6 +1,7 @@
 {
   "league.refill_offer": "{coins} jetona {n} bilet",
   "progression.title": "Atlayıcı Kariyeri",
+  "progression.xp_remaining": "Sonraki seviyeye {n} XP kaldı",
   "progression.level": "Seviye {n}",
   "progression.next_reward": "Sıradaki ödül",
   "progression.max": "Maks. seviye",
@@ -364,6 +365,7 @@
   "social.your_code": "Kodu benim",
   "social.copy": "kopyası",
   "social.referral_copied": "Bağlantı kopyalandı",
+  "social.copy_referral": "Davet bağlantısını kopyala",
   "social.referral": "Davet bağlantısı",
   "social.referral_reward": "Bir arkadaşın bağlantın üzerinden Telegram'da ilk kez kaydolduğunda {n} jeton kazanırsın.",
   "social.add": "Bir arkadaş ekle",
@@ -511,6 +513,7 @@
   "settings.tilt": "Eğerek kontrol et",
   "settings.language_label": "Dil",
   "settings.fps": "FPS sayacı",
+  "settings.reset_confirm": "Sıfırla",
   "settings.reset_progress": "İlerlemeyi sıfırla",
   "settings.reset_warning": "Paralar, satın alımlar, rekorlar, seviye, görevler ve rehberdeki keşifler sıfırlanacak.",
   "settings.reset_done": "İlerleme sıfırlandı.",

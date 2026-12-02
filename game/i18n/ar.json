@@ -1,6 +1,7 @@
 {
   "league.refill_offer": "{n} تذاكر مقابل {coins} عملة",
   "progression.title": "مسيرة القافز",
+  "progression.xp_remaining": "{n} XP إلى المستوى التالي",
   "progression.level": "المستوى {n}",
   "progression.next_reward": "المكافأة التالية",
   "progression.max": "أعلى مستوى",
@@ -368,6 +369,7 @@
   "social.your_code": "الرمز الخاص بي",
   "social.copy": "نسخة",
   "social.referral_copied": "تم نسخ الرابط",
+  "social.copy_referral": "نسخ رابط الإحالة",
   "social.referral": "رابط الإحالة",
   "social.referral_reward": "تحصل على {n} عملة عندما يسجل صديق لأول مرة عبر رابطك في تيليغرام.",
   "social.add": "أضف صديق",
@@ -523,6 +525,7 @@
   "settings.tilt": "التحريك بالإمالة",
   "settings.language_label": "اللغة",
   "settings.fps": "عداد FPS",
+  "settings.reset_confirm": "إعادة ضبط",
   "settings.reset_progress": "إعادة ضبط التقدم",
   "settings.reset_warning": "ستُصفّر العملات والمشتريات والأرقام القياسية والمستوى والمهام واكتشافات الدليل.",
   "settings.reset_done": "تمت إعادة ضبط التقدم.",

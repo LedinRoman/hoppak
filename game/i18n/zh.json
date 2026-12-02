@@ -1,6 +1,7 @@
 {
   "league.refill_offer": "{coins} 金币购买 {n} 张门票",
   "progression.title": "跳跃生涯",
+  "progression.xp_remaining": "离下一级还需 {n} XP",
   "progression.level": "等级 {n}",
   "progression.next_reward": "下一份奖励",
   "progression.max": "最高等级",
@@ -363,6 +364,7 @@
   "social.your_code": "我的代码",
   "social.copy": "复制",
   "social.referral_copied": "链接已复制",
+  "social.copy_referral": "复制推荐链接",
   "social.referral": "邀请链接",
   "social.referral_reward": "每有一位好友通过你的链接在 Telegram 首次注册，你就能获得 {n} 枚金币。",
   "social.add": "添加一个朋友",
@@ -508,6 +510,7 @@
   "settings.tilt": "倾斜操控",
   "settings.language_label": "语言",
   "settings.fps": "帧率显示",
+  "settings.reset_confirm": "重置",
   "settings.reset_progress": "重置进度",
   "settings.reset_warning": "金币、已购买物品、纪录、等级、任务和图鉴发现将被重置。",
   "settings.reset_done": "进度已重置。",

@@ -66,7 +66,7 @@ function createReferralDialog(referral: { url: string; coins: number; enabled: b
   if (STAGING_UI_FONT) {
     dialog.removeAttribute("style");
     dialog.id = "friends-referral-dialog";
-    dialog.className = "friends-dialog";
+    dialog.className = "friends-dialog friends-action-dialog";
   }
   const title = document.createElement("h2");
   title.textContent = label;
@@ -76,18 +76,22 @@ function createReferralDialog(referral: { url: string; coins: number; enabled: b
   status.setAttribute("role", "status");
   status.className = "friends-copy-feedback";
   const buttons = document.createElement("div");
-  buttons.className = "friends-dialog-actions";
+  buttons.className = "friends-referral-actions";
   if (!STAGING_UI_FONT) buttons.style.cssText = "display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;";
   const close = document.createElement("button");
   close.type = "button";
   close.autofocus = true;
-  close.className = "menu-button menu-button--wide";
-  close.textContent = t("common.close");
+  close.className = "friends-referral-close";
+  const locale = gameLanguage();
+  const closeLabel = t("common.close").toLocaleLowerCase(locale);
+  close.textContent = closeLabel.charAt(0).toLocaleUpperCase(locale) + closeLabel.slice(1);
   close.addEventListener("click", () => dialog.close());
   const copy = document.createElement("button");
   copy.type = "button";
   copy.className = "menu-button menu-button--wide menu-button--play";
-  copy.textContent = t(referral.enabled ? "social.copy" : "profile.login_telegram");
+  const action = document.createElement("span");
+  action.textContent = t(referral.enabled ? "social.copy_referral" : "profile.login_telegram");
+  copy.append(action);
   copy.addEventListener("click", async () => {
     if (!referral.enabled) {
       dialog.close();
@@ -118,7 +122,7 @@ function createReferralDialog(referral: { url: string; coins: number; enabled: b
       }
     }
   });
-  buttons.append(close, copy);
+  buttons.append(copy, close);
   dialog.append(title, note, status, buttons);
   return dialog;
 }

@@ -1,6 +1,7 @@
 {
   "league.refill_offer": "{n} карте за {coins} новчића",
   "progression.title": "Каријера скакача",
+  "progression.xp_remaining": "Još {n} XP do sledećeg nivoa",
   "progression.level": "Ниво {n}",
   "progression.next_reward": "Следећа награда",
   "progression.max": "Макс. ниво",
@@ -365,6 +366,7 @@
   "social.your_code": "Мој код",
   "social.copy": "Копија",
   "social.referral_copied": "Линк је копиран",
+  "social.copy_referral": "Kopiraj link za poziv",
   "social.referral": "Линк за позив",
   "social.referral_reward": "Добијаш {n} новчића када се пријатељ први пут региструје у Телеграму преко твог линка.",
   "social.add": "Додајте пријатеља",
@@ -514,6 +516,7 @@
   "settings.tilt": "Управљање нагињањем",
   "settings.language_label": "Језик",
   "settings.fps": "Brojač FPS-a",
+  "settings.reset_confirm": "Poništi",
   "settings.reset_progress": "Poništi napredak",
   "settings.reset_warning": "Novčići, kupovine, rekordi, nivo, zadaci i otkrića u vodiču biće poništeni.",
   "settings.reset_done": "Napredak je poništen.",

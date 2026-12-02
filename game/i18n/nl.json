@@ -1,6 +1,7 @@
 {
   "league.refill_offer": "{n} tickets voor {coins} munten",
   "progression.title": "Springerscarrière",
+  "progression.xp_remaining": "Nog {n} XP tot het volgende niveau",
   "progression.level": "Niveau {n}",
   "progression.next_reward": "Volgende beloning",
   "progression.max": "Max. niveau",
@@ -364,6 +365,7 @@
   "social.your_code": "Mijn code",
   "social.copy": "Kopieer",
   "social.referral_copied": "Link gekopieerd",
+  "social.copy_referral": "Verwijzingslink kopiëren",
   "social.referral": "Uitnodigingslink",
   "social.referral_reward": "Je krijgt {n} munten als een vriend zich voor het eerst via jouw link in Telegram registreert.",
   "social.add": "Voeg een vriend toe",
@@ -511,6 +513,7 @@
   "settings.tilt": "Sturen door te kantelen",
   "settings.language_label": "Taal",
   "settings.fps": "FPS-teller",
+  "settings.reset_confirm": "Wissen",
   "settings.reset_progress": "Voortgang wissen",
   "settings.reset_warning": "Munten, aankopen, records, niveau, taken en ontdekkingen in de gids worden gewist.",
   "settings.reset_done": "Voortgang gewist.",

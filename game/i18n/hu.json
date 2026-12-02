@@ -1,6 +1,7 @@
 {
   "league.refill_offer": "{n} jegy {coins} érméért",
   "progression.title": "Ugrókarrier",
+  "progression.xp_remaining": "Még {n} XP a következő szintig",
   "progression.level": "{n}. szint",
   "progression.next_reward": "Következő jutalom",
   "progression.max": "Max. szint",
@@ -364,6 +365,7 @@
   "social.your_code": "Az én kódom",
   "social.copy": "másolat",
   "social.referral_copied": "Link másolva",
+  "social.copy_referral": "Ajánlói link másolása",
   "social.referral": "Meghívólink",
   "social.referral_reward": "{n} érmét kapsz, ha egy barátod először regisztrál a Telegramban a linkeden keresztül.",
   "social.add": "Add hozzá egy barátot",
@@ -511,6 +513,7 @@
   "settings.tilt": "Irányítás döntéssel",
   "settings.language_label": "Nyelv",
   "settings.fps": "FPS-számláló",
+  "settings.reset_confirm": "Visszaállítás",
   "settings.reset_progress": "Haladás visszaállítása",
   "settings.reset_warning": "Az érmék, vásárlások, rekordok, a szint, a feladatok és az útmutató felfedezései törlődnek.",
   "settings.reset_done": "A haladás visszaállítva.",

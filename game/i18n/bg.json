@@ -1,6 +1,7 @@
 {
   "league.refill_offer": "{n} билета за {coins} монети",
   "progression.title": "Кариера на скачача",
+  "progression.xp_remaining": "Още {n} XP до следващото ниво",
   "progression.level": "Ниво {n}",
   "progression.next_reward": "Следваща награда",
   "progression.max": "Макс. ниво",
@@ -364,6 +365,7 @@
   "social.your_code": "Моят код",
   "social.copy": "Копиране",
   "social.referral_copied": "Връзката е копирана",
+  "social.copy_referral": "Копирай рефералния линк",
   "social.referral": "Линк за покана",
   "social.referral_reward": "Получаваш {n} монети, когато приятел се регистрира за първи път в Telegram през твоя линк.",
   "social.add": "Добавете приятел",
@@ -511,6 +513,7 @@
   "settings.tilt": "Управление с наклон",
   "settings.language_label": "Език",
   "settings.fps": "Брояч на FPS",
+  "settings.reset_confirm": "Нулирай",
   "settings.reset_progress": "Нулиране на напредъка",
   "settings.reset_warning": "Монетите, покупките, рекордите, нивото, задачите и откритията в справочника ще бъдат нулирани.",
   "settings.reset_done": "Напредъкът е нулиран.",

@@ -1,6 +1,7 @@
 {
   "league.refill_offer": "{n} billetter for {coins} mønter",
   "progression.title": "Springerkarriere",
+  "progression.xp_remaining": "{n} XP til næste niveau",
   "progression.level": "Niveau {n}",
   "progression.next_reward": "Næste belønning",
   "progression.max": "Maks. niveau",
@@ -364,6 +365,7 @@
   "social.your_code": "Min kode",
   "social.copy": "Kopiering",
   "social.referral_copied": "Link kopieret",
+  "social.copy_referral": "Kopiér henvisningslink",
   "social.referral": "Invitationslink",
   "social.referral_reward": "Du får {n} mønter, når en ven tilmelder sig første gang i Telegram via dit link.",
   "social.add": "Tilføj en ven",
@@ -511,6 +513,7 @@
   "settings.tilt": "Styr ved at vippe",
   "settings.language_label": "Sprog",
   "settings.fps": "FPS-tæller",
+  "settings.reset_confirm": "Nulstil",
   "settings.reset_progress": "Nulstil fremskridt",
   "settings.reset_warning": "Mønter, køb, rekorder, niveau, opgaver og fund i opslagsværket nulstilles.",
   "settings.reset_done": "Fremskridtet er nulstillet.",

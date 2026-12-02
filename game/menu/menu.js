@@ -1,4 +1,5 @@
 import { createHeroUnlock } from "./hero-unlock.js";
+import { stageArtUrl } from "./panel-ui.js";
 import { createBonusesPanel, createShopPanel, createTasksPanel } from "./commerce.js";
 import { createMatchPanel, createFriendsPanel } from "./network-panels.js";
 import { createProfilePanel, createResultsPanel, createLevelRewardDialog } from "./info-panels.js";
@@ -91,7 +92,6 @@ const screens = {
   "settings-feedback": "set:feedback",
   "profile-login": "prof:login",
   "profile-logout": "prof:logout",
-  "profile-career": "prof:progression",
   "profile-leaderboard": "prof:leaderboard",
   "results-home": "menu",
   "results-repeat": "rematch",
@@ -240,7 +240,7 @@ function campaignImage(id, priority) {
     image.alt = "";
     image.decoding = "async";
     image.fetchPriority = priority;
-    image.src = "menu/art/map-previews/panoramas/" + id + ".webp";
+    image.src = stageArtUrl("menu/art/map-previews/panoramas/" + id + ".webp");
     campaignArt.set(id, image);
   } else if (priority === "high") image.fetchPriority = "high";
   return image;
@@ -459,7 +459,12 @@ function syncLeagueAvailability() {
 }
 
 function showPlayActions(open, moveFocus) {
-  if (open) syncLeagueAvailability();
+  if (open) {
+    syncLeagueAvailability();
+    campaignImage("city", "low");
+    if (lastPlayedMap !== "city") campaignImage(lastPlayedMap, "low");
+    shell.warmRun();
+  }
   homeActions.hidden = open;
   playActions.hidden = !open;
   playButton.setAttribute("aria-expanded", String(open));
@@ -518,6 +523,7 @@ function synchronizeView() {
   }
   document.documentElement.toggleAttribute("data-menu-shell", !showCanvas);
   gameArea.inert = !showCanvas;
+  if (showCanvas && next !== "play") shell.warmCanvasArt();
   gameArea.setAttribute("aria-hidden", String(!showCanvas));
   gameArea.toggleAttribute("data-menu-backdrop", showCanvas && !["play", "results", "notice", "orientation"].includes(next));
   syncTelegramBack();
@@ -554,13 +560,32 @@ function fitJump(canvas) {
   };
 }
 
+const friendDialog = document.getElementById("friends-add-dialog");
+let friendViewport = null;
+let friendViewportTimer = 0;
+
 function resizeHeroStages() {
   const { top, bottom } = shell.insets();
-  const rootStyle = document.documentElement.style;
-  const visualHeight = window.visualViewport?.height || window.innerHeight;
+  const root = document.documentElement;
+  const rootStyle = root.style;
+  const visual = window.visualViewport;
+  const visualHeight = visual?.height || window.innerHeight;
   const telegramHeight = window.Telegram?.WebApp?.viewportHeight;
   const height = Math.min(window.innerHeight, visualHeight, telegramHeight > 0 ? telegramHeight : Infinity);
-  rootStyle.setProperty("--menu-viewport-height", height + "px");
+  if (friendViewport?.width !== window.innerWidth) friendViewport = null;
+  if (friendDialog.open) {
+    if (!friendViewport) friendViewport = {
+      width: window.innerWidth, height: parseFloat(rootStyle.getPropertyValue("--menu-viewport-height")) || height,
+    };
+    const y = Math.max(0, visual?.offsetTop || 0);
+    friendDialog.style.setProperty("--friend-dialog-top", y + "px");
+    friendDialog.style.setProperty("--friend-dialog-bottom", Math.max(0, window.innerHeight - y - height) + "px");
+    friendDialog.style.setProperty("--friend-dialog-height", height + "px");
+  }
+  root.toggleAttribute("data-friend-dialog", Boolean(friendViewport));
+  rootStyle.setProperty("--friend-view-x", (friendViewport ? visual?.offsetLeft || 0 : 0) + "px");
+  rootStyle.setProperty("--friend-view-y", (friendViewport ? visual?.offsetTop || 0 : 0) + "px");
+  rootStyle.setProperty("--menu-viewport-height", (friendViewport?.height || height) + "px");
   rootStyle.setProperty("--menu-safe-top", Math.max(0, top) + "px");
   rootStyle.setProperty("--menu-safe-bottom", Math.max(0, bottom) + "px");
   heroViewport = fitJump(heroCanvas) || heroViewport;
@@ -696,7 +721,6 @@ function act(event) {
 if (shell && heroContext && pickerContext) {
   for (const map of shell.maps()) knownMaps.add(map.id);
   lastPlayedMap = readLastPlayedMap();
-  for (const id of knownMaps) campaignImage(id, id === "city" || id === lastPlayedMap ? "high" : "low");
   document.documentElement.dataset.menuMap = lastPlayedMap;
   shell.setBackHandler(goBack);
   window.__tgReady?.then(() => {
@@ -715,6 +739,17 @@ if (shell && heroContext && pickerContext) {
   heroStageObserver.observe(pickerCanvas.parentElement);
   window.addEventListener("resize", resizeHeroStages);
   window.visualViewport?.addEventListener("resize", resizeHeroStages);
+  window.visualViewport?.addEventListener("scroll", () => { if (friendViewport) resizeHeroStages(); });
+  friendDialog.addEventListener("close", () => {
+    window.clearTimeout(friendViewportTimer);
+    friendViewportTimer = window.setTimeout(() => {
+      if (friendDialog.open) return;
+      friendViewport = null;
+      if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+      resizeHeroStages();
+    }, 600);
+  });
+  document.getElementById("friends-add").addEventListener("click", resizeHeroStages);
   window.addEventListener("popstate", synchronizeView);
   heroRail.parentElement.addEventListener("wheel", event => {
     if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
@@ -746,5 +781,7 @@ if (shell && heroContext && pickerContext) {
       event.stopPropagation();
     });
   }
+  startScreen.inert = false;
+  startScreen.removeAttribute("aria-busy");
   window.requestAnimationFrame(tick);
 }

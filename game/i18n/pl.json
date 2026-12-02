@@ -1,6 +1,7 @@
 {
   "league.refill_offer": "{n} bilety za {coins} monet",
   "progression.title": "Kariera skoczka",
+  "progression.xp_remaining": "{n} XP do następnego poziomu",
   "progression.level": "Poziom {n}",
   "progression.next_reward": "Następna nagroda",
   "progression.max": "Maks. poziom",
@@ -366,6 +367,7 @@
   "social.your_code": "Mój kod",
   "social.copy": "Kopiowanie",
   "social.referral_copied": "Skopiowano link",
+  "social.copy_referral": "Kopiuj link polecający",
   "social.referral": "Link polecający",
   "social.referral_reward": "Dostaniesz {n} monet, gdy znajomy po raz pierwszy zarejestruje się w Telegramie przez twój link.",
   "social.add": "Dodaj przyjaciela",
@@ -517,6 +519,7 @@
   "settings.tilt": "Sterowanie przechylaniem",
   "settings.language_label": "Język",
   "settings.fps": "Licznik FPS",
+  "settings.reset_confirm": "Zresetuj",
   "settings.reset_progress": "Zresetuj postęp",
   "settings.reset_warning": "Monety, zakupy, rekordy, poziom, zadania i odkrycia w przewodniku zostaną wyzerowane.",
   "settings.reset_done": "Postęp zresetowany.",

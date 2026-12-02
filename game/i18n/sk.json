@@ -1,6 +1,7 @@
 {
   "league.refill_offer": "{n} lístky za {coins} mincí",
   "progression.title": "Kariéra skokana",
+  "progression.xp_remaining": "{n} XP do ďalšej úrovne",
   "progression.level": "Úroveň {n}",
   "progression.next_reward": "Ďalšia odmena",
   "progression.max": "Max. úroveň",
@@ -366,6 +367,7 @@
   "social.your_code": "Môj kód",
   "social.copy": "kopírovanie",
   "social.referral_copied": "Odkaz bol skopírovaný",
+  "social.copy_referral": "Skopírovať odporúčací odkaz",
   "social.referral": "Odkaz na pozvanie",
   "social.referral_reward": "Získaš {n} mincí, keď sa kamarát prvýkrát zaregistruje v Telegrame cez tvoj odkaz.",
   "social.add": "Pridajte priateľa",
@@ -517,6 +519,7 @@
   "settings.tilt": "Ovládanie nakláňaním",
   "settings.language_label": "Jazyk",
   "settings.fps": "Počítadlo FPS",
+  "settings.reset_confirm": "Vynulovať",
   "settings.reset_progress": "Vynulovať postup",
   "settings.reset_warning": "Mince, nákupy, rekordy, úroveň, úlohy a objavy v príručke sa vynulujú.",
   "settings.reset_done": "Postup bol vynulovaný.",

@@ -4,83 +4,36 @@ export function createProfilePanel(game, shell) {
   const screen = document.getElementById("profile-screen");
   const find = id => screen.querySelector("#" + id);
   const ui = panelUI(shell);
-  const avatar = find("profile-avatar");
-  const image = find("profile-portrait");
-  const dialog = find("profile-avatar-dialog");
-  const choices = find("profile-avatar-choices");
-  const error = find("profile-avatar-error");
   let signature = "";
-  let busy = false;
-
-  function picture(id) {
-    return id === "profile" ? "menu/art/menu-icons/profile@3x.png"
-      : "menu/art/hero-portraits/large/" + id + "@3x.png";
-  }
-
-  function renderChoices() {
-    const current = shell.account().avatar;
-    choices.replaceChildren(...[{ id: "profile", name: ui.text("profile.title") }, ...shell.heroes()].map(choice => {
-      const button = textNode("button", "", "menu-button profile-avatar-choice");
-      button.type = "button";
-      button.dataset.avatar = choice.id;
-      button.setAttribute("aria-label", choice.name);
-      button.setAttribute("aria-pressed", String(current === choice.id));
-      const icon = new Image(48, 48);
-      icon.src = picture(choice.id);
-      icon.alt = "";
-      button.append(icon);
-      return button;
-    }));
-  }
 
   function render() {
     const data = shell.account();
     const { best, coins } = game.getSave();
-    const key = JSON.stringify([data, best, coins, shell.language(), shell.ready()]);
+    const key = JSON.stringify([data, best, coins, shell.language()]);
     if (signature === key) return;
     signature = key;
-    avatar.disabled = !shell.ready();
-    image.src = picture(data.avatar);
     find("profile-name").textContent = data.name;
-    find("profile-level").textContent = data.level === undefined ? "—" : ui.text("progression.level", { n: ui.number(data.level) });
+    const level = data.progression;
+    find("profile-level").textContent = level ? ui.text("progression.level", { n: ui.number(level.level) }) : "—";
+    find("profile-experience").hidden = !level;
+    if (level) {
+      const bar = find("profile-xp-bar");
+      bar.max = level.xpForNextLevel || 1;
+      bar.value = level.xpForNextLevel ? level.xpInLevel : 1;
+      find("profile-xp-total").textContent = ui.number(level.xp) + " XP";
+      find("profile-xp-next").textContent = level.xpForNextLevel == null ? ui.text("progression.max")
+        : shell.text("progression.xp_remaining", { n: ui.number(Math.max(0, level.xpForNextLevel - level.xpInLevel)) });
+    }
     find("profile-best").textContent = ui.meters(best);
     find("profile-coins").textContent = ui.number(coins);
     const auth = find("profile-auth");
     auth.hidden = !data.login && !data.logout;
     auth.dataset.screen = data.logout ? "profile-logout" : "profile-login";
     auth.firstElementChild.textContent = ui.text(data.logout ? "profile.logout" : "profile.login_telegram");
-    screen.querySelector('[data-screen="profile-career"]').hidden = data.level === undefined;
   }
 
-  avatar.addEventListener("click", () => {
-    error.textContent = "";
-    renderChoices();
-    dialog.showModal();
-  });
-  find("profile-avatar-cancel").addEventListener("click", () => dialog.close());
-  choices.addEventListener("click", async event => {
-    const button = event.target.closest("button[data-avatar]");
-    if (!button || busy) return;
-    if (button.dataset.avatar === shell.account().avatar) {
-      dialog.close();
-      return;
-    }
-    busy = true;
-    for (const choice of choices.children) choice.disabled = true;
-    try {
-      if (!await shell.setAvatar(button.dataset.avatar)) throw Error("Avatar update failed");
-      render();
-      if (dialog.open) dialog.close();
-    } catch {
-      error.textContent = ui.text("menu.open_failed");
-    } finally {
-      busy = false;
-      for (const choice of choices.children) choice.disabled = false;
-    }
-  });
-  dialog.addEventListener("close", () => { if (!screen.hidden) avatar.focus({ preventScroll: true }); });
   return { screen, open() { signature = ""; screen.querySelector(".profile-scroll").scrollTop = 0; render(); },
-    tick: render, close() { if (dialog.open) dialog.close(); } };
+    tick: render };
 }
 
 export function createResultsPanel(game, shell) {

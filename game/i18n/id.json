@@ -1,6 +1,7 @@
 {
   "league.refill_offer": "{n} tiket seharga {coins} koin",
   "progression.title": "Karier Pelompat",
+  "progression.xp_remaining": "{n} XP ke level berikutnya",
   "progression.level": "Level {n}",
   "progression.next_reward": "Hadiah berikutnya",
   "progression.max": "Level maks.",
@@ -363,6 +364,7 @@
   "social.your_code": "Kod saya",
   "social.copy": "Kopi",
   "social.referral_copied": "Tautan disalin",
+  "social.copy_referral": "Salin tautan rujukan",
   "social.referral": "Tautan undangan",
   "social.referral_reward": "Kamu mendapat {n} koin saat teman pertama kali mendaftar di Telegram lewat tautanmu.",
   "social.add": "Tambahkan teman",
@@ -508,6 +510,7 @@
   "settings.tilt": "Kendali dengan memiringkan",
   "settings.language_label": "Bahasa",
   "settings.fps": "Penghitung FPS",
+  "settings.reset_confirm": "Reset",
   "settings.reset_progress": "Atur ulang progres",
   "settings.reset_warning": "Koin, pembelian, rekor, level, tugas, dan temuan dalam panduan akan diatur ulang.",
   "settings.reset_done": "Progres telah diatur ulang.",

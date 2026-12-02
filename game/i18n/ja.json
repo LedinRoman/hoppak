@@ -1,6 +1,7 @@
 {
   "league.refill_offer": "{coins}コインでチケット{n}枚",
   "progression.title": "ジャンパーのキャリア",
+  "progression.xp_remaining": "次のレベルまであと {n} XP",
   "progression.level": "レベル{n}",
   "progression.next_reward": "次の報酬",
   "progression.max": "最高レベル",
@@ -363,6 +364,7 @@
   "social.your_code": "コード",
   "social.copy": "コピー",
   "social.referral_copied": "リンクをコピーしました",
+  "social.copy_referral": "紹介リンクをコピー",
   "social.referral": "招待リンク",
   "social.referral_reward": "友達があなたのリンクからTelegramで初めて登録すると、コインが{n}枚もらえます。",
   "social.add": "友達を追加",
@@ -508,6 +510,7 @@
   "settings.tilt": "傾き操作",
   "settings.language_label": "言語",
   "settings.fps": "FPSカウンター",
+  "settings.reset_confirm": "リセット",
   "settings.reset_progress": "進行状況をリセット",
   "settings.reset_warning": "コイン、購入内容、記録、レベル、タスク、図鑑の発見がリセットされます。",
   "settings.reset_done": "進行状況をリセットしました。",

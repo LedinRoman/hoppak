@@ -1,6 +1,7 @@
 {
   "league.refill_offer": "{n} εισιτήρια για {coins} νομίσματα",
   "progression.title": "Καριέρα άλτη",
+  "progression.xp_remaining": "{n} XP για το επόμενο επίπεδο",
   "progression.level": "Επίπεδο {n}",
   "progression.next_reward": "Επόμενη ανταμοιβή",
   "progression.max": "Μέγ. επίπεδο",
@@ -364,6 +365,7 @@
   "social.your_code": "Ο Κώδικας",
   "social.copy": "αντιγραφή",
   "social.referral_copied": "Ο σύνδεσμος αντιγράφηκε",
+  "social.copy_referral": "Αντιγραφή συνδέσμου πρόσκλησης",
   "social.referral": "Σύνδεσμος πρόσκλησης",
   "social.referral_reward": "Παίρνεις {n} νομίσματα όταν ένας φίλος εγγραφεί για πρώτη φορά στο Telegram μέσω του συνδέσμου σου.",
   "social.add": "Προσθέστε έναν φίλο",
@@ -511,6 +513,7 @@
   "settings.tilt": "Χειρισμός με κλίση",
   "settings.language_label": "Γλώσσα",
   "settings.fps": "Μετρητής FPS",
+  "settings.reset_confirm": "Επαναφορά",
   "settings.reset_progress": "Επαναφορά προόδου",
   "settings.reset_warning": "Τα νομίσματα, οι αγορές, τα ρεκόρ, το επίπεδο, οι αποστολές και οι ανακαλύψεις στον οδηγό θα μηδενιστούν.",
   "settings.reset_done": "Η πρόοδος επαναφέρθηκε.",

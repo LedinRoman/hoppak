@@ -132,9 +132,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function to(i: number) { return [() => t('map.city.destination'), () => t('map.jungle.destination'), () => t('map.ice.destination'), () => t('map.lava.destination'), () => t('map.aqua.destination'), () => t('map.space.destination')][i](); }
   function hto(i: number) { return [() => t('hero.pilot.destination'), () => t('hero.pirate.destination'), () => t('hero.ninja.destination'), () => t('hero.robot.destination'), () => t('hero.mage.destination'), () => t('hero.knight.destination')][i](); }
 
-  if (stagingPlayArt) warmStageAssets(save.bg);
-  warmHeroSprites();
-  warmBonusSprites();
+  if (!stagingPlayArt) {
+    warmHeroSprites();
+    warmBonusSprites();
+  }
   function isPageBuild() { return typeof HOP_PAGE !== "undefined" && !!HOP_PAGE; }
   function netFixedLW() {
     return (typeof NET !== "undefined" && NET && typeof NET.fixedLW === "function") ? (NET.fixedLW() || 0) : 0;
@@ -1003,7 +1004,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     cancelRunPreparation?.();
     if (!stagingPlayArt) { start(); return; }
     const backdrops = preparePlayBackdrops(map);
-    if (backdrops.settled && stageSpritesReady) { start(); return; }
+    const hero = CHARS[save.char] || CHARS[0];
+    const sprite = HERO_SPRITES[hero.id];
+    const heroReady = heroSprite(hero.id);
+    if (backdrops.settled && stageSpritesReady && heroReady) { start(); return; }
+    const assets: Promise<void>[] = [backdrops.ready, warmStageSprites()];
+    if (sprite?.startsWith("art64/")) assets.push(requestStageSprite(sprite, "high").ready);
+    const hazard = map === "space" ? MOB_SPRITES.hole : map === "aqua" ? MOB_SPRITES.whirl : null;
+    if (hazard?.src?.startsWith("art64/")) requestStageSprite(hazard.src, "low");
 
     const previous = phase;
     const finish = () => {
@@ -1017,7 +1025,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       cancelRunPreparation = null;
     }
     cancelRunPreparation = cancel;
-    Promise.all([backdrops.ready, warmStageSprites()]).then(finish);
+    Promise.all(assets).then(finish);
   }
   function startSquad(seed?: number, bonuses?: RunBonuses) {
     /* Bot-only run. Online rooms will call a net start later; keep this off the lobby draw path. */
@@ -4119,6 +4127,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       heroIndex?: number, scale = 6, frame?: { hop: number; pose: string }) {
     const look = heroIndex === undefined || heroIndex === save.char ? lookNow() : makeLook(heroIndex);
     const sample = frame || (still ? { hop: 0, pose: "idle" } : demoHop(look, room));
+    if (stagingPlayArt && !heroSprite(look.id)) return { ...sample, hero: look.id };
     const key = look.id + ":" + scale;
     let offset = menuHeroAnchors.get(key);
     if (offset === undefined) {
@@ -5776,6 +5785,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
           id: item.id, title: t(item.text + ".title"), stock: shopItemStock(item), selected: !!picker.selection[item.id],
         })) };
       },
+      warmRun: function () {
+        const connection = (navigator as any).connection;
+        if (!stagingPlayArt || connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType || "")) return;
+        preparePlayBackdrops(save.bg, true);
+      },
+      warmCanvasArt: warmUiImages,
       preparingRun: function () { return cancelRunPreparation !== null; },
       cancelRunPreparation: function () { cancelRunPreparation?.(); },
       pendingPurchase: function () {
@@ -5888,16 +5903,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         const profile = PROFILE.getState().profile;
         const linked = telegramLinked();
         return { name: profile?.displayName || accountName(false), linked,
-          avatar: profile?.avatar || save.localAvatar || "profile", level: profileCareer()?.level,
+          progression: profileCareer(),
           login: !linked && telegramLoginAvailable(), logout: linked && webLogoutAvailable() };
-      },
-      setAvatar: async function (choice: string) {
-        if (phase !== "menu" || !showProf ||
-            !["profile", "pilot", "pirate", "ninja", "robot", "mage", "knight"].includes(choice)) return false;
-        if (usesProfileWallet()) return PROFILE.setAvatar(choice);
-        save.localAvatar = choice;
-        writeSave(save);
-        return true;
       },
       takeLevelRewards: PROFILE.takeLevelRewards,
       guide: function (section: string) {
