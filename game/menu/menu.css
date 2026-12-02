@@ -28,6 +28,7 @@ html[data-menu-shell] body {
 
 .start-screen {
   --intro-height: clamp(338px, 47svh, 388px);
+  --menu-backdrop-dim: .07;
   position: relative;
   isolation: isolate;
   display: flex;
@@ -46,6 +47,7 @@ html[data-menu-shell] body {
   --menu-viewport-height: 100svh;
   --menu-floating-shadow: drop-shadow(0 3px 4px #100a2059);
   --menu-backdrop-frame-width: min(100vw, 430px);
+  --menu-backdrop-dim: .24;
   --menu-description-background: linear-gradient(90deg, transparent, #161026ed 14%, #161026ed 86%, transparent);
 }
 [data-menu-map] { --menu-backdrop-ratio: 1.7768; }
@@ -89,11 +91,17 @@ html[data-menu-shell] body {
   background-color: var(--menu-backdrop-sky);
   background-image:
     linear-gradient(180deg, var(--menu-backdrop-sky) var(--menu-backdrop-edge),
-      #1710271a calc(var(--menu-backdrop-edge) + 48px), #1710273d 60%, #18102c3d),
+      rgb(23 16 39 / calc(var(--menu-backdrop-dim) * .42)) calc(var(--menu-backdrop-edge) + 48px),
+      rgb(23 16 39 / var(--menu-backdrop-dim)) 60%, rgb(24 16 44 / var(--menu-backdrop-dim))),
     var(--menu-backdrop);
   background-position: center, var(--menu-backdrop-position);
   background-size: 100% 100%, var(--menu-backdrop-width) auto;
   background-repeat: no-repeat;
+}
+
+.start-screen.menu-backdrop {
+  background-color: #101010;
+  background-blend-mode: normal, screen;
 }
 
 .intro {
