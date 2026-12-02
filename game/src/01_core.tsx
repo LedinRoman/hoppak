@@ -115,10 +115,10 @@ var TYPECOL: any = {
   mint: C.mint,
   danger: C.red
 };
-/* Injected at build time by build.sh (--define HOP_BUILD_LABEL / HOP_BUILD_SHA). Fallback is v0.91 with no sha. */
+/* Injected at build time by build.sh (--define HOP_BUILD_LABEL / HOP_BUILD_SHA). */
 function buildLabel() {
   try { if (typeof HOP_BUILD_LABEL !== "undefined" && HOP_BUILD_LABEL) return String(HOP_BUILD_LABEL); } catch (_e) {}
-  return "v0.91";
+  return "v0.96";
 }
 function buildSha() {
   try { if (typeof HOP_BUILD_SHA !== "undefined" && HOP_BUILD_SHA) return String(HOP_BUILD_SHA); } catch (_e) {}

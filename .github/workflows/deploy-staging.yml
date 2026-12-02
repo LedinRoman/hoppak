@@ -45,12 +45,13 @@ jobs:
       - name: Build site
         env:
           HOP_SERVER: https://staging.76-13-250-251.sslip.io
-          HOP_BUILD_LABEL: v0.96
         run: |
           export ESB=/tmp/esb/node_modules/.bin/esbuild
           bash game/build.sh staging
+          label="v$(< game/staging/VERSION)"
           grep -q "staging.76-13-250-251.sslip.io" game/site/hoppak.js
-          grep -Fq "<title>Хоппак ${HOP_BUILD_LABEL}</title>" game/site/index.html
+          grep -Fq "<title>Хоппак ${label}</title>" game/site/index.html
+          jq -e --arg label "$label" '.version == $label and .label == $label' game/site/versions.json
 
       - name: Configure SSH
         run: |
@@ -70,7 +71,7 @@ jobs:
         run: |
           set -euo pipefail
           PROFILE_IMAGE=hoppak-staging-profile:${GITHUB_SHA:0:12}
-          ROOM_IMAGE=hoppak-staging:0.96-${GITHUB_SHA:0:12}
+          ROOM_IMAGE="hoppak-staging:$(< game/staging/VERSION)-${GITHUB_SHA:0:12}"
           docker build --target profile -f server/Dockerfile -t "$PROFILE_IMAGE" -t "$ROOM_IMAGE" .
           ssh_stage=(ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes
             -o UserKnownHostsFile=~/.ssh/known_hosts "$DEPLOY_USER@$DEPLOY_HOST")
@@ -153,10 +154,14 @@ jobs:
 
       - name: Verify /stage/
         run: |
-          set -e
-          code=$(curl -sS -m 20 -o /tmp/stage.html -w '%{http_code}' https://staging.76-13-250-251.sslip.io/stage/)
-          test "$code" = 200
-          grep -q '<title>Хоппак' /tmp/stage.html
+          set -euo pipefail
+          stage=https://staging.76-13-250-251.sslip.io/stage
+          label=$(jq -er '.version' game/site/versions.json)
+          sha=$(jq -er '.sha' game/site/versions.json)
+          curl -fsS -m 20 "$stage/?build=$sha" -o /tmp/stage.html
+          grep -Fq "<title>Хоппак ${label}</title>" /tmp/stage.html
+          curl -fsS -m 20 "$stage/versions.json?build=$sha" |
+            jq -e --arg label "$label" --arg sha "$sha" '.version == $label and .label == $label and .sha == $sha'
           curl -sfS -m 20 https://staging.76-13-250-251.sslip.io/api/health >/dev/null
 
       - name: Publish the staging changelog

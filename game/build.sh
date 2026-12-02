@@ -13,8 +13,12 @@
 set -e
 cd "$(dirname "$0")"
 # Build-time version for Settings and versions.json. The default SHA is the current commit.
-# Override with HOP_BUILD_LABEL / HOP_BUILD_SHA if needed. Not hardcoded in game source.
-BUILD_LABEL="${HOP_BUILD_LABEL:-v0.91}"
+# Override with HOP_BUILD_LABEL / HOP_BUILD_SHA if needed.
+DEFAULT_BUILD_LABEL="v0.96"
+if [ "${1:-}" = "staging" ]; then
+  DEFAULT_BUILD_LABEL="v$(< staging/VERSION)"
+fi
+BUILD_LABEL="${HOP_BUILD_LABEL:-${HOP_VER_LABEL:-$DEFAULT_BUILD_LABEL}}"
 BUILD_SHA="${HOP_BUILD_SHA:-$(git -C .. rev-parse --short HEAD 2>/dev/null || true)}"
 export BUILD_LABEL BUILD_SHA
 BUILD_DEFS=""
@@ -114,9 +118,9 @@ game = game.split("\n", 1)[1]  # drop grok/canvas import
 open("/tmp/hoppak.game.ts", "w", encoding="utf-8").write(game + "\n;(function(){var c=document.getElementById('c');if(c){window.__hoppak=startHoppak(c);}})();\n")
 PY
 $ESB /tmp/hoppak.game.ts --loader:.ts=ts --format=iife --target=es2017 ${HOP_I18N_DEV:+--define:HOP_I18N_DEV=true} ${BUILD_DEFS} --outfile=hoppak.js --log-level=warning
-sed -i '1i /* Хоппак v0.6 — generated from hoppak.page.tsx by build.sh, do not edit */' hoppak.js
+sed -i "1i /* Хоппак ${BUILD_LABEL} — generated from hoppak.page.tsx by build.sh, do not edit */" hoppak.js
 mkdir -p page-build
-$ESB hoppak.page.tsx --minify --line-limit=900 --charset=utf8 --format=esm --jsx=preserve --loader:.tsx=tsx --target=es2017 --define:HOP_PAGE=true --outfile=/tmp/hop.min.tsx --log-level=warning
+$ESB hoppak.page.tsx --minify --line-limit=900 --charset=utf8 --format=esm --jsx=preserve --loader:.tsx=tsx --target=es2017 --define:HOP_PAGE=true ${BUILD_DEFS} --outfile=/tmp/hop.min.tsx --log-level=warning
 python3 - << 'PY'
 import re
 t = open("/tmp/hop.min.tsx", encoding="utf-8").read().strip()
@@ -154,7 +158,6 @@ if [ "${1:-}" = "site" ] || [ "${1:-}" = "staging" ]; then
   SITE_FLAGS=""
   if [ -n "${HOP_API:-}" ]; then DEFS="${DEFS} --define:HOP_API=\"${HOP_API}\""; fi
   # tg-boot.js loads telegram.org only inside Telegram. HOP_STAGING is the alpha toggle, not login.
-  VER_LABEL="${HOP_VER_LABEL:-$BUILD_LABEL}"
   if [ "${1:-}" = "staging" ]; then
     DEFS="${DEFS} --define:HOP_STAGING=true"
     HTML_SRC="index.staging.html"
@@ -163,16 +166,16 @@ if [ "${1:-}" = "site" ] || [ "${1:-}" = "staging" ]; then
   $ESB /tmp/hoppak.game.ts --loader:.ts=ts --format=iife --target=es2017 \
     ${DEFS} ${BUILD_DEFS} ${SITE_FLAGS} \
     --outfile=site/hoppak.js --log-level=warning
-  sed -i "1i /* Хоппак ${VER_LABEL} site — HOP_SERVER baked in, do not edit */" site/hoppak.js
-  HTML_SRC="$HTML_SRC" VER_LABEL="$VER_LABEL" python3 - << 'PYHTML'
+  sed -i "1i /* Хоппак ${BUILD_LABEL} site — HOP_SERVER baked in, do not edit */" site/hoppak.js
+  HTML_SRC="$HTML_SRC" python3 - << 'PYHTML'
 import os, re
 from pathlib import Path
 source = Path(os.environ['HTML_SRC'])
-label = 'Хоппак ' + os.environ['VER_LABEL']
-html, count = re.subn(r'<title>[^<]*</title>', lambda _: '<title>' + label + '</title>', source.read_text(), count=1)
+label = 'Хоппак ' + os.environ['BUILD_LABEL']
+html, count = re.subn(r'<title>[^<]*</title>', lambda _: '<title>' + label + '</title>', source.read_text(encoding='utf-8'), count=1)
 if count != 1:
     raise SystemExit('Missing title in ' + str(source))
-Path('site/index.html').write_text(html)
+Path('site/index.html').write_text(html, encoding='utf-8')
 print('site html', source, label)
 print('site js', Path('site/hoppak.js').stat().st_size, 'bytes')
 PYHTML
