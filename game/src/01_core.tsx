@@ -140,6 +140,8 @@ function buildVersionText() {
 
 /* When true, the robot keeps the old cosmos-shield (dome, saves a fall). Off: regular bonus shield. */
 var ROBOT_OLD_DOME = false;
+const MAGE_RUNE_M = 100, MAGE_RUNE_RADIUS = 84, MAGE_RUNE_COOLDOWN = 8;
+const KNIGHT_GUARD_SECONDS = 4, KNIGHT_RAM_M = 65, KNIGHT_GUARD_COOLDOWN = 8;
 /* Heroes: look + ability. Each ability has its own TYPE (no repeats) and its own CHARGE:
    charge: time (ticks, 50/s) | coins (coins picked) | height (metres climbed) | kills (mobs stomped) */
 var CHARS: any[] = [
@@ -147,8 +149,8 @@ var CHARS: any[] = [
   { id: "pirate", get name() { return t('hero.pirate.name'); }, hood: "#a8282c", price: 150, ab: "hook", get abName() { return t('hero.pirate.ability'); }, get type() { return t('hero.pirate.type'); }, get abDesc() { return [t('hero.pirate.hook_mob'), t('hero.pirate.hook_platform')]; }, charge: "time", need: 500 },
   { id: "ninja", get name() { return t('hero.ninja.name'); }, hood: "#26305a", price: 200, ab: "wall", get abName() { return t('hero.ninja.ability'); }, get type() { return t('hero.ninja.type'); }, get abDesc() { return [t('hero.ninja.description1'), t('hero.ninja.description2')]; }, charge: "time", need: 400 },
   { id: "robot", get name() { return t('hero.robot.name'); }, hood: "#d8dce8", price: 240, ab: ROBOT_OLD_DOME ? "dome" : "shield", get abName() { return t('hero.robot.shield_name'); }, get type() { return t('hero.robot.type'); }, get abDesc() { return [t('hero.robot.shield_hit'), t('hero.robot.shield_fall')]; }, charge: "height", need: 200 },
-  { id: "mage", get name() { return t('hero.mage.name'); }, hood: "#7a3ac8", price: 280, ab: "tele", get abName() { return t('hero.mage.ability'); }, get type() { return t('hero.mage.type'); }, get abDesc() { return [t('hero.mage.description1'), t('hero.mage.description2')]; }, charge: "coins", need: 6 },
-  { id: "knight", get name() { return t('hero.knight.name'); }, hood: "#c02a2a", price: 320, ab: "pound", get abName() { return t('hero.knight.ability'); }, get type() { return t('hero.knight.type'); }, get abDesc() { return [t('hero.knight.dive_charges', { n: this.charges }), t('hero.knight.description2')]; }, charge: "kills", need: 1, charges: 2 }
+  { id: "mage", get name() { return t('hero.mage.name'); }, hood: "#7a3ac8", price: 280, ab: "tele", get abName() { return t('hero.mage.rune'); }, get type() { return t('hero.mage.type'); }, get abDesc() { return [t('hero.mage.rune_rise', { n: MAGE_RUNE_M, cd: MAGE_RUNE_COOLDOWN }), t('hero.mage.rune_burst')]; }, charge: "time", need: MAGE_RUNE_COOLDOWN / STEP },
+  { id: "knight", get name() { return t('hero.knight.name'); }, hood: "#c02a2a", price: 320, ab: "pound", get abName() { return t('hero.knight.shield_ram'); }, get type() { return t('hero.knight.type'); }, get abDesc() { return [t('hero.knight.guard_time', { n: KNIGHT_GUARD_SECONDS, cd: KNIGHT_GUARD_COOLDOWN }), t('hero.knight.ram_rise', { n: KNIGHT_RAM_M })]; }, charge: "time", need: KNIGHT_GUARD_COOLDOWN / STEP }
 ];
 /* Hero sprite sheets (made by /workspace/jumper/sprites_tool: make_sheet.py + unify.py).
    One row of 7 cells: idle, squash (landing), up, fall, ability, ko, blink. Facing RIGHT, hard alpha.

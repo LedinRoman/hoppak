@@ -1023,8 +1023,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     const hero = CHARS[save.char] || CHARS[0];
     const sprite = HERO_SPRITES[hero.id];
     const heroReady = heroSprite(hero.id);
-    if (backdrops.settled && stageSpritesReady && heroReady) { start(); return; }
-    const assets: Promise<void>[] = [backdrops.ready, warmStageSprites()];
+    const heroFx = stageAbilitySprites(hero.id);
+    if (backdrops.settled && stageSpritesReady && heroReady && heroFx.every(asset => asset.image.complete)) { start(); return; }
+    const assets: Promise<void>[] = [backdrops.ready, warmStageSprites(), ...heroFx.map(asset => asset.ready)];
     if (sprite?.startsWith("art64/")) assets.push(requestStageSprite(sprite, "high").ready);
     const hazard = map === "space" ? MOB_SPRITES.hole : map === "aqua" ? MOB_SPRITES.whirl : null;
     if (hazard?.src?.startsWith("art64/")) requestStageSprite(hazard.src, "low");
@@ -4191,7 +4192,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function hookCastTicks(p: any) { return Math.min(5, Math.ceil(p.hookN * 0.3)); }
   /* v1.0 ability phases (render-only, frames ability/ab2/ab3/ab4 of the 64-px sheet):
      pirate hook: throw -> grab -> pull -> hit (by hookT/hookN); mage tele: cast -> out -> in (teleT) -> land (teleFx);
-     knight pound: ram_up (first ticks) -> ram_dive; on impact ram_hit ~110 ms -> ram_jump while rising (~330 ms). */
+     knight guard: raise shield -> hold -> impact -> rise. */
   function abSub(p: any) {
     if (p.remote && !p.netPoseKnown) return null; /* Legacy clients relay only the ability flags. */
     var id = p.look && p.look.id;
@@ -4205,13 +4206,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     if (id === "mage") {
       if (p.teleN > 0) return p.teleT <= 3 ? "ability" : p.teleT <= 6 ? "ab2" : "ab3";
+      if (p.abilityRise?.kind === "rune") return "ab3";
       if (p.teleFx > 0) return "ab4";
       return "none";
     }
     if (id === "knight") {
-      if (p.poundT > 0) return (p.abFx || 0) > 13 ? "ab2" : "ability";
+      if (p.knightGuardT > 0) return p.abFx > 10 ? "ab2" : "ability";
       if (p.ramFx > 14) return "ab3";
-      if (p.ramFx > 0 && (p.vy || 0) < -1) return "ab4";
+      if (p.abilityRise?.kind === "ram" || (p.ramFx > 0 && (p.vy || 0) < -1)) return "ab4";
       return "none";
     }
     return null;
@@ -4719,6 +4721,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       drawBubblePop(ctx, wrapDrawX(p.bubblePopX - PW / 2, PW) + PW / 2, p.bubblePopY - cam, BUBBLE.popTicks - popAge);
     }
     if (p.hookN > 0) drawPirateHook(p, sy, cam, pose, faceDraw);
+    if (p.teleN > 0 || p.abilityRise?.kind === "rune") {
+      drawMageRune(ctx, cx, sy + PH, p.teleN > 0 ? 35 + p.teleT : 39, tick, 0.92);
+    }
     if (p.alive && p.iceT > 0) {
       var trail = fx64Sheet("iceTrail");
       if (trail) {
@@ -4761,6 +4766,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var cx = Math.round(p.x + 6), cy = Math.round(sy + 6);
     /* Robot and bonus share drawShieldAura (activation, idle, blink, break). Old dome ring is unused. */
     if (p.shieldT > 0) drawShieldAura(ctx, p, sy, tick);
+    if (p.knightGuardT > 0 && (p.remote || p.knightGuardT > 25 || (tick >> 2) % 2 === 0)) {
+      drawAbilityAtlas(ctx, "knightShield", tick, cx + 6 * p.face, cy + 3, 29, 0.94, p.face);
+    }
     var boosting = p.startBoostFlight && p.startBoostFlight.tick < START_BOOST_FLIGHT_TICKS;
     if (p.rocketT > 0 || boosting) {
       /* v1.0 w13: flame + baked smoke, anchored at the feet. -1 closes a 1 px boot gap. */
@@ -4852,7 +4860,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   var AB_FI: any = { dash: 0, hook: 1, wall: 2, dome: 3, tele: 4, pound: 5 };
   function drawAbIcon(ab: string, x: number, y: number) {
-    if (ab === "shield") { drawHudIcon(ctx, "shield", x + 1, y + 1); return; }
+    if (ab === "shield" || ab === "pound") { drawHudIcon(ctx, "shield", x + 1, y + 1); return; }
     var sheet = typeof fx64Sheet === "function" ? fx64Sheet("abIcons") : null;
     var fi = AB_FI[ab];
     if (sheet && fi != null) {
@@ -4921,9 +4929,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (!heroHasAb(me)) return;
     var H = CHARS[me.kind], dbg: any = (window as any).__dbg || {}, rs = dbg.ring || {};
     var f = rs.f != null ? rs.f : clamp(me.abCharge / H.need, 0, 1);
-    var ready = rs.state ? rs.state === "ready" : (me.alive && me.abCharge >= H.need);
+    var ready = rs.state ? rs.state === "ready" : (me.alive && abReady(me));
     var active = rs.state ? rs.state === "active" : me.alive && !!(me.dashT > 0 || me.hookN > 0 ||
-      me.wallT > 0 || me.domeT > 0 || me.poundT > 0 || me.teleN > 0 || (H.ab === "dome" && me.abFx > 0));
+      me.wallT > 0 || me.domeT > 0 || me.knightGuardT > 0 || me.teleN > 0 || me.abilityRise || (H.ab === "dome" && me.abFx > 0));
     var rf = rs.refuse != null ? rs.refuse : abDenyT;
     var b = abBar();
     var shx = rf > 0 ? ((rf % 4 < 2) ? 1 : -1) : 0;
@@ -4936,7 +4944,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     strokeAbProgress(cx, cy, rf > 0 ? "#f3968d" : active ? "#ffe08b" : ready ? "#6fe5bb" : me.coolant ? "#a4faee" : "#87bef2",
       rf > 0 || ready || active ? 1 : f);
     ctx.globalAlpha = ready || active || rf > 0 ? 1 : 0.8;
-    drawAbIcon(H.ab, cx - 6, cy - 6);
+    if (!active && !ready && !rs.state && (H.ab === "tele" || H.ab === "pound")) {
+      var seconds = Math.max(0, Math.ceil((H.need - me.abCharge) * STEP / (me.coolant ? 2 : 1)));
+      drawTiny(ctx, String(seconds), cx, cy - 2, "#f7eaff", "center");
+    } else drawAbIcon(H.ab, cx - 6, cy - 6);
     ctx.globalAlpha = 1;
     var pips = (H.charges > 1) ? (H.charges | 0) : 0;
     if (pips > 1) drawAbPips(b.x + b.w + 2, cy, pips, me.abCharge, H.need);
@@ -6198,13 +6209,20 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       save.char = 4;
       startRun(7, "city");
       var p = world.players[0];
+      var near: any[] = [], far: any = null;
       if (scenario) {
         world.platforms = [];
         world.monsters = [];
-        world.nextY = -900;
+        world.coins = [];
+        world.nextY = -1600;
         if (scenario === "occupied") {
-          world.platforms.push(mkPlat(p.x - 12, -360, 36, "normal", 1));
-          world.monsters.push(mkMob("bat", p.x, -388, 0, {}));
+          var targetY = p.y - MAGE_RUNE_M * PX_PER_M;
+          near = [
+            mkMob("bat", p.x, targetY - 5, 0, { b: "test" }),
+            mkMob("bat", p.x + 52, targetY + 45, 0, { b: "test" }),
+          ];
+          far = mkMob("bat", p.x, targetY - MAGE_RUNE_RADIUS - 30, 0, { b: "test" });
+          world.monsters.push(...near, far);
         }
       }
       p.abCharge = CHARS[4].need;
@@ -6213,10 +6231,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var y1 = p.y, n = p.teleN;
       for (var i = 0; i < 4; i++) tickWorld(world, { 0: { dir: 0 } });
       var y2 = p.y;
-      for (var i = 5; i < n; i++) tickWorld(world, { 0: { dir: 0 } });
-      var pad = world.platforms.find(function (pl: any) { return pl.lifeT > 0 && pl.y === p.baseY; });
-      return { y0: y0, y1: y1, y2: y2, n: n, rise: (y0 - p.y) / PX_PER_M, landed: p.baseY === p.y + PH,
-        alive: p.alive, charge: p.abCharge, kills: p.kills, padLife: pad ? pad.lifeT : 0 };
+      for (var i = 5; i < 80 && (p.teleN || p.abilityRise); i++) tickWorld(world, { 0: { dir: 0 } });
+      var pad = world.platforms.find(function (pl: any) { return pl.rune && pl.y === p.baseY; });
+      return { y0, y1, y2, n, rise: (y0 - p.y) / PX_PER_M, landed: p.baseY === p.y + PH,
+        alive: p.alive, cooldown: CHARS[4].need * STEP, padLife: pad ? pad.lifeT : 0,
+        abilityKills: world.dailyEvents?.abilityKills || 0, nearAlive: near.map((mob: any) => mob.alive), farAlive: far?.alive,
+        fireballs: world.abilityShots.some((shot: any) => shot.kind === "mageRuneBurst") };
     },
     lobbyProbe: function (inset: number) {
       testInsetTop = inset || 0;

@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Knight slam kills flyers and ground mobs, launches upward, and recharges on impact.
+ * Knight shield lasts four seconds and a mob contact launches the player 65 m before cooldown.
  *   node tests/knight-pound.js [baseUrl]
  */
 const assert = require('assert');
@@ -31,78 +31,66 @@ function serve() {
 
   const out = await pg.evaluate(() => {
     const h = window.__hoppak;
-    const s = h.getSave();
-    s.owned = s.owned || {};
-    for (let i = 0; i < 6; i++) s.owned['char:' + i] = 1;
-    s.owned['map:jungle'] = 1;
-    s.mapBest = s.mapBest || {};
-    s.mapBest.city = 2000;
-    h.setHero(5); // knight, charge = kills / need 1
-    const seeds = [1, 2, 3, 7, 11, 13, 21, 42, 77, 99, 123, 256];
-    function slam(map, height, kind, coolant, sideContact = false) {
-      for (const seed of seeds) {
-        h.start('solo', seed, map);
-        h.warp(height);
-        h.hold(true);
-        const w = h.getWorld(), p = w.players[0];
-        const mob = w.monsters.find((m) => m.alive && m.kind === kind && Math.abs(m.y - p.y) < 180);
-        if (!mob) continue;
-        w.monsters = [mob];
-        w.platforms = [];
-        p.x = mob.x;
-        p.y = mob.y - (sideContact ? 7 : 17);
-        p.abCharge = 1;
-        p.coolant = coolant;
-        h.ability();
-        h.simTicks(1);
-        return { kind, alive: mob.alive, knightAlive: p.alive, charge: p.abCharge, poundT: p.poundT, kills: p.kills, vy: p.vy };
-      }
-      return null;
-    }
-    const slams = [slam('aqua', 420, 'ray', false), slam('aqua', 420, 'ray', true), slam('city', 500, 'trash', false, true)];
-    // Control: a normal stomp (no slam) on a ground mob refills the kill charge.
-    let stomp = null;
-    for (let i = 0; i < seeds.length && !stomp; i++) {
-      h.start('solo', seeds[i], 'jungle');
-      h.warp(140);
-      if (h.hold) h.hold(true);
+    h.setHero(5);
+    function fixture() {
+      h.start('solo', 7, 'city');
+      h.hold(true);
       const w = h.getWorld();
       const p = w.players[0];
-      const frog = (w.monsters || []).find((m) => m.alive && m.kind === 'frog');
-      if (!frog) continue;
-      p.x = frog.x;
-      p.y = frog.y - 16;
-      p.vy = 2;
-      p.abCharge = 0;
-      p.poundT = 0;
-      p.dashT = 0;
-      p.kills = 0;
-      if (h.simTicks) h.simTicks(8);
-      stomp = {
-        seed: seeds[i],
-        alive: !!frog.alive,
-        chargeAfter: p.abCharge,
-        kills: p.kills
-      };
+      w.platforms = [];
+      w.monsters = [];
+      w.nextY = -10000;
+      p.coolant = false;
+      return { w, p };
     }
-    return { slams, stomp };
+    function stayInPlace(p, ticks) {
+      for (let i = 0; i < ticks; i++) {
+        p.y = -800;
+        p.vy = -1;
+        h.simTicks(1);
+      }
+    }
+
+    const idle = fixture();
+    h.ability();
+    h.simTicks(1);
+    const guardStart = idle.p.knightGuardT;
+    stayInPlace(idle.p, guardStart - 1);
+    const beforeExpiry = [idle.p.knightGuardT, idle.p.abCharge];
+    stayInPlace(idle.p, 1);
+    const atExpiry = [idle.p.knightGuardT, idle.p.abCharge];
+    stayInPlace(idle.p, 399);
+    const almostReady = idle.p.abCharge;
+    stayInPlace(idle.p, 1);
+    const ready = idle.p.abCharge;
+
+    const { w, p } = fixture();
+    h.ability();
+    h.simTicks(1);
+    const mob = { id: -10, kind: 'bat', b: 'test', x: p.x, y: p.y + 7, w: 12, h: 12,
+      alive: true, t: 0, squish: 0, cool: 0 };
+    w.monsters.push(mob);
+    h.simTicks(1);
+    const launch = p.abilityRise;
+    const onImpact = [p.knightGuardT, p.abCharge, mob.alive, p.alive, w.dailyEvents?.abilityKills];
+    for (let i = 0; i < 80 && p.abilityRise; i++) h.simTicks(1);
+    const riseM = launch ? (launch.startY - p.y) / 8 : null;
+    const chargeOnLanding = p.abCharge;
+    h.simTicks(1);
+    return { guardStart, beforeExpiry, atExpiry, almostReady, ready, onImpact, riseM, chargeOnLanding, chargeAfterRise: p.abCharge };
   });
 
   console.log(JSON.stringify(out));
-  for (const [index, slam] of out.slams.entries()) {
-    assert(slam, 'need a spawned mob for the slam fixture');
-    assert.strictEqual(slam.alive, false, slam.kind + ' should die on contact');
-    assert.strictEqual(slam.knightAlive, true);
-    assert.strictEqual(slam.charge, index === 1 ? 2 : 1);
-    assert.strictEqual(slam.kills, 1);
-    assert.strictEqual(slam.poundT, 0);
-    assert(slam.vy < -7, 'slam should launch the knight upward');
-  }
-  if (out.stomp) {
-    assert.strictEqual(out.stomp.alive, false, 'control stomp should kill');
-    assert.ok(out.stomp.chargeAfter >= 1, 'a normal stomp still refills the 1-kill charge');
-  }
-  console.log('PASS knight-pound: ray and trash barrel hits kill, launch, and refund one charge or two with coolant');
+  assert.strictEqual(out.guardStart, 200);
+  assert.deepStrictEqual(out.beforeExpiry, [1, 0]);
+  assert.deepStrictEqual(out.atExpiry, [0, 0]);
+  assert.strictEqual(out.almostReady, 399);
+  assert.strictEqual(out.ready, 400);
+  assert.deepStrictEqual(out.onImpact, [0, 0, false, true, 1]);
+  assert.strictEqual(out.riseM, 65);
+  assert.strictEqual(out.chargeOnLanding, 0);
+  assert.strictEqual(out.chargeAfterRise, 1);
+  console.log('PASS Knight shield expiry, mob contact, 65 m rise, and post-rise cooldown');
   await br.close();
   if (srv) srv.close();
 })().catch((e) => { console.error(e); process.exit(1); });

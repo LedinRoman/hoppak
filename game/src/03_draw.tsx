@@ -545,6 +545,7 @@ function drawPlatform(ctx: Ctx, p: any, cam: number, mapId?: string, tick?: numb
   var tk = tick || 0;
   var x = Math.round(p.x), y = Math.round(p.y - cam), w = p.w;
   if (y < -16 || y > LH + 12) return;
+  if (p.rune) { drawMageRune(ctx, x + w / 2, y, w + 10, tk, Math.min(1, p.lifeT / 22)); return; }
   if (p.type === "cloud") {
     if (p.broken) return;
     ctx.globalAlpha = p.lifeT < 60 && (p.lifeT >> 3) % 2 ? 0.5 : 1;
@@ -1357,9 +1358,57 @@ function drawShuriken(ctx: Ctx, shot: any, cam: number, age: number, progress: n
     }
   }
 }
+const stageAbilityAtlases = {
+  mageRune: { src: "art64/abilities-staging/mage-rune.png", frames: 30, anchorY: 42 / 64 },
+  mageRuneBurst: { src: "art64/abilities-staging/mage-fireball-burst.png", frames: 24, anchorY: 0.5 },
+  knightShield: { src: "art64/abilities-staging/knight-shield.png", frames: 24, anchorY: 0.5 },
+  knightImpact: { src: "art64/abilities-staging/knight-impact.png", frames: 18, anchorY: 0.5 },
+};
+type StageAbilityAtlas = keyof typeof stageAbilityAtlases;
+function stageAbilitySprites(hero: string) {
+  const keys: StageAbilityAtlas[] = hero === "mage" ? ["mageRune", "mageRuneBurst"]
+    : hero === "knight" ? ["knightShield", "knightImpact"] : [];
+  return keys.map(key => requestStageSprite(stageAbilityAtlases[key].src, "high"));
+}
+// Render the baked Lottie frames at 30 fps through the same asset cache as the staged sprites.
+function drawAbilityAtlas(ctx: Ctx, key: StageAbilityAtlas, ticks: number, x: number, y: number,
+                          width: number, alpha = 1, facing = 1, wrap = false) {
+  if (!stagingPlayArt) return;
+  const atlas = stageAbilityAtlases[key];
+  const {image} = requestStageSprite(atlas.src);
+  if (!image.complete || !image.naturalWidth) return;
+  const cols = 6;
+  const sw = image.naturalWidth / cols;
+  const sh = image.naturalHeight / Math.ceil(atlas.frames / cols);
+  const height = width * sh / sw;
+  const top = y - atlas.anchorY * height;
+  if (top + height < viewY0() || top > viewY1()) return;
+  const frame = Math.floor(ticks * STEP * 30) % atlas.frames;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.imageSmoothingEnabled = false;
+  for (const offset of wrap ? [-LW, 0, LW] : [0]) {
+    const center = Math.round(x + offset);
+    if (center + width / 2 <= 0 || center - width / 2 >= LW) continue;
+    ctx.save();
+    ctx.translate(center, Math.round(top));
+    ctx.scale(facing, 1);
+    ctx.drawImage(image, (frame % cols) * sw, Math.floor(frame / cols) * sh, sw, sh, -width / 2, 0, width, height);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+function drawMageRune(ctx: Ctx, x: number, y: number, width: number, tick: number, alpha = 1) {
+  drawAbilityAtlas(ctx, "mageRune", tick, x, y, width, alpha);
+}
 function drawAbilityShot(ctx: Ctx, shot: any, cam: number, tick: number) {
   var age = tick - shot.tick, t = clamp(age / shot.duration, 0, 1);
   if (age < 0) return;
+  if (shot.kind === "mageRuneBurst" || shot.kind === "knightImpact") {
+    if (age < shot.duration) drawAbilityAtlas(ctx, shot.kind, age, shot.x, shot.y - cam,
+      shot.kind === "mageRuneBurst" ? MAGE_RUNE_RADIUS * 2 : 70, 1, 1, true);
+    return;
+  }
   var x = Math.round(shot.x + shot.dx * t), y = Math.round(shot.y + shot.dy * t - cam);
   if (y < viewY0() - 7 || y > viewY1() + 7) return;
   ctx.save();

@@ -646,7 +646,7 @@ function newPlayer(i: number, kind: number, look: any, x: number, isBot: boolean
     bubbleLiftT: 0, bubbleJumpV: JUMP_V, bubblePopTick: -BUBBLE.popTicks, bubblePopX: 0, bubblePopY: 0,
     bias: [0, -14, 14, 6][i], react: [1, 3, 4, 5][i], tgt: null, botDir: 0,
     abCharge: abChargeCap(CHARS[kind]), abFx: 0, hookT: 0, hookN: 0, hookFx: 0, hx0: 0, hy0: 0, htx: 0, hty: 0, hookPl: null, hookMob: null,
-    teleT: 0, teleN: 0,
+    teleT: 0, teleN: 0, knightGuardT: 0, abilityRise: null,
     domeT: 0, domeSave: false, kills: 0, shieldT: 0, magnetT: 0, rocketT: 0, invT: 0, freezeT: 0, grabT: 0, grabMob: null, dashT: 0, poundT: 0, wallT: 0, wall: 0, teleFx: 0, ramFx: 0, stallT: 0, stallH: 0
   };
 }
@@ -922,6 +922,8 @@ function revivePlayer(w: any, p: any) {
   p.vx = 0;
   p.vy = JUMP_V;
   p.iceT = p.gravT = p.freezeT = p.teleN = p.hookN = p.dashT = p.poundT = p.ramFx = p.hookFx = p.teleFx = p.abFx = 0;
+  p.knightGuardT = 0;
+  p.abilityRise = null;
   p.hookPl = p.hookMob = p.grabMob = null;
   p.whirlReleaseUntil = 0;
   p.pullShrink = 0;
@@ -974,7 +976,7 @@ function useShield(w: any, p: any) {
 }
 /* any harmful touch: shield absorbs one hit, otherwise KO */
 function hurt(w: any, p: any, why: string, mo: any, shotMob?: string) {
-  if (!p.alive || invuln(p)) return;
+  if (!p.alive || invuln(p) || (p.knightGuardT > 0 && why.startsWith("mob"))) return;
   if (useShield(w, p)) {
     if (mo && mo.b !== "pull") killMob(w, mo, p, true, p.shieldFromAbility);
     if (why === "hole" || why === "whirl") {
@@ -1259,10 +1261,11 @@ function mobEnv(mo: any) {
 }
 function abCharges(H: any) { return (H && H.charges > 1) ? (H.charges | 0) : 1; }
 function abChargeCap(H: any) { return H.need * abCharges(H); }
-function abReady(p: any) { return p.abCharge >= CHARS[p.kind].need; }
+function abReady(p: any) { return !p.knightGuardT && !p.abilityRise && p.abCharge >= CHARS[p.kind].need; }
 function addCharge(p: any, kind: string, n: number) {
   var H = CHARS[p.kind];
   if (H.ab === "wall" && p.wallT > 0) return;
+  if (H.ab === "pound" && (p.knightGuardT || p.abilityRise)) return;
   if (H.charge === kind) p.abCharge = Math.min(abChargeCap(H), p.abCharge + n * (p.coolant ? 2 : 1));
 }
 function abilityTargets(w: any, p: any, cam: number) {
@@ -1310,88 +1313,56 @@ function updateHookDestination(p: any) {
   p.htx += wrapDx(target.x + (target.w - PW) / 2 - p.htx);
   p.hty = target.y - PH;
 }
-function mageLandingThreats(w: any, pl: any) {
-  /* Leave space around the landing hitbox and above it for the first part of the bounce. */
-  var x = pl.x + (pl.w - PW) / 2, mobs: any[] = [], shots: any[] = [], pulls = 0;
-  var left = x - 8, top = pl.y - HURT_H - 36, width = PW + 16, height = pl.y + 4 - top;
-  for (var i = 0; i < w.monsters.length; i++) {
-    var mo = w.monsters[i];
-    if (!mo.alive || mo.b === "wind" || (mo.b === "comet" && mo.st === "wait")) continue;
-    if (mo.b === "pull" || mo.b === "heat") {
-      var r = mo.b === "heat" ? 24 : w.pullFields ? pullRadius(mo.kind) : mo.kind === "hole" ? mo.w / 2 * HOLE_PULL_RANGE_MUL : WHIRL_RANGE;
-      var cx = mo.x + mo.w / 2, cy = mo.y + mo.h / 2;
-      if (overlapsMobBox(left, top, width, height, [cx - r, cy - r, r * 2, r * 2], 0)) {
-        if (mo.b === "pull") pulls++;
-        else mobs.push(mo);
-        continue;
-      }
-    }
-    if ((mo.home === pl && mo.b !== "snake") || overlapsMobBox(left, top, width, height, mobBox(mo), 0) ||
-        (mo.kind === "blob" && overlapsMobBox(left, top, width, height, blobTopBox(mo), 0))) mobs.push(mo);
+function beginAbilityRise(w: any, p: any, kind: "rune" | "ram") {
+  var rune = kind === "rune";
+  if (p.bubbleLiftT > 0) popBubbleLift(w, p);
+  p.grabT = 0; p.grabMob = null;
+  p.abilityRise = { kind, startY: p.y, distance: (rune ? MAGE_RUNE_M : KNIGHT_RAM_M) * PX_PER_M,
+    tick: 0, duration: rune ? 50 : 38 };
+  if (!rune) {
+    p.ramFx = 20;
+    w.abilityShots.push({ kind: "knightImpact", x: p.x + PW / 2 + p.face * 5, y: p.y + PH * 0.65,
+      duration: 30, linger: 0, tick: w.tick });
   }
-  for (var j = 0; j < w.bullets.length; j++) {
-    var shot = w.bullets[j];
-    var ticks = Math.min(12, shot.life);
-    if (ticks <= 0) continue;
-    var dx = (shot.vx || 0) * ticks;
-    var dy = shot.vy * ticks, g = shot.g || 0;
-    var endY = dy + g * ticks * (ticks - 1) / 2;
-    var turn = g > 0 ? clamp(0.5 - shot.vy / g, 0, ticks) : 0;
-    var turnY = shot.vy * turn + g * turn * (turn - 1) / 2;
-    var minY = Math.min(0, endY, turnY);
-    if (overlapsMobBox(left, top, width, height, [shot.x + Math.min(0, dx) - 2,
-      shot.y + minY, Math.abs(dx) + 4, Math.max(0, endY) - minY + 4], 0)) shots.push(shot);
-  }
-  return { pl: pl, mobs: mobs, shots: shots, pulls: pulls };
 }
-function mageTarget(w: any, p: any) {
-  var feet = p.y + PH, best: any = null, bestScore = Infinity;
-  for (var i = 0; i < w.platforms.length; i++) {
-    var pl = w.platforms[i], rise = feet - pl.y;
-    if (rise < 40 * PX_PER_M || rise > 50 * PX_PER_M || pl.broken || pl.lifeT || !isStableType(pl.type)) continue;
-    var gap = Math.abs(rise - 45 * PX_PER_M);
-    var x = pl.x + (pl.w - PW) / 2, dx = Math.abs(wrapDx(x - p.x));
-    var score = gap + dx / LW;
-    if (score >= bestScore) continue;
-    var threats = mageLandingThreats(w, pl);
-    if (threats.pulls) continue;
-    /* Any clear platform outranks a contested one. Clear as few threats as possible. */
-    score += (threats.mobs.length + threats.shots.length) * PX_PER_M * 10;
-    if (score < bestScore) { best = threats; bestScore = score; }
+function mageRuneArrival(w: any, p: any) {
+  var x = p.x + PW / 2, y = p.y + PH / 2, radius = MAGE_RUNE_RADIUS;
+  generateUntil(w, y - radius - 24);
+  for (var mob of w.monsters) {
+    if (!isTargetableMob(mob)) continue;
+    var box = mobBox(mob);
+    var dx = Math.max(0, Math.abs(wrapDx(box[0] + box[2] / 2 - x)) - box[2] / 2);
+    var dy = Math.max(0, Math.abs(box[1] + box[3] / 2 - y) - box[3] / 2);
+    if (dx * dx + dy * dy <= radius * radius) killMob(w, mob, p, true, true);
   }
-  return best || createMageLanding(w, p);
+  for (var bullet of w.bullets) {
+    if (Math.hypot(wrapDx(bullet.x - x), bullet.y - y) <= radius) bullet.life = 0;
+  }
+  w.abilityShots.push({ kind: "mageRuneBurst", x, y, duration: 40, linger: 0, tick: w.tick });
+  var width = 32;
+  var pad = mkPlat(clamp(x - width / 2, 0, LW - width), p.y + PH, width, "normal", -1);
+  pad.lifeT = 100;
+  pad.rune = true;
+  if (w.netRanked) pad.owner = p.id;
+  w.platforms.push(pad);
+  p.invT = Math.max(p.invT, 20);
+  p.teleFx = 18;
+  landOn(w, p, pad);
 }
-function createMageLanding(w: any, p: any) {
-  var width = 40, y = Math.round(p.y + PH - 45 * PX_PER_M);
-  /* Line up the temporary platform with a nearby row the Mage can bounce to. */
-  var next: any = null;
-  for (var i = 0; i < w.platforms.length; i++) {
-    var pl = w.platforms[i];
-    if (!pl.broken && !pl.lifeT && pl.y < y - 8 && pl.y >= y - JUMP_H + 8 && (!next || pl.y > next.y)) next = pl;
-  }
-  var center = next ? next.x + next.w / 2 : mod(p.x + PW / 2, LW);
-  var startX = clamp(Math.round(center - width / 2), 2, LW - width - 2);
-  var best = mageLandingThreats(w, mkPlat(startX, y, width, "normal", -1));
-  function threatCost(landing: any) {
-    return landing.pulls * LW * LW + (landing.mobs.length + landing.shots.length) * LW;
-  }
-  var bestCost = threatCost(best);
-  if (bestCost) {
-    /* A black hole or whirlpool stays in place. Look for open space around it. */
-    for (var dy of [0, -16, 16, -32, 32]) {
-      for (var x = 2; x <= LW - width - 2; x += 8) {
-        var candidate = mageLandingThreats(w, mkPlat(x, y + dy, width, "normal", -1));
-        var cost = threatCost(candidate) + Math.abs(dy) + Math.abs(x - startX) / LW;
-        if (cost < bestCost) { best = candidate; bestCost = cost; }
-      }
-    }
-  }
-  best.pl.seq = -1;
-  best.pl.lifeT = 100;
-  if (w.netRanked) best.pl.owner = p.id;
-  w.platforms.push(best.pl);
-  spawnParts(w, best.pl.x + width / 2, best.pl.y, 14, "#c890ff", 2.4, 0.05, 2);
-  return best;
+function stepAbilityRise(w: any, p: any) {
+  var rise = p.abilityRise;
+  var u = ++rise.tick / rise.duration;
+  // Continuous motion keeps the climb within the ranked server's position limits.
+  var nextY = rise.startY - rise.distance * u * u * (3 - 2 * u);
+  p.vy = nextY - p.y;
+  p.y = nextY;
+  p.x = mod(p.x + p.vx + PW / 2, LW) - PW / 2;
+  p.maxH = Math.max(p.maxH, -(p.y + PH));
+  collectPickups(w, p, 2);
+  if (rise.tick < rise.duration) return;
+  p.abilityRise = null;
+  p.vy = 0;
+  if (rise.kind === "rune") mageRuneArrival(w, p);
 }
 function useAbility(w: any, p: any) {
   if (!p.alive || !abReady(p)) return false;
@@ -1406,8 +1377,7 @@ function useAbility(w: any, p: any) {
     p.grabT = 0; p.poundT = 0;
   }
   else if (H.ab === "tele") {
-    if (p.teleN > 0) return false;
-    generateUntil(w, p.y + PH - 50 * PX_PER_M - HURT_H - 64);
+    if (p.teleN > 0 || p.rocketT > 0) return false;
     spawnParts(w, p.x + 6, p.y + 8, 14, "#c890ff", 2.4, 0, 2);
     p.teleT = 0; p.teleN = 10;
   }
@@ -1420,7 +1390,12 @@ function useAbility(w: any, p: any) {
   }
   else if (H.ab === "dash") { p.vy = Math.min(p.vy, -6.6); p.vx = clamp(p.vx + p.face * 1.6, -MAX_VX * 1.3, MAX_VX * 1.3); p.dashT = 14; p.grabT = 0; spawnParts(w, p.x + 6, p.y + PH, 12, "#7ad8ff", 2.4, 0.08, 2); }
   else if (H.ab === "dome" || H.ab === "shield") { giveBonus(w, p, "shield", true); }
-  else if (H.ab === "pound") { p.poundT = 1; p.vy = 7.5; p.grabT = 0; spawnParts(w, p.x + 6, p.y, 8, "#ffd046", 2, -0.05, 1); }
+  else if (H.ab === "pound") {
+    p.knightGuardT = KNIGHT_GUARD_SECONDS / STEP;
+    p.grabT = 0; p.grabMob = null;
+    spawnParts(w, p.x + PW / 2, p.y, 8, "#ffd788", 1.7, -0.04, 1);
+    if (p.id === 0) hopSfx("shield");
+  }
   p.abCharge = Math.max(0, p.abCharge - H.need);
   /* The robot makes a short cast pose while the shared shield effect appears. */
   p.abFx = H.ab === "dome" || H.ab === "shield" ? 8 : 16;
@@ -1431,7 +1406,12 @@ function botWantsAb(w: any, p: any) {
   if (!p.alive || !abReady(p)) return false;
   var ab = CHARS[p.kind].ab;
   if (p.grabT > 0) return ab === "dash" || ab === "hook";
-  if (ab === "pound" || ab === "wall") return false;
+  if (ab === "wall") return false;
+  if (ab === "pound") {
+    return w.monsters.some((mob: any) => isTargetableMob(mob) &&
+      Math.abs(mob.y + mob.h / 2 - p.y - PH / 2) < 44 &&
+      Math.abs(wrapDx(mob.x + mob.w / 2 - p.x - PW / 2)) < 30);
+  }
   if (ab === "dome" || ab === "shield") return w.tick % 200 === p.id * 41;
   return p.vy > 1.2 && p.y > p.camY + LH * 0.7;
 }
@@ -1761,6 +1741,7 @@ function tickWorld(w: any, inputs: any) {
     if (p.iceT > 0) p.iceT--;
     if (p.gravT > 0) p.gravT--;
     addCharge(p, "time", 1);
+    if (p.knightGuardT > 0) p.knightGuardT--;
     if (p.domeT > 0) p.domeT--;
     if (p.abFx > 0) p.abFx--;
     if (p.shieldT > 0) p.shieldT--;
@@ -1786,22 +1767,8 @@ function tickWorld(w: any, inputs: any) {
     if (p.bubbleLiftT > 0 && (p.teleN > 0 || p.hookN > 0 || p.rocketT > 0 || p.dashT > 0 || p.poundT > 0 || p.grabT > 0 || p.wall)) popBubbleLift(w, p);
     if (p.teleN > 0) {
       if (++p.teleT < p.teleN) continue;
-      /* Mobs and shots move during the cast. Pick and clear the landing at arrival. */
       p.teleN = 0;
-      var destination = mageTarget(w, p), landing = destination.pl;
-      for (var mo of destination.mobs) killMob(w, mo, p, true, true);
-      for (var shot of destination.shots) {
-        shot.life = 0;
-        spawnParts(w, shot.x, shot.y, 4, "#e8c8ff", 1.6, 0, 1);
-      }
-      p.x = landing.x + (landing.w - PW) / 2;
-      p.prevY = landing.y - PH;
-      p.vx = 0; p.grabT = 0; p.grabMob = null;
-      p.poundT = 0; p.teleFx = 18; p.invT = Math.max(p.invT, 20);
-      landOn(w, p, landing);
-      p.maxH = Math.max(p.maxH, -landing.y);
-      spawnParts(w, p.x + 6, p.y + 8, 16, "#e8c8ff", 2.6, 0, 2);
-      continue;
+      beginAbilityRise(w, p, "rune");
     }
     if (p.hookN > 0) {
       var hookMob = p.hookMob, hookPl = p.hookPl;
@@ -1862,6 +1829,7 @@ function tickWorld(w: any, inputs: any) {
     // Apply the launch boost after steering so the usual speed cap does not cut it off.
     if (wallKick) p.vx *= NINJA_WALL_KICK_MUL;
     if (dir) p.face = dir;
+    if (p.abilityRise) { stepAbilityRise(w, p); continue; }
     for (k = 0; k < w.monsters.length; k++) {
       var h = w.monsters[k];
       if (!h.alive) continue;
@@ -1947,6 +1915,12 @@ function tickWorld(w: any, inputs: any) {
       }
       if (contact) {
         if (m2.kind === "monkey") monkeyContact = m2;
+        if (p.knightGuardT > 0) {
+          p.knightGuardT = 0;
+          killMob(w, m2, p, true, true);
+          beginAbilityRise(w, p, "ram");
+          break;
+        }
         if (p.poundT > 0) {
           p.poundT = 0;
           killMob(w, m2, p, true, true);
@@ -1983,7 +1957,7 @@ function tickWorld(w: any, inputs: any) {
         if (!p.alive) break;
       }
     }
-    if (!p.alive) continue;
+    if (!p.alive || p.abilityRise) continue;
     if (p.poundT > 0) landAfterFall(w, p);
     for (k = 0; k < w.bullets.length; k++) {
       var bl = w.bullets[k];
@@ -1991,7 +1965,7 @@ function tickWorld(w: any, inputs: any) {
       if (overlapsX(p.x + HURT_PAD_X, PW - HURT_PAD_X * 2, bl.x - 1, 3) && bl.y + 4 > p.y + PH - HURT_H && bl.y < p.y + PH) {
         /* Body contact resolves first. Its own overlapping nut must not undo the bounce. */
         if (monkeyContact && bl.kind === "nut" && bl.source === monkeyContact) { bl.life = 0; continue; }
-        if (invuln(p)) { bl.life = 0; continue; }
+        if (invuln(p) || p.knightGuardT > 0) { bl.life = 0; continue; }
         bl.life = 0;
         if (bl.kind === "ice") freezePlayer(w, p, p.x + PW / 2 + wrapDx(bl.x - (p.x + PW / 2)), clamp(bl.y + 3, p.y + PH - HURT_H, p.y + PH));
         else hurt(w, p, "shot", null, bl.sourceKind || (bl.source && bl.source.kind));
@@ -2027,7 +2001,7 @@ function tickWorld(w: any, inputs: any) {
   for (i = 0; i < w.players.length; i++) {
     var ep = w.players[i];
     if (!ep.alive || ep.remote) continue;
-    if (ep.teleN > 0) continue;
+    if (ep.teleN > 0 || ep.abilityRise) continue;
     if (ep.stallT > 350) w.liftWarn = 1;
     /* Visible/audible warning just before falling off the bottom. */
     if (ep.vy >= 0 && ep.y + PH > ep.camY + LH - 28 && ep.y <= ep.camY + LH) {

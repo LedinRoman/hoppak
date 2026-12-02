@@ -191,6 +191,8 @@ PYHTML
     mkdir -p site/i18n site/art64
     cp i18n/*.json site/i18n/
     cp -R art64/heroes-staging art64/hazards-staging site/art64/
+    mkdir -p site/art64/abilities-staging
+    cp art64/abilities-staging/*.png site/art64/abilities-staging/
     cp art64/platforms-staging/normal_city.png site/menu/art/platform.png
   fi
   # Cache-bust like the live page: first 8 hex chars of SHA-1 of the file bytes.
@@ -205,7 +207,7 @@ if asset_marker in html:
     assets = {}
     for folder in ("menu/art/menu-backgrounds", "menu/art/map-previews/panoramas",
                    "menu/art/shop", "menu/art/profile", "backgrounds", "art64/heroes-staging",
-                   "art64/hazards-staging", "i18n"):
+                   "art64/hazards-staging", "art64/abilities-staging", "i18n"):
         for path in sorted((site / folder).iterdir()):
             if path.suffix not in (".png", ".webp", ".json") or path.name == "locales.json":
                 continue
