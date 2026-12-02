@@ -71,12 +71,11 @@ function drawPeaks(ctx: Ctx, baseY: number, seed: number, col: string, capCol: s
 const stagingPlayArt = typeof HOP_STAGING !== "undefined" && HOP_STAGING;
 const playBackdropCeiling = 3300;
 const playBackdropEaseRange = 350;
-const playBackdropScreenHeights = 3.45;
+const playBackdropScreenHeights = 2.5;
 type PlayBackdropLayer = { image: HTMLImageElement; drawable: boolean; ready: Promise<void> };
 type PlayBackdropSet = {
   map: string;
   panorama: PlayBackdropLayer;
-  foreground: PlayBackdropLayer | null;
   settled: boolean;
   ready: Promise<void>;
 };
@@ -109,9 +108,8 @@ function preparePlayBackdrops(skin: string, warm = false) {
   }
 
   const panorama = loadPlayBackdrop(map + "-ascent", warm ? "low" : "high");
-  const foreground = map === "ice" ? loadPlayBackdrop("ice-cliffs", "low") : null;
-  const ready = Promise.all([panorama.ready, foreground?.ready]).then(() => { set.settled = true; });
-  const set = { map, panorama, foreground, settled: false, ready };
+  const ready = panorama.ready.then(() => { set.settled = true; });
+  const set = { map, panorama, settled: false, ready };
   playBackdrops = set;
   return set;
 }
@@ -157,32 +155,28 @@ function playBackdropProgress(cameraMeters: number) {
 }
 
 function drawPlayBackdrop(ctx: Ctx, map: string, cameraMeters: number) {
-  const { panorama, foreground } = playBackdrops?.map === map ? playBackdrops : preparePlayBackdrops(map);
+  const { panorama } = playBackdrops?.map === map ? playBackdrops : preparePlayBackdrops(map);
   if (!panorama.drawable) return null;
 
   const left = Math.floor(viewX0()) - 1;
   const top = Math.floor(viewY0() - VIEW_TOPPAD);
-  const bottom = Math.ceil(viewY1());
   const width = Math.ceil(viewW()) + 2;
-  const viewHeight = Math.max(LH, bottom - top);
+  const highest = Math.min(top, 0);
   const image = panorama.image;
   const aspect = image.naturalHeight / image.naturalWidth;
-  const displayW = Math.ceil(Math.max(width, viewHeight * playBackdropScreenHeights / aspect));
+  // Anchor the framing to the field so small Telegram viewport changes keep the same scale.
+  const sceneHeight = Math.max(LH - highest, LH * playBackdropScreenHeights);
+  const displayW = Math.ceil(Math.max(width * 1.08, sceneHeight / aspect));
   const displayH = displayW * aspect;
   const lowest = LH - displayH;
-  const highest = Math.min(top, 0);
   const x = left - (displayW - width) / 2;
   const y = lerp(lowest, highest, playBackdropProgress(cameraMeters));
 
   ctx.save();
-  ctx.imageSmoothingEnabled = false;
+  // Smooth the fractional scaling of the painted backdrop.
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "low";
   ctx.drawImage(image, x, y, displayW, displayH);
-  if (foreground?.drawable) {
-    const cliffs = foreground.image;
-    const cliffsH = Math.max(viewHeight * 1.95, width * cliffs.naturalHeight / cliffs.naturalWidth);
-    const cliffsY = LH - cliffsH + cameraMeters * LH / 530;
-    if (cliffsY < bottom) ctx.drawImage(cliffs, left, cliffsY, width, cliffsH);
-  }
   ctx.restore();
 
   // The crest in the Ocean painting sits 21% of the way down the texture.
