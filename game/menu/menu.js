@@ -633,6 +633,8 @@ function act(event) {
         returnFocus = fromKeyboard ? button : null;
         window.history.pushState({ ...window.history.state, hoppakMenu: "heroes" }, "");
         synchronizeView();
+      } else if (screen === "hero-back") {
+        closeHeroPicker();
       } else if (screen === "hero-confirm") {
         const hero = heroRoster[previewHeroIndex];
         if (view !== "heroes" || !hero || hero.upcoming) return;

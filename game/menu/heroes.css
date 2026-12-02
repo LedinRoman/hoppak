@@ -240,11 +240,28 @@
 }
 .hero-picker-footer {
   display: grid;
-  inline-size: min(100%, 294px);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  inline-size: min(100%, 360px);
   justify-self: center;
   margin-block-start: clamp(0px, calc(12svh - 89px), 7px);
 }
-.hero-picker-choose { inline-size: 100%; }
+.hero-picker-footer .menu-button {
+  grid-column: auto;
+  inline-size: 100%;
+  gap: 6px;
+  padding-inline: 8px;
+  font-size: clamp(16px, 4.6vw, 19px);
+  line-height: 1.08;
+  text-align: center;
+  filter: var(--menu-floating-shadow);
+}
+.hero-picker-footer .menu-button span { white-space: normal; }
+.hero-picker-choose img {
+  flex-basis: 20px;
+  width: 20px;
+  height: 20px;
+}
 .hero-picker-choose[data-priced]:not([data-unaffordable]) {
   --lightness: .82;
   color: #ffe3a2;
