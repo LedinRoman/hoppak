@@ -313,7 +313,12 @@ var NET: any = (function () {
     } else if (ev === "room") {
       var wasRecon = N.st === "reconnecting";
       N.room = d; N.you = d.you; N.token = d.token; store("hoppak.net.token", d.token); N.st = "online";
-      if (stagingPlayArt && d.map && N.api?.phase() !== "play") preparePlayBackdrops(d.map);
+      if (stagingPlayArt && N.api?.phase() !== "play") {
+        if (d.map) preparePlayBackdrops(d.map);
+        if (Array.isArray(d.players) && d.players.some((player: any) => CHARS[player.kind]?.id === "knight")) {
+          requestStageSprite(knightPlayAtlas, "high");
+        }
+      }
       if (d.ranked) N.rankedSearching = false;
       sessionFor(d.code);
       if (wasRecon) { stopReconnect(); N.linkTry = 0; var f = N.onOpen; N.onOpen = null; if (f) f(true); }

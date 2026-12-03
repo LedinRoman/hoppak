@@ -142,6 +142,7 @@ function buildVersionText() {
 
 const ROBOT_OVERLOAD_SECONDS = 10, ROBOT_OVERLOAD_COOLDOWN = 20;
 const ROBOT_OVERLOAD_MOVE = 1.2, ROBOT_OVERLOAD_LAUNCH = 1.2, ROBOT_OVERLOAD_HEIGHT = 2;
+const ROBOT_OVERLOAD_JUMP_RATE = 1.5;
 // Gravity is applied before displacement, lowering the simulated apex by about half a launch tick.
 const ROBOT_OVERLOAD_GRAVITY = ROBOT_OVERLOAD_LAUNCH ** 2 * JUMP_H /
   (ROBOT_OVERLOAD_HEIGHT * (JUMP_H + JUMP_V / 2) - ROBOT_OVERLOAD_LAUNCH * JUMP_V / 2);
@@ -330,6 +331,10 @@ function pngToCanvas(b64: string) {
 }
 var spriteDetailCache = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 const homeHeroArtCache = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+const knightPlayAtlas = "art64/heroes-staging/knight-play-pixel.png";
+// Each row holds the same poses baked on a different native pixel grid.
+const knightPlayCells = [[36, 34], [54, 51], [72, 68], [90, 85], [126, 119]];
+const knightPlayRasters = new WeakMap<HTMLCanvasElement, HTMLCanvasElement[]>();
 /* Hand anchors and the parts of the stock PNG frames replaced by the moving rope. */
 var PIRATE_HOOK_ART: any = {
   ability: { hand: [49, 29], cut: [47, 28] },
@@ -374,8 +379,41 @@ function spriteToCanvas(src: string) {
 }
 
 function heroSpriteSource(id: string, playing = false) {
-  if (playing && STAGING_UI_FONT && id === "knight") return "art64/heroes-staging/knight-play.png";
+  if (playing && STAGING_UI_FONT && id === "knight") return knightPlayAtlas;
   return HERO_SPRITES[id];
+}
+
+function knightPlaySprite(sheet: HTMLCanvasElement) {
+  let y = 0;
+  const rasters: HTMLCanvasElement[] = [];
+  for (const [width, height] of knightPlayCells) {
+    const row = document.createElement("canvas");
+    row.width = width * HERO64_POSES.length;
+    row.height = height;
+    const ctx = row.getContext("2d");
+    if (!ctx || sheet.width < row.width || sheet.height < y + height) return null;
+    ctx.drawImage(sheet, 0, y, row.width, height, 0, 0, row.width, height);
+    y += height;
+    rasters.push(row);
+  }
+  const sprite = rasters.find(row => row.height === ART64.cell.h);
+  if (!sprite) return null;
+  knightPlayRasters.set(sprite, rasters);
+  return sprite;
+}
+
+function fitKnightPlayRaster(rasters: HTMLCanvasElement[], width: number, height: number) {
+  let best: { sprite: HTMLCanvasElement; scale: number } | null = null;
+  let error = Infinity;
+  for (const sprite of rasters) {
+    const cellWidth = sprite.width / HERO64_POSES.length;
+    const scale = Math.max(1, Math.round((width / cellWidth + height / sprite.height) / 2));
+    const distance = Math.abs(width - cellWidth * scale) + Math.abs(height - sprite.height * scale);
+    if (distance > error) continue;
+    best = { sprite, scale };
+    error = distance;
+  }
+  return best;
 }
 
 function heroSprite(id: string, playing = false) {
@@ -385,6 +423,11 @@ function heroSprite(id: string, playing = false) {
   if (spriteCache[key]) return spriteCache[key];
   var cv = spriteToCanvas(src);
   if (!cv) return null;
+  if (src === knightPlayAtlas) {
+    const sprite = knightPlaySprite(cv);
+    if (sprite) spriteCache[key] = sprite;
+    return sprite;
+  }
   var density = HERO64[id] && cv.height === ART64.cell.h * 2
     && cv.width === ART64.cell.w * HERO64_POSES.length * 2 ? 2 : 1;
   if (id === "pirate" && HERO64[id]) {
@@ -402,7 +445,6 @@ function heroSprite(id: string, playing = false) {
     logical.height = cv.height / density;
     var logicalCtx = logical.getContext("2d");
     if (!logicalCtx) return null;
-    if (key !== id) logicalCtx.imageSmoothingEnabled = false;
     logicalCtx.drawImage(cv, 0, 0, logical.width, logical.height);
     spriteDetailCache.set(logical, cv);
     cv = logical;
@@ -1865,7 +1907,8 @@ function drawJumperRaw(ctx: Ctx, x: number, y: number, lk: any, face: number, po
   var mt: any = fine && ctx.getTransform ? ctx.getTransform() : null;
   if (!mt || !(mt.a > 0) || !(mt.d > 0) || mt.b || mt.c) { mt = null; x = Math.round(x); y = Math.round(y); }
   var flip = face < 0;
-  var spr = heroSprite(lk.id, fine === "play" && !detailPreview) || heroSprite(lk.id);
+  const playing = fine === "play" && !detailPreview;
+  var spr = heroSprite(lk.id, playing) || heroSprite(lk.id);
   if (!spr) return;
   var pn = !alive ? "ko" : pose === "idle" || !pose ? (blink ? "blink" : "idle") : pose;
   var PL = posesFor(lk.id);
@@ -1879,14 +1922,26 @@ function drawJumperRaw(ctx: Ctx, x: number, y: number, lk: any, face: number, po
   var cx = x + 6 * s, by = y + 16 * s, ax = SPR_AX * s;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
+  const rasters = heroSpriteSource(lk.id, playing) === knightPlayAtlas ? knightPlayRasters.get(spr) || [spr] : null;
   if (mt) {
     /* Keep gameplay size and snap the anchor and extent to device pixels. */
     var gpa = dw / fw;
-    var k = Math.max(1, Math.round(mt.a * gpa));
     cx = Math.round(mt.a * cx + mt.e); by = Math.round(mt.d * by + mt.f);
-    dw = fine === "play" ? Math.max(1, Math.round(dw * mt.a)) : fw * k;
-    dh = fine === "play" ? Math.max(1, Math.round(dh * mt.d)) : fh * k;
-    ax = fine === "play" ? Math.round(ax * dw / (fw * gpa)) : Math.round(ax / gpa) * k;
+    const worldWidth = dw;
+    const fitted = rasters && fitKnightPlayRaster(rasters, dw * mt.a, dh * mt.d);
+    if (fitted) {
+      spr = fitted.sprite;
+      fw = spr.width / PL.length;
+      fh = spr.height;
+      dw = fw * fitted.scale;
+      dh = fh * fitted.scale;
+      ax = Math.round(ax * dw / worldWidth);
+    } else {
+      var k = Math.max(1, Math.round(mt.a * gpa));
+      dw = fine === "play" ? Math.max(1, Math.round(dw * mt.a)) : fw * k;
+      dh = fine === "play" ? Math.max(1, Math.round(dh * mt.d)) : fh * k;
+      ax = fine === "play" ? Math.round(ax * dw / worldWidth) : Math.round(ax / gpa) * k;
+    }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
   if (flip) { ctx.translate(cx, 0); ctx.scale(-1, 1); }

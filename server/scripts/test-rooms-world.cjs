@@ -7,11 +7,13 @@ const { WORLD_GEN, BALANCED_WORLD_GEN, NET_LW, MOB_RESTORE_MS, PICKUP_RESTORE_MS
 
 const source = readFileSync(require.resolve('../dist/ranked-sim'), 'utf8');
 const { createWorld, makeLook, mkPlat, stampPlat, spawnMob, addPickup, applyNetWorldObject, syncNetWorldObjects,
-  tickWorld, landOn, useAbility, abReady, applyPlatformEvent, hurt, freezePlayer, grabPlayer, PX_PER_M, PH, JUMP_V, STOMP_V, MAX_VX } =
+  tickWorld, landOn, useAbility, abReady, applyPlatformEvent, hurt, freezePlayer, grabPlayer, PX_PER_M, PH, JUMP_V, STOMP_V, MAX_VX,
+  GRAVITY, ROBOT_OVERLOAD_GRAVITY, ROBOT_OVERLOAD_LAUNCH } =
   compileFunction(source + `
     LW = ${NET_LW};
     return { createWorld, makeLook, mkPlat, stampPlat, spawnMob, addPickup, applyNetWorldObject, syncNetWorldObjects,
-      tickWorld, landOn, useAbility, abReady, applyPlatformEvent, hurt, freezePlayer, grabPlayer, PX_PER_M, PH, JUMP_V, STOMP_V, MAX_VX };
+      tickWorld, landOn, useAbility, abReady, applyPlatformEvent, hurt, freezePlayer, grabPlayer, PX_PER_M, PH, JUMP_V, STOMP_V, MAX_VX,
+      GRAVITY, ROBOT_OVERLOAD_GRAVITY, ROBOT_OVERLOAD_LAUNCH };
   `, ['exports'])({});
 
 function newWorld(gen = WORLD_GEN) {
@@ -106,6 +108,19 @@ function platformJumpHeight(overload) {
 const normalHeight = platformJumpHeight(false);
 const poweredHeight = platformJumpHeight(true);
 assert.ok(Math.abs(poweredHeight / normalHeight - 2) < .002);
+
+const faster = robotWorld();
+assert.equal(useAbility(faster.game, faster.robot), true);
+landOn(faster.game, faster.robot, mkPlat(faster.robot.x - 12, -800, 42, 'normal', 0));
+const liftOff = faster.game.tick;
+const oldApexTicks = -JUMP_V * ROBOT_OVERLOAD_LAUNCH / (GRAVITY * ROBOT_OVERLOAD_GRAVITY);
+assert.equal(riseToApex(faster.game, faster.robot, 0), poweredHeight);
+assert.ok(Math.abs((faster.game.tick - liftOff) * 1.5 - oldApexTicks) <= 1.5);
+const landing = mkPlat(faster.robot.x - 12, -800, 42, 'normal', 0);
+faster.game.platforms.push(landing);
+for (let frame = 0; frame < 60 && !landing.broken; frame++) tickWorld(faster.game, {});
+assert.equal(landing.broken, true, 'the faster descent still lands on and breaks a platform');
+assert.equal(faster.robot.y + PH, landing.y, 'the powered bounce stays anchored to the platform');
 
 function addRobotTestMob(game, robot, changes = {}) {
   const mob = { kind: 'bat', b: 'fly', alive: true, x: robot.x, y: -800,

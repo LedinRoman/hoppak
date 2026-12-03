@@ -1931,6 +1931,8 @@ function tickWorld(w: any, inputs: any) {
     }
     if (!p.alive) continue;
     var grav = GRAVITY * (p.gravT > 0 ? 0.72 : 1) * (p.robotPoweredJump ? ROBOT_OVERLOAD_GRAVITY : 1);
+    const jumpStep = p.robotPoweredJump && p.rocketT <= 0 && p.bubbleLiftT <= 0 && p.poundT <= 0
+      ? ROBOT_OVERLOAD_JUMP_RATE : 1;
     if (p.dashT > 0 && w.tick % 2 === 0) spawnParts(w, p.x + 6 - p.face * 4, p.y + PH, 2, w.tick % 4 ? "#7ad8ff" : "#d8f8ff", 1.2, 0.08, 2);
     if (p.rocketT > 0) {
       p.rocketT--;
@@ -1938,9 +1940,11 @@ function tickWorld(w: any, inputs: any) {
       if (w.tick % 2 === 0) spawnParts(w, p.x + 6, p.y + PH + 2, 2, w.tick % 4 ? "#ffd046" : "#ff7830", 1.2, 0.1, 2);
     } else if (p.bubbleLiftT > 0) p.vy = -BUBBLE_LIFT_SPEED;
     else if (p.poundT > 0) p.vy = Math.max(p.vy, 7.5);
-    else p.vy = Math.min(p.vy + grav, 6.5);
-    p.x += p.vx;
-    p.y += p.vy;
+    else p.vy = Math.min(p.vy + grav * jumpStep, 6.5);
+    p.x += p.vx * jumpStep;
+    p.y += p.vy * jumpStep;
+    // Preserve the apex of the original gravity-before-displacement integration at a larger step.
+    if (jumpStep > 1 && p.vy < 6.5) p.y -= grav * jumpStep * (jumpStep - 1) / 2;
     if (p.wallT > 0) {
       /* no wrap-around while the ninja ability is on: stick to the screen edge and slide */
       if (p.x <= 0 && p.vx <= 0) { p.x = 0; if (p.wall !== -1) { p.wall = -1; p.face = -1; } }
