@@ -211,12 +211,18 @@
 .hero-picker-info {
   position: relative;
   align-self: stretch;
-  min-block-size: 156px;
+  block-size: 184px;
   padding: 9px 14px 12px;
   background: var(--menu-description-background);
   text-align: center;
   text-shadow: 0 2px #0d0919;
 }
+#hero-picker-copy:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+}
+#hero-picker-copy > :not(.hero-picker-description) { flex-shrink: 0; }
 .hero-picker-name {
   margin: 0 0 6px;
   font: 400 clamp(26px, 8vw, 32px)/1.07 "Schueler SuperHyperXP Plus", system-ui, sans-serif;
@@ -237,7 +243,12 @@
 }
 .hero-picker-description {
   max-inline-size: 31ch;
+  min-block-size: 0;
   margin: 0 auto;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
   color: #e6d9ef;
   font-size: 16px;
   line-height: 1.24;
@@ -326,7 +337,7 @@
     padding-block-end: max(16px, var(--menu-safe-bottom, env(safe-area-inset-bottom)));
   }
   .hero-picker-header { block-size: 48px; }
-  .hero-picker-info { min-block-size: 135px; padding: 6px 10px 8px; }
+  .hero-picker-info { block-size: 170px; padding: 6px 10px 8px; }
   .hero-picker-description { max-inline-size: 36ch; font-size: 15px; }
 }
 
