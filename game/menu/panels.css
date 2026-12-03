@@ -1449,6 +1449,7 @@ summary.guide-entry-row:active,
     max(20px, var(--menu-safe-bottom, env(safe-area-inset-bottom)));
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   overflow: hidden;
   color: #f3fbff;
@@ -1478,8 +1479,9 @@ summary.guide-entry-row:active,
 .league-search-content {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
-  inline-size: 100%;
-  max-inline-size: 316px;
+  grid-template-columns: minmax(0, 1fr);
+  inline-size: min(100%, 316px);
+  min-inline-size: 0;
   min-block-size: 0;
   padding-block-end: clamp(0px, 2.4svh, 24px);
   justify-self: center;
@@ -1505,10 +1507,11 @@ summary.guide-entry-row:active,
 .league-search-orbit canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
 .league-search-progress {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
-  max-inline-size: 252px;
+  inline-size: min(100%, 252px);
+  min-inline-size: 0;
   justify-self: center;
-  inline-size: 100%;
 }
 .league-search-slots {
   display: grid;
