@@ -1331,12 +1331,12 @@ function mageRuneArrival(w: any, p: any) {
   for (var mob of w.monsters) {
     if (!isTargetableMob(mob)) continue;
     var box = mobBox(mob);
-    var dx = Math.max(0, Math.abs(wrapDx(box[0] + box[2] / 2 - x)) - box[2] / 2);
+    var dx = Math.max(0, Math.abs(box[0] + box[2] / 2 - x) - box[2] / 2);
     var dy = Math.max(0, Math.abs(box[1] + box[3] / 2 - y) - box[3] / 2);
     if (dx * dx + dy * dy <= radius * radius) killMob(w, mob, p, true, true);
   }
   for (var bullet of w.bullets) {
-    if (Math.hypot(wrapDx(bullet.x - x), bullet.y - y) <= radius) bullet.life = 0;
+    if (Math.hypot(bullet.x - x, bullet.y - y) <= radius) bullet.life = 0;
   }
   w.abilityShots.push({ kind: "mageRuneBurst", x, y, duration: 40, linger: 0, tick: w.tick });
   var width = 32;

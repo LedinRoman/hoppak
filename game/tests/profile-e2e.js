@@ -1198,6 +1198,13 @@ async function admin(base, body) {
       [70, true, true, 0, 100]);
     console.log('PASS 13b: mage clears multiple nearby mobs and leaves distant ones alive');
 
+    for (const edge of ['edge-left', 'edge-right']) {
+      const burst = await pg.evaluate(edge => window.__hoppak.mageProbe(edge), edge);
+      assert.deepStrictEqual(burst.nearAlive, [false], edge);
+      assert.strictEqual(burst.farAlive, true, edge);
+      assert.strictEqual(burst.abilityKills, 1, edge);
+    }
+
     const hookLoot = await pg.evaluate(() => {
       const g = window.__hoppak;
       g.setHero(1);

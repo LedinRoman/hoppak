@@ -1396,7 +1396,7 @@ function drawAbilityShot(ctx: Ctx, shot: any, cam: number, tick: number) {
   if (age < 0) return;
   if (shot.kind === "mageRuneBurst" || shot.kind === "knightImpact") {
     if (age < shot.duration) drawAbilityAtlas(ctx, shot.kind, age, shot.x, shot.y - cam,
-      shot.kind === "mageRuneBurst" ? MAGE_RUNE_RADIUS * 2 : 70, 1, 1, true);
+      shot.kind === "mageRuneBurst" ? MAGE_RUNE_RADIUS * 2 : 70, 1, 1, shot.kind === "knightImpact");
     return;
   }
   var x = Math.round(shot.x + shot.dx * t), y = Math.round(shot.y + shot.dy * t - cam);

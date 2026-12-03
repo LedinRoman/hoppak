@@ -6198,6 +6198,13 @@ function startHoppak(canvas: HTMLCanvasElement): any {
           ];
           far = mkMob("bat", p.x, targetY - MAGE_RUNE_RADIUS - 30, 0, { b: "test" });
           world.monsters.push(...near, far);
+        } else if (scenario === "edge-left" || scenario === "edge-right") {
+          var left = scenario === "edge-left";
+          p.x = left ? 2 : LW - PW - 2;
+          var arrivalY = p.y - MAGE_RUNE_M * PX_PER_M;
+          near = [mkMob("bat", left ? 26 : LW - 40, arrivalY, 0, { b: "test" })];
+          far = mkMob("bat", left ? LW - 16 : 4, arrivalY, 0, { b: "test" });
+          world.monsters.push(...near, far);
         }
       }
       p.abCharge = CHARS[4].need;
