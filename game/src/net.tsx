@@ -880,20 +880,62 @@ var NET: any = (function () {
       const secs = Math.max(0, Math.ceil((deadline - time) / 1000));
       const clock = Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0");
       const urgent = secs <= 10;
-      const color = urgent ? C.coral : C.gold;
-      const clockY = hudY(24);
-      box(ctx, LW / 2 - 17, clockY, 34, 13, urgent ? "#451e35" : C.navy, color);
-      drawText(ctx, clock, LW / 2, clockY + 3, urgent ? color : C.cream, TYPE.M, "center");
+      const accent = urgent ? "#ffc0ad" : "#afdcd6";
       const caption = t(deadline < end ? "league.next_cut" : "league.match_end");
-      const captionWidth = Math.min(tinyWidth(caption) + 8, 104);
-      box(ctx, Math.round((LW - captionWidth) / 2), clockY + 13, captionWidth, 10, C.navy);
-      drawTiny(ctx, caption, LW / 2, clockY + 15, color, "center", captionWidth - 6);
+      const locale = gameLanguage();
+      const label = caption === caption.toLocaleUpperCase(locale)
+        ? caption.charAt(0) + caption.slice(1).toLocaleLowerCase(locale) : caption;
+      const direction = gameDirection();
+      const flow = direction === "rtl" ? -1 : 1;
+      const radius = 7, padding = 7, gap = 4, iconWidth = 6, clockWidth = 26;
+      const fixedWidth = padding * 2 + iconWidth + gap * 2 + clockWidth;
+      const clockY = hudY(26);
+      const middleY = clockY + radius;
+
+      ctx.save();
+      ctx.direction = direction;
+      ctx.font = localeFont(7.5, true);
+      const labelWidth = Math.min(Math.ceil(ctx.measureText(label).width), LW - fixedWidth - 12);
+      const width = fixedWidth + labelWidth;
+      const badgeLeft = (LW - width) / 2;
+      ctx.beginPath();
+      ctx.arc(badgeLeft + radius, middleY, radius, Math.PI / 2, -Math.PI / 2);
+      ctx.arc(badgeLeft + width - radius, middleY, radius, -Math.PI / 2, Math.PI / 2);
+      ctx.closePath();
+      ctx.fillStyle = "#151225db";
+      ctx.fill();
+      ctx.lineWidth = 0.6;
+      ctx.strokeStyle = urgent ? "#ffaa958a" : "#b8bed773";
+      ctx.stroke();
+
+      const start = LW / 2 - flow * (width / 2 - padding);
+      const iconX = start + flow * iconWidth / 2;
+      ctx.beginPath();
+      ctx.arc(iconX, middleY, iconWidth / 2, 0, Math.PI * 2);
+      ctx.moveTo(iconX, middleY - 1.6);
+      ctx.lineTo(iconX, middleY);
+      ctx.lineTo(iconX + 1.3, middleY + 0.7);
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 0.75;
+      ctx.lineCap = "round";
+      ctx.stroke();
+
+      ctx.textBaseline = "middle";
+      ctx.textAlign = flow === 1 ? "left" : "right";
+      ctx.fillStyle = "#f3ede3";
+      ctx.fillText(label, start + flow * (iconWidth + gap), middleY, labelWidth);
+      ctx.direction = "ltr";
+      ctx.textAlign = "center";
+      ctx.font = localeFont(10.5, true);
+      ctx.fillStyle = urgent ? accent : "#fff3dc";
+      ctx.fillText(clock, start + flow * (iconWidth + gap * 2 + labelWidth + clockWidth / 2), middleY, clockWidth);
+      ctx.restore();
       const notices = w.rankedNotices;
       while (notices?.length && notices[0].until <= time) notices.shift();
       if (notices?.length && N.st !== "reconnecting") {
         const text = notices[0].text;
         const width = Math.min(tinyWidth(text) + 12, 132);
-        const y = clockY + 25;
+        const y = clockY + radius * 2 + 4;
         box(ctx, Math.round((LW - width) / 2), y, width, 11, C.navy, "#8a6172");
         drawTiny(ctx, text, LW / 2, y + 3, C.cream, "center", width - 8);
       }
