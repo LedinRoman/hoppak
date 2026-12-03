@@ -447,6 +447,10 @@
       </div>
     </header>
     <div class="results-scroll" data-menu-aria="results.title" aria-label="Результаты забега" role="region" tabindex="0">
+      <dl class="results-award results-ranked" id="results-ranked" hidden>
+        <div><dt data-menu-text="league.place_label">Место</dt><dd id="results-ranked-place"></dd></div>
+        <div><dt data-menu-text="league.rating_label">Рейтинг</dt><dd id="results-ranked-points" aria-live="polite"></dd></div>
+      </dl>
       <dl class="results-award">
         <div><dt data-menu-text="results.collected">Заработано</dt><dd><span id="results-earned"></span><img src="menu/art/hero-selection/coin.png" width="17" height="17" alt=""></dd></div>
         <div><dt data-menu-text="menu.balance">Баланс</dt><dd><span id="results-balance"></span><img src="menu/art/hero-selection/coin.png" width="17" height="17" alt=""></dd></div>
@@ -463,7 +467,7 @@
     </div>
     <footer class="results-footer">
       <span class="results-more" aria-hidden="true"><i class="guide-chevron"></i></span>
-      <button class="menu-button menu-button--wide menu-button--play menu-button--featured" type="button" data-screen="results-repeat"><span data-menu-text="results.restart">Заново</span></button>
+      <button class="menu-button menu-button--wide menu-button--play menu-button--featured" type="button" data-screen="results-repeat"><span id="results-repeat-label">Заново</span></button>
       <button class="menu-button menu-button--wide" type="button" data-screen="results-share"><span data-menu-text="results.share">Поделиться</span></button>
       <button class="menu-button menu-button--wide" type="button" data-screen="results-home"><span data-menu-text="common.menu">Меню</span></button>
     </footer>

@@ -295,14 +295,16 @@ function updateHeroPickerWallet(hero) {
   const disabled = !shell.ready() || hero.upcoming || unaffordable || Boolean(heroUnlock.frame);
   if (heroPickerChoose.disabled !== disabled) heroPickerChoose.disabled = disabled;
   heroPickerChoose.toggleAttribute("data-unaffordable", unaffordable);
+  const confirming = locked && shell.pendingPurchase() === "menu:hero:" + hero.index;
+  heroPickerActionCoin.hidden = !locked || confirming;
   if (locked) {
     const price = distance(hero.price);
-    const caption = shell.pendingPurchase() === "menu:hero:" + hero.index
-      ? heroText(shell.text("shop.confirm", { n: price }))
-      : shell.text("menu.buy_price", { n: price });
+    const caption = confirming ? heroText(shell.text("shop.confirm", { n: "" }).trim()) : price;
     if (heroPickerActionLabel.textContent !== caption) heroPickerActionLabel.textContent = caption;
     const title = shell.text(unaffordable ? "menu.hero_locked" : "menu.buy_price", { n: price });
+    const label = confirming ? heroText(shell.text("shop.confirm", { n: price })) : title;
     if (heroPickerChoose.title !== title) heroPickerChoose.title = title;
+    if (heroPickerChoose.getAttribute("aria-label") !== label) heroPickerChoose.setAttribute("aria-label", label);
   }
 }
 
@@ -343,7 +345,6 @@ function previewHero(index, immediate = false) {
   heroPickerSeal.hidden = hero.available && !heroUnlock.frame;
   if (!hero.available) heroPickerSeal.setAttribute("aria-label", shell.text(hero.label || "menu.hero_locked", { n: distance(hero.price || 0) }));
   else heroPickerSeal.removeAttribute("aria-label");
-  heroPickerActionCoin.hidden = !locked;
   heroPickerChoose.toggleAttribute("data-upcoming", upcoming);
   heroPickerChoose.toggleAttribute("data-priced", locked);
   if (!locked) heroPickerChoose.removeAttribute("title");

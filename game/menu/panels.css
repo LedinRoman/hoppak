@@ -167,6 +167,7 @@
   padding-inline: 9px;
   font-size: clamp(14px, 4.2vw, 18px);
 }
+#shop-purchase-cancel { --edge: 4px 4px 5px 4px; }
 .shop-screen :is(.shop-price[data-unaffordable], .shop-pay:disabled) {
   --lightness: .66;
   --tone: grayscale(1) brightness(var(--lightness));
@@ -1490,6 +1491,9 @@ summary.guide-entry-row:active,
   font-size: 22px;
   font-variant-numeric: tabular-nums;
 }
+.results-ranked { border-color: #9f7959; }
+.results-ranked dd[data-gain] { color: #b0e8cd; }
+.results-ranked dd[data-loss] { color: #ffabae; }
 .results-limit {
   margin: 8px 0 0;
   padding: 7px 10px;
@@ -1519,6 +1523,7 @@ summary.guide-entry-row:active,
 .results-rows li + li { border-block-start: 1px solid #6b547886; }
 .results-player[data-own] { color: #b0e8cd; }
 .results-player .results-place { flex: 0 0 18px; text-align: center; }
+.results-player-name { min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .results-distance { margin-inline-start: auto; white-space: nowrap; }
 .results-gain { color: #a9e3c9; font-size: .83em; }
 .results-task-progress {

@@ -4495,6 +4495,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var tgNm = String(tg.p.name || t('lobby.bot'));
       const isBot = tg.p.bot || tg.p.isBot;
       var label = !tg.p.alive ? t('play.eliminated') : isMe ? "▼" :
+        w.netRanked ? tgNm.slice(0, 12) :
         stagingPlayArt && isBot ? t('lobby.bot_named', { n: gameBotNumber(tg.p) }) :
         /^(?:БОТ|BOT) \d$/.test(tgNm) ? tgNm : tgNm.slice(0, 3);
       tg.w = textWidth(label, TYPE.M) + 4;
@@ -5058,10 +5059,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     return y + h + 3;
   }
+  function runResultMeters(player: any) {
+    return Number.isFinite(player.rankedHeightM) ? player.rankedHeightM : metersOf(player);
+  }
+
   function shareRunResult() {
     const text = t("results.share_text", {
       map: menuLabel(mapInfo(world.map).name),
-      height: t("unit.meters", { n: metersOf(world.players[0]) })
+      height: t("unit.meters", { n: runResultMeters(world.players[0]) })
     });
     const gameUrl = "https://t.me/hoppakbot/play";
     const shareUrl = "https://t.me/share/url?url=" + encodeURIComponent(gameUrl) + "&text=" + encodeURIComponent(text);
@@ -5117,7 +5122,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     for (var i = 0; i < list.length; i++) {
       var p = list[i];
       var rowH = compact ? 13 : (squad ? Math.max(25, resRow) : resRow);
-      var resultMeters = Number.isFinite(p.rankedHeightM) ? p.rankedHeightM : metersOf(p);
+      var resultMeters = runResultMeters(p);
       var step = compact ? 14 : (squad ? Math.max(28, resStep) : resStep);
       if (y + step > limitY) break;
       var fill = p.place === 1 ? "#6a4a10" : p.place === 2 ? "#3a4050" : p.place === 3 ? "#4a3020" : C.navy;
@@ -6046,14 +6051,18 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       },
       refreshResultTasks,
       result: function () {
-        if (phase !== "results" || !world || world.training || world.netRanked) return null;
+        if (phase !== "results" || !world || world.training) return null;
         const player = world.players[0];
-        return { map: mapInfo(world.map).name, meters: metersOf(player), record: mapBest(mapIdx(world.map)),
+        const ranked = world.netRanked ? {
+          place: player.place, participants: world.players.length, points: world.rankedPoints ?? null,
+          reason: whyText(player),
+        } : null;
+        return { map: mapInfo(world.map).name, meters: runResultMeters(player), record: mapBest(mapIdx(world.map)),
           newBest: !!world.newBest, earned: world.earned || 0, balance: save.coins,
-          limit: limitLabel(world.limited), squad: world.mode === "squad",
+          limit: limitLabel(world.limited), squad: world.mode === "squad", ranked,
           standings: world.players.slice().sort((a: any, b: any) => a.place - b.place).map((entry: any) => ({
-            place: entry.place, name: entry.bot || entry.isBot ? t("lobby.bot_named", { n: gameBotNumber(entry) }) : entry.name,
-            own: entry === player, hero: CHARS[entry.kind].id, meters: metersOf(entry),
+            place: entry.place, name: !ranked && (entry.bot || entry.isBot) ? t("lobby.bot_named", { n: gameBotNumber(entry) }) : entry.name,
+            own: entry === player, hero: CHARS[entry.kind].id, meters: runResultMeters(entry),
           })),
           daily: resultDailyTasks(world).map((task: any) => ({
             title: dailyTitle(task), objective: task.objective, progress: task.progress, target: task.target, gained: task.gained || 0,

@@ -77,19 +77,36 @@ export function createResultsPanel(game, shell) {
       ].filter(Boolean));
     } else height.textContent = formatted;
     const record = find("results-record");
-    record.textContent = ui.text(run.newBest ? "results.new_record" : "results.map_record", { n: ui.number(run.record) });
-    record.toggleAttribute("data-best", run.newBest);
+    const ranked = run.ranked;
+    record.textContent = ranked ? ui.sentence(ranked.reason)
+      : ui.text(run.newBest ? "results.new_record" : "results.map_record", { n: ui.number(run.record) });
+    record.hidden = !record.textContent;
+    record.toggleAttribute("data-best", !ranked && run.newBest);
+    find("results-ranked").hidden = !ranked;
+    find("results-repeat-label").textContent = ui.text(ranked ? "menu.leagues" : "results.restart");
+    if (ranked) {
+      find("results-ranked-place").textContent = ranked.place > 0
+        ? ui.number(ranked.place) + " / " + ui.number(ranked.participants)
+        : "—";
+      const points = find("results-ranked-points");
+      points.textContent = ranked.points == null ? "…" : (ranked.points > 0 ? "+" : "") + ui.number(ranked.points);
+      points.toggleAttribute("data-gain", ranked.points > 0);
+      points.toggleAttribute("data-loss", ranked.points < 0);
+      if (ranked.points == null) points.setAttribute("aria-label", ui.text("league.points_pending"));
+      else points.removeAttribute("aria-label");
+    }
     find("results-earned").textContent = "+" + ui.number(run.earned);
     ui.balance(find("results-balance"), run.balance);
     const limit = find("results-limit");
     limit.textContent = run.limit;
     limit.hidden = !run.limit;
-    find("results-standings").hidden = !run.squad;
-    find("results-player-list").replaceChildren(...(run.squad ? run.standings.map(player => {
+    const showStandings = run.squad || Boolean(ranked);
+    find("results-standings").hidden = !showStandings;
+    find("results-player-list").replaceChildren(...(showStandings ? run.standings.map(player => {
       const row = textNode("li", "", "results-player");
       row.toggleAttribute("data-own", player.own);
       row.append(textNode("span", ui.number(player.place), "results-place"), portrait(player.hero, 36),
-        textNode("span", player.own ? ui.text("lobby.you") : player.name),
+        textNode("span", player.own ? ui.text("lobby.you") : player.name, "results-player-name"),
         textNode("span", ui.meters(player.meters), "results-distance"));
       return row;
     }) : []));

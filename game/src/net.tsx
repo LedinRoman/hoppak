@@ -844,7 +844,7 @@ var NET: any = (function () {
       if (tgt) {
         w.cameraY = tgt.camY;
         w.watchName = tgt.name || "";
-        w.watchBot = tgt.bot || tgt.isBot ? gameBotNumber(tgt) : null;
+        w.watchBot = !w.netRanked && (tgt.bot || tgt.isBot) ? gameBotNumber(tgt) : null;
         w.watchM = metersOf(tgt);
         generateUntil(w, w.cameraY - 80);
       }
@@ -881,19 +881,19 @@ var NET: any = (function () {
       const clock = Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0");
       const urgent = secs <= 10;
       const color = urgent ? C.coral : C.gold;
-      box(ctx, LW / 2 - 17, hudY(3), 34, 13, urgent ? "#451e35" : C.navy, color);
-      drawText(ctx, clock, LW / 2, hudY(6), urgent ? color : C.cream, TYPE.M, "center");
+      const clockY = hudY(24);
+      box(ctx, LW / 2 - 17, clockY, 34, 13, urgent ? "#451e35" : C.navy, color);
+      drawText(ctx, clock, LW / 2, clockY + 3, urgent ? color : C.cream, TYPE.M, "center");
       const caption = t(deadline < end ? "league.next_cut" : "league.match_end");
       const captionWidth = Math.min(tinyWidth(caption) + 8, 104);
-      box(ctx, Math.round((LW - captionWidth) / 2), hudY(16), captionWidth, 10, C.navy);
-      drawTiny(ctx, caption, LW / 2, hudY(18), color, "center", captionWidth - 6);
+      box(ctx, Math.round((LW - captionWidth) / 2), clockY + 13, captionWidth, 10, C.navy);
+      drawTiny(ctx, caption, LW / 2, clockY + 15, color, "center", captionWidth - 6);
       const notices = w.rankedNotices;
       while (notices?.length && notices[0].until <= time) notices.shift();
       if (notices?.length && N.st !== "reconnecting") {
         const text = notices[0].text;
         const width = Math.min(tinyWidth(text) + 12, 132);
-        const y = hudY(w.startBonusesPending || w.players[0].startBoostFlight || w.startBoostNotice > w.tick ||
-          w.secondLifePending || w.secondLifeFlash > w.tick ? 45 : 28);
+        const y = clockY + 25;
         box(ctx, Math.round((LW - width) / 2), y, width, 11, C.navy, "#8a6172");
         drawTiny(ctx, text, LW / 2, y + 3, C.cream, "center", width - 8);
       }
@@ -926,8 +926,8 @@ var NET: any = (function () {
       box(ctx, LW / 2 - 60, 24, 120, 13, "#4a1020", C.red);
       drawText(ctx, t('net.reconnecting'), LW / 2, 27, C.cream, 1, "center");
     } else if (!w.players[0].alive && !w.secondLifePending && w.phase === "play") {
-      const watchY = w.netRanked ? hudY(58) : 24;
-      var wn = w.watchName ? drawableChars(String(w.watchName)).slice(0, 10) : "";
+      const watchY = w.netRanked ? hudY(64) : 24;
+      var wn = w.watchName ? drawableChars(String(w.watchName)).slice(0, w.netRanked ? 12 : 10) : "";
       if (wn) {
         /* Who we watch and how high they are right now. */
         box(ctx, LW / 2 - 64, watchY, 128, 22, C.navy, C.cream);
