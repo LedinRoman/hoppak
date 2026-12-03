@@ -150,6 +150,7 @@
   padding-block: 10px;
   border-block: 1px solid #675574;
 }
+.shop-quantity-row[hidden] { display: none; }
 .shop-stepper { display: grid; grid-template-columns: 44px 39px 44px; align-items: center; text-align: center; }
 .shop-stepper .menu-button { grid-column: auto; block-size: 44px; padding: 0; font-size: 23px; }
 .shop-stepper output { font-size: 21px; }

@@ -96,8 +96,7 @@ export function createLeaguePanel(game, shell) {
     const state = shell.league();
     const data = state.data;
     const picker = state.activeMatch ? null : shell.bonuses();
-    const coins = game.getSave().coins;
-    const key = JSON.stringify([shell.language(), state, picker, coins]);
+    const key = JSON.stringify([shell.language(), state, picker]);
     if (signature === key) return;
     signature = key;
 
@@ -118,9 +117,8 @@ export function createLeaguePanel(game, shell) {
       find("cycle-end").textContent = state.cycleEnd.toLocaleLowerCase(shell.language());
     }
 
-    let message = state.refillMessage || state.connectionError || state.error;
+    let message = state.connectionError || state.error;
     let label = "";
-    let disabled = false;
     nextAction = "";
     if (state.activeMatch) {
       message = "";
@@ -147,21 +145,13 @@ export function createLeaguePanel(game, shell) {
       }
     } else {
       message ||= ui.text("league.no_tickets");
-      if (data.refill) {
-        const { tickets, coins: price } = data.refill;
-        nextAction = "league:refill";
-        label = state.refilling ? "…" : ui.text("league.refill_offer", { n: ui.number(tickets), coins: ui.number(price) });
-        disabled = state.loading || state.refilling || coins < price;
-        if (coins < price && !state.refillMessage && !state.connectionError) {
-          message += " · " + ui.text("shop.need", { n: ui.number(price - coins) });
-        }
-      }
+      nextAction = "league:shop";
+      label = ui.text("league.buy_in_shop");
     }
     activeNote.hidden = !state.activeMatch;
     status.hidden = !message;
     statusText.textContent = ui.sentence(message);
     action.hidden = !nextAction;
-    action.disabled = disabled;
     action.firstElementChild.textContent = label;
     boosts.hidden = !picker;
     board.hidden = Boolean(picker) || !state.rows.length;
@@ -171,7 +161,7 @@ export function createLeaguePanel(game, shell) {
   }
 
   action.addEventListener("click", () => {
-    if (!nextAction || action.disabled) return;
+    if (!nextAction) return;
     game.audioUnlock();
     game.tap(nextAction);
     render();

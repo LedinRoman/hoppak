@@ -107,7 +107,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var dailyClaimError: { key: string; until: number } | null = null;
   var leagueData: any = null, leagueOwner = "", leagueLoading = false, leagueError = "", leagueRefreshAt = 0;
   var leagueRows: any[] = [], leagueRefreshPending = false;
-  let leagueRefilling = false, leagueRefillMessage = "";
+  let shopFromLeague = false;
   var leagueScroll = 0, leagueScrollMax = 0, leagueListTop = 0, leagueListBottom = 0;
   var leagueDrag: { y: number; start: number; moved: boolean } | null = null;
   var leagueThresholds: Record<string, number> | null = null, leagueThresholdsLoading = false;
@@ -1163,7 +1163,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     NET.cancelRanked();
     /* Same payout as a finished run: map record, profile best, and the usual coins. No second pay once world.paid. */
     if (phase === "play" && world && !cancelPendingStartingBonuses(world) && !world.netRanked) payout();
-    bonusPicker = null; tutorial = null;
+    bonusPicker = null; tutorial = null; shopFromLeague = false;
     phase = "menu"; world = null; showSet = false; showProf = false; campCard = -1; encyCard = -1; paused = false; landPause = false; manualPause = false; fieldLocked = false; resize();
     // In the staged menu, automatic onboarding is offered at startup only.
     if (!stagingPlayArt) offerTutorial();
@@ -1366,7 +1366,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var om = openMaps(), li = Math.max(0, om.indexOf(lobbyMap));
       lobbyMap = om[mod(li + (id === "lmap:next" ? 1 : -1), om.length)]; return;
     }
-    if (id === "shop" || id === "tab:shop") { showSet = false; showProf = false; phase = "items"; return; }
+    if (id === "shop" || id === "tab:shop") { openShop(); return; }
     if (id.startsWith("shop:ad:") && (phase === "shop" || phase === "items")) {
       var offer = id.slice("shop:ad:".length);
       if (offer === "hero:act") offer = "hero:" + CHARS[shopHero].id;
@@ -1467,6 +1467,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (id === "vib") { vibOn = !vibOn; save.vib = vibOn; writeSave(save); if (vibOn) hopVib(18); return; }
     if (id === "menu") { goMenu(); return; }
     if (id === "back") {
+      if (phase === "items" && shopFromLeague) {
+        shopFromLeague = false;
+        if (campaignComplete()) { openLeague(); return; }
+      }
       if (phase === "ency" && encyCard >= 0) { encyCard = -1; return; }
       showSet = false; campCard = -1; encyCard = -1; phase = "menu"; return;
     }
@@ -2358,6 +2362,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     if (board.self && !selfVisible) drawLeaderboardRow(board.self, x, backY - 20);
   }
+  function openShop(fromLeague = false) {
+    showSet = showProf = false;
+    shopFromLeague = fromLeague;
+    phase = "items";
+  }
   function openLeague() {
     if (!campaignComplete()) { say(t('league.campaign_required')); return; }
     showProf = showSet = false;
@@ -2379,9 +2388,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     return currentLeagueTheme() ? UI_IMGS["menu_league_" + leagueData.tier] : undefined;
   }
   function loadLeague() {
-    if (leagueLoading || leagueRefilling) return;
+    if (leagueLoading) return;
     var owner = profileOwner();
-    if (owner !== leagueOwner) { leagueData = null; leagueRows = []; leagueOwner = owner; leagueRefillMessage = ""; }
+    if (owner !== leagueOwner) { leagueData = null; leagueRows = []; leagueOwner = owner; }
     leagueLoading = true;
     leagueError = "";
     leagueRefreshAt = Date.now() + (leagueData?.cycleUpdating || leagueMatchInProgress() ? 3000 : 10000);
@@ -2418,34 +2427,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (refresh && phase === "league") loadLeague();
     });
   }
-  async function refillLeagueTickets() {
-    const offer = leagueData?.refill;
-    const owner = profileOwner();
-    if (!offer || owner !== leagueOwner || leagueLoading || leagueRefilling || save.coins < offer.coins) return;
-    leagueRefilling = true;
-    leagueRefillMessage = "";
-    try {
-      const res = await PROFILE.refillRanked(offer.day, offer.coins).catch(() => null);
-      if (owner !== profileOwner() || owner !== leagueOwner) return;
-      if (res?.ok && res.data) {
-        leagueData.tickets = res.data.tickets;
-        leagueData.refill = null;
-      } else {
-        const error = res?.data?.error;
-        leagueRefillMessage = error === "NOT_ENOUGH_COINS" ? t("shop.need", { n: Math.max(0, offer.coins - save.coins) }) :
-          error === "RANKED_REFILL_PRICE_CHANGED" ? t("err.reload") : t("league.unavailable");
-      }
-    } finally {
-      leagueRefilling = false;
-      if (phase === "league") loadLeague();
-    }
-  }
-
   function leagueTap(id: string) {
     if (id === "league:back") goMenu();
     else if (id === "league:cancel") { NET.cancelRanked(); loadLeague(); }
     else if (id === "league:retry") loadLeague();
-    else if (id === "league:refill") refillLeagueTickets();
+    else if (id === "league:shop" && leagueData?.tickets === 0 && leagueOwner === profileOwner() &&
+        !leagueMatchInProgress() && !leagueError && !leagueCycleUpdating(leagueData, Date.now())) {
+      openShop(true);
+    }
     else if (id === "league:search" && leagueData && leagueOwner === profileOwner() && leagueData.tickets &&
         !leagueMatchInProgress() && !leagueError && !leagueCycleUpdating(leagueData, Date.now())) {
       chooseRunBonuses(t('league.play'), bonuses => {
@@ -2544,28 +2533,15 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     if (data.tickets && !leagueError && !cycleUpdating) {
       btn("league:search", x, y, 152, 25, C.mint, t('league.play'), INK);
-    } else if (data.refill && !leagueError && !cycleUpdating) {
+    } else if (!leagueError && !cycleUpdating) {
       drawTiny(ctx, t("league.no_tickets"), LW / 2, y + 1, TYPECOL.primary, "center", 146);
       y += 10;
-      const { tickets, coins } = data.refill;
-      const offer = t("league.refill_offer", { n: tickets, coins });
-      if (leagueRefilling || save.coins < coins) {
-        box(ctx, x, y, 152, 25, C.navy, C.cream);
-        drawText(ctx, leagueRefilling ? "…" : offer, LW / 2, y + 5, TYPECOL.muted, TYPE.M, "center", 142);
-        if (!leagueRefilling) drawTiny(ctx, t("shop.need", { n: coins - save.coins }), LW / 2, y + 15,
-          TYPECOL.muted, "center", 142);
-      } else {
-        btn("league:refill", x, y, 152, 25, C.gold, offer, TYPECOL.ink, TYPE.M, C.gold);
-      }
+      btn("league:shop", x, y, 152, 25, C.gold, t("league.buy_in_shop"), TYPECOL.ink, TYPE.M, C.gold);
     } else {
       box(ctx, x, y, 152, 25, C.navy, C.cream);
       drawText(ctx, cycleUpdating ? t('league.rollover') : (leagueError || t('league.no_tickets')), LW / 2, y + 9, TYPECOL.muted, TYPE.M, "center");
     }
     y += 29;
-    if (leagueRefillMessage) {
-      drawTiny(ctx, leagueRefillMessage, x + 5, y, TYPECOL.danger, "left", 142);
-      y += 9;
-    }
     if (NET.err && !(cycleUpdating && NET.err === t('league.rollover'))) {
       drawTiny(ctx, NET.err.slice(0, 34), x + 5, y, TYPECOL.danger, "left");
       y += 9;
@@ -5900,9 +5876,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         const updating = !!data && leagueCycleUpdating(data, now);
         const theme = currentLeagueTheme();
         return {
-          data, rows: data ? leagueRows : [], loading: leagueLoading, updating, refilling: leagueRefilling,
-          activeMatch: leagueMatchInProgress(),
-          refillMessage: leagueRefillMessage, error: leagueError,
+          data, rows: data ? leagueRows : [], loading: leagueLoading, updating,
+          activeMatch: leagueMatchInProgress(), error: leagueError,
           connectionError: updating && NET.err === t("league.rollover") ? "" : NET.err,
           search: searching ? { elapsed: NET.rankedTime(), seats: NET.rankedSeats } : null,
           ticketsReset: data ? leagueTime(data.ticketsResetAt, now) : "",
@@ -6029,7 +6004,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       setLanguage: chooseLanguage,
       shop: function () {
         return {
-          coins: save.coins,
+          coins: save.coins, fromLeague: shopFromLeague,
           products: SHOP_ITEMS.map(item => ({
             id: item.id, price: shopItemPrice(item), stock: shopItemStock(item),
             title: t(item.text + ".title"), description: t(item.text + ".shop_description"),
