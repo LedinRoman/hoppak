@@ -440,7 +440,7 @@
   "hero.effect.ninja": "Shuriken treffer synlige fiender. I 6 s kan du klamre deg til veggene og hoppe fra dem.",
   "hero.effect.robot": "Kampform i {duration} s. Hopp {jumpBoost}% høyere og beveg deg {moveBoost}% raskere sidelengs. Knuser plattformer ved landing. Immun mot fiendeangrep.",
   "hero.effect.mage": "Runen løfter deg {runeRise} m. Eksplosjonen ved ankomst slår ut fiender i nærheten og lager en midlertidig plattform.",
-  "hero.effect.knight": "Én ladning. Skjoldet varer i opptil {guard} s. Ved sammenstøt slår Ridderen ut fienden og skytes {ramRise} m opp.",
+  "hero.effect.knight": "Én ladning. Ridderen slår ut fienden i sammenstøtet. Han skytes {ramRise} m opp ved treff eller når skjoldet går ut etter {guard} s.",
   "ency.blurb.mob.blob": "Kråler sakte langs taket. land på toppen til bunn.",
   "ency.blurb.mob.trash": "Det krever et sted på taket. det bumpes deg sideveier. bruke den som et skritt fra toppen.",
   "ency.blurb.mob.bat": "Sopp ut av mørket og krysser skjermen. tilnærming fra ovenfra.",

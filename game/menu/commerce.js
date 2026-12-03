@@ -43,7 +43,7 @@ export function createShopPanel(game, shell) {
       product.description = ui.sentence(product.description);
     }
     products.push({ id: "league-ticket", title: shell.text("shop.league_ticket"),
-      description: shell.text("shop.league_ticket_description"), price: offer?.coins || 200, unavailable: !offer });
+      description: shell.text("shop.league_ticket_description"), price: offer?.coins || 500, unavailable: !offer });
     return { coins, products };
   }
 

@@ -25,6 +25,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var mode = "solo";
   var room: any = { round: 0 };
   var shopHero = save.char;
+  const heroShopOrder = [0, 1, 2, 4, 3, 5];
   var buyingItem = "";
   var shopQuantities: Record<string, number> = {};
   type RunBonuses = Record<string, boolean>;
@@ -1015,8 +1016,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (!stagingPlayArt) { start(); return; }
     const backdrops = preparePlayBackdrops(map);
     const hero = CHARS[save.char] || CHARS[0];
-    const sprite = HERO_SPRITES[hero.id];
-    const heroReady = heroSprite(hero.id);
+    const sprite = heroSpriteSource(hero.id, true);
+    const heroReady = heroSprite(hero.id, true);
     const heroFx = stageAbilitySprites(hero.id);
     if (backdrops.settled && stageSpritesReady && heroReady && heroFx.every(asset => asset.image.complete)) { start(); return; }
     const assets: Promise<void>[] = [backdrops.ready, warmStageSprites(), ...heroFx.map(asset => asset.ready)];
@@ -1346,8 +1347,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     if (id === "camp") { phase = "camp"; campCard = -1; return; }
     if (id.indexOf("camp:") === 0) { campTap(id.slice(5)); return; }
-    if (id === "hero:prev") { shopHero = mod(shopHero - 1, CHARS.length); return; }
-    if (id === "hero:next") { shopHero = mod(shopHero + 1, CHARS.length); return; }
+    if (id === "hero:prev" || id === "hero:next") {
+      const direction = id === "hero:prev" ? -1 : 1;
+      shopHero = heroShopOrder[mod(heroShopOrder.indexOf(shopHero) + direction, heroShopOrder.length)];
+      return;
+    }
     if (id === "hero:menu") { showSet = false; showProf = false; phase = "shop"; return; }
     if (id.indexOf("hero:") === 0 && id !== "hero:act") {
       var hi = parseInt(id.slice(5), 10);
@@ -3311,10 +3315,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var sx = Math.round(LW / 2 - (cols * pw + (cols - 1) * gap) / 2);
     var heroY = hdShop.bottom + 4;
     markBox("heroes", sx, heroY, cols * pw + (cols - 1) * gap, rows * pw + (rows - 1) * gap);
-    for (var k = 0; k < 6; k++) {
-      var col = k % cols, row = Math.floor(k / cols);
+    for (const [position, k] of heroShopOrder.entries()) {
+      var col = position % cols, row = Math.floor(position / cols);
       var bx = sx + col * (pw + gap), by = heroY + row * (pw + gap);
-      var H = CHARS[k], own = heroOwned(k), sel = k === shopHero, on = save.char === k;
+      var own = heroOwned(k), sel = k === shopHero, on = save.char === k;
       addHit("hero:" + k, bx, by, pw, pw, CHARS[k].name);
       box(ctx, bx, by, pw, pw, sel ? "#2a2050" : C.navy, sel ? C.gold : own ? C.cream : "#5a4a72");
       ctx.imageSmoothingEnabled = false;
@@ -4164,7 +4168,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     const x = still ? jumperXForCenter(center, look.id, "idle", scale) : center + offset;
     const locked = heroIndex !== undefined && !heroOwned(heroIndex);
     drawJumperRaw(target, x, menuHeroY(look.id, sample.pose, scale, feet - sample.hop), look, 1,
-      sample.pose, false, true, scale, "play", locked, 0, true);
+      sample.pose, false, true, scale, "play", locked, 0, heroIndex === undefined ? "home" : true);
     return { ...sample, hero: look.id };
   }
   function menuHop(periodMs: number, H: number) {
@@ -5008,7 +5012,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     return w ? t('death.detail', { n: m, name: w }) : "";
   }
   function nextHeroNeed() {
-    for (var i = 0; i < CHARS.length; i++) if (!heroOwned(i)) return { i: i, H: CHARS[i], left: Math.max(0, CHARS[i].price - save.coins) };
+    for (const i of heroShopOrder) if (!heroOwned(i)) return { i: i, H: CHARS[i], left: Math.max(0, CHARS[i].price - save.coins) };
     return null;
   }
   function limitLabel(code: string) {
@@ -5805,7 +5809,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       language: gameLanguage,
       text: t,
       telegramStageLink: function () {
-        return stagingPlayArt && PROFILE.isPlainBrowser() ? "https://t.me/HoppakBot/stage" : "";
+        if (!stagingPlayArt || !PROFILE.isPlainBrowser()) return "";
+        return typeof HOP_PROD_SITE !== "undefined" && HOP_PROD_SITE ?
+          "https://t.me/HoppakBot/play" : "https://t.me/HoppakBot/stage";
       },
       sessionBusy: function () { return !!PROFILE.takingOver; },
       insets: function () { return { top: insetTopCss(), bottom: insetBottomUiCss() }; },
@@ -5839,13 +5845,16 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       },
       setBackHandler: function (handler: () => boolean) { menuBackHandler = handler; },
       heroes: function () {
-        return CHARS.map((hero, index) => ({
-          index, id: hero.id, name: hero.name, ability: hero.abName, price: hero.price,
-          abilityIcon: stageArtUrl(stageAbilityIcon(hero.id)),
-          description: encyBlurbText("hero", hero.id),
-          cooldown: heroCooldownText(hero),
-          available: heroOwned(index),
-        }));
+        return heroShopOrder.map(index => {
+          const hero = CHARS[index];
+          return {
+            index, id: hero.id, name: hero.name, ability: hero.abName, price: hero.price,
+            abilityIcon: stageArtUrl(stageAbilityIcon(hero.id)),
+            description: encyBlurbText("hero", hero.id),
+            cooldown: heroCooldownText(hero),
+            available: heroOwned(index),
+          };
+        });
       },
       chooseHero: function (index: number) {
         const hero = CHARS[index];
@@ -5889,6 +5898,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         const connection = (navigator as any).connection;
         if (!stagingPlayArt || connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType || "")) return;
         preparePlayBackdrops(map || save.bg, true);
+        const hero = CHARS[save.char] || CHARS[0];
+        const sprite = heroSpriteSource(hero.id, true);
+        if (sprite?.startsWith("art64/")) requestStageSprite(sprite, "low");
         warmStageSprites();
       },
       warmCanvasArt: warmUiImages,

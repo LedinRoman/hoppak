@@ -133,7 +133,7 @@ export function createMatchPanel(game, shell) {
     const rows = [...room.players].sort((a, b) => a.slot - b.slot).map(player => {
       const me = player.pid === net.you;
       const row = textNode("li", "", "match-player");
-      const hero = shell.heroes()[player.kind];
+      const hero = shell.heroes().find(character => character.index === player.kind);
       const name = me ? ui.text("lobby.you") : (player.bot ? ui.text("lobby.bot_named", { n: player.slot }) : player.name);
       const copy = textNode("div", "", "match-player-copy");
       copy.append(textNode("span", name), textNode("small", ui.text(player.bot || player.ready ? "net.ready" : player.on ? "net.wait" : "social.offline")));

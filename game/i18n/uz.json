@@ -440,7 +440,7 @@
   "hero.effect.ninja": "Syurikenlar ko‘rinib turgan dushmanlarga tegadi. 6 soniya devorga yopishib, undan sakrash mumkin.",
   "hero.effect.robot": "{duration} soniyaga jangovar shaklga o‘tadi. Sakrash {jumpBoost}% balandroq, yonlama harakat {moveBoost}% tezroq. Qo‘nganda platformani sindiradi. Dushman hujumlaridan himoyalangan.",
   "hero.effect.mage": "Runa {runeRise} m yuqoriga ko‘taradi. Yetib kelgandagi portlash yaqin dushmanlarni yiqitadi va vaqtinchalik platforma yaratadi.",
-  "hero.effect.knight": "Bitta zaryad. Qalqon {guard} soniyagacha himoya qiladi. Ritsar to‘qnashganda dushmanni yiqitib, {ramRise} m yuqoriga otiladi.",
+  "hero.effect.knight": "Bitta zaryad. Ritsar to‘qnashganda dushmanni yiqitadi. Zarba bo‘lganda yoki qalqon {guard} soniyadan so‘ng tugaganda {ramRise} m yuqoriga otiladi.",
   "ency.blurb.mob.blob": "Tom boʻylab sekin siljiydi. Ustiga tushsangiz, yuqoriga sapchiysiz.",
   "ency.blurb.mob.trash": "Yonidan tegsangiz, sizni itaradi. Ustidan pogʻona sifatida foydalaning.",
   "ency.blurb.mob.bat": "Qorongʻidan uchib chiqib, ekranni kesib oʻtadi. Ustidan sakrang.",

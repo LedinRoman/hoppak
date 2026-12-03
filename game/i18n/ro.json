@@ -443,7 +443,7 @@
   "hero.effect.ninja": "Shurikenurile lovesc inamicii vizibili. Timp de 6 s te poți prinde de pereți și poți sări de pe ei.",
   "hero.effect.robot": "Formă de luptă timp de {duration} s. Sari cu {jumpBoost}% mai sus și te deplasezi lateral cu {moveBoost}% mai repede. Sparge platformele la aterizare. Imun la atacurile inamicilor.",
   "hero.effect.mage": "Runa te ridică {runeRise} m. Explozia de la sosire doboară inamicii din apropiere și creează o platformă temporară.",
-  "hero.effect.knight": "O încărcare. Scutul ține până la {guard} s. La impact, Cavalerul doboară inamicul și se înalță {ramRise} m.",
+  "hero.effect.knight": "O încărcare. Cavalerul doboară inamicul la impact. Se înalță {ramRise} m la impact sau când scutul se stinge după {guard} s.",
   "ency.blurb.mob.blob": "Se întoarce încet pe acoperiș. pământul de sus pentru a se ridica.",
   "ency.blurb.mob.trash": "A pretins un punct pe acoperiș. te bumpă în laterale. utilizați-l ca un pas de sus.",
   "ency.blurb.mob.bat": "Se scurge din întuneric și se traversează ecranul. abordare de sus.",

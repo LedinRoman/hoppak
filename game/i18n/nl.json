@@ -440,7 +440,7 @@
   "hero.effect.ninja": "Shurikens raken zichtbare vijanden. Je kunt je 6 s aan muren vastklampen en je ervan afzetten.",
   "hero.effect.robot": "Gevechtsvorm voor {duration} s. Spring {jumpBoost}% hoger en beweeg {moveBoost}% sneller zijwaarts. Breekt platforms bij de landing. Immuun voor vijandelijke aanvallen.",
   "hero.effect.mage": "De rune tilt je {runeRise} m op. Bij aankomst schakelt de explosie nabije vijanden uit en verschijnt er een tijdelijk platform.",
-  "hero.effect.knight": "Eén lading. Het schild houdt tot {guard} s stand. Bij een botsing ramt de Ridder de vijand uit de weg en schiet hij {ramRise} m omhoog.",
+  "hero.effect.knight": "Eén lading. De Ridder schakelt een vijand uit bij contact. Hij schiet {ramRise} m omhoog bij de botsing of als het schild na {guard} s afloopt.",
   "ency.blurb.mob.blob": "Crawls langzaam langs de dak. land op de top om te bounce.",
   "ency.blurb.mob.trash": "Een plek op het dak. het boomt u zijwegen. gebruik het als een stap van boven.",
   "ency.blurb.mob.bat": "Swoop uit het donker en kruist de scherm. benadering van boven.",

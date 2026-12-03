@@ -307,7 +307,7 @@ async function testProfileFlow() {
     const m1 = await req(base, 'POST', '/api/profile/migrate', {
       coins: 200,
       best: 310,
-      purchases: { 'char:1': 1, 'bad:key': 1 },
+      purchases: { 'hero:pirate': 1, 'char:3': 1, 'hero:mage': 1, 'char:5': 1, 'bad:key': 1 },
     }, token);
     assert.strictEqual(m1.status, 201);
     assert.strictEqual(m1.data.profile.coins, 0);
@@ -371,14 +371,15 @@ async function testProfileFlow() {
     assert.strictEqual(badKey.status, 400);
     assert.strictEqual(badKey.data.error, 'INVALID_ITEM');
 
-    const tooExp = await req(base, 'POST', '/api/profile/buy', { key: 'char:5' }, token); // knight = 320 > 220
+    const tooExp = await req(base, 'POST', '/api/profile/buy', { key: 'char:5' }, token);
     assert.strictEqual(tooExp.status, 400);
     assert.strictEqual(tooExp.data.error, 'INSUFFICIENT_COINS');
 
-    // Buy ninja (char:2 = 200) -> leaves 20 coins
+    // Buy ninja with enough coins to leave a known balance.
+    players.get(g1.data.profile.id).coins = ITEM_PRICES['char:2'] + 20;
     const buyNinja = await req(base, 'POST', '/api/profile/buy', { key: 'char:2' }, token);
     assert.strictEqual(buyNinja.status, 201);
-    assert.strictEqual(buyNinja.data.profile.coins, 220 - ITEM_PRICES['char:2']);
+    assert.strictEqual(buyNinja.data.profile.coins, 20);
     assert.strictEqual(buyNinja.data.profile.purchases['char:2'], 1);
 
     // Idempotent repeat buy -> alreadyOwned: true, no double charge

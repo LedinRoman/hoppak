@@ -443,7 +443,7 @@
   "hero.effect.ninja": "Šurikeni pogađaju vidljive neprijatelje. Tijekom 6 s možeš se uhvatiti za zidove i odskakati od njih.",
   "hero.effect.robot": "Borbeni oblik traje {duration} s. Skokovi su {jumpBoost}% viši, a kretanje ustranu {moveBoost}% brže. Razbija platforme pri doskoku. Imun na neprijateljske napade.",
   "hero.effect.mage": "Runa te podiže {runeRise} m. Eksplozija pri dolasku obara obližnje neprijatelje i stvara privremenu platformu.",
-  "hero.effect.knight": "Jedno punjenje. Štit traje do {guard} s. Pri sudaru Vitez obara neprijatelja i uzlijeće {ramRise} m.",
+  "hero.effect.knight": "Jedno punjenje. Vitez obara neprijatelja pri sudaru. Uzlijeće {ramRise} m pri udaru ili kad štit istekne nakon {guard} s.",
   "ency.blurb.mob.blob": "Polako se kreta uz krovu. zemlja na vrhu da se bune.",
   "ency.blurb.mob.trash": "Željela je mjesto na krovu. to vam bump sideways. koristite ga kao korak odozgo.",
   "ency.blurb.mob.bat": "Izlazi iz mraka i prekriva ekran. pristup odozgo.",

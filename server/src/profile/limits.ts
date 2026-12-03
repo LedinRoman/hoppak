@@ -24,22 +24,22 @@ export const RUN_COINS_MAX = 15801;
 export const RUN_BONUS_MAX = 2500;
 
 export const SECOND_LIFE_KEY = 'item:second-life';
-export const SECOND_LIFE_PRICE = 300;
+export const SECOND_LIFE_PRICE = 750;
 export const START_BOOST_KEY = 'item:start-boost';
-export const START_BOOST_PRICE = 150;
+export const START_BOOST_PRICE = 250;
 export const START_BOOST_HEIGHT = 500;
 export const COOLANT_KEY = 'item:coolant';
-export const COOLANT_PRICE = 200;
+export const COOLANT_PRICE = 500;
 export const CONSUMABLE_KEYS = [SECOND_LIFE_KEY, START_BOOST_KEY, COOLANT_KEY] as const;
 
-/** Server-authoritative item prices, matching client CHARS (01_core.tsx:44-51) and MAPS (01_core.tsx:263-270). */
+/** Server-authoritative prices, matching CHARS and MAPS in 01_core.tsx. */
 export const ITEM_PRICES: Record<string, number> = {
   'char:0': 0,
-  'char:1': 150,
-  'char:2': 200,
-  'char:3': 240,
-  'char:4': 280,
-  'char:5': 320,
+  'char:1': 750,
+  'char:2': 1250,
+  'char:3': 2000,
+  'char:4': 2000,
+  'char:5': 2000,
   'map:city': 0,
   'map:jungle': 80,
   'map:ice': 100,
@@ -113,13 +113,14 @@ export function mapPurchaseBlock(
   return { error: 'GOAL_LOCKED', map: prev, need, have };
 }
 
-/** localStorage uploads must not grant map opens. Heroes still merge. */
-export function purchasesWithoutMaps(src: Record<string, number> | null | undefined): Record<string, number> {
+/** Import legacy hero ownership without restoring the heroes relocked for release 0.97. */
+export function legacyLocalPurchases(src: Record<string, number>): Record<string, number> {
   const out: Record<string, number> = {};
-  if (!src) return out;
-  for (const k of Object.keys(src)) {
-    if (k.indexOf('map:') === 0) continue;
-    out[k] = src[k];
+  for (const [key, owned] of Object.entries(src)) {
+    const name = key.toLowerCase();
+    if (/^(?:map:|char:[345]$|hero:(?:robot|mage|knight)$)/.test(name)) continue;
+    const retained = name === 'hero:pirate' ? 'char:1' : name === 'hero:ninja' ? 'char:2' : key;
+    out[retained] = owned;
   }
   return out;
 }

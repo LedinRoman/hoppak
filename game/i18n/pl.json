@@ -446,7 +446,7 @@
   "hero.effect.ninja": "Shurikeny trafiają widocznych wrogów. Przez 6 s możesz łapać się ścian i odbijać się od nich.",
   "hero.effect.robot": "Forma bojowa na {duration} s. Skoki są o {jumpBoost}% wyższe, a ruch w bok o {moveBoost}% szybszy. Lądowanie niszczy platformy. Odporność na ataki wrogów.",
   "hero.effect.mage": "Runa wznosi cię o {runeRise} m. Wybuch na miejscu pokonuje pobliskich wrogów i tworzy tymczasową platformę.",
-  "hero.effect.knight": "Jeden ładunek. Tarcza działa do {guard} s. Przy zderzeniu Rycerz powala wroga i wybija się {ramRise} m w górę.",
+  "hero.effect.knight": "Jeden ładunek. Rycerz powala wroga przy zderzeniu. Wybija się {ramRise} m w górę po zderzeniu lub gdy tarcza zgaśnie po {guard} s.",
   "ency.blurb.mob.blob": "Powoli krąży wzdłuż dachu. ziemia na górze do buntu.",
   "ency.blurb.mob.trash": "Wniosek o miejsce na dachu. to bumpy ci boków. użyj go jako krok z góry.",
   "ency.blurb.mob.bat": "Wypuszczaj z ciemności i przekracz ekran. podejście od góry.",

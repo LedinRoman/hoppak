@@ -48,7 +48,7 @@ html[data-menu-shell] { background: #100b21; overscroll-behavior: none; }
 }
 
 :root {
-  filter: brightness(1.7);
+  filter: brightness(1.445);
   --menu-viewport-height: 100svh;
   --menu-floating-shadow: drop-shadow(0 3px 4px #100a2059);
   --menu-backdrop-frame-width: min(100vw, 430px);

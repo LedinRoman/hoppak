@@ -440,7 +440,7 @@
   "hero.effect.ninja": "Shuriken treffen sichtbare Gegner. 6 s lang kannst du an Wänden hängen und dich abstoßen.",
   "hero.effect.robot": "Kampfform für {duration} s. Sprungkraft +{jumpBoost}%, seitliches Tempo +{moveBoost}%. Zerbricht Plattformen bei der Landung. Immun gegen gegnerische Angriffe.",
   "hero.effect.mage": "Die Rune hebt dich {runeRise} m an. Die Explosion bei der Ankunft schaltet Gegner in der Nähe aus und erzeugt eine vorübergehende Plattform.",
-  "hero.effect.knight": "Eine Ladung. Der Schild hält bis zu {guard} s. Beim Zusammenstoß rammt der Ritter den Gegner und steigt {ramRise} m nach oben.",
+  "hero.effect.knight": "Eine Ladung. Der Ritter rammt den Gegner aus dem Weg. Er steigt {ramRise} m auf, wenn er trifft oder der Schild nach {guard} s erlischt.",
   "ency.blurb.mob.blob": "Schnüren langsam entlang des Daches. Land auf dem Gipfel bis zum Bounce.",
   "ency.blurb.mob.trash": "Anfordert eine Stelle auf dem Dach. es bumpst Sie Seitenwege. verwenden Sie es als Schritt von oben.",
   "ency.blurb.mob.bat": "Schleppt aus der Dunkelheit und überquert den Bildschirm. Ansatz von oben.",

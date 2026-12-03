@@ -437,7 +437,7 @@
   "hero.effect.ninja": "수리검이 화면에 보이는 적을 공격합니다. 6초 동안 벽에 매달렸다가 뛰어오를 수 있습니다.",
   "hero.effect.robot": "{duration}초 동안 전투 형태로 전환합니다. 점프 높이가 {jumpBoost}%, 좌우 이동 속도가 {moveBoost}% 증가합니다. 착지하면 발판을 부숩니다. 적의 공격에 면역입니다.",
   "hero.effect.mage": "룬이 {runeRise}m 위로 올려 줍니다. 도착할 때 폭발이 가까운 적을 쓰러뜨리고 임시 발판을 만듭니다.",
-  "hero.effect.knight": "충전은 한 번만 저장됩니다. 방패는 최대 {guard}초 지속됩니다. 기사가 적과 부딪치면 적을 쓰러뜨리고 {ramRise}m 위로 솟구칩니다.",
+  "hero.effect.knight": "충전은 한 번만 저장됩니다. 기사는 적과 부딪치면 적을 쓰러뜨립니다. 충돌하거나 {guard}초 후 방패가 사라지면 {ramRise}m 위로 솟구칩니다.",
   "ency.blurb.mob.blob": "천천히 지붕을 따라 굴러 올라가서 땅 위에 앉아있다.",
   "ency.blurb.mob.trash": "지붕에 위치를 주장합니다. 그것은 당신의 측면을 흔들어. 위에서 단계로 사용합니다.",
   "ency.blurb.mob.bat": "어둠에서 벗어나 화면을 건너다.위에서 접근.",

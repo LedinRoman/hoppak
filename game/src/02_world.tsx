@@ -503,6 +503,11 @@ function placeSingleCoin(w: any, row: any[], y: number, rng: () => number) {
   var pl = platforms[Math.floor(rng() * platforms.length)];
   addPickup(w, "coin", { x: Math.round(pl.x + pl.w / 2 - 3), y: y - 13, taken: false });
 }
+function placeCoinCluster(w: any, y: number, gap: number, rng: () => number) {
+  const x = randInt(rng, 6, LW - 30);
+  const centerY = Math.round(y - gap / 2 - 3);
+  for (let i = 0; i < 3; i++) addPickup(w, "coin", { x: x + i * 9, y: centerY, taken: false });
+}
 function genRow(w: any) {
   var r = w.rng, y = w.nextY, m = -y / PX_PER_M;
   var d = difficulty(w.balancedCourse ? Math.min(m, DIFFICULTY_CAP_M) : m);
@@ -617,15 +622,22 @@ function genRow(w: any) {
     bonus = true;
   }
   if (!bonus && !mob) {
-    var lateCoins = m >= 1000;
-    if (!isMove && r() < (lateCoins ? 0.48 : 0.20)) {
+    const lateCoins = m >= 1000;
+    const single = isMove ? 0 : lateCoins ? 0.48 : 0.20;
+    const cluster = lateCoins && gap >= 30 ? 0.22 : 0;
+    const fallback = isMove ? 0 : lateCoins ? 0.17 : 0.075;
+    if (single && r() < single) {
       placeSingleCoin(w, row, y, r);
-    } else if (lateCoins && gap >= 30 && r() < 0.22) {
-      var cx = randInt(r, 6, LW - 30);
-      for (var q = 0; q < 3; q++) addPickup(w, "coin", { x: cx + q * 9, y: Math.round(y - gap / 2 - 3), taken: false });
-    } else if (!isMove && w.coinRng() < (lateCoins ? 0.17 : 0.075)) {
-      // Extra singles use a separate seed so platform, mob, bonus and triple placement stay identical.
+    } else if (cluster && r() < cluster) {
+      placeCoinCluster(w, y, gap, r);
+    } else if (fallback && w.coinRng() < fallback) {
       placeSingleCoin(w, row, y, w.coinRng);
+    } else if (w.coinBoostRng) {
+      // Roll only on empty rows to add 15% to the combined odds without advancing the course RNG.
+      const empty = (1 - single) * (1 - cluster) * (1 - fallback);
+      const bonusRoll = w.coinBoostRng() * empty;
+      if (bonusRoll < 0.15 * (1 - single) * cluster) placeCoinCluster(w, y, gap, w.coinBoostRng);
+      else if (bonusRoll < 0.15 * (1 - empty)) placeSingleCoin(w, row, y, w.coinBoostRng);
     }
   }
   /* Safety platforms are added after coins so they do not change the coin rows. */
@@ -692,13 +704,15 @@ function stampRunMode(w: any) {
   w.runMode = classifyRunMode(w.players);
 }
 function createWorld(seed: number, mode: string, humanKind: number, humanLook: any, mapId?: string, generation = WORLD_GEN, online = false) {
-  const modernWorld = generation === WORLD_GEN || generation === RESPAWN_WORLD_GEN;
+  const pullFields = generation === WORLD_GEN || generation === PULL_FIELD_WORLD_GEN;
+  const modernWorld = pullFields || generation === RESPAWN_WORLD_GEN;
   var w: any = {
     seed: seed >>> 0, rng: mulberry32(seed >>> 0), coinRng: mulberry32(seed ^ 0x8428ac37), mode: mode, map: mapInfo(mapId || "city").id,
+    coinBoostRng: generation === WORLD_GEN ? mulberry32(seed ^ 0x2bacb8d5) : null,
     platforms: [], monsters: [], bullets: [], coins: [], items: [], particles: [], abilityShots: [],
     nextY: -24, rowN: 1, platSeq: 0, coinSeq: 0, itemSeq: 0, netBreaks: {}, lastKind: "", lastMobRow: {}, lastWindY: null, cameraY: -LH + 70, tick: 0, shake: 0,
     reachFrom: [{ x: 8, w: LW - 16 }], reachGap: 24,
-    modernWorld, balancedCourse: modernWorld || generation === BALANCED_WORLD_GEN, pullFields: generation === WORLD_GEN,
+    modernWorld, balancedCourse: modernWorld || generation === BALANCED_WORLD_GEN, pullFields,
     netObjects: online && modernWorld ? new Map<string, NetWorldObject>() : null,
     phase: "play", players: [], finishWait: 0, activeTicks: 0, runCoins: 0, bonusCoins: 0, paid: false, freezeMobT: 0, toast: "", toastT: 0, nextBonusM: 0, fallWarn: 0, liftWarn: 0, warnSfxT: 0
   };
@@ -1790,7 +1804,7 @@ function tickWorld(w: any, inputs: any) {
     if (p.iceT > 0) p.iceT--;
     if (p.gravT > 0) p.gravT--;
     addCharge(p, "time", 1);
-    if (p.knightGuardT > 0) p.knightGuardT--;
+    if (p.knightGuardT > 0 && --p.knightGuardT === 0) beginAbilityRise(w, p, "ram");
     if (p.robotOverloadT > 0 && --p.robotOverloadT === 0) p.robotMorphAt = w.tick;
     if (p.domeT > 0) p.domeT--;
     if (p.abFx > 0) p.abFx--;

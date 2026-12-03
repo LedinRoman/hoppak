@@ -33,7 +33,7 @@ type LeagueClock = {
 };
 const REFILL_COINS = 500;
 const REFILL_TICKETS = 3;
-const SINGLE_TICKET_COINS = 200;
+const SINGLE_TICKET_COINS = 500;
 const REQUIRED_MAPS = Object.fromEntries(MAP_IDS.slice(1).map(map => [`map:${map}`, 1]));
 const STANDINGS_ORDER = 'rating DESC, cycle_wins DESC, cycle_places::float / NULLIF(cycle_matches, 0) NULLS LAST, member.player_id';
 

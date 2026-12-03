@@ -5,10 +5,13 @@ umask 077
 image=$1
 version=${2:-0.92}
 room_image=${3:-}
+reset_097_heroes=${4:-false}
 [[ $image =~ ^hopper-profile:[a-f0-9]{12}$ ]]
 [[ -z $room_image || $room_image == "hopper-game:${image#hopper-profile:}" ]]
 [[ $version != 0.93 || -n $room_image ]]
 [[ $version != 0.94 || -n $room_image ]]
+[[ $version != 0.97 || -n $room_image ]]
+[[ $reset_097_heroes == false || ( $reset_097_heroes == true && $version == 0.97 ) ]]
 cd /srv/hopper
 compose=(docker compose -p hopper -f docker-compose.yml)
 [[ $(docker inspect --format '{{index .Config.Labels "com.docker.compose.service"}}' hopper-postgres) == pg_prod ]]
@@ -38,6 +41,7 @@ if [[ $version == 0.93 ]]; then target=FriendsAndRunStats1795740000000; fi
 if [[ $version == 0.94 ]]; then target=DailyTaskTranslations1795870000000; fi
 if [[ $version == 0.95 ]]; then target=ImproveGameTranslations1795950000000; fi
 if [[ $version == 0.96 ]]; then target=RankedRefillsAndTelemetry1795970000000; fi
+if [[ $version == 0.97 ]]; then target=PlayerProgressReset1796000000000; fi
 if [[ $version == 0.96 && -z $room_image && $latest != "$target" ]]; then
   echo 'Deploy the rooms with the initial 0.96 migration.' >&2
   exit 1
@@ -51,6 +55,8 @@ case "$latest" in
     [[ $version == 0.95 ]] ;;
   ImproveGameTranslations1795950000000|PlayerProgression1795960000000)
     [[ $version == 0.96 ]] ;;
+  RankedRefillsAndTelemetry1795970000000|ProfileAppearanceAndRunRewards1795980000000|StagingMenuTranslations1795990000000)
+    [[ $version == 0.97 ]] ;;
   *) echo "Unexpected production migration: $latest" >&2; exit 1 ;;
 esac
 
@@ -65,11 +71,11 @@ if [[ -n $room_image ]]; then
 fi
 
 activate_release() {
-  [[ $version == 0.96 ]] || return 0
+  [[ $version == 0.96 || $version == 0.97 ]] || return 0
   docker exec -i hopper-postgres sh -ec '
     test "$POSTGRES_DB" = hoppak
     psql -qAtX -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"
-  ' <<'SQL'
+  ' <<'SQL' || return
 BEGIN;
 INSERT INTO game_settings (key, value, updated_by)
 VALUES ('player_progression_started', '{"enabled":true}', 'production-deploy'),
@@ -86,6 +92,9 @@ END;
 $release_flags$;
 COMMIT;
 SQL
+  if [[ $reset_097_heroes == true ]]; then
+    docker exec hopper-profile node scripts/reset-release-097-heroes.cjs --apply
+  fi
 }
 
 if [[ $previous == "$image" && $latest == "$target" && $previous_room == "$room_image" ]]; then
@@ -136,7 +145,7 @@ if room_image:
         sys.exit("Expected at most one image for the production game service")
     if count == 0:
         body = f"{' ' * child}image: {room_image}\n" + body
-    if version in ("0.94", "0.95", "0.96"):
+    if version in ("0.94", "0.95", "0.96", "0.97"):
         with os.fdopen(3) as current_config:
             services = json.load(current_config)["services"]
         prefix = " " * child
@@ -208,12 +217,12 @@ for service, image in [("profile_prod", sys.argv[1]), ("game", sys.argv[2])]:
     if config.get("image") != image:
         sys.exit("Unexpected image for production " + service)
     database = config.get("environment", {}).get("DATABASE_URL")
-    if service == "game" and not database and sys.argv[3] not in ("0.94", "0.95", "0.96"):
+    if service == "game" and not database and sys.argv[3] not in ("0.94", "0.95", "0.96", "0.97"):
         continue
     url = urlparse(database or "")
     if url.hostname != "pg_prod" or url.path != "/hoppak":
         sys.exit("Unexpected database for production " + service)
-if sys.argv[2] and sys.argv[3] in ("0.94", "0.95", "0.96"):
+if sys.argv[2] and sys.argv[3] in ("0.94", "0.95", "0.96", "0.97"):
     shared = set(services["game"].get("networks") or {"default": None})
     for service in ("profile_prod", "pg_prod"):
         shared.intersection_update(services[service].get("networks") or {"default": None})
@@ -242,20 +251,20 @@ probe() {
     const tests = [call("/api/health", 200)];
     if (process.env.HOP_ROLE === "profile") {
       for (const item of ["second-life", "start-boost", "coolant"]) tests.push(call("/api/run/" + item, 401, "POST"));
-      if (["0.93", "0.94", "0.95", "0.96"].includes(process.env.HOP_RELEASE)) {
+      if (["0.93", "0.94", "0.95", "0.96", "0.97"].includes(process.env.HOP_RELEASE)) {
         for (const path of ["stats", "social", "social/invites"]) tests.push(call("/api/profile/" + path, 401));
       }
-      if (["0.94", "0.95", "0.96"].includes(process.env.HOP_RELEASE)) tests.push(call("/api/profile/daily", 401));
+      if (["0.94", "0.95", "0.96", "0.97"].includes(process.env.HOP_RELEASE)) tests.push(call("/api/profile/daily", 401));
       if (process.env.HOP_RELEASE === "0.95") tests.push(call("/api/profile/feedback", 401, "POST"));
       if (process.env.HOP_RELEASE === "0.95") tests.push(call("/api/profile/tutorial/resolve", 401, "POST"));
       if (process.env.HOP_RELEASE === "0.95") tests.push(call("/api/profile/shop/ad-clicks", 401, "POST"));
-      if (process.env.HOP_RELEASE === "0.96") {
+      if (["0.96", "0.97"].includes(process.env.HOP_RELEASE)) {
         tests.push(call("/api/profile/progression", 401));
         tests.push(call("/api/profile/progression/claim", 401, "POST"));
         tests.push(call("/api/profile/ranked/refill", 401, "POST"));
       }
     }
-    if (["0.94", "0.95", "0.96"].includes(process.env.HOP_RELEASE)) tests.push(call("/api/profile/ranked/minimums", 200));
+    if (["0.94", "0.95", "0.96", "0.97"].includes(process.env.HOP_RELEASE)) tests.push(call("/api/profile/ranked/minimums", 200));
     Promise.all(tests).then(results => process.exit(results.every(Boolean) ? 0 : 1)).catch(() => process.exit(1));
   ' </dev/null
 }
@@ -272,7 +281,7 @@ for line in sys.stdin:
 ' || true
 }
 
-if [[ $version == 0.94 || $version == 0.95 || $version == 0.96 ]]; then
+if [[ $version == 0.94 || $version == 0.95 || $version == 0.96 || $version == 0.97 ]]; then
   for service in "${services[@]}"; do
     role=game
     [[ $service != profile_prod ]] || role=profile

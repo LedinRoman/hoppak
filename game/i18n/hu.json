@@ -440,7 +440,7 @@
   "hero.effect.ninja": "A dobócsillagok eltalálják a látható ellenfeleket. 6 mp-ig megkapaszkodhatsz a falakon és elrugaszkodhatsz róluk.",
   "hero.effect.robot": "Harci forma {duration} mp-ig. Ugrásmagasság +{jumpBoost}%, oldalirányú sebesség +{moveBoost}%. Érkezéskor összetöri a platformokat. Immunis az ellenséges támadásokra.",
   "hero.effect.mage": "A rúna {runeRise} m-rel feljebb emel. Érkezéskor a robbanás kiüti a közeli ellenfeleket, és ideiglenes platformot hoz létre.",
-  "hero.effect.knight": "Egy töltet. A pajzs legfeljebb {guard} mp-ig tart. Ütközéskor a Lovag leteríti az ellenfelet, és {ramRise} m magasra repül.",
+  "hero.effect.knight": "Egy töltet. A Lovag ütközéskor leteríti az ellenfelet. Ütközéskor vagy a pajzs {guard} mp utáni lejártakor {ramRise} m magasra repül.",
   "ency.blurb.mob.blob": "Lassan kerekednek a tető mentén. földet a tetején, hogy csúszik.",
   "ency.blurb.mob.trash": "A tetőn egy pontot követeltek. oldalirányokat csúszik. lépésnek használja felfelé.",
   "ency.blurb.mob.bat": "A sötétségből kiárad, és átkerül a képernyőn. felfelől.",

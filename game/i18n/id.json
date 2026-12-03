@@ -437,7 +437,7 @@
   "hero.effect.ninja": "Shuriken mengenai musuh yang terlihat. Selama 6 dtk, kamu bisa berpegangan pada dinding dan melompat darinya.",
   "hero.effect.robot": "Mode tempur selama {duration} dtk. Melompat {jumpBoost}% lebih tinggi dan bergerak menyamping {moveBoost}% lebih cepat. Memecahkan platform saat mendarat. Kebal terhadap serangan musuh.",
   "hero.effect.mage": "Rune mengangkatmu {runeRise} m. Saat tiba, ledakan menjatuhkan musuh dekat dan membuat platform sementara.",
-  "hero.effect.knight": "Satu muatan. Perisai bertahan hingga {guard} detik. Saat menabrak musuh, Ksatria menjatuhkannya dan melesat {ramRise} m ke atas.",
+  "hero.effect.knight": "Satu muatan. Ksatria menjatuhkan musuh saat menabraknya. Ia melesat {ramRise} m saat menabrak atau saat perisai habis setelah {guard} detik.",
   "ency.blurb.mob.blob": "Perlahan-lahan melintasi atap. tanah di atas untuk bangkit.",
   "ency.blurb.mob.trash": "Menuntut titik di atap. itu mengetuk Anda sisi. gunakan sebagai langkah dari atas.",
   "ency.blurb.mob.bat": "Mengetuk dari kegelapan dan menyeberangi layar. pendekatan dari atas.",

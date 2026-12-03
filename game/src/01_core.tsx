@@ -47,9 +47,9 @@ var HURT_H = 24;
 var GRAVITY = 0.19;
 var JUMP_V = -5.55;
 var KNIGHT_RAM_V = JUMP_V * 1.42;
-var SECOND_LIFE_KEY = "item:second-life", SECOND_LIFE_PRICE = 300;
-var START_BOOST_KEY = "item:start-boost", START_BOOST_PRICE = 150, START_BOOST_HEIGHT = 500;
-var COOLANT_KEY = "item:coolant", COOLANT_PRICE = 200;
+var SECOND_LIFE_KEY = "item:second-life", SECOND_LIFE_PRICE = 750;
+var START_BOOST_KEY = "item:start-boost", START_BOOST_PRICE = 250, START_BOOST_HEIGHT = 500;
+var COOLANT_KEY = "item:coolant", COOLANT_PRICE = 500;
 var START_BOOST_FLIGHT_TICKS = 200, START_BOOST_LAND_TICKS = 5;
 var SECOND_LIFE_WINDUP = 25, SECOND_LIFE_ANIM = SECOND_LIFE_WINDUP + 22; /* Half a second before takeoff at 50 Hz. */
 var BUBBLE_LIFT_TICKS = 35, BUBBLE_LIFT_SPEED = 2.8;
@@ -89,7 +89,8 @@ var GAP_CAP = Math.floor(JUMP_H - 6); /* hard max gap, ~75 px: still one-jump re
 var X_SEP = 10; /* min horizontal gap between platforms of one row */
 var BALANCED_WORLD_GEN = "1.0.5";
 var RESPAWN_WORLD_GEN = "1.0.6";
-var WORLD_GEN = "1.0.7";
+var PULL_FIELD_WORLD_GEN = "1.0.7";
+var WORLD_GEN = "1.0.8";
 var INK = "#0c0818";
 
 var C: any = {
@@ -151,11 +152,11 @@ const KNIGHT_GUARD_SECONDS = 4, KNIGHT_RAM_M = 100, KNIGHT_GUARD_COOLDOWN = 10;
    charge: time (ticks, 50/s) | coins (coins picked) | height (metres climbed) | kills (mobs stomped) */
 var CHARS: any[] = [
   { id: "pilot", get name() { return t('hero.pilot.name'); }, hood: "#2c3a5c", price: 0, ab: "dash", get abName() { return t('hero.pilot.ability'); }, get type() { return t('hero.pilot.type'); }, get abDesc() { return [t('hero.pilot.description1'), t('hero.pilot.description2')]; }, charge: "time", need: 6 / STEP },
-  { id: "pirate", get name() { return t('hero.pirate.name'); }, hood: "#a8282c", price: 150, ab: "hook", get abName() { return t('hero.pirate.ability'); }, get type() { return t('hero.pirate.type'); }, get abDesc() { return [t('hero.pirate.hook_mob'), t('hero.pirate.hook_platform')]; }, charge: "time", need: 500 },
-  { id: "ninja", get name() { return t('hero.ninja.name'); }, hood: "#26305a", price: 200, ab: "wall", get abName() { return t('hero.ninja.ability'); }, get type() { return t('hero.ninja.type'); }, get abDesc() { return [t('hero.ninja.description1'), t('hero.ninja.description2')]; }, charge: "time", need: 400 },
-  { id: "robot", get name() { return t('hero.robot.name'); }, hood: "#d8dce8", price: 240, ab: "overload", get abName() { return t('hero.robot.overload'); }, get type() { return t('hero.robot.overload_type'); }, get abDesc() { return [t('hero.robot.overload_time', { n: ROBOT_OVERLOAD_SECONDS }), t('hero.robot.overload_platforms')]; }, charge: "time", need: ROBOT_OVERLOAD_COOLDOWN / STEP },
-  { id: "mage", get name() { return t('hero.mage.name'); }, hood: "#7a3ac8", price: 280, ab: "tele", get abName() { return t('hero.mage.rune'); }, get type() { return t('hero.mage.type'); }, get abDesc() { return [t('hero.mage.rune_rise', { n: MAGE_RUNE_M }), t('hero.mage.rune_burst')]; }, charge: "time", need: MAGE_RUNE_COOLDOWN / STEP },
-  { id: "knight", get name() { return t('hero.knight.name'); }, hood: "#c02a2a", price: 320, ab: "pound", get abName() { return t('hero.knight.shield_ram'); }, get type() { return t('hero.knight.type'); }, get abDesc() { return [t('hero.knight.guard_time', { n: KNIGHT_GUARD_SECONDS }), t('hero.knight.ram_rise', { n: KNIGHT_RAM_M })]; }, charge: "time", need: KNIGHT_GUARD_COOLDOWN / STEP }
+  { id: "pirate", get name() { return t('hero.pirate.name'); }, hood: "#a8282c", price: 750, ab: "hook", get abName() { return t('hero.pirate.ability'); }, get type() { return t('hero.pirate.type'); }, get abDesc() { return [t('hero.pirate.hook_mob'), t('hero.pirate.hook_platform')]; }, charge: "time", need: 500 },
+  { id: "ninja", get name() { return t('hero.ninja.name'); }, hood: "#26305a", price: 1250, ab: "wall", get abName() { return t('hero.ninja.ability'); }, get type() { return t('hero.ninja.type'); }, get abDesc() { return [t('hero.ninja.description1'), t('hero.ninja.description2')]; }, charge: "time", need: 400 },
+  { id: "robot", get name() { return t('hero.robot.name'); }, hood: "#d8dce8", price: 2000, ab: "overload", get abName() { return t('hero.robot.overload'); }, get type() { return t('hero.robot.overload_type'); }, get abDesc() { return [t('hero.robot.overload_time', { n: ROBOT_OVERLOAD_SECONDS }), t('hero.robot.overload_platforms')]; }, charge: "time", need: ROBOT_OVERLOAD_COOLDOWN / STEP },
+  { id: "mage", get name() { return t('hero.mage.name'); }, hood: "#7a3ac8", price: 2000, ab: "tele", get abName() { return t('hero.mage.rune'); }, get type() { return t('hero.mage.type'); }, get abDesc() { return [t('hero.mage.rune_rise', { n: MAGE_RUNE_M }), t('hero.mage.rune_burst')]; }, charge: "time", need: MAGE_RUNE_COOLDOWN / STEP },
+  { id: "knight", get name() { return t('hero.knight.name'); }, hood: "#c02a2a", price: 2000, ab: "pound", get abName() { return t('hero.knight.shield_ram'); }, get type() { return t('hero.knight.type'); }, get abDesc() { return [t('hero.knight.guard_time', { n: KNIGHT_GUARD_SECONDS }), t('hero.knight.ram_rise', { n: KNIGHT_RAM_M })]; }, charge: "time", need: KNIGHT_GUARD_COOLDOWN / STEP }
 ];
 /* Hero sprite sheets (made by /workspace/jumper/sprites_tool: make_sheet.py + unify.py).
    One row of 7 cells: idle, squash (landing), up, fall, ability, ko, blink. Facing RIGHT, hard alpha.
@@ -328,6 +329,7 @@ function pngToCanvas(b64: string) {
   } catch (_e) { return null; }
 }
 var spriteDetailCache = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+const homeHeroArtCache = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 /* Hand anchors and the parts of the stock PNG frames replaced by the moving rope. */
 var PIRATE_HOOK_ART: any = {
   ability: { hand: [49, 29], cut: [47, 28] },
@@ -371,10 +373,16 @@ function spriteToCanvas(src: string) {
   return canvas;
 }
 
-function heroSprite(id: string) {
-  if (spriteCache[id]) return spriteCache[id];
-  var src = HERO_SPRITES[id];
+function heroSpriteSource(id: string, playing = false) {
+  if (playing && STAGING_UI_FONT && id === "knight") return "art64/heroes-staging/knight-play.png";
+  return HERO_SPRITES[id];
+}
+
+function heroSprite(id: string, playing = false) {
+  const src = heroSpriteSource(id, playing);
   if (!src) return null;
+  const key = src === HERO_SPRITES[id] ? id : src;
+  if (spriteCache[key]) return spriteCache[key];
   var cv = spriteToCanvas(src);
   if (!cv) return null;
   var density = HERO64[id] && cv.height === ART64.cell.h * 2
@@ -394,14 +402,49 @@ function heroSprite(id: string) {
     logical.height = cv.height / density;
     var logicalCtx = logical.getContext("2d");
     if (!logicalCtx) return null;
+    if (key !== id) logicalCtx.imageSmoothingEnabled = false;
     logicalCtx.drawImage(cv, 0, 0, logical.width, logical.height);
     spriteDetailCache.set(logical, cv);
     cv = logical;
   }
-  spriteCache[id] = cv;
+  spriteCache[key] = cv;
   return cv;
 }
 function warmHeroSprites() { for (var k in HERO_SPRITES) heroSprite(k); }
+
+function homeHeroArt(source: HTMLCanvasElement) {
+  const cached = homeHeroArtCache.get(source);
+  if (cached) return cached;
+
+  const canvas = document.createElement("canvas");
+  const width = canvas.width = source.width;
+  const height = canvas.height = source.height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return source;
+  ctx.drawImage(source, 0, 0);
+  const pixels = ctx.getImageData(0, 0, width, height);
+  const original = new Uint8ClampedArray(pixels.data);
+  const cellWidth = width / HERO64_POSES.length;
+  const offsets = [-4, 4, -width * 4, width * 4];
+  const dark = (i: number) => original[i] * 0.3 + original[i + 1] * 0.6 + original[i + 2] * 0.1 < 56;
+
+  // Soften the outermost pixel of a thick edge. A single-pixel contour stays intact.
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const cellX = x % cellWidth;
+      if (cellX === 0 || cellX === cellWidth - 1) continue;
+      const i = (y * width + x) * 4;
+      if (original[i + 3] < 128 || !dark(i)) continue;
+      if (offsets.some(step => original[i + 3 + step] < 96 && original[i + 3 - step] >= 128 && dark(i - step))) {
+        pixels.data[i + 3] = Math.round(original[i + 3] * 0.5);
+      }
+    }
+  }
+  ctx.putImageData(pixels, 0, 0);
+  homeHeroArtCache.set(source, canvas);
+  return canvas;
+}
+
 function tintSilhouette(cv: HTMLCanvasElement, minAlpha = 1) {
   var g = cv.getContext("2d");
   if (!g) return cv;
@@ -429,13 +472,14 @@ function spriteSilhouette(source: HTMLCanvasElement | HTMLImageElement, menu = f
   cache.set(source, cv);
   return cv;
 }
-var spriteBoxCache: any = {};
+const spriteBoxCache = new WeakMap<HTMLCanvasElement, Map<string, { minX: number; maxX: number; minY: number; maxY: number; fw: number; fh: number }>>();
 /** Opaque pixels of one pose, in art pixels of that cell. */
-function spriteFrameBox(id: string, pose: string) {
-  var spr = heroSprite(id);
+function spriteFrameBox(id: string, pose: string, spr = heroSprite(id)) {
   if (!spr) return null;
-  var key = id + ":" + pose;
-  if (spriteBoxCache[key]) return spriteBoxCache[key];
+  let boxes = spriteBoxCache.get(spr);
+  if (!boxes) { boxes = new Map(); spriteBoxCache.set(spr, boxes); }
+  const cached = boxes.get(pose);
+  if (cached) return cached;
   var PL = posesFor(id);
   var fw = Math.floor(spr.width / PL.length);
   var fh = spr.height;
@@ -456,7 +500,7 @@ function spriteFrameBox(id: string, pose: string) {
   }
   if (maxX < 0) { minX = 0; maxX = fw - 1; minY = 0; maxY = fh - 1; }
   var box = { minX: minX, maxX: maxX, minY: minY, maxY: maxY, fw: fw, fh: fh };
-  spriteBoxCache[key] = box;
+  boxes.set(pose, box);
   return box;
 }
 /** x for drawJumper so the visible sprite bbox is centred on targetX. */
@@ -1059,6 +1103,7 @@ var FIRST_TOAST: any = {
 
 
 declare const HOP_STAGING: boolean;
+declare const HOP_PROD_SITE: boolean;
 var STAGING_UI_FONT = typeof HOP_STAGING !== "undefined" && HOP_STAGING;
 var STAGING_UI_FONT_SIZE = 9;
 var STAGING_UI_FONT_FAMILY = '"Schueler SuperHyperXP Plus"';
@@ -1815,12 +1860,12 @@ function drawJumper(ctx: Ctx, x: number, y: number, lk: any, face: number, pose:
   if (locked) { drawJumperRaw(ctx, x, y, lk, face, pose, blink, alive, sc, fine, true); return; }
   applyHeroContrast(ctx, function () { drawJumperRaw(ctx, x, y, lk, face, pose, blink, alive, sc, fine, false, frostT); });
 }
-function drawJumperRaw(ctx: Ctx, x: number, y: number, lk: any, face: number, pose: string, blink: boolean, alive: boolean, sc?: number, fine?: boolean | "play", locked?: boolean, frostT?: number, detailPreview = false) {
+function drawJumperRaw(ctx: Ctx, x: number, y: number, lk: any, face: number, pose: string, blink: boolean, alive: boolean, sc?: number, fine?: boolean | "play", locked?: boolean, frostT?: number, detailPreview: boolean | "home" = false) {
   var s = sc || 1;
   var mt: any = fine && ctx.getTransform ? ctx.getTransform() : null;
   if (!mt || !(mt.a > 0) || !(mt.d > 0) || mt.b || mt.c) { mt = null; x = Math.round(x); y = Math.round(y); }
   var flip = face < 0;
-  var spr = heroSprite(lk.id);
+  var spr = heroSprite(lk.id, fine === "play" && !detailPreview) || heroSprite(lk.id);
   if (!spr) return;
   var pn = !alive ? "ko" : pose === "idle" || !pose ? (blink ? "blink" : "idle") : pose;
   var PL = posesFor(lk.id);
@@ -1848,15 +1893,16 @@ function drawJumperRaw(ctx: Ctx, x: number, y: number, lk: any, face: number, po
   var dx = (flip ? 0 : cx) - ax, dy = by - dh;
   var detail = spriteDetailCache.get(spr);
   if (detail && (detailPreview || !locked && dw % (fw * 2) === 0 && dh % (fh * 2) === 0)) {
-    const art = locked ? spriteSilhouette(detail, detailPreview) : detail;
+    const art = locked ? spriteSilhouette(detail, Boolean(detailPreview)) :
+      detailPreview === "home" && lk.id !== "pilot" ? homeHeroArt(detail) : detail;
     ctx.drawImage(art, fi * fw * 2, 0, fw * 2, fh * 2, dx, dy, dw, dh);
   } else {
-    ctx.drawImage(locked ? spriteSilhouette(spr, detailPreview) : spr, fi * fw, 0, fw, fh, dx, dy, dw, dh);
+    ctx.drawImage(locked ? spriteSilhouette(spr, Boolean(detailPreview)) : spr, fi * fw, 0, fw, fh, dx, dy, dw, dh);
   }
   if (alive && frostT > 0) {
     var frosted = heroFrostArt(spr, fw, frostT <= PLAYER_FROST_THAW);
     if (frosted) {
-      var box = spriteFrameBox(lk.id, pn);
+      var box = spriteFrameBox(lk.id, pn, spr);
       var top = box ? box.minY : 0;
       var grow = Math.min(1, (PLAYER_FREEZE_TICKS - frostT + 2) / PLAYER_FROST_GROW);
       var height = top + Math.round((fh - top) * grow);

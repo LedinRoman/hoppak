@@ -437,7 +437,7 @@
   "hero.effect.ninja": "Shuriken mengenai musuh yang kelihatan. Selama 6 saat, kamu boleh berpaut pada dinding dan melompat daripadanya.",
   "hero.effect.robot": "Bentuk tempur selama {duration} saat. Melompat {jumpBoost}% lebih tinggi dan bergerak ke sisi {moveBoost}% lebih pantas. Memecahkan pelantar ketika mendarat. Kebal terhadap serangan musuh.",
   "hero.effect.mage": "Runa mengangkat kamu {runeRise} m. Letupan semasa tiba menewaskan musuh berdekatan dan mencipta pelantar sementara.",
-  "hero.effect.knight": "Satu cas. Perisai bertahan sehingga {guard} saat. Apabila melanggar musuh, Kesatria menumbangkannya lalu melonjak {ramRise} m ke atas.",
+  "hero.effect.knight": "Satu cas. Kesatria menumbangkan musuh apabila melanggarnya. Dia melonjak {ramRise} m semasa pelanggaran atau apabila perisai tamat selepas {guard} saat.",
   "ency.blurb.mob.blob": "Perlahan-lahan melintasi bumbung. tanah di atas untuk bangkit.",
   "ency.blurb.mob.trash": "Menuntut titik di atas bumbung. ia mengetuk anda sisi. gunakan ia sebagai langkah dari atas.",
   "ency.blurb.mob.bat": "Mengalir keluar daripada kegelapan dan menyeberangi skrin. pendekatan dari atas.",

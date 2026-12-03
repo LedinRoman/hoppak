@@ -10,12 +10,15 @@
 #       Also writes game/site/ (index.html + hoppak.js) with that origin baked in:
 #       wss://<host>/ws and https://<host>/api/health.
 #       Default HOP_SERVER for the site target is https://76-13-250-251.sslip.io
+#       The release target publishes the same interface as staging with production links.
 set -e
 cd "$(dirname "$0")"
 # Build-time version for Settings and versions.json. The default SHA is the current commit.
 # Override with HOP_BUILD_LABEL / HOP_BUILD_SHA if needed.
 DEFAULT_BUILD_LABEL="v0.96"
-if [ "${1:-}" = "staging" ]; then
+MODERN_SITE=0
+if [ "${1:-}" = "staging" ] || [ "${1:-}" = "release" ]; then
+  MODERN_SITE=1
   DEFAULT_BUILD_LABEL="v$(< staging/VERSION)"
 fi
 BUILD_LABEL="${HOP_BUILD_LABEL:-${HOP_VER_LABEL:-$DEFAULT_BUILD_LABEL}}"
@@ -26,7 +29,7 @@ if [ -n "${BUILD_LABEL}" ]; then BUILD_DEFS="${BUILD_DEFS} --define:HOP_BUILD_LA
 if [ -n "${BUILD_SHA}" ]; then BUILD_DEFS="${BUILD_DEFS} --define:HOP_BUILD_SHA=\"${BUILD_SHA}\""; fi
 echo "build version ${BUILD_LABEL} · ${BUILD_SHA:-?}"
 ESB="${ESB:-/tmp/esb/node_modules/.bin/esbuild}"
-HOP_BUILD_TARGET="${1:-}" python3 - << 'I18N'
+HOP_MODERN_SITE="$MODERN_SITE" python3 - << 'I18N'
 import base64, json, os
 from pathlib import Path
 
@@ -36,7 +39,7 @@ def png_uri(path):
 core = Path("src/01_core.tsx").read_text(encoding="utf-8")
 header, core = core.split("\n", 1)
 languages = json.loads(Path("i18n/locales.json").read_text(encoding="utf-8"))
-staging_art = os.environ["HOP_BUILD_TARGET"] == "staging"
+staging_art = os.environ["HOP_MODERN_SITE"] == "1"
 catalog = {lang: json.loads(Path(f"i18n/{lang}.json").read_text(encoding="utf-8"))
            for lang in languages if not staging_art or lang in ("en", "ru")}
 localization = Path("src/00_i18n.tsx").read_text(encoding="utf-8")
@@ -150,7 +153,7 @@ PY
 node --check hoppak.js && echo "js ok $(wc -c < hoppak.js) bytes"
 python3 -c 'import json,os; from pathlib import Path; Path("versions.json").write_text(json.dumps({"version": os.environ["BUILD_LABEL"], "sha": os.environ.get("BUILD_SHA",""), "label": os.environ["BUILD_LABEL"]}, indent=2)+"\n"); print("versions.json", os.environ["BUILD_LABEL"], os.environ.get("BUILD_SHA",""))'
 
-if [ "${1:-}" = "site" ] || [ "${1:-}" = "staging" ]; then
+if [ "${1:-}" = "site" ] || [ "$MODERN_SITE" = 1 ]; then
   SITE_ORIGIN="${HOP_SERVER:-https://76-13-250-251.sslip.io}"
   mkdir -p site
   if [ -f versions.json ]; then cp versions.json site/versions.json; fi
@@ -158,12 +161,13 @@ if [ "${1:-}" = "site" ] || [ "${1:-}" = "staging" ]; then
   HTML_SRC="index.html"
   SITE_FLAGS=""
   if [ -n "${HOP_API:-}" ]; then DEFS="${DEFS} --define:HOP_API=\"${HOP_API}\""; fi
-  # tg-boot.js loads telegram.org only inside Telegram. HOP_STAGING is the alpha toggle, not login.
-  if [ "${1:-}" = "staging" ]; then
+  # HOP_STAGING selects the modern interface. HOP_PROD_SITE selects the published Mini App link.
+  if [ "$MODERN_SITE" = 1 ]; then
     DEFS="${DEFS} --define:HOP_STAGING=true"
     HTML_SRC="index.staging.html"
     SITE_FLAGS="--minify --charset=utf8"
   fi
+  if [ "${1:-}" = "release" ]; then DEFS="${DEFS} --define:HOP_PROD_SITE=true"; fi
   $ESB /tmp/hoppak.game.ts --loader:.ts=ts --format=iife --target=es2017 \
     ${DEFS} ${BUILD_DEFS} ${SITE_FLAGS} \
     --outfile=site/hoppak.js --log-level=warning
@@ -182,7 +186,7 @@ print('site js', Path('site/hoppak.js').stat().st_size, 'bytes')
 PYHTML
   echo "site origin ${SITE_ORIGIN}"
   cp tg-boot.js site/tg-boot.js
-  if [ "${1:-}" = "staging" ]; then
+  if [ "$MODERN_SITE" = 1 ]; then
     mkdir -p site/menu
     for style in menu campaign heroes panels; do cp "menu/$style.css" site/menu/; done
     cp -R menu/art site/menu/
@@ -252,7 +256,7 @@ PY
   if [ -d ui/ency ]; then cp -R ui/ency/. site/ui/ency/; fi
   mkdir -p site/ui/fonts
   cp -R ui/fonts/. site/ui/fonts/
-  if [ "${1:-}" = "staging" ]; then
+  if [ "$MODERN_SITE" = 1 ]; then
     cp -R staging/fonts/. site/ui/fonts/
   fi
   node --check site/hoppak.js && echo "site js ok $(wc -c < site/hoppak.js) bytes"

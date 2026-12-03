@@ -446,7 +446,7 @@
   "hero.effect.ninja": "Šurikeny zasiahnu viditeľných nepriateľov. Počas 6 s sa môžeš zachytiť steny a odraziť sa od nej.",
   "hero.effect.robot": "Bojová forma na {duration} s. Skoky sú o {jumpBoost}% vyššie a pohyb do strán o {moveBoost}% rýchlejší. Pri dopade ničí plošiny. Odolá útokom nepriateľov.",
   "hero.effect.mage": "Runa ťa zdvihne o {runeRise} m. Výbuch pri príchode porazí nepriateľov nablízku a vytvorí dočasnú plošinu.",
-  "hero.effect.knight": "Jeden náboj. Štít vydrží až {guard} s. Pri náraze Rytier zrazí nepriateľa a vyletí o {ramRise} m vyššie.",
+  "hero.effect.knight": "Jeden náboj. Rytier pri náraze zrazí nepriateľa. Vyletí o {ramRise} m vyššie pri zásahu alebo keď štít po {guard} s zhasne.",
   "ency.blurb.mob.blob": "Crawls pomaly pozdĺž strechy. pôda na vrchole k bounce.",
   "ency.blurb.mob.trash": "Vyžaduje miesto na streche. to vám boumps bočné cesty. používať ho ako krok od hore.",
   "ency.blurb.mob.bat": "Vypúšťa sa z tmy a prechádza obrazovkou. prístup odtiaľto.",

@@ -443,7 +443,7 @@
   "hero.effect.ninja": "As shurikens atingem os inimigos visíveis. Por 6 s, você pode se agarrar às paredes e saltar delas.",
   "hero.effect.robot": "Forma de combate por {duration} s. Salta {jumpBoost}% mais alto e se move {moveBoost}% mais rápido na horizontal. Quebra plataformas ao aterrissar. Imune a ataques inimigos.",
   "hero.effect.mage": "A runa faz você subir {runeRise} m. Na chegada, a explosão derruba inimigos próximos e cria uma plataforma temporária.",
-  "hero.effect.knight": "Uma carga. O escudo dura até {guard} s. Ao colidir com um inimigo, o Cavaleiro o derruba e sobe {ramRise} m.",
+  "hero.effect.knight": "Uma carga. O Cavaleiro derruba um inimigo ao colidir. Ele sobe {ramRise} m no impacto ou quando o escudo acaba após {guard} s.",
   "ency.blurb.mob.blob": "Crawls lentamente ao longo do telhado. terra em cima para a ponta.",
   "ency.blurb.mob.trash": "Reivindicado um ponto no telhado. ele bate você lateral. use-o como um passo de cima.",
   "ency.blurb.mob.bat": "Desce da escuridão e atravessa a tela. abordagem de cima.",

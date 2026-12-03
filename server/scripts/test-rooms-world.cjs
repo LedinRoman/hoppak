@@ -220,6 +220,52 @@ assert.equal(useAbility(hazard.game, hazard.robot), true);
 hurt(hazard.game, hazard.robot, 'hole', null);
 assert.equal(hazard.robot.alive, false, 'overload protection applies to enemies');
 
+function knightWorld(mode) {
+  const game = createWorld(42, mode, 5, makeLook(5, 'base', 'none'), 'ice', WORLD_GEN, true);
+  const knight = game.players[0];
+  game.players = [knight];
+  game.net = mode === 'squad';
+  game.training = true;
+  game.platforms = [];
+  game.monsters = [];
+  game.bullets = [];
+  knight.y = -840;
+  knight.camY = -960;
+  assert.equal(useAbility(game, knight), true);
+  return { game, knight };
+}
+
+for (const mode of ['solo', 'squad']) {
+  const { game, knight } = knightWorld(mode);
+  assert.equal(knight.knightGuardT, 200);
+  for (let tick = 0; tick < 199; tick++) {
+    knight.y = -840;
+    knight.vy = 0;
+    tickWorld(game, {});
+  }
+  assert.equal(knight.knightGuardT, 1);
+  assert.equal(knight.abilityRise, null);
+  tickWorld(game, {});
+  const rise = knight.abilityRise;
+  assert.equal(rise?.kind, 'ram', mode);
+  assert.equal(rise.distance, 100 * PX_PER_M);
+  assert.deepEqual([knight.knightGuardT, knight.abCharge, knight.kills], [0, 0, 0]);
+  for (let tick = rise.tick; tick < rise.duration; tick++) tickWorld(game, {});
+  assert.equal(knight.abilityRise, null);
+  assert.equal(knight.y, rise.startY - 100 * PX_PER_M);
+  tickWorld(game, {});
+  assert.equal(knight.abilityRise, null);
+}
+
+const knightImpact = knightWorld('squad');
+const knight = knightImpact.knight;
+const impactMob = addRobotTestMob(knightImpact.game, knight);
+knight.y = impactMob.y + 2;
+knight.vy = 2;
+tickWorld(knightImpact.game, {});
+assert.deepEqual([impactMob.alive, knight.knightGuardT, knight.kills], [false, 0, 1]);
+assert.equal(knight.abilityRise?.distance, 100 * PX_PER_M);
+
 const late = robotWorld().game;
 late.platSeq = 45;
 applyPlatformEvent(late, 45, 'brk', 'overload');

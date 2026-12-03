@@ -443,7 +443,7 @@
   "hero.effect.ninja": "Gli shuriken colpiscono i nemici visibili. Per 6 s puoi aggrapparti alle pareti e saltare da lì.",
   "hero.effect.robot": "Forma da combattimento per {duration} s. Salta il {jumpBoost}% più in alto e si sposta lateralmente il {moveBoost}% più in fretta. Rompe le piattaforme all'atterraggio. Immune agli attacchi nemici.",
   "hero.effect.mage": "La runa ti solleva di {runeRise} m. All'arrivo un'esplosione abbatte i nemici vicini e crea una piattaforma temporanea.",
-  "hero.effect.knight": "Una carica. Lo scudo dura fino a {guard} s. All’impatto, il Cavaliere abbatte il nemico e si slancia di {ramRise} m verso l’alto.",
+  "hero.effect.knight": "Una carica. Il Cavaliere abbatte un nemico all’impatto. Sale di {ramRise} m allo scontro o alla fine dello scudo dopo {guard} s.",
   "ency.blurb.mob.blob": "Crawl lentamente lungo il tetto. terra in cima a bounce.",
   "ency.blurb.mob.trash": "La domanda di un punto sul tetto. ti batte le strade laterali. utilizzarlo come passo da sopra.",
   "ency.blurb.mob.bat": "Swoop fuori dal buio e attraversa lo schermo. approccio da sopra.",

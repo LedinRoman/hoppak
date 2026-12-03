@@ -29,7 +29,7 @@ import {
   ITEM_PRICES, MAP_IDS, RUN_HEIGHT_MAX, WALLET_COINS_MAX, SECOND_LIFE_KEY, SECOND_LIFE_PRICE,
   START_BOOST_KEY, START_BOOST_PRICE, START_BOOST_HEIGHT, COOLANT_KEY, COOLANT_PRICE, CONSUMABLE_KEYS, consumableStock,
   awardForRun, clamp, emptyCampaign, mapPurchaseBlock, mergeCampaign, mergePurchases,
-  purchasesWithoutMaps, sanitizeMapBest, sanitizePurchases, sanitizeRunId, Campaign,
+  legacyLocalPurchases, sanitizeMapBest, sanitizePurchases, sanitizeRunId, Campaign,
 } from './limits';
 
 const ENCYCLOPEDIA_MOBS = new Set([
@@ -413,8 +413,7 @@ export class ProfileService implements OnModuleInit {
       if (fresh.progressResetAt) return this.publicOf(fresh, p);
       const incomingBest = clamp(Math.floor(Number(best) || 0), 0, RUN_HEIGHT_MAX);
       fresh.best = Math.max(fresh.best || 0, incomingBest);
-      /* Map opens arrive only through buy(). A localStorage blob cannot grant them. */
-      fresh.purchases = mergePurchases(fresh.purchases || {}, purchasesWithoutMaps(sanitizePurchases(purchases)));
+      fresh.purchases = mergePurchases(fresh.purchases || {}, legacyLocalPurchases(sanitizePurchases(purchases)));
       fresh.migratedAt = new Date();
       await playerRepo.save(fresh);
       return this.publicOf(fresh, p);

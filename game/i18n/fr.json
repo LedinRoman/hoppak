@@ -443,7 +443,7 @@
   "hero.effect.ninja": "Les shurikens frappent les ennemis visibles. Pendant 6 s, tu peux t'accrocher aux parois et rebondir dessus.",
   "hero.effect.robot": "Forme de combat pendant {duration} s. Sauts {jumpBoost}% plus hauts et vitesse latérale +{moveBoost}%. Brise les plateformes à l'atterrissage. Immunisé contre les attaques ennemies.",
   "hero.effect.mage": "La rune te fait monter de {runeRise} m. À l'arrivée, l'explosion terrasse les ennemis proches et crée une plateforme temporaire.",
-  "hero.effect.knight": "Une charge. Le bouclier tient jusqu’à {guard} s. Au contact, le Chevalier renverse l’ennemi et bondit {ramRise} m plus haut.",
+  "hero.effect.knight": "Une charge. Le Chevalier renverse l’ennemi à l’impact. Il bondit de {ramRise} m au contact ou quand le bouclier s’éteint après {guard} s.",
   "ency.blurb.mob.blob": "Crawles lentement le long du toit. terre au sommet pour se débarrasser.",
   "ency.blurb.mob.trash": "Il a réclamé un point sur le toit. il vous bouleversera les voies latérales. l'utiliser comme un pas de haut.",
   "ency.blurb.mob.bat": "Soupez de l'obscurité et traversez l'écran. approche d'en haut.",

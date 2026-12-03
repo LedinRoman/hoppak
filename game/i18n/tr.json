@@ -440,7 +440,7 @@
   "hero.effect.ninja": "Şurikenler görünen düşmanları vurur. 6 sn. boyunca duvara tutunup oradan sıçrayabilirsin.",
   "hero.effect.robot": "{duration} sn. boyunca savaş formuna geçer. %{jumpBoost} daha yükseğe sıçrar, yana %{moveBoost} daha hızlı gider. İnişte platformları kırar. Düşman saldırılarından etkilenmez.",
   "hero.effect.mage": "Rün seni {runeRise} m yükseltir. Varıştaki patlama yakındaki düşmanları devirir ve geçici bir platform oluşturur.",
-  "hero.effect.knight": "Tek yük. Kalkan {guard} saniyeye kadar sürer. Şövalye çarptığı düşmanı devirir ve {ramRise} m yükselir.",
+  "hero.effect.knight": "Tek yük. Şövalye çarptığı düşmanı devirir. Çarpışınca veya kalkan {guard} saniye sonra sönünce {ramRise} m yükselir.",
   "ency.blurb.mob.blob": "Yavaş yavaş çatı boyunca kaydırın. top üzerinde topraklar bounce.",
   "ency.blurb.mob.trash": "Çatıda bir nokta iddia. yan yolları sizi vurur. yukarıdan bir adım olarak kullanın.",
   "ency.blurb.mob.bat": "Karanlıktan çıkıp ekrandan geçiyor. yukarıdan yaklaşım.",

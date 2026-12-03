@@ -3,55 +3,139 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#151229">
+  <meta name="theme-color" content="#100b21">
   <title>Хоппак — версии</title>
   <style>
-    :root { color-scheme: dark; font: 16px/1.55 system-ui, sans-serif; color: #f7f0df; background: #151229; }
+    @font-face {
+      font-family: Schueler;
+      src: url("/stage/ui/fonts/schueler-superhyperxp-plus-regular.ttf") format("truetype"),
+           url("/play/ui/fonts/schueler-superhyperxp-plus-regular.ttf") format("truetype");
+      font-weight: 400;
+      font-display: swap;
+    }
+    :root {
+      color-scheme: dark;
+      font: 400 17px/1.45 Schueler, system-ui, sans-serif;
+      --ink: #100b21;
+      --panel: #1b142c;
+      --line: #483758;
+      --muted: #c5b7d0;
+      --gold: #f6cf84;
+      --cream: #fff0d6;
+      color: var(--cream);
+      background: var(--ink);
+    }
     * { box-sizing: border-box; }
-    body { margin: 0; background: radial-gradient(ellipse at 12% 0%, #322747 0, transparent 38rem), #151229; }
-    .shell { max-width: 72rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
-    header { display: flex; align-items: center; justify-content: space-between; gap: .8rem; margin-bottom: 2.3rem; }
-    .brand { color: #ffdc80; font-weight: 900; font-size: 1.35rem; letter-spacing: .06em; }
-    a { color: #e4d4ff; text-underline-offset: .2em; }
-    a:focus-visible, summary:focus-visible { outline: 2px solid #94eddf; outline-offset: 3px; }
+    body {
+      margin: 0;
+      min-block-size: 100svh;
+      background: radial-gradient(ellipse at 74% -9%, #3b2b56 0, transparent 47rem), var(--ink);
+    }
+    .shell { max-inline-size: 74rem; margin-inline: auto; padding-inline: clamp(18px, 5vw, 48px); padding-block-end: 4rem; }
+    .top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      min-block-size: 70px;
+      margin-block-end: clamp(1.25rem, 4vw, 2.8rem);
+      border-block-end: 1px solid var(--line);
+    }
+    .brand { display: flex; align-items: center; gap: .72rem; flex-shrink: 0; text-decoration: none; }
+    .brand strong { color: var(--gold); font-size: 1.4rem; letter-spacing: .025em; }
+    .brand span { color: var(--muted); font-size: .91rem; border-inline-start: 1px solid var(--line); padding-inline-start: .72rem; }
+    .nav { display: flex; align-items: center; justify-content: end; gap: clamp(.6rem, 2.4vw, 1.5rem); flex-wrap: wrap; }
+    .nav a { font-size: .9rem; text-decoration: none; }
+    a { color: var(--cream); text-underline-offset: .18em; }
+    a:hover, summary:hover { color: var(--gold); }
+    a:focus-visible, summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
     h1, h2, h3, p { margin: 0; }
-    h1, h2, h3 { line-height: 1.14; }
-    h1 { font-size: clamp(2rem, 5vw, 3.7rem); letter-spacing: -.045em; margin-bottom: 1.35rem; }
-    h2 { font-size: clamp(1.5rem, 3.8vw, 2.4rem); letter-spacing: -.025em; }
-    h3 { font-size: 1.15rem; }
-    .hero { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); overflow: hidden; border: 1px solid #685580; background: #251e3c; }
-    .hero-copy { padding: clamp(1.2rem, 4vw, 2.8rem); align-self: center; }
-    .release-tag { color: #f8d780; font: 700 .86rem/1.4 ui-monospace, monospace; letter-spacing: .09em; text-transform: uppercase; margin-bottom: .7rem; }
-    .lead { color: #e3d7ee; max-width: 35ch; margin-top: .9rem; }
-    .hero-media { margin: 0; background: #151229; min-width: 0; display: flex; align-items: center; }
-    .hero-media img { display: block; width: 100%; height: auto; image-rendering: pixelated; }
-    .hero-links { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1rem; margin-top: 1.35rem; }
-    .button { padding: .52rem .85rem; color: #152735; background: #82e6ce; box-shadow: 3px 3px #2b766f; text-decoration: none; font-weight: 800; }
-    time, .meta { color: #ccbddf; font-size: .92rem; overflow-wrap: anywhere; }
-    .section-heading { margin: 2.6rem 0 1rem; }
-    .changes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; }
-    .changes > section { padding: 1.1rem 1.25rem; background: #211b35; border: 1px solid #483955; border-top: 2px solid #8d73a6; }
-    .changes > section:last-child:nth-child(odd) { grid-column: 1 / -1; }
-    .changes > section h3 { color: #ffe2a0; }
-    .changes ul, details ul { margin: .65rem 0 0; padding-left: 1.17rem; }
-    .changes li, details li { color: #e5dcf2; margin-top: .42rem; }
-    details { padding: .85rem 1rem; border: 1px solid #473a56; background: #211b35; margin-bottom: .55rem; }
-    summary { cursor: pointer; font-weight: 750; }
-    details[open] summary, details h3 { margin-bottom: .6rem; }
-    details section { margin-top: 1rem; }
-    .metadata { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .9rem; }
-    .change-image { display: block; max-inline-size: 100%; block-size: auto; margin-top: .6rem; }
+    h1, h2, h3 { line-height: 1.12; }
+    h1 { font-size: clamp(2.15rem, 4vw, 3.55rem); letter-spacing: -.018em; text-wrap: balance; }
+    h2 { font-size: clamp(1.65rem, 3.5vw, 2.5rem); }
+    h3 { font-size: 1.24rem; }
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+      overflow: hidden;
+      position: relative;
+      background: #20172f;
+      border: 1px solid #725a8a;
+      box-shadow: 0 5px #090615;
+    }
+    .hero-copy { align-self: center; padding: clamp(1.4rem, 4.2vw, 3.35rem); }
+    .hero:not(:has(.hero-media)) { grid-template-columns: 1fr; }
+    .release-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; margin-block-end: 1rem; }
+    .version-tag { color: var(--gold); font-size: .94rem; }
+    .stage-tag { color: #c7b4e2; border-inline-start: 1px solid #705781; padding-inline-start: .8rem; font-size: .85rem; }
+    .lead { color: #e5d8ec; max-inline-size: 33ch; margin-block-start: 1rem; }
+    .hero-media { margin: 0; background: #160f28; position: relative; min-block-size: 320px; }
+    .hero-media img { display: block; position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; }
+    .hero-media::after { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 12px 0 26px #1a112b88; }
+    .hero-links { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; margin-block-start: 1.45rem; }
+    .button {
+      display: inline-flex; min-block-size: 42px; align-items: center; justify-content: center;
+      padding: .45rem .95rem; color: var(--cream); background: #2a1e35;
+      border: 1px solid var(--gold); box-shadow: inset 0 0 0 2px #4e374d, 0 3px #100b21;
+      text-decoration: none; font-weight: 700;
+    }
+    .button:hover { background: #382745; }
+    .button:active { transform: translateY(2px); box-shadow: inset 0 0 0 2px #4e374d, 0 1px #100b21; }
+    time, .meta { color: var(--muted); font-size: .86rem; overflow-wrap: anywhere; }
+    .release-section { margin-block-start: clamp(2.6rem, 7vw, 4.5rem); }
+    .section-heading { margin-block-end: 1.08rem; }
+    .changes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; border: 1px solid var(--line); background: var(--line); }
+    .changes > section { padding: clamp(1rem, 2.1vw, 1.55rem); background: var(--panel); }
+    .changes > ul { grid-column: 1 / -1; padding: 1rem 2rem; background: var(--panel); }
+    .changes h3, .archive-content h3 { color: var(--gold); }
+    .changes ul, .archive-content ul { margin: .8rem 0 0; padding-inline-start: 1.08rem; }
+    .changes li, .archive-content li { color: #e8def0; margin-block-start: .55rem; }
+    .changes li::marker, .archive-content li::marker { color: #ae8bd2; }
+    .archive { border-block: 1px solid var(--line); }
+    .archive-entry + .archive-entry { border-block-start: 1px solid var(--line); }
+    summary { cursor: pointer; list-style: none; }
+    summary::-webkit-details-marker { display: none; }
+    summary::marker { content: ""; }
+    .archive-row { display: grid; grid-template-columns: minmax(4rem, .45fr) minmax(0, 2fr) auto; align-items: center; min-block-size: 57px; gap: .6rem; padding: .68rem .85rem; }
+    .archive-row:hover, .archive-entry[open] .archive-row { background: #261b36; }
+    .archive-version { font-size: 1.2rem; }
+    .archive-name { color: var(--muted); overflow-wrap: anywhere; }
+    .archive-tail { display: flex; align-items: center; gap: .75rem; white-space: nowrap; }
+    .archive-tail::after { content: ""; inline-size: 7px; block-size: 7px; border-block-end: 1px solid var(--gold); border-inline-end: 1px solid var(--gold); transform: rotate(45deg); }
+    .archive-entry[open] .archive-tail::after { transform: rotate(225deg); }
+    .archive-content { padding: .6rem 1rem 1.45rem; background: var(--panel); }
+    .archive-content section { margin-block-start: 1.1rem; }
+    .metadata { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .9rem; }
+    .change-image { display: block; max-inline-size: 100%; block-size: auto; margin-block-start: .6rem; }
     #status:empty { display: none; }
-    @media (max-width: 640px) {
+    @media (max-width: 720px) {
       .hero, .changes { grid-template-columns: 1fr; }
-      header { margin-bottom: 1.55rem; }
+      .hero-media { grid-row: 1; min-block-size: 0; aspect-ratio: 16/9; }
+      .hero-media::after { box-shadow: inset 0 -12px 26px #1a112b88; }
+      h1 { max-inline-size: 18ch; }
+    }
+    @media (max-width: 460px) {
+      .top { min-block-size: 62px; gap: .5rem; }
+      .brand { gap: .46rem; }
+      .brand strong { font-size: 1.16rem; }
+      .brand span { padding-inline-start: .46rem; }
+      .nav a:not(.button) { display: none; }
+      .archive-row { grid-template-columns: 3.25rem minmax(0, 1fr) auto; padding-inline: .5rem; }
+      .archive-tail { gap: .38rem; }
+      .archive-tail time { white-space: normal; text-align: end; max-inline-size: 7ch; }
     }
   </style>
 </head>
 <body>
   <div class="shell">
-    <header><span class="brand">ХОППАК</span><a id="play" href="/play/">Играть</a></header>
-    <h1>Версии Хоппака</h1>
+    <header class="top">
+      <a class="brand" href="/versions/"><strong>Хоппак</strong><span>Версии</span></a>
+      <nav class="nav" aria-label="Разделы каталога">
+        <a href="#changes">Что нового</a>
+        <a href="#archive">Архив</a>
+        <a class="button" id="play" href="/play/">Играть</a>
+      </nav>
+    </header>
     <p id="status" role="status">Загрузка списка сборок…</p>
     <main id="catalog"></main>
   </div>
@@ -112,41 +196,52 @@
     function showRelease(version) {
       const hero = add(catalog, 'article', null, 'hero');
       const copy = add(hero, 'div', null, 'hero-copy');
-      add(copy, 'p', 'Хоппак ' + version.version, 'release-tag');
-      add(copy, 'h2', version.headline || 'Текущая версия');
+      const meta = add(copy, 'div', null, 'release-meta');
+      add(meta, 'span', 'Версия ' + version.version, 'version-tag');
+      if (version.channel === 'staging') add(meta, 'span', 'Стейдж', 'stage-tag');
+      addDate(meta, version.date);
+      add(copy, 'h1', version.headline || 'Текущая версия');
       if (version.summary) add(copy, 'p', version.summary, 'lead');
       const actions = add(copy, 'div', null, 'hero-links');
-      link(actions, 'Играть', version.play || version.path, 'button');
+      link(actions, version.channel === 'staging' ? 'Открыть стейдж' : 'Играть', version.play || version.path, 'button');
       if (version.play && version.path !== version.play) link(actions, 'Архив сборки', version.path);
-      addDate(actions, version.date);
       const cover = version.cover && versionLink(version.cover.path);
       if (cover) {
         const figure = add(hero, 'figure', null, 'hero-media');
         const img = add(figure, 'img');
         img.src = cover;
         img.alt = version.cover.alt || '';
-        img.width = 720;
-        img.height = 346;
+        img.fetchPriority = 'high';
+        img.width = 1440;
+        img.height = 810;
       }
       if (version.sections?.length || version.changes?.length) {
-        add(catalog, 'h2', 'Что нового', 'section-heading');
-        addChanges(add(catalog, 'div', null, 'changes'), version);
+        const section = add(catalog, 'section', null, 'release-section');
+        section.id = 'changes';
+        add(section, 'h2', 'Что нового', 'section-heading');
+        addChanges(add(section, 'div', null, 'changes'), version);
       }
     }
 
     function showHistory(versions) {
       if (!versions.length) return;
-      add(catalog, 'h2', 'Предыдущие версии', 'section-heading');
+      const section = add(catalog, 'section', null, 'release-section');
+      section.id = 'archive';
+      add(section, 'h2', 'Архив версий', 'section-heading');
+      const archive = add(section, 'div', null, 'archive');
       for (const version of versions) {
-        const entry = add(catalog, 'details');
-        add(entry, 'summary', version.version + (version.label ? ' · ' + version.label : ''));
-        const meta = add(entry, 'div', null, 'metadata');
-        addDate(meta, version.date);
+        const entry = add(archive, 'details', null, 'archive-entry');
+        const row = add(entry, 'summary', null, 'archive-row');
+        add(row, 'strong', version.version, 'archive-version');
+        add(row, 'span', version.headline || version.label || '', 'archive-name');
+        addDate(add(row, 'span', null, 'archive-tail'), version.date);
+        const content = add(entry, 'div', null, 'archive-content');
+        const meta = add(content, 'div', null, 'metadata');
         link(meta, 'Открыть сборку', version.path);
         if (version.client) add(meta, 'span', 'Клиент ' + version.client, 'meta');
         if (version.server) add(meta, 'span', 'Сервер ' + version.server, 'meta');
         if (version.bundle) add(meta, 'span', 'Сборка ' + version.bundle, 'meta');
-        addChanges(entry, version);
+        addChanges(content, version);
       }
     }
 
@@ -154,9 +249,13 @@
       if (!response.ok) throw new Error('Каталог недоступен');
       return response.json();
     }).then(versions => {
-      const current = versions.find(entry => entry.current) || versions[versions.length - 1];
+      const channel = location.hostname.startsWith('staging.') ? 'staging' : 'prod';
+      const current = versions.find(entry => entry.current && entry.channel === channel)
+        || versions.find(entry => entry.current) || versions[versions.length - 1];
       if (!current) throw new Error('Пустой каталог');
-      document.querySelector('#play').href = versionLink(current.play || current.path) || '/play/';
+      const play = document.querySelector('#play');
+      play.href = versionLink(current.play || current.path) || '/play/';
+      play.textContent = current.channel === 'staging' ? 'Открыть стейдж' : 'Играть';
       showRelease(current);
       showHistory(versions.filter(entry => entry !== current).reverse());
       status.textContent = '';

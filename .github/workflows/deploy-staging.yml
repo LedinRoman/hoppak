@@ -30,6 +30,9 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    env:
+      DEPLOY_PROFILE: ${{ inputs.deploy_profile || (github.event_name == 'push' && contains(github.event.head_commit.message, '[stage-services]')) }}
+      DEPLOY_ROOMS: ${{ inputs.deploy_rooms || (github.event_name == 'push' && contains(github.event.head_commit.message, '[stage-services]')) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -62,12 +65,10 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
 
       - name: Deploy staging services
-        if: ${{ github.event_name == 'workflow_dispatch' && (inputs.deploy_profile || inputs.deploy_rooms) }}
+        if: ${{ env.DEPLOY_PROFILE == 'true' || env.DEPLOY_ROOMS == 'true' }}
         env:
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_PROFILE: ${{ inputs.deploy_profile }}
-          DEPLOY_ROOMS: ${{ inputs.deploy_rooms }}
         run: |
           set -euo pipefail
           PROFILE_IMAGE=hoppak-staging-profile:${GITHUB_SHA:0:12}
@@ -84,7 +85,7 @@ jobs:
           fi
 
       - name: Verify staging profile API
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_profile }}
+        if: ${{ env.DEPLOY_PROFILE == 'true' }}
         run: |
           set -e
           for path in stats social; do
@@ -102,7 +103,7 @@ jobs:
             | jq -e '.ok and (.minimums | length == 6)'
 
       - name: Verify staging friends and multiplayer
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_profile && inputs.deploy_rooms }}
+        if: ${{ env.DEPLOY_PROFILE == 'true' && env.DEPLOY_ROOMS == 'true' }}
         run: node scripts/verify-stage-093.cjs
 
       - name: Install host monitoring

@@ -19,6 +19,10 @@ on:
         description: 'Update the production multiplayer server when there are no rooms.'
         type: boolean
         default: false
+      reset_097_heroes:
+        description: 'Apply the one-time 0.97 hero ownership reset after updating production services.'
+        type: boolean
+        default: false
       replace_current_sha:
         description: 'Expected live commit when repairing the current client without changing its version.'
         type: string
@@ -40,6 +44,7 @@ jobs:
       REPLACE_CURRENT_SHA: ${{ inputs.replace_current_sha }}
       DEPLOY_PROFILE: ${{ inputs.deploy_profile }}
       DEPLOY_ROOMS: ${{ inputs.deploy_rooms }}
+      RESET_097_HEROES: ${{ inputs.reset_097_heroes }}
       PROD_ORIGIN: https://76-13-250-251.sslip.io
       STAGE_ORIGIN: https://staging.76-13-250-251.sslip.io
     steps:
@@ -55,8 +60,11 @@ jobs:
           [[ -z "$REPLACE_CURRENT_SHA" || "$REPLACE_CURRENT_SHA" =~ ^[a-f0-9]{7,12}$ ]]
           if [[ "$RELEASE_VERSION" == 0.93 || "$RELEASE_VERSION" == 0.94 ||
                 ( "$RELEASE_VERSION" == 0.95 && -z "$REPLACE_CURRENT_SHA" ) ||
-                "$RELEASE_VERSION" == 0.96 || "$DEPLOY_ROOMS" == true ]]; then
+                "$RELEASE_VERSION" == 0.96 || "$RELEASE_VERSION" == 0.97 || "$DEPLOY_ROOMS" == true ]]; then
             [[ "$DEPLOY_PROFILE" == true && "$DEPLOY_ROOMS" == true ]]
+          fi
+          if [[ "$RESET_097_HEROES" == true ]]; then
+            [[ "$RELEASE_VERSION" == 0.97 && "$DEPLOY_PROFILE" == true ]]
           fi
           RELEASE_SHA=$(git rev-parse --short=7 HEAD)
           STAGE_SHA=$(curl -fsS -m 20 "$STAGE_ORIGIN/stage/DEPLOYED?release=$GITHUB_SHA" | sed -n '1p')
@@ -66,7 +74,9 @@ jobs:
           curl -fsS -m 20 "$PROD_ORIGIN/versions?release=$GITHUB_SHA" -o live-versions.html
           grep -Fq '<title>Хоппак — версии</title>' live-versions.html
           npm --prefix /tmp/esb install esbuild@0.25.0
-          HOP_SERVER="$PROD_ORIGIN" HOP_BUILD_LABEL="v$RELEASE_VERSION" HOP_BUILD_SHA="$RELEASE_SHA" bash game/build.sh site
+          target=site
+          if [[ "$RELEASE_VERSION" == 0.97 ]]; then target=release; fi
+          HOP_SERVER="$PROD_ORIGIN" HOP_BUILD_LABEL="v$RELEASE_VERSION" HOP_BUILD_SHA="$RELEASE_SHA" bash game/build.sh "$target"
           grep -Fq "<title>Хоппак v${RELEASE_VERSION}</title>" game/site/index.html
           tar -czf "$RUNNER_TEMP/hoppak-prod-client.tgz" game/site game/versions/versions.html \
             "deploy/releases/$RELEASE_VERSION" scripts/publish-prod-client.py live-versions.html
@@ -103,13 +113,13 @@ jobs:
               images+=("$ROOM_IMAGE")
             fi
             docker save "${images[@]}" | gzip | ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" docker load
-            ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "bash -se -- $IMAGE $RELEASE_VERSION '$ROOM_IMAGE'" < scripts/deploy-prod-profile.sh
+            ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "bash -se -- $IMAGE $RELEASE_VERSION '$ROOM_IMAGE' $RESET_097_HEROES" < scripts/deploy-prod-profile.sh
             for item in second-life start-boost coolant; do
               code=$(curl -sS -m 15 -o /dev/null -w '%{http_code}' -X POST "$PROD_ORIGIN/api/run/$item")
               test "$code" = 401
             done
             if [[ "$RELEASE_VERSION" == 0.93 ]]; then node scripts/verify-stage-093.cjs --prod; fi
-            if [[ "$RELEASE_VERSION" == 0.94 || "$RELEASE_VERSION" == 0.95 || "$RELEASE_VERSION" == 0.96 ]]; then
+            if [[ "$RELEASE_VERSION" == 0.94 || "$RELEASE_VERSION" == 0.95 || "$RELEASE_VERSION" == 0.96 || "$RELEASE_VERSION" == 0.97 ]]; then
               curl -fsS -m 20 "$PROD_ORIGIN/api/profile/ranked/minimums" | jq -e '.ok and (.minimums | length == 6)'
             fi
           fi

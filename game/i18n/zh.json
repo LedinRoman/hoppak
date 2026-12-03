@@ -437,7 +437,7 @@
   "hero.effect.ninja": "手里剑击中视野中的敌人。6 秒内可以攀住墙壁并蹬墙跳。",
   "hero.effect.robot": "进入战斗形态 {duration} 秒。跳跃高度提升 {jumpBoost}%，横向速度提升 {moveBoost}%。落地时击碎平台。免疫敌人的攻击。",
   "hero.effect.mage": "符文将你抬升 {runeRise} 米。抵达时的爆炸会击倒附近敌人并生成临时平台。",
-  "hero.effect.knight": "仅可存一层充能。护盾最多持续 {guard} 秒。骑士撞倒敌人后会向上跃升 {ramRise} 米。",
+  "hero.effect.knight": "仅可存一层充能。骑士会撞倒敌人。撞击时或护盾在 {guard} 秒后消失时，骑士会向上跃升 {ramRise} 米。",
   "ency.blurb.mob.blob": "慢慢地沿着天花板旋转,在顶部向上滑动。",
   "ency.blurb.mob.trash": "声称天花板上有一点,它打破了你侧面,用它作为从上面迈出的一步。",
   "ency.blurb.mob.bat": "从黑暗中跳出,穿越屏幕。",

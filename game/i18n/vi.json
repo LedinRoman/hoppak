@@ -437,7 +437,7 @@
   "hero.effect.ninja": "Phi tiêu trúng các kẻ địch đang thấy. Trong 6 giây, bạn có thể bám tường rồi bật ra.",
   "hero.effect.robot": "Dạng chiến đấu trong {duration} giây. Nhảy cao hơn {jumpBoost}% và di chuyển ngang nhanh hơn {moveBoost}%. Phá bệ khi tiếp đất. Miễn nhiễm đòn tấn công của địch.",
   "hero.effect.mage": "Ấn chú nâng bạn lên {runeRise} m. Vụ nổ khi đến nơi hạ địch gần đó và tạo một bệ tạm.",
-  "hero.effect.knight": "Một lần dùng. Khiên tồn tại tối đa {guard} giây. Khi va vào kẻ địch, Hiệp sĩ hạ gục chúng rồi bật lên {ramRise} m.",
+  "hero.effect.knight": "Một lần dùng. Hiệp sĩ hạ kẻ địch khi va chạm. Hiệp sĩ bật lên {ramRise} m khi va chạm hoặc khi khiên hết sau {guard} giây.",
   "ency.blurb.mob.blob": "Crawls chậm rãi dọc theo mái nhà. đất trên đầu để băng.",
   "ency.blurb.mob.trash": "Đòi hỏi một điểm trên mái nhà. nó bóp bạn đường bên. sử dụng nó như một bước từ trên.",
   "ency.blurb.mob.bat": "Khởi ra khỏi bóng tối và vượt qua màn hình. tiếp cận từ trên.",

@@ -440,7 +440,7 @@
   "hero.effect.ninja": "Shuriken rammer synlige fjender. I 6 sek. kan du hænge på vægge og springe fra dem.",
   "hero.effect.robot": "Kampform i {duration} sek. Hop {jumpBoost}% højere, og bevæg dig {moveBoost}% hurtigere til siden. Knuser platforme ved landing. Immun over for fjendtlige angreb.",
   "hero.effect.mage": "Runen løfter dig {runeRise} m. Eksplosionen ved ankomst slår fjender i nærheden ud og danner en midlertidig platform.",
-  "hero.effect.knight": "Én ladning. Skjoldet holder i op til {guard} sek. Ved sammenstød vælter Ridderen fjenden og springer {ramRise} m op.",
+  "hero.effect.knight": "Én ladning. Ridderen vælter fjenden ved sammenstød. Han springer {ramRise} m op ved træf, eller når skjoldet udløber efter {guard} sek.",
   "ency.blurb.mob.blob": "Kør langsomt langs loftet. land på toppen til bounce.",
   "ency.blurb.mob.trash": "Det hævder et sted på loftet. det bumpes dig sideveje. bruge det som et skridt fra toppen.",
   "ency.blurb.mob.bat": "Swoop ud af mørket og krydser skærmen. tilgang fra ovenfra.",

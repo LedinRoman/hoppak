@@ -440,7 +440,7 @@
   "hero.effect.ninja": "Shurikenit osuvat näkyviin vihollisiin. Voit tarttua seiniin ja ponnistaa niistä 6 sekunnin ajan.",
   "hero.effect.robot": "Taistelumuoto {duration} sekunniksi. Hyppäät {jumpBoost}% korkeammalle ja liikut sivulle {moveBoost}% nopeammin. Rikkoo tasot laskeutuessa. Immuuni vihollisten hyökkäyksille.",
   "hero.effect.mage": "Riimu nostaa {runeRise} m. Saapuessa räjähdys tyrmää lähellä olevat viholliset ja luo tilapäisen tason.",
-  "hero.effect.knight": "Yksi lataus. Kilpi kestää enintään {guard} s. Törmätessään Ritari kaataa vihollisen ja sinkoutuu {ramRise} m ylöspäin.",
+  "hero.effect.knight": "Yksi lataus. Ritari kaataa vihollisen törmätessään. Hän sinkoutuu {ramRise} m ylöspäin osumasta tai kun kilpi sammuu {guard} s kuluttua.",
   "ency.blurb.mob.blob": "Kiertää hitaasti katon pitkin. maata yläpuolella kukistamaan.",
   "ency.blurb.mob.trash": "Vaaditaan paikka katolla. se putoaa sinut sivuvälineitä. käyttää sitä askeleena ylhäältä.",
   "ency.blurb.mob.bat": "Hengitä pimeydestä ja risteyttää näytön. lähestymistapa ylhäältä.",

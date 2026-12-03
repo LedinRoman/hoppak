@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { compileFunction } = require('node:vm');
-const { MAPS, NET_LW, WORLD_GEN, BALANCED_WORLD_GEN, LEGACY_RANKED_GEN } = require('../dist/protocol');
+const { MAPS, NET_LW, WORLD_GEN, PULL_FIELD_WORLD_GEN, BALANCED_WORLD_GEN, LEGACY_RANKED_GEN } = require('../dist/protocol');
 
 const source = readFileSync(join(__dirname, '../dist/ranked-sim.js'), 'utf8');
 const {
@@ -112,4 +112,27 @@ for (let row = 0; row < 420; row++) {
   if (expected.mob?.[0] === 'snake') snakes++;
 }
 assert.ok(snakes > 0, 'jungle still spawns snakes');
+
+const coinRows = { early: [0, 0], late: [0, 0] };
+for (const map of ['city', 'ice', 'space']) {
+  for (let seed = 1; seed <= 30; seed++) {
+    const previous = world(seed, map, PULL_FIELD_WORLD_GEN);
+    const current = world(seed, map);
+    while (current.nextY > -3000 * PX_PER_M) {
+      const segment = -current.nextY < 1000 * PX_PER_M ? 'early' : 'late';
+      const before = previous.coins.length, after = current.coins.length;
+      assert.deepEqual(layout(current), layout(previous), 'extra coins leave the seeded course unchanged');
+      const oldCoins = previous.coins.slice(before).map(coin => [coin.x, coin.y]);
+      const newCoins = current.coins.slice(after).map(coin => [coin.x, coin.y]);
+      if (oldCoins.length) assert.deepEqual(newCoins, oldCoins, 'existing coin placement is retained');
+      if (oldCoins.length) coinRows[segment][0]++;
+      if (newCoins.length) coinRows[segment][1]++;
+    }
+  }
+}
+for (const [phase, [previous, current]] of Object.entries(coinRows)) {
+  const uplift = current / previous - 1;
+  assert.ok(Math.abs(uplift - 0.15) <= 0.025, `${phase} coin rows: +${(uplift * 100).toFixed(2)}%`);
+  console.log(`PASS ${phase} coin rows: +${(uplift * 100).toFixed(2)}%`);
+}
 console.log(`PASS ${rows} rows, ${homes} mob platforms, ${bypasses} breakable detours, plateau and seeded replay`);
