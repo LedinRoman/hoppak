@@ -1980,25 +1980,17 @@ function tickWorld(w: any, inputs: any) {
           p.ramFx = 20;
           break;
         }
+        var feet = p.y + PH, previousFeet = p.prevY + PH;
         var mid = bb[1] + bb[3] / 2;
-        var fromAbove = p.vy > 0 && ((p.y + PH <= mid) || (p.prevY + PH <= mid) || p.y + PH - bb[1] < 9 || p.prevY + PH <= bb[1] + 5);
-        if (m2.kind === "trash" && !fromAbove) { bumpOffMob(w, p, m2); continue; }
+        var aboveHead = feet <= mid || previousFeet <= mid;
+        var nearTop = feet - bb[1] < 9 || previousFeet <= bb[1] + 5;
+        var topHit = p.vy > 0 && (m2.b === "snake" ? aboveHead : nearTop || (m2.kind === "trash" && aboveHead));
+        if (p.robotOverloadT > 0) { killMob(w, m2, p, !topHit, true); continue; }
+        if (m2.kind === "trash" && !topHit) { bumpOffMob(w, p, m2); continue; }
         if (p.rocketT > 0 || p.dashT > 0 || p.domeT > 0) { killMob(w, m2, p, true, p.dashT > 0 || p.domeT > 0); continue; }
-        if (mobFrozen) { if (p.vy > 0 && p.prevY + PH <= bb[1] + 5) killMob(w, m2, p); continue; }
+        if (mobFrozen) { if (p.vy > 0 && previousFeet <= bb[1] + 5) killMob(w, m2, p); continue; }
         var stompable = !(m2.b === "puff" && m2.big) && !(m2.b === "heat" && m2.st === "attack");
-        var stomped = false;
-        if (stompable && p.vy > 0) {
-          if (m2.b === "snake") {
-            /* Falling, feet at or above the head centre: stomp. Side or below: existing grab. */
-            stomped = (p.y + PH <= mid) || (p.prevY + PH <= mid);
-          } else if (m2.kind === "trash") {
-            /* Use the same boundary as the bounce check so contact never hurts the player. */
-            stomped = fromAbove;
-          } else {
-            stomped = (p.y + PH - bb[1] < 9 || p.prevY + PH <= bb[1] + 5);
-          }
-        }
-        if (stomped) killMob(w, m2, p);
+        if (stompable && topHit) killMob(w, m2, p);
         else if (m2.kind === "monkey") bumpOffMob(w, p, m2);
         else if (m2.b === "snake") { grabPlayer(w, p, m2); if (p.grabT > 0) break; }
         else { hurt(w, p, "mob", m2); if (!p.alive) break; }

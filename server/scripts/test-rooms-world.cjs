@@ -87,8 +87,12 @@ function robotWorld() {
 }
 function riseToApex(game, robot, dir) {
   const y = robot.y;
-  while (robot.vy < 0) tickWorld(game, { 0: { dir } });
-  return y - robot.y;
+  let apex = y;
+  while (robot.vy < 0) {
+    tickWorld(game, { 0: { dir } });
+    apex = Math.min(apex, robot.y);
+  }
+  return y - apex;
 }
 function platformJumpHeight(overload) {
   const { game, robot } = robotWorld();
@@ -99,14 +103,20 @@ function platformJumpHeight(overload) {
   assert.ok(Math.abs(robot.vx - MAX_VX * (overload ? 1.2 : 1)) < .001);
   return height;
 }
+const normalHeight = platformJumpHeight(false);
 const poweredHeight = platformJumpHeight(true);
-assert.ok(Math.abs(poweredHeight / platformJumpHeight(false) - 1.95) < .03);
+assert.ok(Math.abs(poweredHeight / normalHeight - 2) < .002);
+
+function addRobotTestMob(game, robot, changes = {}) {
+  const mob = { kind: 'bat', b: 'fly', alive: true, x: robot.x, y: -800,
+    baseX: robot.x, baseY: -800, vx: 0, amp: 0, w: 14, h: 10, t: 0, ...changes };
+  game.monsters.push(mob);
+  return mob;
+}
 
 function stompHeight(expireOnImpact) {
   const { game, robot } = robotWorld();
-  const bat = { kind: 'bat', b: 'fly', alive: true, x: robot.x, y: -800,
-    baseY: -800, vx: 0, amp: 0, w: 14, h: 10, t: 0 };
-  game.monsters.push(bat);
+  const bat = addRobotTestMob(game, robot);
   robot.y = bat.y - PH - 2;
   robot.vy = 3;
   assert.equal(useAbility(game, robot), true);
@@ -118,12 +128,41 @@ function stompHeight(expireOnImpact) {
   assert.equal(bat.alive, false);
   assert.equal(robot.y, bat.y - PH);
   assert.equal(robot.kills, 1);
+  assert.equal(game.dailyEvents.abilityKills, expireOnImpact ? 0 : 1);
   assert.equal(robot.robotPoweredJump, !expireOnImpact);
   assert.equal(robot.vy, expireOnImpact ? STOMP_V : JUMP_V * 1.2);
   return riseToApex(game, robot, 0);
 }
 assert.equal(stompHeight(false), poweredHeight);
-assert.ok(stompHeight(true) < platformJumpHeight(false));
+assert.ok(stompHeight(true) < normalHeight);
+
+const sideHit = robotWorld();
+const sideMob = addRobotTestMob(sideHit.game, sideHit.robot);
+sideHit.game.netObjects = new Map();
+sideHit.robot.y = sideMob.y + 2;
+sideHit.robot.x = sideMob.x - 8;
+sideHit.robot.vy = 2;
+assert.equal(useAbility(sideHit.game, sideHit.robot), true);
+tickWorld(sideHit.game, {});
+assert.deepEqual([sideMob.alive, sideMob.netGone, sideHit.robot.alive, sideHit.robot.kills], [false, true, true, 1]);
+assert.ok(sideHit.robot.vy > 0, 'side contact does not launch the Robot');
+
+const lowerHit = robotWorld();
+const puffer = addRobotTestMob(lowerHit.game, lowerHit.robot, { kind: 'puffer', b: 'puff', big: true });
+lowerHit.game.freezeMobT = 1;
+lowerHit.robot.y = puffer.y + puffer.h + 2;
+lowerHit.robot.vy = -3;
+assert.equal(useAbility(lowerHit.game, lowerHit.robot), true);
+tickWorld(lowerHit.game, {});
+assert.deepEqual([puffer.alive, lowerHit.robot.alive, lowerHit.robot.kills], [false, true, 1]);
+assert.ok(lowerHit.robot.vy > -3, 'contact from below does not add lift');
+
+const normalHit = robotWorld();
+const normalMob = addRobotTestMob(normalHit.game, normalHit.robot);
+normalHit.robot.y = normalMob.y + 2;
+normalHit.robot.vy = 2;
+tickWorld(normalHit.game, {});
+assert.deepEqual([normalMob.alive, normalHit.robot.alive, normalHit.robot.kills], [true, false, 0]);
 
 const overload = robotWorld();
 assert.equal(useAbility(overload.game, overload.robot), true);
