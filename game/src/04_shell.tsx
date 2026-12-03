@@ -3909,6 +3909,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var tightTitle = name.split(" ").some(function (word) { return hudWidth(word, "M") > titleW; }) ? 1 : 0;
     var nameLines = hudLines(name, "M", titleW, tightTitle);
     var body: string[] = [], extra: string[] = [], bi;
+    const hero = open && it.type === "hero" ? CHARS[it.i] : null;
+    const cooldown = hero ? heroCooldownText(hero) : "";
     if (!open) {
       if (it.type === "map" && it.i > 0) {
         body = hudLines(t('ency.map.need_m', { n: MAPS[it.i - 1].goal }), "S", 152 - pad * 2);
@@ -3918,10 +3920,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       } else if (it.type === "hero") {
         body = hudLines(t('ency.hero.unlock'), "S", 152 - pad * 2);
       }
-    } else if (it.type === "hero") {
-      var H = CHARS[it.i];
-      body = hudLines(H.type + " · " + H.abName, "S", 152 - pad * 2);
-      extra.push(encyDesc("hero", H.id));
+    } else if (hero) {
+      body = hudLines(hero.type + " · " + hero.abName, "S", 152 - pad * 2);
+      extra.push(encyDesc("hero", hero.id));
     } else if (it.type === "mob") {
       body = hudLines(encyDesc("mob", it.kind), "S", 152 - pad * 2);
       var apps = encyAppearances(it.kind);
@@ -3937,6 +3938,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     extra = extra.flatMap(function (line) { return hudLines(line, "S", titleW); });
     var textH = nameLines.length * HUD_M.line + body.length * HUD_S.line + extra.length * HUD_S.line + (extra.length ? 2 : 0);
+    if (cooldown) textH += HUD_S.line + 2;
     // Map cards share space for the title, four description lines, goal and record.
     if (it.type === "map") textH = Math.max(textH, HUD_M.line + 6 * HUD_S.line + 2);
     var artBoxH = Math.max(40, h - pad - gap - textH - pad);
@@ -3961,6 +3963,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     for (li = 0; li < extra.length; li++) {
       hudText(ctx, extra[li], LW / 2, ty + li * HUD_S.line, HUDCOL.accent, "S", "center");
     }
+    if (cooldown) drawChargeLine(LW / 2, ty + extra.length * HUD_S.line + 2, hero, HUDCOL.accent);
     ctx.restore();
   }
   function drawEncy() {
@@ -4925,13 +4928,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   function drawChargeLine(cx: number, y: number, H: any, col: string) {
     var ic = H.charge;
-    var chg = ic === "time" ? t('unit.seconds', { n: Math.round(H.need / 50) })
+    var chg = ic === "time" ? heroCooldownText(H)
       : ic === "coins" ? t('unit.coins', { n: H.need })
       : ic === "height" ? t('unit.meters', { n: H.need })
       : t('unit.mobs', { n: H.need });
-    var pre = t('shop.charge'), iw = ic === "coins" ? 14 : 8, gap = 2, tw = textWidth(pre, TYPE.M) + iw + gap + textWidth(chg, TYPE.M);
+    var pre = ic === "time" ? "" : t('shop.charge');
+    var iw = ic === "coins" ? 14 : 8, gap = 2, tw = textWidth(pre, TYPE.M) + iw + gap + textWidth(chg, TYPE.M);
     var x0 = Math.round(cx - tw / 2);
-    drawText(ctx, pre, x0, y, col, TYPE.M, "left");
+    if (pre) drawText(ctx, pre, x0, y, col, TYPE.M, "left");
     var ix = x0 + textWidth(pre, TYPE.M);
     if (ic === "time") icoClock(ix, y, col);
     else if (ic === "coins") { if (!(typeof drawCoin64Ui === "function" && drawCoin64Ui(ctx, ix, Math.round(y + 3.5 - 7)))) drawCoin(ctx, ix + 4, y + 1, 0); }
@@ -5834,6 +5838,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
           index, id: hero.id, name: hero.name, ability: hero.abName, price: hero.price,
           abilityIcon: stageArtUrl(stageAbilityIcon(hero.id)),
           description: encyBlurbText("hero", hero.id),
+          cooldown: heroCooldownText(hero),
           available: heroOwned(index),
         }));
       },
@@ -6012,7 +6017,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
             : entry.type === "bonus" ? entry.B.id || "bigcoin" : entry.kind;
           const note = entry.type === "bonus" ? t("ency.bonus." + id + "_effect", { n: BIGCOIN })
             : encyDesc(entry.type, id);
-          return { id, title: encyItemName(entry), open: entry.open, notes: [note] };
+          const cooldown = entry.type === "hero" && entry.open ? heroCooldownText(CHARS[entry.i]) : "";
+          return { id, title: encyItemName(entry), open: entry.open, notes: [note], cooldown };
         });
       },
       guideIcon: async function (section: string, id: string) {

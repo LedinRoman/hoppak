@@ -2,6 +2,18 @@ export function stageArtUrl(path) {
   return window.hoppakArt?.[path] || path;
 }
 
+export function createHeroCooldownLine(text, label) {
+  const line = document.createElement("p");
+  line.className = "hero-cooldown";
+  const icon = document.createElement("img");
+  icon.src = "menu/art/hero-selection/cooldown-clock.png";
+  icon.width = 14;
+  icon.height = 14;
+  icon.alt = label;
+  line.append(icon, text);
+  return line;
+}
+
 export function angleText(value, locale) {
   const text = String(value ?? "");
   if (text !== text.toLocaleUpperCase(locale)) return text;

@@ -239,6 +239,23 @@
   line-height: 1.24;
   text-wrap: pretty;
 }
+.hero-cooldown {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #cdbddf;
+  font-size: 14px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.hero-cooldown img {
+  flex: none;
+  image-rendering: pixelated;
+}
+.hero-picker-info .hero-cooldown {
+  justify-content: center;
+  margin: 6px 0 0;
+}
 .hero-picker-seal {
   position: absolute;
   inset: 0;
@@ -299,14 +316,14 @@
 }
 @media (max-height: 700px) {
   .hero-picker {
-    grid-template-rows: auto minmax(clamp(136px, 24svh, 172px), 1fr) auto auto auto;
+    grid-template-rows: auto minmax(clamp(104px, 20svh, 144px), 1fr) auto auto auto;
     gap: 6px;
     padding-block-start: max(12px, var(--menu-safe-top, env(safe-area-inset-top)));
     padding-block-end: max(16px, var(--menu-safe-bottom, env(safe-area-inset-bottom)));
   }
   .hero-picker-header { block-size: 48px; }
   .hero-picker-info { min-block-size: 135px; padding-block: 6px 8px; }
-  .hero-picker-description { font-size: 15px; }
+  .hero-picker-description { max-inline-size: 36ch; font-size: 15px; }
 }
 
 #picker-hero-unlock {
@@ -344,6 +361,7 @@
 .hero-picker[data-unlocking] .hero-picker-seal-lock { animation: hero-lock-open 630ms ease-out both; }
 .hero-picker[data-unlocking] #hero-picker-copy > * { animation: hero-description-in 410ms 450ms ease-out both; }
 .hero-picker[data-unlocking] #hero-picker-copy .hero-picker-description { animation-delay: 510ms; }
+.hero-picker[data-unlocking] #hero-picker-cooldown { animation-delay: 540ms; }
 
 @keyframes hero-chain-left {
   0%, 14% { transform: none; opacity: 1; }

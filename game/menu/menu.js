@@ -1,5 +1,5 @@
 import { createHeroUnlock } from "./hero-unlock.js";
-import { angleText, bindCenteredRail, stageArtUrl } from "./panel-ui.js";
+import { angleText, bindCenteredRail, createHeroCooldownLine, stageArtUrl } from "./panel-ui.js";
 import { createBonusesPanel, createShopPanel, createTasksPanel } from "./commerce.js";
 import { createMatchPanel, createFriendsPanel } from "./network-panels.js";
 import { createLeaguePanel } from "./league-panel.js";
@@ -30,6 +30,7 @@ const heroPickerName = document.getElementById("hero-picker-name");
 const heroPickerAbility = document.getElementById("hero-picker-ability");
 const heroPickerAbilityIcon = document.getElementById("hero-picker-ability-icon");
 const heroPickerDescription = document.getElementById("hero-picker-description");
+const heroPickerCooldown = document.getElementById("hero-picker-cooldown");
 const heroPickerSeal = document.getElementById("hero-picker-seal");
 const heroPickerWallet = document.getElementById("hero-picker-wallet");
 const heroPickerWalletValue = document.getElementById("hero-picker-wallet-value");
@@ -334,6 +335,10 @@ function previewHero(index, immediate = false) {
     heroPickerAbilityIcon.src = hero.abilityIcon;
   }
   heroPickerDescription.textContent = hero.available ? heroText(hero.description) : "";
+  heroPickerCooldown.replaceChildren();
+  if (hero.available && hero.cooldown) {
+    heroPickerCooldown.append(createHeroCooldownLine(hero.cooldown, shell.text("hero.cooldown_label")));
+  }
   heroPicker.toggleAttribute("data-locked", locked);
   heroPickerSeal.hidden = hero.available && !heroUnlock.frame;
   if (!hero.available) heroPickerSeal.setAttribute("aria-label", shell.text(hero.label || "menu.hero_locked", { n: distance(hero.price || 0) }));

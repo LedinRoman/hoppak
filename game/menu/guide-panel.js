@@ -1,4 +1,4 @@
-import { panelUI } from "./panel-ui.js";
+import { createHeroCooldownLine, panelUI } from "./panel-ui.js";
 
 export function createGuidePanel(game, shell) {
   const screen = document.getElementById("guide-screen");
@@ -67,6 +67,7 @@ export function createGuidePanel(game, shell) {
         paragraph.textContent = ui.sentence(note);
         content.append(paragraph);
       }
+      if (entry.cooldown) content.append(createHeroCooldownLine(entry.cooldown, shell.text("hero.cooldown_label")));
       card.append(content);
     }
     return card;
