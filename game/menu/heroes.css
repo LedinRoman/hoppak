@@ -218,9 +218,18 @@
   font: 400 clamp(26px, 8vw, 32px)/1.07 "Schueler SuperHyperXP Plus", system-ui, sans-serif;
 }
 .hero-picker-ability {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
   margin: 0 0 5px;
   color: #f3c881;
   font-size: 20px;
+}
+.hero-picker-ability img {
+  flex: none;
+  object-fit: contain;
+  image-rendering: pixelated;
 }
 .hero-picker-description {
   max-inline-size: 31ch;

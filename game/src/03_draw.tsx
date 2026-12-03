@@ -1360,10 +1360,14 @@ const stageAbilityAtlases = {
   robotJump: { src: "art64/abilities-staging/robot-overload-jump.png", frames: 48, anchorY: 320 / 404 },
 };
 type StageAbilityAtlas = keyof typeof stageAbilityAtlases;
+function stageAbilityIcon(hero: string) {
+  return "art64/abilities-staging/" + hero + "-icon.png";
+}
 function stageAbilitySprites(hero: string) {
   const keys: StageAbilityAtlas[] = hero === "mage" ? ["mageRune", "mageRuneBurst"]
     : hero === "knight" ? ["knightShield", "knightImpact"] : hero === "robot" ? ["robotMorph", "robotJump"] : [];
-  return keys.map(key => requestStageSprite(stageAbilityAtlases[key].src, "high"));
+  return [requestStageSprite(stageAbilityIcon(hero), "high"),
+    ...keys.map(key => requestStageSprite(stageAbilityAtlases[key].src, "high"))];
 }
 // Render the baked Lottie frames at 30 fps through the same asset cache as the staged sprites.
 function drawAbilityAtlas(ctx: Ctx, key: StageAbilityAtlas, ticks: number, x: number, y: number,

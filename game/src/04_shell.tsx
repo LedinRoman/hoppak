@@ -619,14 +619,15 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var tw = textWidth(s, TYPE.M);
     var w = tw + cw + gap;
     var x0 = Math.round(align === "right" ? x - w : align === "center" ? x - w / 2 : x);
-    var cy = Math.round(y + 3.5 - cw / 2);
+    var cy = Math.round(y + hudTextCenterOffset() - cw / 2);
     if (phase === "menu" && uiImgReady("menu_icon_wallet")) {
       drawUiPx(ctx, "menu_icon_wallet", x0, cy, 1);
     } else if (!(typeof drawCoin64Ui === "function" && drawCoin64Ui(ctx, x0, cy))) {
       drawCoin(ctx, x0 + Math.round((cw - 6) / 2), y, 0);
     }
-    drawTextO(ctx, s, x0 + cw + gap, Math.round(y), TYPECOL.accent, "left", "#1a1030");
+    drawTextO(ctx, s, x0 + cw + gap, y, TYPECOL.accent, "left", "#1a1030");
   }
+  function hudTextCenterOffset() { return STAGING_UI_FONT ? STAGING_UI_FONT_SIZE * .43 : 3.5; }
   function menuTop() {
     return Math.round(insetTopCss() / Math.max(0.01, cssScale || 1)) + (testInsetTop || 0);
   }
@@ -4331,6 +4332,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       }
     }
   }
+  const abilityHudIconSize = 18, abilityHudIconGap = 3, abilityHudCoolantWidth = 12;
   function drawPlay() {
     hits = [];
     var w = world, i;
@@ -4514,23 +4516,35 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     const showAbility = (!tutorial || TUTORIAL_STEPS[tutorial.lesson] === "ability") && heroHasAb(me);
     const coins = runCoinsCollected(w);
     const coinX = edgePad("left");
-    const meterX = wantPause ? pb.x - 3 : LW - edgePad("right");
-    coinsLabel(coinX, hudY(6), coins);
-    drawTextO(ctx, meter, meterX, hudY(6), TYPECOL.primary, "right");
-    if (showAbility) {
-      const coinRight = coinX + coinUiSize() + 2 + textWidth(String(coins), TYPE.M);
-      const meterLeft = meterX - textWidth(meter, TYPE.M);
-      drawAbilityCharge(me, coinRight + 19, meterLeft - (me.coolant ? 16 : 5));
-    }
+    const coinRight = coinX + coinUiSize() + 2 + textWidth(String(coins), TYPE.M);
+    const pauseX = pb.x + 3;
+    const rowRight = wantPause ? pauseX : LW - edgePad("right");
+    const emptySpace = rowRight - coinRight - textWidth(meter, TYPE.M);
+    const gaps = 1 + Number(showAbility) + Number(wantPause);
+    const trackRoom = Math.floor(emptySpace - 4 * gaps) - abilityHudIconSize - abilityHudIconGap;
+    const showCoolant = showAbility && me.coolant && trackRoom >= 10 + abilityHudCoolantWidth;
+    const coolantWidth = showCoolant ? abilityHudCoolantWidth : 0;
+    const trackWidth = clamp(trackRoom - coolantWidth, 10, 42);
+    const abilityWidth = showAbility ? abilityHudIconSize + abilityHudIconGap + trackWidth + coolantWidth : 0;
+    const spacing = Math.max(0, (emptySpace - abilityWidth) / gaps);
+    const meterX = rowRight - (wantPause ? spacing : 0);
+    const hudCenter = Math.round(pb.y + pb.h / 2);
+    const hudTextY = hudCenter - hudTextCenterOffset();
+    coinsLabel(coinX, hudTextY, coins);
+    drawTextO(ctx, meter, meterX, hudTextY, TYPECOL.primary, "right");
+    if (showAbility) drawAbilityCharge(me, hudCenter, Math.round(coinRight + spacing), trackWidth, coolantWidth);
     drawRankColumn(w);
     if (wantPause) {
       addHit("pause", pb.x, pb.y, pb.w, pb.h);
-      rect(ctx, pb.x + 3, hudY(3), 15, 15, pressId === "pause" ? "#3a4a7a" : INK);
-      rect(ctx, pb.x + 4, hudY(4), 13, 13, "#1a1430");
-      if (w.netRanked) drawTiny(ctx, "X", pb.x + 10, hudY(8), C.cream, "center");
+      const x = pauseX, y = hudCenter - 8;
+      rect(ctx, x + 1, y, 14, 16, INK);
+      rect(ctx, x, y + 1, 16, 14, INK);
+      rect(ctx, x + 1, y + 1, 14, 14, pressId === "pause" ? "#3a4a7a" : "#1a1430");
+      rect(ctx, x + 2, y + 2, 12, 1, "#453b56");
+      if (w.netRanked) drawTextO(ctx, "×", x + 8, hudTextY, C.cream, "center");
       else {
-        rect(ctx, pb.x + 7, hudY(7), 2, 7, C.cream);
-        rect(ctx, pb.x + 12, hudY(7), 2, 7, C.cream);
+        rect(ctx, x + 5, hudCenter - 4, 2, 8, C.cream);
+        rect(ctx, x + 9, hudCenter - 4, 2, 8, C.cream);
       }
     }
     drawBonusHud(me);
@@ -4843,7 +4857,20 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
   }
   var AB_FI: any = { dash: 0, hook: 1, wall: 2, dome: 3, tele: 4, pound: 5 };
-  function drawAbIcon(ab: string, x: number, y: number) {
+  function drawAbIcon(hero: any, x: number, y: number, size: number) {
+    if (stagingPlayArt) {
+      const { image } = requestStageSprite(stageAbilityIcon(hero.id));
+      if (image.complete && image.naturalWidth) {
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(image, x, y, size, size);
+        ctx.restore();
+        return;
+      }
+    }
+    const ab = hero.ab;
+    x += (size - 12) / 2;
+    y += (size - 12) / 2;
     if (ab === "overload") {
       rect(ctx, x + 5, y + 1, 5, 2, "#ffd289"); rect(ctx, x + 4, y + 3, 5, 2, "#ffd289");
       rect(ctx, x + 3, y + 5, 7, 2, "#fff2bc"); rect(ctx, x + 5, y + 7, 4, 2, "#ffd289");
@@ -4915,49 +4942,40 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function icoSkull(x: number, y: number, col: string) {
     rect(ctx, x + 1, y, 5, 4, col); rect(ctx, x + 2, y + 4, 3, 2, col); rect(ctx, x + 2, y + 1, 1, 1, "#0c0818"); rect(ctx, x + 4, y + 1, 1, 1, "#0c0818");
   }
-  function drawAbilityCharge(me: any, left: number, right: number) {
+  function drawAbilityCharge(me: any, cy: number, startX: number, width: number, coolantWidth: number) {
     const H = CHARS[me.kind], rs = (window as any).__dbg?.ring || {};
     const ready = rs.state ? rs.state === "ready" : me.alive && abReady(me);
     const active = rs.state ? rs.state === "active" : me.alive && !!(me.dashT > 0 || me.hookN > 0 ||
-      me.wallT > 0 || me.domeT > 0 || me.knightGuardT > 0 || me.robotOverloadT > 0 || me.teleN > 0 || me.abilityRise || (H.ab === "dome" && me.abFx > 0));
+      me.wallT > 0 || me.domeT > 0 || me.knightGuardT > 0 || me.robotOverloadT > 0 ||
+      me.teleN > 0 || me.abilityRise || (H.ab === "dome" && me.abFx > 0));
     const refusal = rs.refuse ?? abDenyT;
     const charges = abCharges(H);
     const progress = clamp(rs.f ?? me.abCharge / abChargeCap(H), 0, 1);
-    const pressed = pressId === "ab" ? 1 : 0;
-    const center = LW / 2;
-    const span = Math.floor(right - left);
-    // Keep the track centered until a long score or a safe-area inset needs more space.
-    const width = Math.min(46, Math.max(8, span), Math.max(14, 2 * Math.floor(Math.min(center - left, right - center))));
-    const x = Math.round(clamp(center - width / 2, left, Math.max(left, right - width)));
-    const cy = hudY(10) + pressed;
-    const iconX = x - 15 + (refusal > 0 ? (refusal % 4 < 2 ? 1 : -1) : 0);
-    addHit("ab", x - 17, hudY(0), width + 20 + (me.coolant ? 12 : 0), 22);
+    const pressed = pressId === "ab";
+    const x = startX + abilityHudIconSize + abilityHudIconGap;
+    const iconX = startX + (refusal > 0 ? (refusal % 4 < 2 ? 1 : -1) : 0);
+    addHit("ab", startX - 2, hudY(0), x + width + coolantWidth - startX + 4, 22);
 
-    rect(ctx, x + 1, cy - 3, width - 2, 7, "#171325");
-    rect(ctx, x, cy - 2, width, 5, "#171325");
-    rect(ctx, x + 1, cy - 2, width - 2, 5, "#3b465c");
-    rect(ctx, x + 2, cy - 1, width - 4, 3, "#24283d");
+    rect(ctx, x + 1, cy - 4, width - 2, 8, "#171325");
+    rect(ctx, x, cy - 3, width, 6, "#171325");
+    rect(ctx, x + 1, cy - 3, width - 2, 6, "#3b465c");
+    rect(ctx, x + 2, cy - 2, width - 4, 4, "#24283d");
     const fillRatio = me.robotOverloadT > 0 && !rs.state ? me.robotOverloadT * STEP / ROBOT_OVERLOAD_SECONDS
       : refusal > 0 || active || (ready && charges === 1) ? 1 : progress;
     const fill = Math.round((width - 4) * fillRatio);
     if (fill > 0) {
       const color = refusal > 0 ? "#f3968d" : active ? "#ffe08b" : ready ? "#6fe5bb" : me.coolant ? "#a4faee" : "#87bef2";
-      rect(ctx, x + 2, cy - 1, fill, 3, pressed ? mixHex(color, "#ffffff", .25) : color);
+      rect(ctx, x + 2, cy - 2, fill, 4, pressed ? mixHex(color, "#ffffff", .25) : color);
       ctx.globalAlpha = .25;
-      rect(ctx, x + 2, cy - 1, fill, 1, "#ffffff");
+      rect(ctx, x + 2, cy - 2, fill, 1, "#ffffff");
       ctx.globalAlpha = 1;
     }
-    for (let i = 1; i < charges; i++) rect(ctx, x + 2 + (width - 4) * i / charges, cy - 1, 1, 3, "#24283d");
+    for (let i = 1; i < charges; i++) rect(ctx, x + 2 + (width - 4) * i / charges, cy - 2, 1, 4, "#24283d");
 
-    ctx.globalAlpha = ready || active || refusal > 0 ? 1 : .86;
-    if (me.robotOverloadT > 0 && !rs.state) {
-      drawTextO(ctx, String(Math.ceil(me.robotOverloadT * STEP)), iconX + 6, cy - 3, "#ffe08b", "center");
-    } else if (!active && !ready && !rs.state && (H.ab === "tele" || H.ab === "pound" || H.ab === "overload")) {
-      const seconds = Math.max(0, Math.ceil((H.need - me.abCharge) * STEP / (me.coolant ? 2 : 1)));
-      drawTextO(ctx, String(seconds), iconX + 6, cy - 3, TYPECOL.primary, "center");
-    } else drawAbIcon(H.ab, iconX, cy - 6);
+    ctx.globalAlpha = ready || active || refusal > 0 ? 1 : .92;
+    drawAbIcon(H, iconX, cy - abilityHudIconSize / 2, abilityHudIconSize);
     ctx.globalAlpha = 1;
-    if (me.coolant) drawItemIcon64("coolant", x + width + 3, cy - 5, 10);
+    if (coolantWidth) drawItemIcon64("coolant", x + width + 2, cy - 5, 10);
   }
   function whyText(p: any) {
     var m = metersOf(p), w = p.why || "";
@@ -5814,7 +5832,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       heroes: function () {
         return CHARS.map((hero, index) => ({
           index, id: hero.id, name: hero.name, ability: hero.abName, price: hero.price,
-          description: t("ency.blurb.hero." + (hero.ab === "overload" ? "robot_overload" : hero.id)), available: heroOwned(index),
+          abilityIcon: stageArtUrl(stageAbilityIcon(hero.id)),
+          description: encyBlurbText("hero", hero.id),
+          available: heroOwned(index),
         }));
       },
       chooseHero: function (index: number) {

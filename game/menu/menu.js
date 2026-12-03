@@ -28,6 +28,7 @@ const centerHero = bindCenteredRail(heroRail, item => {
 const heroPickerCopy = document.getElementById("hero-picker-copy");
 const heroPickerName = document.getElementById("hero-picker-name");
 const heroPickerAbility = document.getElementById("hero-picker-ability");
+const heroPickerAbilityIcon = document.getElementById("hero-picker-ability-icon");
 const heroPickerDescription = document.getElementById("hero-picker-description");
 const heroPickerSeal = document.getElementById("hero-picker-seal");
 const heroPickerWallet = document.getElementById("hero-picker-wallet");
@@ -329,6 +330,9 @@ function previewHero(index, immediate = false) {
   heroPickerCopy.hidden = !hero.available;
   heroPickerName.textContent = hero.available ? hero.name : "";
   heroPickerAbility.textContent = hero.available ? heroText(hero.ability) : "";
+  if (hero.available && heroPickerAbilityIcon.getAttribute("src") !== hero.abilityIcon) {
+    heroPickerAbilityIcon.src = hero.abilityIcon;
+  }
   heroPickerDescription.textContent = hero.available ? heroText(hero.description) : "";
   heroPicker.toggleAttribute("data-locked", locked);
   heroPickerSeal.hidden = hero.available && !heroUnlock.frame;
