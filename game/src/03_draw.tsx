@@ -71,7 +71,7 @@ function drawPeaks(ctx: Ctx, baseY: number, seed: number, col: string, capCol: s
 const stagingPlayArt = typeof HOP_STAGING !== "undefined" && HOP_STAGING;
 const playBackdropCeiling = 2000;
 const playBackdropEaseRange = 350;
-const playBackdropScreenHeights = 2.5;
+const playBackdropScreenHeights = 2.05;
 const playBackdropFade = "rgba(17, 15, 28, .30)";
 type PlayBackdropLayer = { image: HTMLImageElement; drawable: boolean; ready: Promise<void> };
 type PlayBackdropSet = {
@@ -184,8 +184,8 @@ function drawPlayBackdrop(ctx: Ctx, map: string, cameraMeters: number) {
   ctx.drawImage(image, x, y, displayW, displayH);
   ctx.restore();
 
-  // The crest in the Ocean painting sits 21% of the way down the texture.
-  return { waterline: map === "aqua" ? y + displayH * .215 : null };
+  // Match the waterline in the Ocean panorama so bubbles stay below the surface.
+  return { waterline: map === "aqua" ? y + displayH * .187 : null };
 }
 
 function drawBg(ctx: Ctx, camY: number, tick: number, skin: string, menu?: boolean, contrastBonus = 0, playHeight?: number) {
@@ -251,21 +251,11 @@ function drawBgLayers(ctx: Ctx, camY: number, tick: number, map: string, menu?: 
     ctx.globalAlpha = 1;
   }
   if (customBackdrop) {
-    const cloudOpacity = map === "aqua" || map === "city" || map === "jungle" ? 0
-      : map === "ice" ? clamp((m - 900) / 1000, 0, 1) : 1;
-    if (cloudOpacity > 0 && bgL(map, "clouds_small")) {
-      ctx.globalAlpha = .17 * cloudOpacity;
-      drawBgTile64(ctx, map, "clouds_small", LS("clouds_small", .18), LH + 60, tick * .035);
-    }
-    if (cloudOpacity > 0 && bgL(map, "clouds_big")) {
-      ctx.globalAlpha = .12 * cloudOpacity;
-      drawBgTile64(ctx, map, "clouds_big", LS("clouds_big", .42), LH + 80, -tick * .07);
-    }
     if (map === "ice") {
-      ctx.globalAlpha = .45;
+      ctx.globalAlpha = .24;
       drawBgTile64(ctx, map, "snow", LS("snow", .28) + tick * .4, LH, Math.sin(tick * .03) * 2);
     } else if (map === "lava") {
-      ctx.globalAlpha = .50;
+      ctx.globalAlpha = .26;
       drawBgTile64(ctx, map, "embers", LS("embers", .30) - tick * .6, LH, Math.sin(tick * .04) * 2);
     }
     ctx.globalAlpha = 1;
