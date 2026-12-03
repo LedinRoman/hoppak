@@ -10,7 +10,7 @@ import { RANKED_CUT_MS, RANKED_DURATION_MS, RANKED_SEATS, RANKED_START_DELAY_MS,
 import type { RankedBot, RankedBotResult } from './ranked-bots';
 
 export type RankedEntrant = { ws: WebSocket & { sess: Sess }; id: string; session: string; name: string; kind: number };
-type RankingRow = { pid: number; name: string; kind: number; m: number; place: number; points?: number };
+type RankingRow = { pid: number; name: string; kind: number; m: number; place: number; points?: number; eliminatedAt?: number };
 type PlatformKind = 'break' | 'lava' | 'bubble' | 'overload';
 type RankedWorldEvent = { e: 'mob'; id: string; pid: number; fxAt?: number } | { e: 'coin' | 'item'; i: number; seq: number; pid: number };
 type BotSimulator = {
@@ -38,6 +38,7 @@ export interface Player {
   stDirty: boolean;
   lastStAt: number;
   dead: boolean;
+  eliminatedAt?: number;
   m: number; // metres reached (reported)
   suspicious: number;
   /** Host client simulates this seat. No socket. */
@@ -332,7 +333,7 @@ export class RoomsService implements OnModuleDestroy {
     r.round++;
     r.seed = randomInt(1, 0x7fffffff);
     if (r.gen === WORLD_GEN || r.gen === PULL_FIELD_WORLD_GEN || r.gen === RESPAWN_WORLD_GEN) r.depleted = new Map();
-    for (const q of r.players) { q.dead = !!q.offSince; q.m = 0; q.st = null; q.fx = undefined; q.stDirty = false; q.suspicious = 0; }
+    for (const q of r.players) { q.dead = !!q.offSince; q.eliminatedAt = undefined; q.m = 0; q.st = null; q.fx = undefined; q.stDirty = false; q.suspicious = 0; }
     if (r.ranked) {
       if (r.players.some(p => p.bot)) {
         // The compiled module shares the client world. Load it only when a ranked match needs bots.
@@ -432,6 +433,7 @@ export class RoomsService implements OnModuleDestroy {
       }
       if (who.dead) return;
       who.dead = true;
+      who.eliminatedAt = Date.now();
       const m = Number(d.m);
       if (Number.isFinite(m)) who.m = Math.max(who.m, Math.min(1e6, Math.floor(m)));
       this.broadcast(r, 'ev', { pid: who.pid, e: 'dead', m: who.m, why: String(d.why || '').slice(0, 8) }, p.pid);
@@ -521,7 +523,7 @@ export class RoomsService implements OnModuleDestroy {
     this.stopTimers(r);
     const ranking = r.players
       .slice().sort((a, b) => b.m - a.m)
-      .map((p, i) => ({ pid: p.pid, name: p.name, kind: p.kind, m: p.m, place: i + 1 }));
+      .map((p, i) => ({ pid: p.pid, name: p.name, kind: p.kind, m: p.m, place: i + 1, eliminatedAt: p.eliminatedAt }));
     this.broadcast(r, 'results', { round: r.round, ranking });
     this.log.log(`room ${r.code}: round ${r.round} results ${ranking.map((x) => x.name + ':' + x.m).join(', ')}`);
     // back to lobby for the rematch
@@ -534,13 +536,14 @@ export class RoomsService implements OnModuleDestroy {
   private rankedDeath(r: Room, p: Player, why: string, disconnectedAt = 0) {
     if (p.dead || r.phase !== 'play') return;
     p.dead = true;
+    p.eliminatedAt = disconnectedAt || Date.now();
     const ranked = r.ranked!;
     ranked.dead.push(p.pid);
     if (p.accountId) {
       p.rankedFinish = {
         map: r.map,
         cause: disconnectedAt ? 'disconnect' : why,
-        durationMs: Math.max(0, Math.min(RANKED_DURATION_MS, (disconnectedAt || Date.now()) - r.startAt)),
+        durationMs: Math.max(0, Math.min(RANKED_DURATION_MS, p.eliminatedAt - r.startAt)),
       };
     }
     this.broadcast(r, 'ev', { pid: p.pid, e: 'dead', m: p.m, why, nextCutAt: this.nextRankedCut(r, ranked) });
@@ -578,7 +581,7 @@ export class RoomsService implements OnModuleDestroy {
     let place = 1;
     const ranking = ordered.map((p, i) => {
       if (i > 0 && p.m < ordered[i - 1].m) place = i + 1;
-      return { pid: p.pid, name: p.name, kind: p.kind, m: p.m, place };
+      return { pid: p.pid, name: p.name, kind: p.kind, m: p.m, place, eliminatedAt: p.eliminatedAt };
     });
     r.phase = 'results';
     r.touched = now;

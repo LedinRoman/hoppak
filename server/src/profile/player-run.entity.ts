@@ -38,6 +38,9 @@ export class PlayerRun {
   @Column({ name: 'active_duration_ms', type: 'int', nullable: true })
   activeDurationMs: number | null;
 
+  @Column({ name: 'eliminated_at', type: 'timestamptz', nullable: true })
+  eliminatedAt: Date | null;
+
   @Column({ name: 'client_version', type: 'varchar', length: 16, nullable: true })
   clientVersion: string | null;
 

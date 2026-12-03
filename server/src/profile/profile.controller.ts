@@ -297,13 +297,14 @@ export class ProfileController {
   async finish(
     @Req() req: Request,
     @Headers('authorization') auth?: string,
-    @Body() body?: { height?: number; runCoins?: number; bonusCoins?: number; runId?: string; map?: string; hero?: number; ver?: string; cause?: string; mode?: string; activeMs?: number; dailyEvents?: unknown; dailyProgress?: boolean; matchId?: string; autoLevelRewards?: boolean; progressResetAt?: string },
+    @Body() body?: { height?: number; runCoins?: number; bonusCoins?: number; runId?: string; map?: string; hero?: number; ver?: string; cause?: string; mode?: string; activeMs?: number; dailyEvents?: unknown; dailyProgress?: boolean; matchId?: string; autoLevelRewards?: boolean; progressResetAt?: string; eliminatedAt?: number },
   ) {
     const { bearer, cookie } = this.tokens(req, auth);
     const { player } = await this.profiles.playerFromRequest(bearer, cookie, { allowPrevious: true });
     const result = await this.profiles.finishRun(
       player, body?.height, body?.runCoins, body?.bonusCoins, body?.runId, body?.map, body?.hero, body?.ver,
       body?.cause, body?.mode, body?.activeMs, body?.dailyEvents, body?.dailyProgress, body?.matchId, body?.autoLevelRewards, body?.progressResetAt,
+      body?.eliminatedAt,
     );
     return { ok: true, ...result };
   }
