@@ -1674,7 +1674,15 @@ var PROFILE: any = (function () {
     const owner = profileId();
     return enqueue(async function () {
       if (!owner || owner !== profileId()) return { ok: false, data: null };
-      const res = await profileFeature("/api/profile/ranked/refill", { owner, day, coins, single });
+      const key = "hoppak_ranked_ticket_order:" + owner;
+      const requestId = single ? lsGet(key) || makeRunId() : undefined;
+      if (requestId) lsSet(key, requestId);
+      const body = { owner, day, coins, single, requestId };
+      let res = await profileFeature("/api/profile/ranked/refill", body);
+      if (requestId && res.status === 0 && owner === profileId()) {
+        res = await profileFeature("/api/profile/ranked/refill", body);
+      }
+      if (requestId && lsGet(key) === requestId && (res.ok || (res.status >= 400 && res.status < 500))) lsSet(key, "");
       if (res.ok && res.data?.profile) applyProfile(res.data.profile);
       return res;
     });

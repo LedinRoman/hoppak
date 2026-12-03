@@ -2,7 +2,7 @@ import { createHeroUnlock } from "./hero-unlock.js";
 import { angleText, bindCenteredRail, createHeroCooldownLine, stageArtUrl } from "./panel-ui.js";
 import { createBonusesPanel, createShopPanel, createTasksPanel } from "./commerce.js";
 import { createMatchPanel, createFriendsPanel } from "./network-panels.js";
-import { createLeaguePanel } from "./league-panel.js";
+import { createLeaguePanel, createLeagueSearchPanel } from "./league-panel.js";
 import { createProfilePanel, createResultsPanel, createRecordsPanel, createSessionPanel, createLevelRewardDialog } from "./info-panels.js";
 import { createGuidePanel } from "./guide-panel.js";
 import { createSettingsPanel } from "./settings-panel.js";
@@ -79,6 +79,7 @@ const panels = shell ? new Map([
   ["settings", createSettingsPanel(game, shell)],
   ["net", createMatchPanel(game, shell)],
   ["league", createLeaguePanel(game, shell)],
+  ["league-search", createLeagueSearchPanel(shell)],
   ["results", createResultsPanel(game, shell)],
 ]) : new Map();
 const showLevelReward = shell ? createLevelRewardDialog(shell) : null;
@@ -87,7 +88,7 @@ let nextPanelTick = 0;
 const panelBackActions = {
   items: "back", daily: "back", friends: "friend:back", profile: "prof:close",
   ency: "back", settings: "set", net: "net:back", results: "menu", bonuses: "bonus:cancel",
-  leaderboard: "board:back", league: "league:back",
+  leaderboard: "board:back", league: "league:back", "league-search": "league:cancel",
 };
 const upcomingHeroes = [
   ["hood", "menu.coming_hood"],
@@ -115,6 +116,7 @@ const screens = {
   "results-repeat": "rematch",
   "results-share": "results:share",
   "bonuses-confirm": "bonus:confirm",
+  "league-search-cancel": "league:cancel",
 };
 
 const knownMaps = new Set();
@@ -476,7 +478,7 @@ function goBack() {
 function syncTelegramBack() {
   const button = window.Telegram?.WebApp?.BackButton;
   if (!button) return;
-  const show = pauseDialog.open || (Boolean(activePanel) && view !== "notice") || view === "heroes" || view === "camp" ||
+  const show = pauseDialog.open || (Boolean(activePanel) && view !== "notice" && view !== "league-search") || view === "heroes" || view === "camp" ||
     (view === "menu" && !playActions.hidden);
   if (show === backShown) return;
   backShown = show;

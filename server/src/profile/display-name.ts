@@ -2,13 +2,12 @@
 const FONT_CHARS = ' 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ.-:,+?!/()%●→←✓▶↑·▼';
 const FONT = new Set(FONT_CHARS.split(''));
 
-/** Whole string, uppercased, or null when any character is missing from the font. */
+/** Preserves the original spelling while checking that the legacy canvas can draw it. */
 export function fontName(raw: string | null | undefined, max = 16): string | null {
   if (!raw) return null;
-  const up = String(raw).toUpperCase();
-  if (!up.length) return null;
-  for (const ch of up) if (!FONT.has(ch)) return null;
-  const t = up.trim().slice(0, max);
+  const name = String(raw);
+  for (const ch of name.toUpperCase()) if (!FONT.has(ch)) return null;
+  const t = name.trim().slice(0, max);
   return t || null;
 }
 

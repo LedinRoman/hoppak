@@ -2,9 +2,9 @@ import { HttpException, HttpStatus, Injectable, Optional } from '@nestjs/common'
 import { InjectDataSource } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
 import { DataSource, EntityManager } from 'typeorm';
-import { MAP_IDS } from './limits';
+import { MAP_IDS, sanitizeRunId } from './limits';
 import { displayName } from './display-name';
-import { PROGRESSION_SETTING, awardLeagueBadges, readLeagueBadges } from './progression';
+import { awardLeagueBadges, readLeagueBadges } from './progression';
 import { pickRankedBots, type RankedBot, type RankedBotResult, rankedBotCount, rankedBotRoster } from '../ranked-bots';
 import { leagueBots, moveLeagueBots, type LeagueBot } from './ranked-bot-leagues';
 import {
@@ -28,12 +28,12 @@ type LeagueGroup = Pick<Member, 'tier' | 'group_no'> & { departed?: number };
 type LeagueClock = {
   cycle: number; current: number; day: string; next_day: string;
   seed: number | null;
-  progression: boolean;
   ticketRefills: boolean;
 };
 const REFILL_COINS = 500;
 const REFILL_TICKETS = 3;
 const SINGLE_TICKET_COINS = 500;
+const SINGLE_TICKET_KEY = 'league-ticket';
 const REQUIRED_MAPS = Object.fromEntries(MAP_IDS.slice(1).map(map => [`map:${map}`, 1]));
 const STANDINGS_ORDER = 'rating DESC, cycle_wins DESC, cycle_places::float / NULLIF(cycle_matches, 0) NULLS LAST, member.player_id';
 
@@ -93,13 +93,11 @@ export class RankedService {
     await em.query('INSERT INTO ranked_cycle (number) VALUES ($1) ON CONFLICT DO NOTHING', [time.current]);
     const [cycle] = await em.query(`SELECT number, (SELECT value FROM game_settings
       WHERE key IN ('ranked_bots', 'ranked_stage_bots') ORDER BY key LIMIT 1) AS value,
-      EXISTS (SELECT FROM game_settings WHERE key = $1
-        AND value @> '{"enabled":true}'::jsonb AND updated_at <= statement_timestamp()) AS progression,
       EXISTS (SELECT FROM game_settings WHERE key = 'ranked_ticket_refill'
         AND value @> '{"enabled":true}'::jsonb) AS ticket_refills
-      FROM ranked_cycle WHERE singleton`, [PROGRESSION_SETTING]);
+      FROM ranked_cycle WHERE singleton`);
     return {
-      ...time, cycle: cycle.number, progression: cycle.progression, ticketRefills: cycle.ticket_refills,
+      ...time, cycle: cycle.number, ticketRefills: cycle.ticket_refills,
       seed: Number.isSafeInteger(cycle.value?.seed) ? cycle.value.seed : null,
     };
   }
@@ -153,7 +151,10 @@ export class RankedService {
         AND (GREATEST(member.joined_at, COALESCE(presence.last_seen_at, p.created_at)) < now() - interval '360 hours'
           OR member.joined_at < presence.league_restart_after)
     ), departed AS (
-      DELETE FROM ranked_player WHERE player_id IN (SELECT player_id FROM inactive) RETURNING tier, group_no
+      DELETE FROM ranked_player WHERE player_id IN (SELECT player_id FROM inactive) RETURNING player_id, tier, group_no
+    ), remember_leagues AS (
+      INSERT INTO player_league_badge (player_id, tier)
+      SELECT player_id, tier FROM departed ON CONFLICT DO NOTHING
     ) SELECT tier, group_no, count(*)::int AS departed FROM departed GROUP BY tier, group_no`, [id]);
   }
 
@@ -217,7 +218,7 @@ export class RankedService {
       await em.query(`UPDATE ranked_player member SET tier = move.tier, group_no = move.group_no
         FROM unnest($1::uuid[], $2::smallint[], $3::int[]) AS move(id, tier, group_no)
         WHERE member.player_id = move.id`, [ids, movers.map(row => row.tier), destinations]);
-      if (time.progression) await awardLeagueBadges(em, movers.filter(row => row.tier > row.origin.tier));
+      await awardLeagueBadges(em, movers.map(row => ({ id: row.id, tier: Math.max(row.tier, row.origin.tier) })));
     }
     if (time.seed !== null && botMoves.length) {
       changed.push(...await moveLeagueBots(em, time.seed, botMoves, await this.counts(em)));
@@ -228,7 +229,7 @@ export class RankedService {
     return { ...time, cycle: time.current };
   }
 
-  private async member(em: EntityManager, id: string, { day, seed, progression }: LeagueClock) {
+  private async member(em: EntityManager, id: string, { day, seed }: LeagueClock) {
     const [account] = await em.query('SELECT purchases FROM player WHERE id = $1 AND merged_into IS NULL', [id]);
     if (!account || Object.keys(REQUIRED_MAPS).some(key => !account.purchases[key])) {
       rankedError('RANKED_CAMPAIGN', HttpStatus.FORBIDDEN);
@@ -258,7 +259,7 @@ export class RankedService {
       const group = this.takeGroup(await this.counts(em), 0);
       [existing] = await em.query(`INSERT INTO ranked_player (player_id, group_no, ticket_day)
         VALUES ($1, $2, $3) RETURNING *, to_char(ticket_day, 'YYYY-MM-DD') AS ticket_day`, [id, group, day]);
-      if (progression) await awardLeagueBadges(em, [{ id, tier: 0 }]);
+      await awardLeagueBadges(em, [{ id, tier: 0 }]);
       const vacancy = vacancies.find(row => row.tier === 0 && row.group_no === group && row.departed);
       if (vacancy?.departed) vacancy.departed--;
       vacancies.push(existing!);
@@ -279,29 +280,45 @@ export class RankedService {
     return row.used;
   }
 
-  refill(id: string, expectedDay: unknown, expectedCoins: unknown, single = false) {
+  refill(id: string, expectedDay: unknown, expectedCoins: unknown, single = false, rawRequestId?: unknown) {
     const cost = single ? SINGLE_TICKET_COINS : REFILL_COINS;
     const count = single ? 1 : REFILL_TICKETS;
+    const requestId = single ? sanitizeRunId(rawRequestId) : null;
+    if (single && rawRequestId !== undefined && !requestId) rankedError('INVALID_PURCHASE', HttpStatus.BAD_REQUEST);
     return this.transact(async em => {
       const time = await this.prepare(em);
       if (!time.ticketRefills) rankedError('RANKED_REFILL_UNAVAILABLE', HttpStatus.NOT_FOUND);
-      if (time.day !== expectedDay) rankedError('RANKED_REFILL_DAY_CHANGED');
+      if (!requestId && time.day !== expectedDay) rankedError('RANKED_REFILL_DAY_CHANGED');
       const { member } = await this.member(em, id, time);
       // Use the same player-row lock as the wallet and Telegram-merge transactions.
       const [wallet] = await em.query('SELECT coins FROM player WHERE id = $1 AND merged_into IS NULL FOR NO KEY UPDATE', [id]);
       if (!wallet) rankedError('RANKED_UNAVAILABLE');
       const tickets = this.tickets(member, time.day);
-      if (await this.refillUsed(em, id, time.day)) return { tickets, alreadyRefilled: true };
+      if (requestId) {
+        const orders: { key: string }[] = await em.query(`SELECT purchase.key FROM consumable_purchase purchase
+          JOIN player source ON source.id = purchase.player_id
+          WHERE purchase.request_id = $2 AND (source.id = $1 OR source.merged_into = $1)`, [id, requestId]);
+        if (orders.some(order => order.key !== SINGLE_TICKET_KEY)) rankedError('INVALID_PURCHASE', HttpStatus.BAD_REQUEST);
+        if (orders.length) return { tickets, alreadyRefilled: true };
+      } else if (await this.refillUsed(em, id, time.day)) {
+        return { tickets, alreadyRefilled: true };
+      }
+      if (time.day !== expectedDay) rankedError('RANKED_REFILL_DAY_CHANGED');
       if (expectedCoins !== cost) rankedError('RANKED_REFILL_PRICE_CHANGED');
       if (time.current !== time.cycle) rankedError('RANKED_ROLLOVER');
-      if (member.active_match) rankedError('RANKED_ACTIVE');
-      if (tickets !== 0) rankedError('RANKED_REFILL_TICKETS_REMAIN');
+      if (!requestId && member.active_match) rankedError('RANKED_ACTIVE');
+      if (single ? tickets >= RANKED_TICKETS : tickets !== 0) rankedError('RANKED_REFILL_TICKETS_REMAIN');
       if (wallet.coins < cost) rankedError('NOT_ENOUGH_COINS');
-      await em.query(`INSERT INTO ranked_ticket_refill (player_id, ticket_day, coins, tickets)
-        VALUES ($1, $2, $3, $4)`, [id, time.day, cost, count]);
+      if (requestId) {
+        await em.query(`INSERT INTO consumable_purchase (player_id, request_id, key, quantity)
+          VALUES ($1, $2, $3, 1)`, [id, requestId, SINGLE_TICKET_KEY]);
+      } else {
+        await em.query(`INSERT INTO ranked_ticket_refill (player_id, ticket_day, coins, tickets)
+          VALUES ($1, $2, $3, $4)`, [id, time.day, cost, count]);
+      }
       await em.query('UPDATE player SET coins = coins - $2 WHERE id = $1', [id, cost]);
       await em.query('UPDATE ranked_player SET tickets_used = tickets_used - $2 WHERE player_id = $1', [id, count]);
-      return { tickets: count, alreadyRefilled: false };
+      return { tickets: tickets + count, alreadyRefilled: false };
     });
   }
 
@@ -331,15 +348,16 @@ export class RankedService {
           matches: row.cycle_matches, me: row.player_id === id, bot: false };
       });
       const demotions = entries.filter(entry => entry.movement < 0).slice(-RANKED_BOARD_PLACES);
-      const bottom = member.tier === 0 ? entries.slice(-RANKED_BOARD_PLACES) : undefined;
-      const leaderCount = bottom || demotions.length ? RANKED_BOARD_PLACES : 10;
+      const bottom = entries.slice(-RANKED_BOARD_PLACES);
+      const leaderCount = member.tier === 0 || demotions.length ? RANKED_BOARD_PLACES : 10;
       const tickets = this.tickets(member, time.day);
       const refill = time.ticketRefills && !tickets && !member.active_match &&
         !(await this.refillUsed(em, id, time.day)) ? { day: time.day, coins: REFILL_COINS, tickets: REFILL_TICKETS } : null;
       return {
         tier: RANKED_TIERS[member.tier], group: member.group_no, rating: member.rating,
-        tickets, ticketLimit: RANKED_TICKETS, refill,
-        ticketOffer: refill ? { ...refill, coins: SINGLE_TICKET_COINS, tickets: 1 } : null,
+        tickets, ticketLimit: RANKED_TICKETS, refill, activeMatch: Boolean(member.active_match),
+        ticketOffer: time.ticketRefills && time.current === time.cycle && tickets < RANKED_TICKETS
+          ? { day: time.day, coins: SINGLE_TICKET_COINS, tickets: 1 } : null,
         ticketsResetAt: Date.parse(time.next_day + 'T00:00:00Z'), cycleEndsAt: (time.cycle + 1) * RANKED_CYCLE_MS,
         cycleUpdating: time.cycle !== time.current,
         minimums: RANKED_THRESHOLDS,
@@ -350,7 +368,7 @@ export class RankedService {
         entries: entries.filter(entry => entry.place <= leaderCount || entry.movement > 0 || entry.me),
         demotions,
         bottom,
-        ...(time.progression ? { badges: await readLeagueBadges(em, id) } : {}),
+        badges: await readLeagueBadges(em, id),
       };
     });
   }
@@ -431,7 +449,7 @@ export class RankedService {
         await em.query(`INSERT INTO ranked_player (player_id, group_no, ticket_day)
           SELECT id, group_no, $3 FROM unnest($1::uuid[], $2::int[]) AS new_players(id, group_no)
           ON CONFLICT DO NOTHING`, [accounts.map(row => row.id), groups, time.day]);
-        if (time.progression) await awardLeagueBadges(em, accounts.map(({ id }) => ({ id, tier: 0 })));
+        await awardLeagueBadges(em, accounts.map(({ id }) => ({ id, tier: 0 })));
         await this.syncBotGroups(em, time.seed, [...new Set(groups)].map(group_no => ({ tier: 0, group_no })));
       }
       const seed = time.seed;

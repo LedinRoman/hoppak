@@ -958,13 +958,14 @@ async function testPlausibilityAndSession() {
   assert.strictEqual(countryOfIp('127.0.0.1'), null);
   assert.strictEqual(clientAddress('1.2.3.4, 5.6.7.8', '127.0.0.1'), '5.6.7.8');
   assert.strictEqual(clientAddress('', '::ffff:10.0.0.9'), '10.0.0.9');
-  assert.strictEqual(displayName('Roman', 'other', 'abcd1234'), 'ROMAN');
-  assert.strictEqual(displayName('😀', 'okname', 'abcd1234'), 'OKNAME');
+  assert.strictEqual(displayName('Roman', 'other', 'abcd1234'), 'Roman');
+  assert.strictEqual(displayName('ниКиТа', 'other', 'abcd1234'), 'ниКиТа');
+  assert.strictEqual(displayName('😀', 'okname', 'abcd1234'), 'okname');
   assert.strictEqual(displayName('😀', '🔥', 'abcd1234-ffff'), 'hopp-abcd');
   const rule = bucketFor(plausBuckets(), 'city', 1);
   assert.strictEqual(rule.tSeconds, 30);
 
-  const { app, base, players, starts, suspicious, geos } = await startTestApp();
+  const { app, base, players, starts, suspicious, geos, runs } = await startTestApp();
   try {
     const g = await req(base, 'POST', '/api/profile/guest', undefined, undefined);
     const tok = g.data.token;
@@ -990,6 +991,7 @@ async function testPlausibilityAndSession() {
     }, tok);
     assert.strictEqual(ok.data.ok, true, JSON.stringify(ok.data));
     assert.ok(ok.data.awarded > 0, 'honest run is awarded');
+    assert.strictEqual(runs.get(id + ':' + run).dailyEvents.coins, 35, 'daily coin quests count the chest with normal coins');
     assert.ok(!ok.data.maxCoins && !ok.data.maxHeight && !ok.data.maxTreasures, 'response hides the ceilings');
     assert.strictEqual(suspicious.length, 0);
 
@@ -1306,9 +1308,9 @@ async function testTelegramProfileFields() {
     assert.strictEqual(linked.status, 201, JSON.stringify(linked.data));
     assert.strictEqual(linked.data.linked, true);
     assertNoTelegramProfileLeak(linked.data, 'unit_tg_nick_xyz');
-    assert.strictEqual(linked.data.profile.displayName, 'ROMAN');
+    assert.strictEqual(linked.data.profile.displayName, 'Roman');
     const loaded = await req(base, 'GET', '/api/profile', undefined, tok);
-    assert.strictEqual(loaded.data.profile.displayName, 'ROMAN');
+    assert.strictEqual(loaded.data.profile.displayName, 'Roman');
     assertNoTelegramProfileLeak(loaded.data, 'unit_tg_nick_xyz');
     const row = [...players.values()].find((p) => String(p.telegramId) === '424201');
     assert.ok(row);
@@ -1508,7 +1510,7 @@ async function testTelegramWidget() {
     assert.strictEqual(linked.data.session, 'cookie');
     assert.strictEqual(linked.data.token, undefined, 'widget login must not return the raw token');
     assert.strictEqual(linked.data.profile.telegramId, '61001');
-    assert.strictEqual(linked.data.profile.displayName, 'ROMAN');
+    assert.strictEqual(linked.data.profile.displayName, 'Roman');
     assert.strictEqual(linked.data.profile.auth, 'telegram');
     const cookieVal = assertSessionCookie(linked.setCookie, false);
 
@@ -1592,7 +1594,7 @@ async function testTelegramLoginCases() {
     assert.strictEqual(bind.data.profile.purchases['char:1'], 1);
     assert.strictEqual(bind.data.profile.best, 200);
     assert.strictEqual(bind.data.profile.telegramId, '71001');
-    assert.strictEqual(bind.data.profile.displayName, 'ROMAN');
+    assert.strictEqual(bind.data.profile.displayName, 'Roman');
     assert.strictEqual(bind.data.profile.auth, 'telegram');
     const bindCookie = assertSessionCookie(bind.setCookie, false);
     const afterBind = await req(base, 'POST', '/api/profile/campaign', { mapBest: { city: 200 } }, undefined, { cookie: SESSION_COOKIE + '=' + bindCookie });
@@ -1600,7 +1602,7 @@ async function testTelegramLoginCases() {
     assert.strictEqual(afterBind.data.profile.id, g2Id);
     assert.strictEqual(afterBind.data.profile.telegramId, '71001');
     assert.strictEqual(afterBind.data.profile.auth, 'telegram');
-    assert.strictEqual(afterBind.data.profile.displayName, 'ROMAN');
+    assert.strictEqual(afterBind.data.profile.displayName, 'Roman');
     assert.strictEqual(afterBind.data.profile.coins, 318);
 
     /* Case 1 (widget): Telegram user already exists (Mini App). Browser guest merges into THAT account. */

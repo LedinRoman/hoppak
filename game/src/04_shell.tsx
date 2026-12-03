@@ -93,6 +93,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     xpInLevel: number; xpForNextLevel: number | null };
   type Career = CareerProgress & {
     rewards: (CareerReward & { status: "claimed" | "available" | "locked" })[];
+    badges?: string[];
   };
   let career: Career | null = null, careerOwner = "", careerRequest = 0, careerLoading = false;
   let careerClaiming: number | null = null, careerError = "", careerReturn = "menu", careerReturnProfile = false;
@@ -1051,6 +1052,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (sessionNote) return;
     mode = "solo";
     bonusPicker = null;
+    if (info.ranked && currentLeagueTheme()) leagueData.activeMatch = true;
     startRun(info.seed, info.map, bonuses, info);
   }
   function startRun(seed?: number, mapId?: string, bonuses?: RunBonuses, netInfo?: any, training = false) {
@@ -2364,6 +2366,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function currentLeagueTheme() {
     return leagueOwner === profileOwner() && leagueData ? leagueThemes[leagueData.tier] : null;
   }
+  function leagueMatchInProgress() {
+    return (leagueOwner === profileOwner() && leagueData?.activeMatch === true) || NET.err === t("league.active");
+  }
+  function leagueCover(tier: string) {
+    return Object.hasOwn(leagueThemes, tier) ? stageArtUrl("menu/art/leagues/" + tier + ".webp") : "";
+  }
   function leagueArt(): HTMLImageElement | undefined {
     return currentLeagueTheme() ? UI_IMGS["menu_league_" + leagueData.tier] : undefined;
   }
@@ -2373,7 +2381,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (owner !== leagueOwner) { leagueData = null; leagueRows = []; leagueOwner = owner; leagueRefillMessage = ""; }
     leagueLoading = true;
     leagueError = "";
-    leagueRefreshAt = Date.now() + (leagueData?.cycleUpdating ? 3000 : 10000);
+    leagueRefreshAt = Date.now() + (leagueData?.cycleUpdating || leagueMatchInProgress() ? 3000 : 10000);
     PROFILE.ranked().then(function (res: any) {
       leagueLoading = false;
       var refresh = leagueRefreshPending;
@@ -2383,12 +2391,27 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         leagueData = res.data.ranked;
         if (currentLeagueTheme()) loadLeagueArt(leagueData.tier);
         if (!leagueCycleUpdating(leagueData, Date.now()) && NET.err === t('league.rollover')) NET.err = "";
-        var byPlace = new Map<number, any>();
-        for (var entry of [...leagueData.entries, ...(leagueData.bottom || leagueData.demotions || [])]) byPlace.set(entry.place, entry);
-        leagueRows = Array.from(byPlace.values()).sort(function (a, b) { return a.place - b.place; });
+        if (leagueData.activeMatch === false && NET.err === t("league.active")) NET.err = "";
+        if (phase === "league" && leagueMatchInProgress()) {
+          bonusPicker = null;
+          leagueRefreshAt = Date.now() + 3000;
+        }
+        const entries: any[] = leagueData.entries;
+        const bottom: any[] = leagueData.bottom ?? leagueData.demotions ?? [];
+        const own = entries.find(entry => entry.me);
+        const byPlace = new Map<number, any>();
+        for (const entry of [...entries.slice(0, 5), ...bottom.slice(-5)]) byPlace.set(entry.place, entry);
+        if (own) byPlace.set(own.place, own);
+        leagueRows = Array.from(byPlace.values()).sort((a, b) => a.place - b.place);
         leagueThresholds = leagueData.minimums;
       }
-      else leagueError = res.data && res.data.error === "RANKED_CAMPAIGN" ? t('league.campaign_required') : t('league.unavailable');
+      else if (res.data?.error === "RANKED_ACTIVE") {
+        NET.err = t("league.active");
+        if (phase === "league") bonusPicker = null;
+        leagueRefreshAt = Date.now() + 3000;
+      } else {
+        leagueError = res.data?.error === "RANKED_CAMPAIGN" ? t("league.campaign_required") : t("league.unavailable");
+      }
       if (refresh && phase === "league") loadLeague();
     });
   }
@@ -2420,8 +2443,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     else if (id === "league:cancel") { NET.cancelRanked(); loadLeague(); }
     else if (id === "league:retry") loadLeague();
     else if (id === "league:refill") refillLeagueTickets();
-    else if (id === "league:search" && leagueData && leagueData.tickets && !leagueError && !leagueCycleUpdating(leagueData, Date.now())) {
-      chooseRunBonuses(t('league.play'), NET.searchRanked);
+    else if (id === "league:search" && leagueData && leagueOwner === profileOwner() && leagueData.tickets &&
+        !leagueMatchInProgress() && !leagueError && !leagueCycleUpdating(leagueData, Date.now())) {
+      chooseRunBonuses(t('league.play'), bonuses => {
+        if (!leagueMatchInProgress()) NET.searchRanked(bonuses);
+      });
     }
   }
   function leagueCycleUpdating(data: any, now: number) { return data.cycleUpdating || now >= data.cycleEndsAt; }
@@ -2479,7 +2505,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     var y = header(t('menu.leagues'), TYPE.L, data ? 15 : 0).bottom + 4;
     var backY = Math.min(viewY1() - 24, LH - 34 - Math.round(insetBottomUiCss() / Math.max(0.01, cssScale || 1)));
-    btn("league:back", x + 26, backY, 100, 22, C.navy, t('common.back'));
+    if (!NET.rankedSearching) btn("league:back", x, backY, 152, 22, C.navy, t('common.back'));
+    if (leagueMatchInProgress()) {
+      if (Date.now() >= leagueRefreshAt) loadLeague();
+      const lines = typeLines(t("league.active_notice"), "M", 148);
+      lines.forEach((line, i) => drawText(ctx, line, LW / 2, backY - 5 - (lines.length - i) * 11,
+        TYPECOL.primary, TYPE.M, "center"));
+      return;
+    }
     if (!data) {
       drawText(ctx, leagueLoading ? t('league.loading') : (leagueError || t('league.unavailable')),
         LW / 2, y + 8, TYPECOL.muted, TYPE.M, "center");
@@ -5807,7 +5840,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       screen: function () {
         if (sessionNote) return "notice";
         if (phoneLand && phase !== "play") return "orientation";
-        if (bonusPicker) return "bonuses";
+        if (phase === "league" && NET.rankedSearching) return "league-search";
+        if (bonusPicker && phase !== "league") return "bonuses";
         if (phase !== "menu") return phase;
         return showProf ? "profile" : languageOpen ? "languages" : showSet ? "settings" : "menu";
       },
@@ -5835,12 +5869,13 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         const theme = currentLeagueTheme();
         return {
           data, rows: data ? leagueRows : [], loading: leagueLoading, updating, refilling: leagueRefilling,
+          activeMatch: leagueMatchInProgress(),
           refillMessage: leagueRefillMessage, error: leagueError,
           connectionError: updating && NET.err === t("league.rollover") ? "" : NET.err,
           search: searching ? { elapsed: NET.rankedTime(), seats: NET.rankedSeats } : null,
           ticketsReset: data ? leagueTime(data.ticketsResetAt, now) : "",
           cycleEnd: data ? leagueTime(data.cycleEndsAt, now) : "",
-          cover: theme ? "ui/menu/league_" + data.tier + ".png" : "",
+          cover: data ? leagueCover(data.tier) : "",
           accent: theme?.accent || "",
         };
       },
@@ -6020,9 +6055,23 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       account: function () {
         const profile = PROFILE.getState().profile;
         const linked = telegramLinked();
+        const leagueUnlocked = PROFILE.live && campaignComplete();
+        if (leagueUnlocked && (leagueOwner !== profileOwner() || Date.now() >= leagueRefreshAt)) loadLeague();
+        const league = leagueUnlocked && leagueOwner === profileOwner() ? leagueData : null;
+        const avatarTier = profile?.avatar?.startsWith("league:") ? profile.avatar.slice(7) : "";
+        const earned = new Set([...(careerForOwner()?.badges || []), ...(league?.badges || []), avatarTier]);
+        const tiers = Object.keys(leagueThemes).filter(tier => earned.has(tier));
         return { name: profile?.displayName || accountName(false), linked,
           progression: profileCareer(),
+          league: league && { tier: league.tier, rating: league.rating },
+          avatarTier: tiers.includes(avatarTier) ? avatarTier : "",
+          tiers,
           login: !linked && telegramLoginAvailable(), logout: linked && webLogoutAvailable() };
+      },
+      chooseAvatar: function (avatar: string) {
+        if (phase !== "menu" || !showProf || !PROFILE.live ||
+            (avatar !== "profile" && !Object.keys(leagueThemes).some(tier => avatar === "league:" + tier))) return false;
+        return PROFILE.setAvatar(avatar);
       },
       leaderboard: function () {
         return { map: boardMap ? MAPS[boardMap - 1].id : "", loading: boardLoading,
@@ -6056,6 +6105,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         const ranked = world.netRanked ? {
           place: player.place, participants: world.players.length, points: world.rankedPoints ?? null,
           reason: whyText(player),
+          cover: leagueCover(Object.keys(leagueThemes)[world.netRanked.tier] || leagueData?.tier),
         } : null;
         return { map: mapInfo(world.map).name, meters: runResultMeters(player), record: mapBest(mapIdx(world.map)),
           newBest: !!world.newBest, earned: world.earned || 0, balance: save.coins,

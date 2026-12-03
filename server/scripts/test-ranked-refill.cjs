@@ -84,7 +84,24 @@ let app, socket;
   const replay = await purchase(201);
   assert.deepEqual([replay.tickets, replay.alreadyRefilled, replay.profile.coins], [2, true, 500]);
   assert.equal(Number((await db.query('SELECT count(*) AS total FROM ranked_ticket_refill')).rows[0].total), 1);
-  console.log('PASS one-time ticket refill, concurrent/replayed claims, wallet limits and telemetry for early ranked exit');
+  const buyTicket = (requestId, expectedStatus = 201, requestedDay = day) =>
+    post('profile/ranked/refill', { owner: id, day: requestedDay, coins: 500, single: true, requestId },
+      guest.token, expectedStatus);
+  assert.deepEqual((await rank()).ticketOffer, { day, coins: 500, tickets: 1 });
+  const singleOrders = await Promise.all([buyTicket('one-ticket'), buyTicket('one-ticket')]);
+  assert.ok(singleOrders.every(row => row.tickets === 3 && row.profile.coins === 0));
+  assert.equal(singleOrders.filter(row => row.alreadyRefilled).length, 1);
+  assert.equal((await buyTicket('one-ticket', 201, '2000-01-01')).alreadyRefilled, true);
+  assert.equal((await buyTicket('no-coins', 409)).error, 'NOT_ENOUGH_COINS');
+
+  await db.query('UPDATE player SET coins = 1000 WHERE id = $1', [id]);
+  await db.query('UPDATE ranked_player SET tickets_used = 1 WHERE player_id = $1', [id]);
+  const lastTicket = await buyTicket('last-ticket');
+  assert.deepEqual([lastTicket.tickets, lastTicket.profile.coins], [10, 500]);
+  assert.equal((await rank()).ticketOffer, null);
+  assert.equal((await buyTicket('over-cap', 409)).error, 'RANKED_REFILL_TICKETS_REMAIN');
+  assert.equal((await buyTicket('last-ticket')).profile.coins, 500);
+  console.log('PASS daily refill, single-ticket purchases, idempotency, wallet limits and early exit telemetry');
 })().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
   socket?.terminate();
   if (app) await app.close();

@@ -1648,8 +1648,8 @@ function loadLeagueArt(tier: string) {
   requestedLeagueArt.add(tier);
   var sha = buildSha();
   var version = sha ? "?v=" + encodeURIComponent(sha) : "";
-  loadUiImage("menu_league_" + tier, "ui/menu/league_" + tier + ".png" + version,
-    function () { requestedLeagueArt.delete(tier); });
+  const source = stagingPlayArt ? stageArtUrl("menu/art/leagues/" + tier + ".webp") : "ui/menu/league_" + tier + ".png" + version;
+  loadUiImage("menu_league_" + tier, source, function () { requestedLeagueArt.delete(tier); });
 }
 let uiImagesWarming = false;
 function warmUiImages() {

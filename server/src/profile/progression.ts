@@ -43,6 +43,11 @@ export function runXp(climbed: number): number {
 const ACCOUNTS = `WITH accounts AS (
   SELECT $1::uuid AS id UNION ALL SELECT id FROM player WHERE merged_into = $1
 )`;
+const HIGHEST_LEAGUE = `SELECT MAX(tier) FROM (
+  SELECT tier FROM player_league_badge badge JOIN accounts ON accounts.id = badge.player_id
+  UNION ALL
+  SELECT tier FROM ranked_player ranked JOIN accounts ON accounts.id = ranked.player_id
+) AS reached`;
 
 export async function progressionStartedAt(em: EntityManager): Promise<number | null> {
   const [row] = await em.query(`SELECT updated_at FROM game_settings
@@ -87,21 +92,21 @@ export async function readProgression(em: EntityManager, playerId: string) {
   const [row] = await em.query(`${ACCOUNTS}
     SELECT COALESCE((SELECT xp_total FROM player_stats WHERE player_id = $1), 0) AS xp,
       ARRAY(SELECT DISTINCT level FROM player_level_claim claim JOIN accounts ON accounts.id = claim.player_id) AS claimed,
-      ARRAY(SELECT DISTINCT tier FROM player_league_badge badge JOIN accounts ON accounts.id = badge.player_id ORDER BY tier) AS badges`, [playerId]);
+      (${HIGHEST_LEAGUE}) AS highest_tier`, [playerId]);
   return {
     ...progressionSummary(row.xp),
     rewards: LEVEL_REWARDS.map(reward => ({
       ...reward,
       status: (row.claimed as number[]).includes(reward.level) ? 'claimed' : row.xp >= reward.atXp ? 'available' : 'locked',
     })),
-    badges: (row.badges as number[]).map(tier => RANKED_TIERS[tier]),
+    badges: RANKED_TIERS.slice(0, (row.highest_tier ?? -1) + 1),
   };
 }
 
 export async function readLeagueBadges(em: EntityManager, playerId: string) {
-  const rows: { tier: number }[] = await em.query(`${ACCOUNTS}
-    SELECT DISTINCT tier FROM player_league_badge badge JOIN accounts ON accounts.id = badge.player_id ORDER BY tier`, [playerId]);
-  return rows.map(row => RANKED_TIERS[row.tier]);
+  const [row]: { tier: number | null }[] = await em.query(`${ACCOUNTS}
+    SELECT (${HIGHEST_LEAGUE}) AS tier`, [playerId]);
+  return RANKED_TIERS.slice(0, (row.tier ?? -1) + 1);
 }
 
 export async function awardLeagueBadges(em: EntityManager, badges: { id: string; tier: number }[]): Promise<void> {

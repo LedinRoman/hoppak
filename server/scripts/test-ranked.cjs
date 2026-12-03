@@ -104,8 +104,14 @@ function socket(account) {
   for (const record of initial) {
     assert.deepEqual([record.tier, record.group, record.rating, record.tickets], ['wood', 1, 1000, 10]);
     assert.deepEqual(Object.values(record.minimums), RANKED_MINIMUMS);
+    assert.equal(record.activeMatch, false);
   }
   assert.ok((await status(players[0])).entries.every(entry => !entry.bot));
+  const avatar = (account, value, expected = 201) =>
+    post('profile/avatar', account, { owner: account.id, avatar: value }, expected);
+  assert.equal((await avatar(players[0], 'league:wood')).profile.avatar, 'league:wood');
+  assert.equal((await avatar(players[0], 'league:diamond', 403)).error, 'AVATAR_NOT_EARNED');
+  assert.equal((await avatar(players[0], 'profile')).profile.avatar, 'profile');
   await pool.query(`INSERT INTO game_settings (key, value, updated_by) VALUES ('ranked_stage_bots', $1, 'test')`, [{ seed }]);
   const populated = await status(players[0]);
   assert.deepEqual(populated.entries.slice(0, RANKED_BOARD_PLACES).map(entry => entry.place), [1, 2, 3, 4, 5]);
@@ -156,7 +162,9 @@ function socket(account) {
   const fall = await clients[0].wait('ev', e => e.pid === views[3].you && e.e === 'dead');
   assert.equal(fall.why, 'fall');
   assert.equal(fall.nextCutAt, start + 3 * RANKED_CUT_MS);
-  assert.equal((await status(players[3])).rating, 1000, 'leaving the round keeps rating pending until the results');
+  const leftMatch = await status(players[3]);
+  assert.equal(leftMatch.rating, 1000, 'leaving the round keeps rating pending until the results');
+  assert.equal(leftMatch.activeMatch, true, 'leaving keeps the ranked match active until settlement');
   assert.equal(room.phase, 'play');
   const firstCut = start + 2 * RANKED_CUT_MS;
   rooms.stepRanked(room, firstCut);
@@ -172,7 +180,9 @@ function socket(account) {
   assert.deepEqual(result.ranking.map(row => [row.pid, row.points]), order.map((player, i) => [views[player].you, [25, 10, -5, -10][i]]));
   assert.deepEqual(result.ranking.map(row => row.m), order.map(player => Math.floor((-yByPlayer[player] - 16) / 8)));
   await ranks.finish(room.ranked.id, order.map((player, i) => ({ id: players[player].id, place: i + 1 })));
-  assert.deepEqual((await Promise.all(players.map(status))).map(row => row.rating), [1010, 995, 990, 1025]);
+  const settled = await Promise.all(players.map(status));
+  assert.deepEqual(settled.map(row => row.rating), [1010, 995, 990, 1025]);
+  assert.ok(settled.every(row => !row.activeMatch));
   await pool.query('UPDATE ranked_player SET rating = 0 WHERE player_id = $1', [players[3].id]);
   const loss = await ranks.reserve([players[3].id], 0);
   await ranks.finish(loss.id, [{ id: players[3].id, place: 4 }], true, botPlaces(loss, 4));
@@ -319,7 +329,10 @@ function socket(account) {
   assert.ok(forecast.demotions.some(entry => entry.bot));
   const stoneSize = rankedBotCount(seed, 1, 120, 31) + 31;
   assert.deepEqual(forecast.demotions.map(entry => entry.place), Array.from({ length: 5 }, (_, i) => stoneSize - 4 + i));
+  assert.deepEqual(forecast.bottom, forecast.demotions);
   assert.ok(forecast.demotions.at(-1).me && forecast.entries.at(-1).me);
+  assert.deepEqual(forecast.badges, ['wood', 'stone']);
+  assert.equal((await avatar(viewer, 'league:stone')).profile.avatar, 'league:stone');
   await pool.query('UPDATE ranked_player SET cycle_matches = 0, cycle_places = 0 WHERE tier = 1 AND group_no = 120');
   const inactive = await status(viewer);
   assert.deepEqual(inactive.demotions.map(({ matches, ...entry }) => entry), forecast.demotions.map(({ matches, ...entry }) => entry));
@@ -328,7 +341,10 @@ function socket(account) {
   const [risingBot] = (await pool.query('SELECT id FROM ranked_bot WHERE tier = 1 AND group_no = 120 AND name = $1',
     [promotedForecast.name])).rows;
   await pool.query('UPDATE ranked_cycle SET number = number - 1');
-  assert.equal((await status(viewer)).tier, 'wood');
+  const afterDemotion = await status(viewer);
+  assert.equal(afterDemotion.tier, 'wood');
+  assert.deepEqual(afterDemotion.badges, ['wood', 'stone']);
+  assert.equal((await avatar(viewer, 'league:stone')).profile.avatar, 'league:stone');
   assert.equal((await pool.query('SELECT tier FROM ranked_player WHERE rating = 1370')).rows[0].tier, 2);
   assert.deepEqual((await pool.query('SELECT id, name, tier, rating FROM ranked_bot WHERE id = $1', [demotedBot.id])).rows,
     [{ ...demotedBot, tier: 0 }]);

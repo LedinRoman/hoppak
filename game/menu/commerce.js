@@ -246,11 +246,7 @@ export function createTasksPanel(game, shell) {
   }, tick: render };
 }
 
-export function createBonusesPanel(game, shell) {
-  const screen = document.getElementById("bonuses-screen");
-  const scroll = screen.querySelector(".bonuses-scroll");
-  const list = screen.querySelector("#bonus-options");
-  const confirm = screen.querySelector("#bonuses-confirm-label");
+export function bindBonusOptions(game, shell, list, scroll) {
   const ui = panelUI(shell);
   let signature = "";
 
@@ -260,8 +256,6 @@ export function createBonusesPanel(game, shell) {
     const next = JSON.stringify([shell.language(), state]);
     if (signature === next) return;
     signature = next;
-    screen.dataset.menuMap = state.map;
-    confirm.textContent = ui.sentence(state.label);
     const focused = document.activeElement?.dataset.bonus;
     const position = scroll.scrollTop;
     list.replaceChildren(...state.items.map(item => {
@@ -294,5 +288,23 @@ export function createBonusesPanel(game, shell) {
     game.tap("bonus:toggle:" + button.dataset.bonus);
     render();
   });
-  return { screen, open() { signature = ""; scroll.scrollTop = 0; render(); }, tick: render };
+  return render;
+}
+
+export function createBonusesPanel(game, shell) {
+  const screen = document.getElementById("bonuses-screen");
+  const scroll = screen.querySelector(".bonuses-scroll");
+  const list = screen.querySelector("#bonus-options");
+  const confirm = screen.querySelector("#bonuses-confirm-label");
+  const ui = panelUI(shell);
+  const renderOptions = bindBonusOptions(game, shell, list, scroll);
+
+  function render() {
+    const state = shell.bonuses();
+    if (!state) return;
+    screen.dataset.menuMap = state.map;
+    confirm.textContent = ui.sentence(state.label);
+    renderOptions();
+  }
+  return { screen, open() { scroll.scrollTop = 0; render(); }, tick: render };
 }

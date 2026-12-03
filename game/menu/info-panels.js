@@ -1,20 +1,67 @@
-import { panelUI, portrait, textNode } from "./panel-ui.js";
+import { panelUI, portrait, stageArtUrl, textNode } from "./panel-ui.js";
 
 export function createProfilePanel(game, shell) {
   const screen = document.getElementById("profile-screen");
   const find = id => screen.querySelector("#" + id);
   const ui = panelUI(shell);
+  const avatarToggle = find("profile-avatar-toggle");
+  const avatarPortrait = find("profile-portrait");
+  const avatarPicker = find("profile-avatar-picker");
+  const avatars = find("profile-avatar-options");
+  const avatarNotice = find("profile-avatar-notice");
+  const cup = find("profile-league-cup");
   let signature = "";
+  let picking = false;
+  let saving = false;
+  let error = false;
+
+  function avatarArt(tier) {
+    return stageArtUrl(tier ? "menu/art/leagues/cup-" + tier + ".png" : "menu/art/profile/default-avatar.png");
+  }
 
   function render() {
     const data = shell.account();
     const { best, coins } = game.getSave();
     const message = shell.message();
     const telegramLink = data.login && shell.telegramStageLink();
-    const key = JSON.stringify([data, best, coins, shell.language(), message, telegramLink]);
+    const key = JSON.stringify([data, best, coins, shell.language(), message, telegramLink, picking, saving, error]);
     if (signature === key) return;
     signature = key;
     find("profile-name").textContent = data.name;
+    const portraitSrc = avatarArt(data.avatarTier);
+    if (avatarPortrait.getAttribute("src") !== portraitSrc) avatarPortrait.src = portraitSrc;
+    avatarToggle.disabled = !data.tiers.length;
+    avatarToggle.setAttribute("aria-label", ui.text("profile.avatar"));
+    avatarToggle.setAttribute("aria-expanded", String(picking && !avatarToggle.disabled));
+    avatarPicker.hidden = !picking || avatarToggle.disabled;
+    if (!avatarPicker.hidden) {
+      const focused = document.activeElement?.dataset.avatarTier;
+      avatars.replaceChildren(...["", ...data.tiers].map(tier => {
+        const name = ui.text(tier ? "league." + tier : "profile.default_avatar");
+        const option = textNode("button", "", "profile-avatar-option");
+        option.type = "button";
+        option.dataset.avatarTier = tier;
+        option.disabled = saving;
+        option.title = name;
+        option.setAttribute("aria-label", name);
+        option.setAttribute("aria-pressed", String(tier === data.avatarTier));
+        const icon = new Image(40, 40);
+        icon.alt = "";
+        icon.src = avatarArt(tier);
+        option.append(icon);
+        return option;
+      }));
+      if (focused !== undefined) avatars.querySelector('[data-avatar-tier="' + focused + '"]:enabled')?.focus({ preventScroll: true });
+    }
+    avatarNotice.hidden = !error;
+    if (error) avatarNotice.textContent = ui.text("menu.open_failed");
+    find("profile-league").hidden = !data.league;
+    if (data.league) {
+      const cupArt = avatarArt(data.league.tier);
+      if (cup.getAttribute("src") !== cupArt) cup.src = cupArt;
+      find("profile-league-tier").textContent = ui.text("league." + data.league.tier);
+      find("profile-league-rating").textContent = ui.text("league.points", { n: ui.number(data.league.rating) });
+    }
     const level = data.progression;
     find("profile-level").textContent = level ? ui.text("progression.level", { n: ui.number(level.level) }) : "—";
     find("profile-experience").hidden = !level;
@@ -43,8 +90,51 @@ export function createProfilePanel(game, shell) {
     status.hidden = !message;
   }
 
-  return { screen, open() { signature = ""; screen.querySelector(".profile-scroll").scrollTop = 0; render(); },
-    tick: render };
+  avatarToggle.addEventListener("click", () => {
+    picking = !picking;
+    error = false;
+    render();
+  });
+  avatars.addEventListener("click", async event => {
+    const selected = event.target.closest("[data-avatar-tier]");
+    if (!selected || saving) return;
+    if (selected.getAttribute("aria-pressed") === "true") {
+      picking = false;
+      render();
+      avatarToggle.focus({ preventScroll: true });
+      return;
+    }
+    game.audioUnlock();
+    error = false;
+    saving = true;
+    render();
+    let saved = false;
+    try {
+      const tier = selected.dataset.avatarTier;
+      saved = await shell.chooseAvatar(tier ? "league:" + tier : "profile");
+    } finally {
+      saving = false;
+      if (saved) picking = false;
+      else error = true;
+      if (!screen.hidden) {
+        render();
+        if (saved) avatarToggle.focus({ preventScroll: true });
+      }
+    }
+  });
+
+  return {
+    screen,
+    open() { signature = ""; picking = false; error = false; screen.querySelector(".profile-scroll").scrollTop = 0; render(); },
+    tick: render,
+    back() {
+      if (!picking) return false;
+      picking = false;
+      render();
+      avatarToggle.focus({ preventScroll: true });
+      return true;
+    },
+  };
 }
 
 export function createResultsPanel(game, shell) {
@@ -78,6 +168,9 @@ export function createResultsPanel(game, shell) {
     } else height.textContent = formatted;
     const record = find("results-record");
     const ranked = run.ranked;
+    const cover = find("results-league-cover");
+    cover.hidden = !ranked?.cover;
+    if (ranked?.cover && cover.getAttribute("src") !== ranked.cover) cover.src = ranked.cover;
     record.textContent = ranked ? ui.sentence(ranked.reason)
       : ui.text(run.newBest ? "results.new_record" : "results.map_record", { n: ui.number(run.record) });
     record.hidden = !record.textContent;

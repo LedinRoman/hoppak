@@ -367,7 +367,7 @@ var NET: any = (function () {
       }
       N.err = (d.code ? roomErrorText(d.code) : (d.msg || t('err.generic')));
       finishRoomRequest(null, d.code);
-      if (d.code === "RANKED_ROLLOVER" && N.api?.refreshLeague) N.api.refreshLeague();
+      if (d.code === "RANKED_ROLLOVER" || d.code === "RANKED_ACTIVE") N.api?.refreshLeague?.();
       if (d.code === "NO_SESSION") giveUp(t('err.room_closed'));
       if (N.api) N.api.say(cleanText(N.err, 24) || t('err.generic'));
     } else if (ev === "replaced") {

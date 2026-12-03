@@ -17,13 +17,14 @@ import { kickAccount } from '../session-kick';
 import { publishAccountKick } from '../account-kick-bus';
 import { randomUUID } from 'crypto';
 import { parseRunMode } from './run-mode';
+import { RANKED_TIERS } from '../ranked-rules';
 import { SocialService } from './social.service';
 import { registrationUtm } from './registration-utm';
 import { creditReferral, registrationReferrer } from './referral';
 import { dailyTasks, dailyRunEvents, dailyProgressForRun } from './daily-tasks';
 import {
   DAILY_XP, LEVEL_REWARDS, grantXp, mergedXpTotal, progressionStartedAt,
-  progressionSummary, readProgression, runXp, runXpReceipt,
+  progressionSummary, readLeagueBadges, readProgression, runXp, runXpReceipt,
 } from './progression';
 import {
   ITEM_PRICES, MAP_IDS, RUN_HEIGHT_MAX, WALLET_COINS_MAX, SECOND_LIFE_KEY, SECOND_LIFE_PRICE,
@@ -212,13 +213,17 @@ export class ProfileService implements OnModuleInit {
   }
 
   async setAvatar(player: Player, input: unknown) {
-    if (typeof input !== 'string' || !['profile', 'pilot', 'pirate', 'ninja', 'robot', 'mage', 'knight'].includes(input)) {
+    const tier = RANKED_TIERS.find(league => input === 'league:' + league);
+    if (typeof input !== 'string' || (!tier && !['profile', 'pilot', 'pirate', 'ninja', 'robot', 'mage', 'knight'].includes(input))) {
       throw new HttpException({ ok: false, error: 'INVALID_AVATAR' }, HttpStatus.BAD_REQUEST);
     }
     return this.requireDb().manager.transaction(async em => {
       const repo = em.getRepository(Player);
       const fresh = await this.loadLocked(repo, player.id);
       if (!fresh || fresh.mergedInto) throw new HttpException('PROFILE_UNAVAILABLE', HttpStatus.CONFLICT);
+      if (tier && !(await readLeagueBadges(em, fresh.id)).includes(tier)) {
+        throw new HttpException({ ok: false, error: 'AVATAR_NOT_EARNED' }, HttpStatus.FORBIDDEN);
+      }
       fresh.avatar = input;
       await repo.update(fresh.id, { avatar: fresh.avatar });
       return { ok: true, profile: this.toPublic(fresh) };
@@ -751,7 +756,7 @@ export class ProfileService implements OnModuleInit {
           runId,
           awarded,
           heightM: h,
-          dailyEvents: dailyRunEvents(claimedC, dailyEvents, validated.duration, ENCYCLOPEDIA_MOBS),
+          dailyEvents: dailyRunEvents(grant.awarded, dailyEvents, validated.duration, ENCYCLOPEDIA_MOBS),
           cause: typeof rawCause === 'string' && /^(?:fall|shot|hole|whirl|left|exit|mob:[a-z0-9_-]{1,28}|shot:[a-z0-9_-]{1,27})$/.test(rawCause)
             ? rawCause : null,
           map: mapIdEarly,
