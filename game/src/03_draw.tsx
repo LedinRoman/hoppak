@@ -71,8 +71,7 @@ function drawPeaks(ctx: Ctx, baseY: number, seed: number, col: string, capCol: s
 const stagingPlayArt = typeof HOP_STAGING !== "undefined" && HOP_STAGING;
 const playBackdropCeiling = 2000;
 const playBackdropEaseRange = 350;
-const playBackdropScreenHeights = 1.9;
-const playBackdropFade = "rgba(17, 15, 28, .24)";
+const playBackdropScreenHeights = 1.64;
 const playBackdropParticles: Record<string, { color: string; drift: number }> = {
   city: { color: "#fff2c6", drift: -.035 },
   jungle: { color: "#f0ffd0", drift: -.045 },
@@ -179,7 +178,7 @@ function drawPlayBackdrop(ctx: Ctx, map: string, cameraMeters: number) {
   const aspect = image.naturalHeight / image.naturalWidth;
   // Anchor the framing to the field so small Telegram viewport changes keep the same scale.
   const sceneHeight = Math.max(LH - highest, LH * playBackdropScreenHeights);
-  const displayW = Math.ceil(Math.max(width * 1.08, sceneHeight / aspect));
+  const displayW = Math.ceil(Math.max(width * 1.04, sceneHeight / aspect));
   const displayH = displayW * aspect;
   const lowest = LH - displayH;
   const x = left - (displayW - width) / 2;
@@ -221,7 +220,6 @@ function drawBg(ctx: Ctx, camY: number, tick: number, skin: string, menu?: boole
     if (backdrop) drawPlayBackdropParticles(ctx, map, cameraMeters, tick, backdrop.waterline);
     else drawBgLayers(ctx, camY, tick, map, menu, playHeight);
   }, map, contrastBonus);
-  if (backdrop) dimView(ctx, playBackdropFade);
 }
 function spaceObjectFade(centerY: number, top: number, bottom: number) {
   var opacity = band(centerY, top - 30, top + 40, bottom - 50, bottom + 30);

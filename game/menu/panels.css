@@ -1621,6 +1621,11 @@ summary.guide-entry-row:active,
 .level-reward-list li { display: grid; gap: 3px; padding-block: 7px; }
 .level-reward-list li + li { border-block-start: 1px solid #7764868c; }
 .level-reward-list strong { color: #ffe4a8; }
+.level-reward > .menu-button {
+  --edge: 4px 4px 5px 4px;
+  inline-size: 100%;
+  min-block-size: 46px;
+}
 .results-height#results-meters { font-size: clamp(38px, 12vw, 58px); font-weight: 700; }
 .task-scope:empty { display: none; }
 
