@@ -3,7 +3,7 @@ import { angleText, bindCenteredRail, createHeroCooldownLine, stageArtUrl } from
 import { createBonusesPanel, createShopPanel, createTasksPanel } from "./commerce.js";
 import { createMatchPanel, createFriendsPanel } from "./network-panels.js";
 import { createLeaguePanel, createLeagueSearchPanel } from "./league-panel.js";
-import { createProfilePanel, createResultsPanel, createRecordsPanel, createSessionPanel, createLevelRewardDialog } from "./info-panels.js";
+import { createAvatarPanel, createProfilePanel, createResultsPanel, createRecordsPanel, createSessionPanel, createLevelRewardDialog } from "./info-panels.js";
 import { createGuidePanel } from "./guide-panel.js";
 import { createSettingsPanel } from "./settings-panel.js";
 
@@ -73,6 +73,7 @@ const panels = shell ? new Map([
   ["daily", createTasksPanel(game, shell)],
   ["friends", createFriendsPanel(game, shell)],
   ["profile", createProfilePanel(game, shell)],
+  ["profile-avatars", createAvatarPanel(game, shell)],
   ["leaderboard", createRecordsPanel(game, shell)],
   ["notice", createSessionPanel(game, shell)],
   ["ency", createGuidePanel(game, shell)],
@@ -88,7 +89,7 @@ let nextPanelTick = 0;
 const panelBackActions = {
   items: "back", daily: "back", friends: "friend:back", profile: "prof:close",
   ency: "back", settings: "set", net: "net:back", results: "menu", bonuses: "bonus:cancel",
-  leaderboard: "board:back", league: "league:back", "league-search": "league:cancel",
+  "profile-avatars": "prof:avatars:back", leaderboard: "board:back", league: "league:back", "league-search": "league:cancel",
 };
 const upcomingHeroes = [
   ["hood", "menu.coming_hood"],
@@ -109,6 +110,7 @@ const screens = {
   "friendly-match": "net:menu",
   "settings-tutorial": "tutorial:open",
   "settings-feedback": "set:feedback",
+  "profile-avatars": "prof:avatars",
   "profile-login": "prof:login",
   "profile-logout": "prof:logout",
   "profile-leaderboard": "prof:leaderboard",

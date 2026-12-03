@@ -87,6 +87,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var resultLay: any[] = [];
   var pauseLay: any[] = [];
   var showProf = false;
+  let avatarPage = false;
   var runStats: any = null, runStatsOwner = "";
   type CareerReward = { level: number; atXp: number; coins: number; item: string | null };
   type CareerProgress = { level: number; xp: number; maxLevel: number; nextReward: CareerReward | null;
@@ -1422,7 +1423,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (openMaps().indexOf(lobbyMap) < 0) lobbyMap = save.bg;
       room = room || { round: 0 }; phase = "lobby"; return;
     }
-    if (id === "acct") { showSet = false; showProf = !showProf; if (showProf) { updateRunStats(); refreshCareer(); } return; }
+    if (id === "acct") { showSet = false; avatarPage = false; showProf = !showProf; if (showProf) { updateRunStats(); refreshCareer(); } return; }
     if (id === "set:language" && phase === "menu" && showSet) {
       languageOpen = true;
       languageCursor = Math.max(0, languageOptions.findIndex(option => option[0] === gameLanguage()));
@@ -1442,8 +1443,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       writeSave(save);
       return;
     }
-    if (id === "set:prof") { showSet = false; showProf = true; updateRunStats(); refreshCareer(); return; }
-    if (id === "prof:close" || id === "prof:out") { showProf = false; return; }
+    if (id === "set:prof") { showSet = false; avatarPage = false; showProf = true; updateRunStats(); refreshCareer(); return; }
+    if (showProf && id === "prof:avatars") { avatarPage = true; return; }
+    if (showProf && id === "prof:avatars:back") { avatarPage = false; return; }
+    if (id === "prof:close" || id === "prof:out") { showProf = false; avatarPage = false; return; }
     if (id === "prof:login") {
       if (typeof PROFILE !== "undefined" && PROFILE && PROFILE.loginTelegram) PROFILE.loginTelegram();
       return;
@@ -5843,7 +5846,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         if (phase === "league" && NET.rankedSearching) return "league-search";
         if (bonusPicker && phase !== "league") return "bonuses";
         if (phase !== "menu") return phase;
-        return showProf ? "profile" : languageOpen ? "languages" : showSet ? "settings" : "menu";
+        if (showProf) return avatarPage ? "profile-avatars" : "profile";
+        return languageOpen ? "languages" : showSet ? "settings" : "menu";
       },
       language: gameLanguage,
       text: t,
@@ -6065,11 +6069,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
           progression: profileCareer(),
           league: league && { tier: league.tier, rating: league.rating },
           avatarTier: tiers.includes(avatarTier) ? avatarTier : "",
-          tiers,
+          avatars: Object.keys(leagueThemes).map(tier => ({ tier, earned: tiers.includes(tier) })),
           login: !linked && telegramLoginAvailable(), logout: linked && webLogoutAvailable() };
       },
       chooseAvatar: function (avatar: string) {
-        if (phase !== "menu" || !showProf || !PROFILE.live ||
+        if (phase !== "menu" || !showProf || !avatarPage || !PROFILE.live ||
             (avatar !== "profile" && !Object.keys(leagueThemes).some(tier => avatar === "league:" + tier))) return false;
         return PROFILE.setAvatar(avatar);
       },

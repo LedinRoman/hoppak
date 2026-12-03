@@ -1,60 +1,28 @@
 import { panelUI, portrait, stageArtUrl, textNode } from "./panel-ui.js";
 
+function avatarArt(tier) {
+  return stageArtUrl(tier ? "menu/art/leagues/cup-" + tier + ".png" : "menu/art/profile/default-avatar.png");
+}
+
 export function createProfilePanel(game, shell) {
   const screen = document.getElementById("profile-screen");
   const find = id => screen.querySelector("#" + id);
   const ui = panelUI(shell);
-  const avatarToggle = find("profile-avatar-toggle");
   const avatarPortrait = find("profile-portrait");
-  const avatarPicker = find("profile-avatar-picker");
-  const avatars = find("profile-avatar-options");
-  const avatarNotice = find("profile-avatar-notice");
   const cup = find("profile-league-cup");
   let signature = "";
-  let picking = false;
-  let saving = false;
-  let error = false;
-
-  function avatarArt(tier) {
-    return stageArtUrl(tier ? "menu/art/leagues/cup-" + tier + ".png" : "menu/art/profile/default-avatar.png");
-  }
 
   function render() {
     const data = shell.account();
     const { best, coins } = game.getSave();
     const message = shell.message();
     const telegramLink = data.login && shell.telegramStageLink();
-    const key = JSON.stringify([data, best, coins, shell.language(), message, telegramLink, picking, saving, error]);
+    const key = JSON.stringify([data, best, coins, shell.language(), message, telegramLink]);
     if (signature === key) return;
     signature = key;
     find("profile-name").textContent = data.name;
     const portraitSrc = avatarArt(data.avatarTier);
     if (avatarPortrait.getAttribute("src") !== portraitSrc) avatarPortrait.src = portraitSrc;
-    avatarToggle.disabled = !data.tiers.length;
-    avatarToggle.setAttribute("aria-label", ui.text("profile.avatar"));
-    avatarToggle.setAttribute("aria-expanded", String(picking && !avatarToggle.disabled));
-    avatarPicker.hidden = !picking || avatarToggle.disabled;
-    if (!avatarPicker.hidden) {
-      const focused = document.activeElement?.dataset.avatarTier;
-      avatars.replaceChildren(...["", ...data.tiers].map(tier => {
-        const name = ui.text(tier ? "league." + tier : "profile.default_avatar");
-        const option = textNode("button", "", "profile-avatar-option");
-        option.type = "button";
-        option.dataset.avatarTier = tier;
-        option.disabled = saving;
-        option.title = name;
-        option.setAttribute("aria-label", name);
-        option.setAttribute("aria-pressed", String(tier === data.avatarTier));
-        const icon = new Image(40, 40);
-        icon.alt = "";
-        icon.src = avatarArt(tier);
-        option.append(icon);
-        return option;
-      }));
-      if (focused !== undefined) avatars.querySelector('[data-avatar-tier="' + focused + '"]:enabled')?.focus({ preventScroll: true });
-    }
-    avatarNotice.hidden = !error;
-    if (error) avatarNotice.textContent = ui.text("menu.open_failed");
     find("profile-league").hidden = !data.league;
     if (data.league) {
       const cupArt = avatarArt(data.league.tier);
@@ -90,50 +58,74 @@ export function createProfilePanel(game, shell) {
     status.hidden = !message;
   }
 
-  avatarToggle.addEventListener("click", () => {
-    picking = !picking;
-    error = false;
-    render();
-  });
-  avatars.addEventListener("click", async event => {
-    const selected = event.target.closest("[data-avatar-tier]");
-    if (!selected || saving) return;
-    if (selected.getAttribute("aria-pressed") === "true") {
-      picking = false;
-      render();
-      avatarToggle.focus({ preventScroll: true });
-      return;
-    }
+  return {
+    screen,
+    open() { signature = ""; screen.querySelector(".profile-scroll").scrollTop = 0; render(); },
+    tick: render,
+  };
+}
+
+export function createAvatarPanel(game, shell) {
+  const screen = document.getElementById("profile-avatars-screen");
+  const grid = screen.querySelector("#profile-avatar-options");
+  const notice = screen.querySelector("#profile-avatar-notice");
+  const ui = panelUI(shell);
+  let signature = "";
+  let saving = false;
+  let error = false;
+
+  function render() {
+    const { avatarTier, avatars } = shell.account();
+    const key = JSON.stringify([avatarTier, avatars, shell.language(), saving, error]);
+    if (signature === key) return;
+    signature = key;
+    const focused = document.activeElement?.dataset.avatarTier;
+    grid.replaceChildren(...[{ tier: "", earned: true }, ...avatars].map(({ tier, earned }) => {
+      const label = ui.text(tier ? "league." + tier : "profile.default_avatar");
+      const option = textNode("button", "", "profile-avatar-option");
+      option.type = "button";
+      option.dataset.avatarTier = tier;
+      option.toggleAttribute("data-locked", !earned);
+      option.disabled = !earned || saving;
+      option.setAttribute("aria-label", label);
+      option.setAttribute("aria-pressed", String(tier === avatarTier));
+      const icon = new Image(76, 76);
+      icon.alt = "";
+      icon.src = avatarArt(tier);
+      option.append(icon);
+      return option;
+    }));
+    if (focused !== undefined) grid.querySelector('[data-avatar-tier="' + focused + '"]:enabled')?.focus({ preventScroll: true });
+    notice.hidden = !error;
+    if (error) notice.textContent = ui.text("menu.open_failed");
+  }
+
+  grid.addEventListener("click", async event => {
+    const option = event.target.closest("[data-avatar-tier]:enabled");
+    if (!option || saving || option.getAttribute("aria-pressed") === "true") return;
     game.audioUnlock();
     error = false;
     saving = true;
+    const tier = option.dataset.avatarTier;
     render();
     let saved = false;
     try {
-      const tier = selected.dataset.avatarTier;
       saved = await shell.chooseAvatar(tier ? "league:" + tier : "profile");
+    } catch {
+      saved = false;
     } finally {
       saving = false;
-      if (saved) picking = false;
-      else error = true;
-      if (!screen.hidden) {
-        render();
-        if (saved) avatarToggle.focus({ preventScroll: true });
-      }
+      error = !saved;
     }
+    if (screen.hidden) return;
+    if (saved) game.tap("prof:avatars:back");
+    else render();
   });
 
   return {
     screen,
-    open() { signature = ""; picking = false; error = false; screen.querySelector(".profile-scroll").scrollTop = 0; render(); },
+    open() { signature = ""; error = false; screen.querySelector(".profile-scroll").scrollTop = 0; render(); },
     tick: render,
-    back() {
-      if (!picking) return false;
-      picking = false;
-      render();
-      avatarToggle.focus({ preventScroll: true });
-      return true;
-    },
   };
 }
 

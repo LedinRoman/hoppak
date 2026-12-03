@@ -589,7 +589,7 @@
     <h1 class="profile-title menu-plaque" id="profile-title" tabindex="-1" data-menu-text="profile.title">Профиль</h1>
     <div class="profile-scroll" role="region" data-menu-aria="profile.title" aria-label="Данные профиля" tabindex="0">
       <div class="profile-identity">
-        <button class="profile-portrait-control" id="profile-avatar-toggle" type="button" aria-controls="profile-avatar-picker" aria-expanded="false" disabled>
+        <button class="profile-portrait-control" id="profile-avatar-toggle" type="button" data-screen="profile-avatars" data-menu-aria="profile.avatar" aria-label="Аватар">
           <img loading="lazy" class="profile-portrait" id="profile-portrait" src="menu/art/profile/default-avatar.png" decoding="async" width="96" height="96" alt="">
         </button>
         <div>
@@ -607,10 +607,6 @@
             <div><strong id="profile-league-tier"></strong><small id="profile-league-rating"></small></div>
           </div>
         </div>
-      </div>
-      <div class="profile-avatar-picker" id="profile-avatar-picker" role="group" data-menu-aria="profile.avatar" hidden>
-        <div class="profile-avatar-options" id="profile-avatar-options"></div>
-        <p class="profile-avatar-notice" id="profile-avatar-notice" role="status" hidden></p>
       </div>
       <dl class="profile-totals">
         <div>
@@ -632,6 +628,16 @@
     </div>
     <footer class="profile-footer">
       <button class="menu-button menu-button--wide" type="button" data-screen="profile-back"><span data-menu-text="common.back">Назад</span></button>
+    </footer>
+  </section>
+  <section class="profile-screen profile-avatars-screen menu-backdrop" id="profile-avatars-screen" aria-labelledby="profile-avatars-title" hidden>
+    <h1 class="profile-title menu-plaque" id="profile-avatars-title" tabindex="-1" data-menu-text="profile.avatar">Аватар</h1>
+    <div class="profile-scroll" role="region" aria-labelledby="profile-avatars-title" tabindex="0">
+      <div class="profile-avatar-options" id="profile-avatar-options"></div>
+      <p class="profile-avatar-notice" id="profile-avatar-notice" role="status" hidden></p>
+    </div>
+    <footer class="profile-footer">
+      <button class="menu-button menu-button--wide" type="button" data-screen="profile-avatars-back"><span data-menu-text="common.back">Назад</span></button>
     </footer>
   </section>
   <section class="records-screen menu-backdrop menu-stacked" id="records-screen" aria-labelledby="records-title" hidden>

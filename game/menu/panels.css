@@ -1833,32 +1833,30 @@ summary.guide-entry-row:active,
 .profile-league img { flex: none; filter: drop-shadow(0 1px 5px #ad94e066); }
 .profile-league strong { display: block; font-size: 19px; line-height: 1.05; font-weight: 400; }
 .profile-league small { color: #e2d4eb; font-size: 15px; }
-.profile-avatar-picker {
-  margin-block-start: 7px;
-  padding: 8px 4px 2px;
-  background: var(--menu-description-background);
-}
 .profile-avatar-options {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(7px, 2.4vw, 11px);
+  inline-size: min(100%, 340px);
+  margin: 4px auto;
 }
 .profile-avatar-option {
   position: relative;
   display: grid;
   place-items: center;
-  margin: 0;
-  padding: 3px;
-  inline-size: 49px;
-  block-size: 49px;
+  min-inline-size: 0;
+  aspect-ratio: 1;
+  padding: clamp(3px, 1.6vw, 7px);
   border: 1px solid #88719cb0;
-  background: #211830;
+  background: radial-gradient(ellipse at 50% 46%, #5b456d, #231832 76%);
   cursor: pointer;
 }
-.profile-avatar-option[aria-pressed="true"] { border-color: #f4cb83; box-shadow: 0 0 6px #f4cb8350; }
-.profile-avatar-option:enabled:is(:hover, :focus-visible) { background: #44325b; }
+.profile-avatar-option img { inline-size: min(100%, 76px); block-size: auto; }
+.profile-avatar-option[aria-pressed="true"] { border-color: #f4cb83; box-shadow: inset 0 0 0 1px #f4cb83, 0 0 7px #f4cb8350; }
+.profile-avatar-option:enabled:is(:hover, :focus-visible) { background: #4a385e; }
 .profile-avatar-option:disabled { cursor: default; }
+.profile-avatar-option[data-locked] { border-color: #77658988; background: #261e36dc; }
+.profile-avatar-option[data-locked] img { filter: brightness(0) drop-shadow(0 1px 2px #856ba1); opacity: .8; }
 .profile-avatar-notice { margin: 6px 0; text-align: center; color: #ffc9b2; }
 
 .profile-level { margin-block: 4px 0; color: #ffe4a8; font-size: 1.18em; }

@@ -41,7 +41,7 @@ if [[ $version == 0.93 ]]; then target=FriendsAndRunStats1795740000000; fi
 if [[ $version == 0.94 ]]; then target=DailyTaskTranslations1795870000000; fi
 if [[ $version == 0.95 ]]; then target=ImproveGameTranslations1795950000000; fi
 if [[ $version == 0.96 ]]; then target=RankedRefillsAndTelemetry1795970000000; fi
-if [[ $version == 0.97 ]]; then target=PlayerProgressReset1796000000000; fi
+if [[ $version == 0.97 ]]; then target=LeagueCupAvatars1796010000000; fi
 if [[ $version == 0.96 && -z $room_image && $latest != "$target" ]]; then
   echo 'Deploy the rooms with the initial 0.96 migration.' >&2
   exit 1
@@ -55,7 +55,7 @@ case "$latest" in
     [[ $version == 0.95 ]] ;;
   ImproveGameTranslations1795950000000|PlayerProgression1795960000000)
     [[ $version == 0.96 ]] ;;
-  RankedRefillsAndTelemetry1795970000000|ProfileAppearanceAndRunRewards1795980000000|StagingMenuTranslations1795990000000)
+  RankedRefillsAndTelemetry1795970000000|ProfileAppearanceAndRunRewards1795980000000|StagingMenuTranslations1795990000000|PlayerProgressReset1796000000000)
     [[ $version == 0.97 ]] ;;
   *) echo "Unexpected production migration: $latest" >&2; exit 1 ;;
 esac
