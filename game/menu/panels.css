@@ -890,16 +890,16 @@ html[data-menu-shell][data-friend-dialog] body { overflow: hidden; overscroll-be
   min-block-size: 47px;
 }
 .settings-panel > .settings-row { border-block-start: 1px solid #6b547886; }
-.settings-volume {
+.settings-slider {
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content;
   align-items: center;
   padding-block: 10px 3px;
 }
-.settings-volume + .settings-volume { border-block-start: 1px solid #6b547886; }
-.settings-volume output { color: #ffe0a4; }
-.settings-volume input[type="range"] {
-  --volume-fill: 80%;
+.settings-slider + .settings-slider { border-block-start: 1px solid #6b547886; }
+.settings-slider output { color: #ffe0a4; }
+.settings-slider input[type="range"] {
+  --range-fill: 80%;
   appearance: none;
   grid-column: 1 / -1;
   inline-size: 100%;
@@ -908,13 +908,13 @@ html[data-menu-shell][data-friend-dialog] body { overflow: hidden; overscroll-be
   background: transparent;
   cursor: pointer;
 }
-.settings-volume input[type="range"]:focus-visible { outline-offset: -2px; }
-.settings-volume input[type="range"]::-webkit-slider-runnable-track {
+.settings-slider input[type="range"]:focus-visible { outline-offset: -2px; }
+.settings-slider input[type="range"]::-webkit-slider-runnable-track {
   block-size: 8px;
-  background: linear-gradient(to right, #d6a168 var(--volume-fill), #42324f var(--volume-fill));
+  background: linear-gradient(to right, #d6a168 var(--range-fill), #42324f var(--range-fill));
   box-shadow: inset 0 -2px #160e24;
 }
-.settings-volume input[type="range"]::-webkit-slider-thumb {
+.settings-slider input[type="range"]::-webkit-slider-thumb {
   appearance: none;
   inline-size: 16px;
   block-size: 19px;
@@ -922,9 +922,9 @@ html[data-menu-shell][data-friend-dialog] body { overflow: hidden; overscroll-be
   border: 2px solid #ffe2a6;
   background: #805847;
 }
-.settings-volume input[type="range"]::-moz-range-track { block-size: 8px; background: #42324f; }
-.settings-volume input[type="range"]::-moz-range-progress { block-size: 8px; background: #d6a168; }
-.settings-volume input[type="range"]::-moz-range-thumb { inline-size: 12px; block-size: 15px; border: 2px solid #ffe2a6; border-radius: 0; background: #805847; }
+.settings-slider input[type="range"]::-moz-range-track { block-size: 8px; background: #42324f; }
+.settings-slider input[type="range"]::-moz-range-progress { block-size: 8px; background: #d6a168; }
+.settings-slider input[type="range"]::-moz-range-thumb { inline-size: 12px; block-size: 15px; border: 2px solid #ffe2a6; border-radius: 0; background: #805847; }
 
 .settings-switch {
   appearance: none;
