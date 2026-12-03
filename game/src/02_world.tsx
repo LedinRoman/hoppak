@@ -1318,7 +1318,7 @@ function beginAbilityRise(w: any, p: any, kind: "rune" | "ram") {
   if (p.bubbleLiftT > 0) popBubbleLift(w, p);
   p.grabT = 0; p.grabMob = null;
   p.abilityRise = { kind, startY: p.y, distance: (rune ? MAGE_RUNE_M : KNIGHT_RAM_M) * PX_PER_M,
-    tick: 0, duration: rune ? 50 : 38 };
+    tick: 0, duration: 50 };
   if (!rune) {
     p.ramFx = 20;
     w.abilityShots.push({ kind: "knightImpact", x: p.x + PW / 2 + p.face * 5, y: p.y + PH * 0.65,

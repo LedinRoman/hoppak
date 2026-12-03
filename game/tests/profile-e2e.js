@@ -1185,17 +1185,17 @@ async function admin(base, body) {
     assert.ok(tele.n > 0, 'teleport has a cast animation');
     assert.strictEqual(tele.y1, tele.y0, 'mage casts in place');
     assert.strictEqual(tele.y2, tele.y0, 'mage stays at the origin mid-cast');
-    assert.ok(tele.rise === 100 && tele.cooldown === 8 && tele.landed && tele.alive && tele.fireballs, JSON.stringify(tele));
-    console.log('PASS 13: mage rises 100 m to a rune with an eight-second cooldown and an arrival burst');
+    assert.ok(tele.rise === 70 && tele.cooldown === 8 && tele.landed && tele.alive && tele.fireballs, JSON.stringify(tele));
+    console.log('PASS 13: mage rises 70 m to a rune with an eight-second cooldown and an arrival burst');
 
     const occupied = await pg.evaluate(() => window.__hoppak.mageProbe('occupied'));
     assert.deepStrictEqual([occupied.rise, occupied.landed, occupied.alive, occupied.abilityKills, occupied.padLife],
-      [100, true, true, 2, 100]);
+      [70, true, true, 2, 100]);
     assert.deepStrictEqual(occupied.nearAlive, [false, false]);
     assert.strictEqual(occupied.farAlive, true);
     const empty = await pg.evaluate(() => window.__hoppak.mageProbe('empty'));
     assert.deepStrictEqual([empty.rise, empty.landed, empty.alive, empty.abilityKills, empty.padLife],
-      [100, true, true, 0, 100]);
+      [70, true, true, 0, 100]);
     console.log('PASS 13b: mage clears multiple nearby mobs and leaves distant ones alive');
 
     const hookLoot = await pg.evaluate(() => {

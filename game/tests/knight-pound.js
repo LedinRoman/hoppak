@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Knight shield lasts four seconds and a mob contact launches the player 65 m before cooldown.
+ * Knight shield lasts four seconds and a mob contact launches the player 100 m before cooldown.
  *   node tests/knight-pound.js [baseUrl]
  */
 const assert = require('assert');
@@ -59,7 +59,7 @@ function serve() {
     const beforeExpiry = [idle.p.knightGuardT, idle.p.abCharge];
     stayInPlace(idle.p, 1);
     const atExpiry = [idle.p.knightGuardT, idle.p.abCharge];
-    stayInPlace(idle.p, 399);
+    stayInPlace(idle.p, 499);
     const almostReady = idle.p.abCharge;
     stayInPlace(idle.p, 1);
     const ready = idle.p.abCharge;
@@ -84,13 +84,13 @@ function serve() {
   assert.strictEqual(out.guardStart, 200);
   assert.deepStrictEqual(out.beforeExpiry, [1, 0]);
   assert.deepStrictEqual(out.atExpiry, [0, 0]);
-  assert.strictEqual(out.almostReady, 399);
-  assert.strictEqual(out.ready, 400);
+  assert.strictEqual(out.almostReady, 499);
+  assert.strictEqual(out.ready, 500);
   assert.deepStrictEqual(out.onImpact, [0, 0, false, true, 1]);
-  assert.strictEqual(out.riseM, 65);
+  assert.strictEqual(out.riseM, 100);
   assert.strictEqual(out.chargeOnLanding, 0);
   assert.strictEqual(out.chargeAfterRise, 1);
-  console.log('PASS Knight shield expiry, mob contact, 65 m rise, and post-rise cooldown');
+  console.log('PASS Knight shield expiry, mob contact, 100 m rise, and ten-second post-rise cooldown');
   await br.close();
   if (srv) srv.close();
 })().catch((e) => { console.error(e); process.exit(1); });
