@@ -7,11 +7,11 @@ const { WORLD_GEN, BALANCED_WORLD_GEN, NET_LW, MOB_RESTORE_MS, PICKUP_RESTORE_MS
 
 const source = readFileSync(require.resolve('../dist/ranked-sim'), 'utf8');
 const { createWorld, makeLook, mkPlat, stampPlat, spawnMob, addPickup, applyNetWorldObject, syncNetWorldObjects,
-  tickWorld, landOn, useAbility, abReady, applyPlatformEvent, PX_PER_M, JUMP_V, MAX_VX } =
+  tickWorld, landOn, useAbility, abReady, applyPlatformEvent, hurt, freezePlayer, grabPlayer, PX_PER_M, JUMP_V, MAX_VX } =
   compileFunction(source + `
     LW = ${NET_LW};
     return { createWorld, makeLook, mkPlat, stampPlat, spawnMob, addPickup, applyNetWorldObject, syncNetWorldObjects,
-      tickWorld, landOn, useAbility, abReady, applyPlatformEvent, PX_PER_M, JUMP_V, MAX_VX };
+      tickWorld, landOn, useAbility, abReady, applyPlatformEvent, hurt, freezePlayer, grabPlayer, PX_PER_M, JUMP_V, MAX_VX };
   `, ['exports'])({});
 
 function newWorld(gen = WORLD_GEN) {
@@ -127,10 +127,31 @@ assert.equal(overload.robot.abCharge, 0);
 stay(1);
 assert.equal(overload.robot.robotOverloadT, 0);
 assert.equal(overload.robot.abCharge, 0);
-stay(1499);
+stay(999);
 assert.equal(abReady(overload.robot), false);
 stay(1);
 assert.equal(abReady(overload.robot), true);
+
+const combat = robotWorld();
+const bat = { kind: 'bat' }, snake = { kind: 'snake', cool: 0 };
+combat.robot.grabT = 10;
+combat.robot.freezeT = 10;
+assert.equal(useAbility(combat.game, combat.robot), true);
+assert.deepEqual([combat.robot.grabT, combat.robot.freezeT], [0, 0]);
+hurt(combat.game, combat.robot, 'mob', bat);
+hurt(combat.game, combat.robot, 'mob:magma', null);
+hurt(combat.game, combat.robot, 'shot', null);
+freezePlayer(combat.game, combat.robot, 0, 0);
+grabPlayer(combat.game, combat.robot, snake);
+assert.deepEqual([combat.robot.alive, combat.robot.freezeT, combat.robot.grabT], [true, 0, 0]);
+combat.robot.robotOverloadT = 0;
+hurt(combat.game, combat.robot, 'mob', bat);
+assert.equal(combat.robot.alive, false);
+
+const hazard = robotWorld();
+assert.equal(useAbility(hazard.game, hazard.robot), true);
+hurt(hazard.game, hazard.robot, 'hole', null);
+assert.equal(hazard.robot.alive, false, 'overload protection applies to enemies');
 
 const late = robotWorld().game;
 late.platSeq = 45;

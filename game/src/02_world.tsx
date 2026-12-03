@@ -976,6 +976,7 @@ function killPlayer(w: any, p: any, why: string, shotMob?: string) {
   deathEffect(w, p);
 }
 function invuln(p: any) { return p.invT > 0 || p.rocketT > 0 || p.dashT > 0 || p.poundT > 0 || p.domeT > 0; }
+function enemyInvuln(p: any) { return p.robotOverloadT > 0 || invuln(p); }
 function useShield(w: any, p: any) {
   if (p.shieldT <= 0) return false;
   p.shieldT = 0;
@@ -986,7 +987,9 @@ function useShield(w: any, p: any) {
 }
 /* any harmful touch: shield absorbs one hit, otherwise KO */
 function hurt(w: any, p: any, why: string, mo: any, shotMob?: string) {
-  if (!p.alive || invuln(p) || (p.knightGuardT > 0 && why.startsWith("mob"))) return;
+  const mobHit = why === "mob" || why.startsWith("mob:");
+  if (!p.alive || ((mobHit || why === "shot") ? enemyInvuln(p) : invuln(p)) ||
+      (p.knightGuardT > 0 && mobHit)) return;
   if (useShield(w, p)) {
     if (mo && mo.b !== "pull") killMob(w, mo, p, true, p.shieldFromAbility);
     if (why === "hole" || why === "whirl") {
@@ -998,7 +1001,7 @@ function hurt(w: any, p: any, why: string, mo: any, shotMob?: string) {
   killPlayer(w, p, why === "mob" && mo && mo.kind ? "mob:" + mo.kind : why, shotMob);
 }
 function freezePlayer(w: any, p: any, x: number, y: number) {
-  if (!p.alive || invuln(p)) return;
+  if (!p.alive || enemyInvuln(p)) return;
   if (useShield(w, p)) return;
   p.freezeT = PLAYER_FREEZE_TICKS;
   spawnParts(w, x, y, 6, "#d1f6ff", 3.2, 0.1, 1);
@@ -1010,7 +1013,7 @@ function shedPlayerFrost(w: any, p: any) {
   spawnParts(w, p.x + PW - 3, p.y + 8, 4, "#78bde2", 2.8, 0.14, 2);
 }
 function grabPlayer(w: any, p: any, mo: any) {
-  if (!p.alive || invuln(p) || mo.cool > 0) return;
+  if (!p.alive || enemyInvuln(p) || mo.cool > 0) return;
   if (useShield(w, p)) { killMob(w, mo, p, true, p.shieldFromAbility); return; }
   p.grabT = 45; p.grabMob = mo; mo.cool = 160;
   if (p.id === 0) toast(w, t('play.snake_caught'));
@@ -1420,6 +1423,8 @@ function useAbility(w: any, p: any) {
   else if (H.ab === "overload") {
     p.robotOverloadT = ROBOT_OVERLOAD_SECONDS / STEP;
     p.robotMorphAt = w.tick;
+    p.grabT = 0; p.grabMob = null;
+    if (p.freezeT > 0) { p.freezeT = 0; shedPlayerFrost(w, p); }
     if (p.bubbleLiftT > 0) popBubbleLift(w, p);
     spawnParts(w, p.x + PW / 2, p.y + PH / 2, 10, "#ffd289", 1.8, 0.01, 2);
     if (p.id === 0) hopSfx("bonus");
@@ -2006,7 +2011,7 @@ function tickWorld(w: any, inputs: any) {
       if (overlapsX(p.x + HURT_PAD_X, PW - HURT_PAD_X * 2, bl.x - 1, 3) && bl.y + 4 > p.y + PH - HURT_H && bl.y < p.y + PH) {
         /* Body contact resolves first. Its own overlapping nut must not undo the bounce. */
         if (monkeyContact && bl.kind === "nut" && bl.source === monkeyContact) { bl.life = 0; continue; }
-        if (invuln(p) || p.knightGuardT > 0) { bl.life = 0; continue; }
+        if (enemyInvuln(p) || p.knightGuardT > 0) { bl.life = 0; continue; }
         bl.life = 0;
         if (bl.kind === "ice") freezePlayer(w, p, p.x + PW / 2 + wrapDx(bl.x - (p.x + PW / 2)), clamp(bl.y + 3, p.y + PH - HURT_H, p.y + PH));
         else hurt(w, p, "shot", null, bl.sourceKind || (bl.source && bl.source.kind));
