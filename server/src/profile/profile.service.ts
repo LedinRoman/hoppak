@@ -683,6 +683,7 @@ export class ProfileService implements OnModuleInit {
     rawMatchId?: unknown,
     autoLevelRewards?: unknown,
     resetAt?: unknown,
+    rawEliminatedAt?: unknown,
   ) {
     const repo = this.requireDb();
     const runId = sanitizeRunId(rawRunId);
@@ -765,6 +766,9 @@ export class ProfileService implements OnModuleInit {
           durationS: Math.floor(validated.duration),
           activeDurationMs: typeof rawActiveMs === 'number' && Number.isInteger(rawActiveMs)
             && rawActiveMs >= 0 && rawActiveMs <= Math.min(2147483647, Math.ceil(validated.duration * 1000) + 2000) ? rawActiveMs : null,
+          eliminatedAt: typeof rawEliminatedAt === 'number' && Number.isSafeInteger(rawEliminatedAt)
+            && rawEliminatedAt >= validated.startedAtMs && rawEliminatedAt <= finishedAt.getTime()
+            ? new Date(rawEliminatedAt) : null,
           clientVersion: typeof rawVer === 'string' ? Array.from(rawVer.replace(/\0/g, '')).slice(0, 16).join('') : null,
           finishedAt,
         });
@@ -1162,7 +1166,7 @@ export class ProfileService implements OnModuleInit {
     playerId: string, runId: string, map: string,
     height: number, coins: number, bonusCoins: number, rawHero: unknown, rawVer: unknown, finishedAt: Date, rules: PlausRule[],
     resetAt: Date | null,
-  ): Promise<{ duration: number; startHeightM: number } | null> {
+  ): Promise<{ duration: number; startHeightM: number; startedAtMs: number } | null> {
     const treasures = Math.ceil(Math.max(0, bonusCoins) / 25);
     const hero = Math.max(0, Math.min(5, Math.floor(Number(rawHero) || 0)));
     const ver = String(rawVer || '').slice(0, 16);
@@ -1207,7 +1211,8 @@ export class ProfileService implements OnModuleInit {
     }
     if (!start?.startedAt) return reject('NO_RUN_START', 0);
     if (resetAt && new Date(start.startedAt) < resetAt) return null;
-    const duration = Math.max(0, (finishedAt.getTime() - new Date(start.startedAt).getTime()) / 1000);
+    const startedAtMs = new Date(start.startedAt).getTime();
+    const duration = Math.max(0, (finishedAt.getTime() - startedAtMs) / 1000);
     if (start.startingBonusState === 'cancelled') return reject('STARTING_BONUSES_CANCELLED', duration);
     const startHeightM = start.startHeightM || 0;
     if (startHeightM && (map !== start.map || height < startHeightM)) {
@@ -1219,7 +1224,7 @@ export class ProfileService implements OnModuleInit {
     if (height - startHeightM > rule.maxHeightM) reasons.push('height');
     if (coins > rule.maxCoins) reasons.push('coins');
     if (treasures > rule.maxTreasures || bonusCoins > rule.maxTreasures * 25) reasons.push('treasures');
-    if (!reasons.length) return { duration, startHeightM };
+    if (!reasons.length) return { duration, startHeightM, startedAtMs };
     return reject(reasons.join(','), duration, { ...rule, maxHeightM: rule.maxHeightM + startHeightM });
   }
 }

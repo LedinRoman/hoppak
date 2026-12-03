@@ -1105,6 +1105,7 @@ var PROFILE: any = (function () {
     if (head.cause) body.cause = head.cause;
     if (head.hero != null) body.hero = head.hero;
     if (typeof head.activeMs === "number") body.activeMs = head.activeMs;
+    if (Number.isSafeInteger(head.eliminatedAt)) body.eliminatedAt = head.eliminatedAt;
     if (head.dailyEvents) body.dailyEvents = head.dailyEvents;
     if (worldOf(head)) body.dailyProgress = true;
     if (head.matchId) body.matchId = head.matchId;
@@ -1485,6 +1486,7 @@ var PROFILE: any = (function () {
       ver: (meta && meta.ver) || "",
       cause: (meta && meta.cause) || "",
       activeMs: worldRef && Number.isFinite(worldRef.activeTicks) ? Math.round(worldRef.activeTicks * STEP * 1000) : undefined,
+      eliminatedAt: worldRef?.eliminatedAt,
       dailyEvents: worldRef && worldRef.dailyEvents,
       matchId: worldRef?.netRanked?.id,
       estAward: pre,

@@ -853,6 +853,7 @@ var NET: any = (function () {
     }
     if (N.results && N.results.round === w.netRound && w.phase === "play") {
       var R = N.results.ranking;
+      w.eliminatedAt = R.find((row: any) => row.pid === me0.pid)?.eliminatedAt;
       for (var r = 0; r < R.length; r++) { var pp = byPid(w, R[r].pid); if (pp) pp.maxH = Math.max(pp.maxH, R[r].m * PX_PER_M); }
       finish(w);
       for (var r2 = 0; r2 < R.length; r2++) {
