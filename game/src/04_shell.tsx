@@ -412,10 +412,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
          view (HUD uses hudY). Sim stays LW×LH; death and camera still use LH. */
       var fillWidth = fieldLocked && phase === "play";
       if (fillWidth) {
-        /* v1.0 (Roman 15:18): the 180 field fills the full screen width (fractional scale, positions snapped
-           to device pixels; on 360 px phones it is exactly 6). The top safe area (status bar + Telegram
-           buttons) is not part of the play view: VIEW_TOPPAD game px there show sky only, the HUD and the
-           first visible platform start below it. Extra height is shown ABOVE the 346 field (VIEW_CROP < 0). */
+        /* Fill the width at device-pixel scale. The Telegram safe area positions the HUD,
+           while the world continues underneath it. Extra height is shown above the 346 field. */
         var devW = Math.round(availW * dpr), devH = Math.round(availH * dpr);
         var pF = devW / lw, visH;
         var insetCss = insetTopCss();
@@ -1011,11 +1009,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     return true;
   }
   function runCoinsCollected(w: any) { return (w.runCoins || 0) + (w.bonusCoins || 0); }
-  function abBar() {
-    var coinW = 28;
-    try { if (world) coinW = textWidth(String(runCoinsCollected(world)), TYPE.M) + 19; } catch (_e) {}
-    return { x: 4 + coinW, y: hudY(2), w: 21, h: 21 };
-  }
   function prepareRunStart(map: string, start: () => void) {
     cancelRunPreparation?.();
     if (!stagingPlayArt) { start(); return; }
@@ -4357,7 +4350,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var eye = reviving ? w.secondLifeY - PH - reviveScreenCenterY() :
       (flight ? lerp(flight.prevCam, w.cameraY, blend) : w.cameraY) + VIEW_SHIFT;
     var cam = Math.round(eye * pScaleY) / pScaleY;
-    var viewTop = cam + viewY0(), viewEnd = cam + viewY1();
+    const screenTop = viewTop();
+    const worldTop = cam + screenTop, viewEnd = cam + viewY1();
     THREAT = w.players[0] && w.players[0].alive ? { x: w.players[0].x, y: w.players[0].y, w: PW, h: PH } : null;
     var shx = w.shake > 0 ? (w.tick % 2 ? 1 : -1) * Math.ceil(w.shake / 3) : 0;
     ctx.save();
@@ -4368,7 +4362,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var mclip = ctx.getTransform();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     var x0 = Math.ceil(mclip.e - shx * mclip.a + viewX0() * mclip.a - 1e-9);
-    var y0 = Math.ceil(mclip.f + viewY0() * mclip.d - 1e-9);
+    var y0 = Math.max(0, Math.floor(mclip.f + screenTop * mclip.d + 1e-9));
     var x1 = Math.floor(mclip.e - shx * mclip.a + (LW + VIEW_PAD) * mclip.a + 1e-9);
     var y1 = Math.floor(mclip.f + viewY1() * mclip.d + 1e-9);
     ctx.beginPath();
@@ -4378,7 +4372,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     applyPlatContrast(ctx, function () {
       for (i = 0; i < w.platforms.length; i++) {
         var pl = w.platforms[i];
-        if (pl.y >= viewTop - 32 && pl.y <= viewEnd + 16) drawPlatform(ctx, pl, cam, w.map, w.tick);
+        if (pl.y >= worldTop - 32 && pl.y <= viewEnd + 16) drawPlatform(ctx, pl, cam, w.map, w.tick);
       }
     }, w.map);
     if (showRunGoal() && w.goalM) goalLine(-w.goalM * PX_PER_M - cam, t('score.goal', { n: w.goalM }));
@@ -4395,14 +4389,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     applyCoinContrast(ctx, function () {
     for (i = 0; i < w.coins.length; i++) {
       var cn = w.coins[i];
-      if (!cn.taken && cn.y - cam > viewY0() - 8 && cn.y - cam < viewY1() + 4) {
+      if (!cn.taken && cn.y > worldTop - 8 && cn.y < viewEnd + 4) {
         withWrapX(cn.x, 14, function (xx: number) { if (!drawCoin64(ctx, xx, Math.round(cn.y - cam), w.tick + i * 3)) drawCoin(ctx, xx, Math.round(cn.y - cam), w.tick + i * 3); });
       }
     }
     });
     for (i = 0; i < w.items.length; i++) {
       var it = w.items[i];
-      if (it.y < viewTop - 30 || it.y > viewEnd + 29) continue;
+      if (it.y < worldTop - 30 || it.y > viewEnd + 29) continue;
       withWrapX(it.x, 14, function (xx: number) {
         var ox = it.x; it.x = xx; drawItem(ctx, it, cam, w.tick); it.x = ox;
       });
@@ -4422,7 +4416,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }, w.map);
     for (i = 0; i < w.bullets.length; i++) {
       var bu = w.bullets[i];
-      if (bu.y < viewTop - 9 || bu.y > viewEnd + 9) continue;
+      if (bu.y < worldTop - 9 || bu.y > viewEnd + 9) continue;
       withWrapX(bu.x - 2, 5, function (xx: number) {
         var ox = bu.x; bu.x = xx + 2; drawBullet(ctx, bu, cam); bu.x = ox;
       });
@@ -4431,7 +4425,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     for (var abilityShot of w.abilityShots) drawAbilityShot(ctx, abilityShot, cam, w.tick);
     for (i = 0; i < w.particles.length; i++) {
       var pt = w.particles[i];
-      if (pt.y + pt.s < viewTop || pt.y > viewEnd + 1) continue;
+      if (pt.y + pt.s < worldTop || pt.y > viewEnd + 1) continue;
       ctx.globalAlpha = clamp(pt.life / pt.max, 0, 1);
       withWrapX(pt.x, pt.s, function (xx: number) { rect(ctx, xx, pt.y - cam, pt.s, pt.s, pt.col); });
     }
@@ -4447,7 +4441,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var inFlight = p.id === 0 && flight;
       var sx = inFlight ? lerp(flight.prevX, p.x, blend) : p.x;
       var sy = (inFlight ? lerp(p.prevY, p.y, blend) : p.y) - cam;
-      if (sy < viewY0() - 22 || sy > viewY1() + 10) continue;
+      if (sy < screenTop - 22 || sy > viewY1() + 10) continue;
       if (p.id === 0 && p.alive && reviveAge >= 0 && reviveAge < SECOND_LIFE_ANIM) {
         drawSecondLifeHero(p, wrapDrawX(p.x, PW), sy, reviveAge);
         continue;
@@ -4513,12 +4507,20 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     ctx.restore();
 
     var me = w.players[0];
-    var wantPause = !tutorial && !w.startBonusesPending && !w.startBonusesRetry && wantTouchPause();
+    var wantPause = !tutorial && !w.startBonusesPending && !w.startBonusesRetry;
     var meter = gameMeters(metersOf(me));
     var pb = pauseBox();
     const showAbility = (!tutorial || TUTORIAL_STEPS[tutorial.lesson] === "ability") && heroHasAb(me);
-    coinsLabel(5, hudY(6), runCoinsCollected(w));
-    drawTextO(ctx, meter, wantPause ? pb.x - 4 : LW - edgePad("right"), hudY(6), TYPECOL.primary, "right");
+    const coins = runCoinsCollected(w);
+    const coinX = edgePad("left");
+    const meterX = wantPause ? pb.x - 3 : LW - edgePad("right");
+    coinsLabel(coinX, hudY(6), coins);
+    drawTextO(ctx, meter, meterX, hudY(6), TYPECOL.primary, "right");
+    if (showAbility) {
+      const coinRight = coinX + coinUiSize() + 2 + textWidth(String(coins), TYPE.M);
+      const meterLeft = meterX - textWidth(meter, TYPE.M);
+      drawAbilityCharge(me, coinRight + 19, meterLeft - (me.coolant ? 16 : 5));
+    }
     drawRankColumn(w);
     if (wantPause) {
       addHit("pause", pb.x, pb.y, pb.w, pb.h);
@@ -4531,7 +4533,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       }
     }
     drawBonusHud(me);
-    if (showAbility) drawAbRing(me);
     var boostNotice = w.startBonusesPending || flight || w.startBoostNotice > w.tick;
     var coolantPending = w.startBonusesPending && w.startingItems.some(function (item: ShopItem) { return item.key === COOLANT_KEY; });
     if (w.secondLifePending || w.secondLifeFlash > w.tick || boostNotice) {
@@ -4799,7 +4800,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function drawStartBoostStreaks(cam: number, speed: number) {
     var thrust = clamp((speed - 3) / 24, 0, 1);
     if (!thrust) return;
-    var top = viewY0(), span = viewY1() - top;
+    var top = viewTop(), span = viewY1() - top;
     ctx.save();
     ctx.globalAlpha = thrust * 0.48;
     for (var i = 0; i < 16; i++) {
@@ -4838,26 +4839,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       ctx.restore();
       if (!icons || iconIndex == null) drawHudIcon(ctx, b[1], x + 3, y + 2);
       y += 20;
-    }
-  }
-  function fillDisc(cx: number, cy: number, r: number, col: string) {
-    ctx.fillStyle = col;
-    for (var y = -r; y <= r; y++) {
-      var hw = Math.floor(Math.sqrt(r * r - y * y));
-      ctx.fillRect(cx - hw, cy + y, hw * 2 + 1, 1);
-    }
-  }
-  var AB_RING_PIXELS: [number, number, number][] = [];
-  for (var ry = -9; ry <= 9; ry++) for (var rx = -9; rx <= 9; rx++) {
-    var r2 = rx * rx + ry * ry;
-    if (r2 > 49 && r2 <= 81) AB_RING_PIXELS.push([rx, ry, mod(Math.atan2(rx, -ry) / (2 * Math.PI), 1)]);
-  }
-  function strokeAbProgress(cx: number, cy: number, col: string, frac: number) {
-    if (frac <= 0) return;
-    ctx.fillStyle = col;
-    for (var i = 0; i < AB_RING_PIXELS.length; i++) {
-      var pixel = AB_RING_PIXELS[i];
-      if (pixel[2] <= frac) ctx.fillRect(cx + pixel[0], cy + pixel[1], 1, 1);
     }
   }
   var AB_FI: any = { dash: 0, hook: 1, wall: 2, dome: 3, tele: 4, pound: 5 };
@@ -4927,49 +4908,45 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function icoSkull(x: number, y: number, col: string) {
     rect(ctx, x + 1, y, 5, 4, col); rect(ctx, x + 2, y + 4, 3, 2, col); rect(ctx, x + 2, y + 1, 1, 1, "#0c0818"); rect(ctx, x + 4, y + 1, 1, 1, "#0c0818");
   }
-  function drawAbRing(me: any) {
-    if (!heroHasAb(me)) return;
-    var H = CHARS[me.kind], dbg: any = (window as any).__dbg || {}, rs = dbg.ring || {};
-    var f = rs.f != null ? rs.f : clamp(me.abCharge / H.need, 0, 1);
-    var ready = rs.state ? rs.state === "ready" : (me.alive && abReady(me));
-    var active = rs.state ? rs.state === "active" : me.alive && !!(me.dashT > 0 || me.hookN > 0 ||
+  function drawAbilityCharge(me: any, left: number, right: number) {
+    const H = CHARS[me.kind], rs = (window as any).__dbg?.ring || {};
+    const ready = rs.state ? rs.state === "ready" : me.alive && abReady(me);
+    const active = rs.state ? rs.state === "active" : me.alive && !!(me.dashT > 0 || me.hookN > 0 ||
       me.wallT > 0 || me.domeT > 0 || me.knightGuardT > 0 || me.teleN > 0 || me.abilityRise || (H.ab === "dome" && me.abFx > 0));
-    var rf = rs.refuse != null ? rs.refuse : abDenyT;
-    var b = abBar();
-    var shx = rf > 0 ? ((rf % 4 < 2) ? 1 : -1) : 0;
-    var cx = b.x + 10 + shx, cy = b.y + 10;
-    addHit("ab", b.x, b.y, b.w, b.h);
-    fillDisc(cx + 1, cy + 1, 10, "rgba(8,10,24,0.4)");
-    fillDisc(cx, cy, 10, INK);
-    fillDisc(cx, cy, 9, "#38486a");
-    fillDisc(cx, cy, 7, active ? "#3a2e31" : ready ? "#224039" : "#1d2944");
-    strokeAbProgress(cx, cy, rf > 0 ? "#f3968d" : active ? "#ffe08b" : ready ? "#6fe5bb" : me.coolant ? "#a4faee" : "#87bef2",
-      rf > 0 || ready || active ? 1 : f);
-    ctx.globalAlpha = ready || active || rf > 0 ? 1 : 0.8;
-    if (!active && !ready && !rs.state && (H.ab === "tele" || H.ab === "pound")) {
-      var seconds = Math.max(0, Math.ceil((H.need - me.abCharge) * STEP / (me.coolant ? 2 : 1)));
-      drawTiny(ctx, String(seconds), cx, cy - 2, "#f7eaff", "center");
-    } else drawAbIcon(H.ab, cx - 6, cy - 6);
-    ctx.globalAlpha = 1;
-    var pips = (H.charges > 1) ? (H.charges | 0) : 0;
-    if (pips > 1) drawAbPips(b.x + b.w + 2, cy, pips, me.abCharge, H.need);
-    if (me.coolant) drawItemIcon64("coolant", b.x + b.w + 1 + pips * 7, cy - 5, 10);
-  }
-  /* Pixel-safe 3×3 pips with a 1 px outline, integer coordinates only. */
-  function drawAbPips(x: number, cy: number, n: number, charge: number, need: number) {
-    var i, px, py, on, fill, edge;
-    var size = 3, pad = 2, out = 1;
-    var box = size + out * 2;
-    py = Math.round(cy - box / 2);
-    x = Math.round(x);
-    for (i = 0; i < n; i++) {
-      px = x + i * (box + pad);
-      on = charge >= need * (i + 1);
-      fill = on ? "#4e8a58" : "#1a1430";
-      edge = on ? C.cream : "#5a5668";
-      rect(ctx, px, py, box, box, edge);
-      rect(ctx, px + out, py + out, size, size, fill);
+    const refusal = rs.refuse ?? abDenyT;
+    const charges = abCharges(H);
+    const progress = clamp(rs.f ?? me.abCharge / abChargeCap(H), 0, 1);
+    const pressed = pressId === "ab" ? 1 : 0;
+    const center = LW / 2;
+    const span = Math.floor(right - left);
+    // Keep the track centered until a long score or a safe-area inset needs more space.
+    const width = Math.min(46, Math.max(8, span), Math.max(14, 2 * Math.floor(Math.min(center - left, right - center))));
+    const x = Math.round(clamp(center - width / 2, left, Math.max(left, right - width)));
+    const cy = hudY(10) + pressed;
+    const iconX = x - 15 + (refusal > 0 ? (refusal % 4 < 2 ? 1 : -1) : 0);
+    addHit("ab", x - 17, hudY(0), width + 20 + (me.coolant ? 12 : 0), 22);
+
+    rect(ctx, x + 1, cy - 3, width - 2, 7, "#171325");
+    rect(ctx, x, cy - 2, width, 5, "#171325");
+    rect(ctx, x + 1, cy - 2, width - 2, 5, "#3b465c");
+    rect(ctx, x + 2, cy - 1, width - 4, 3, "#24283d");
+    const fill = Math.round((width - 4) * (refusal > 0 || active || (ready && charges === 1) ? 1 : progress));
+    if (fill > 0) {
+      const color = refusal > 0 ? "#f3968d" : active ? "#ffe08b" : ready ? "#6fe5bb" : me.coolant ? "#a4faee" : "#87bef2";
+      rect(ctx, x + 2, cy - 1, fill, 3, pressed ? mixHex(color, "#ffffff", .25) : color);
+      ctx.globalAlpha = .25;
+      rect(ctx, x + 2, cy - 1, fill, 1, "#ffffff");
+      ctx.globalAlpha = 1;
     }
+    for (let i = 1; i < charges; i++) rect(ctx, x + 2 + (width - 4) * i / charges, cy - 1, 1, 3, "#24283d");
+
+    ctx.globalAlpha = ready || active || refusal > 0 ? 1 : .86;
+    if (!active && !ready && !rs.state && (H.ab === "tele" || H.ab === "pound")) {
+      const seconds = Math.max(0, Math.ceil((H.need - me.abCharge) * STEP / (me.coolant ? 2 : 1)));
+      drawTextO(ctx, String(seconds), iconX + 6, cy - 3, TYPECOL.primary, "center");
+    } else drawAbIcon(H.ab, iconX, cy - 6);
+    ctx.globalAlpha = 1;
+    if (me.coolant) drawItemIcon64("coolant", x + width + 3, cy - 5, 10);
   }
   function whyText(p: any) {
     var m = metersOf(p), w = p.why || "";
@@ -5678,10 +5655,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         if (showProf) showProf = false;
       });
     } catch (_e2) {}
-  }
-  function wantTouchPause() {
-    if (isPhone || !isWide) return true;
-    try { return !!(navigator && navigator.maxTouchPoints); } catch (_e) { return false; }
   }
   var ptrRoot: any = wrap || canvas;
   updateDesktopLanguage();

@@ -71,8 +71,16 @@ function drawPeaks(ctx: Ctx, baseY: number, seed: number, col: string, capCol: s
 const stagingPlayArt = typeof HOP_STAGING !== "undefined" && HOP_STAGING;
 const playBackdropCeiling = 2000;
 const playBackdropEaseRange = 350;
-const playBackdropScreenHeights = 2.05;
-const playBackdropFade = "rgba(17, 15, 28, .30)";
+const playBackdropScreenHeights = 1.9;
+const playBackdropFade = "rgba(17, 15, 28, .24)";
+const playBackdropParticles: Record<string, { color: string; drift: number }> = {
+  city: { color: "#fff2c6", drift: -.035 },
+  jungle: { color: "#f0ffd0", drift: -.045 },
+  ice: { color: "#edf9ff", drift: .065 },
+  lava: { color: "#ffd095", drift: -.085 },
+  aqua: { color: "#b2f7fa", drift: -.055 },
+  space: { color: "#dce9ff", drift: 0 },
+};
 type PlayBackdropLayer = { image: HTMLImageElement; drawable: boolean; ready: Promise<void> };
 type PlayBackdropSet = {
   map: string;
@@ -164,7 +172,7 @@ function drawPlayBackdrop(ctx: Ctx, map: string, cameraMeters: number) {
   if (!panorama.drawable) return null;
 
   const left = Math.floor(viewX0()) - 1;
-  const top = Math.floor(viewY0() - VIEW_TOPPAD);
+  const top = Math.floor(viewTop());
   const width = Math.ceil(viewW()) + 2;
   const highest = Math.min(top, 0);
   const image = panorama.image;
@@ -188,51 +196,56 @@ function drawPlayBackdrop(ctx: Ctx, map: string, cameraMeters: number) {
   return { waterline: map === "aqua" ? y + displayH * .187 : null };
 }
 
+function drawPlayBackdropParticles(ctx: Ctx, map: string, cameraMeters: number, tick: number, waterline: number | null) {
+  const { color, drift } = playBackdropParticles[map];
+  const top = hudY(25);
+  const span = Math.max(1, viewY1() - top - 4);
+  const width = viewW();
+  for (let i = 0; i < 17; i++) {
+    const depth = .7 + .6 * hash(i + 12);
+    const offset = mod(hash(i + 57) * span + (cameraMeters * .06 + tick * drift) * depth, span);
+    const y = top + offset;
+    const x = viewX0() + (.22 + .56 * hash(i + 91)) * width + Math.sin(tick * .02 + i) * 2;
+    const edge = Math.min(offset, span - offset, waterline === null ? 16 : y - waterline);
+    ctx.globalAlpha = clamp(edge / 16, 0, 1) * (.24 + .13 * Math.sin(tick * .025 + i * 2));
+    rect(ctx, x, y, 1, 1, color);
+  }
+  ctx.globalAlpha = 1;
+}
+
 function drawBg(ctx: Ctx, camY: number, tick: number, skin: string, menu?: boolean, contrastBonus = 0, playHeight?: number) {
   const map = mapInfo(skin).id;
   const cameraMeters = Math.max(0, -camY - (LH - 70)) / PX_PER_M;
   const backdrop = stagingPlayArt && playHeight != null ? drawPlayBackdrop(ctx, map, cameraMeters) : null;
-  applyBgContrast(ctx, function () { drawBgLayers(ctx, camY, tick, map, menu, playHeight, !!backdrop, backdrop?.waterline); }, map, contrastBonus);
+  applyBgContrast(ctx, function () {
+    if (backdrop) drawPlayBackdropParticles(ctx, map, cameraMeters, tick, backdrop.waterline);
+    else drawBgLayers(ctx, camY, tick, map, menu, playHeight);
+  }, map, contrastBonus);
   if (backdrop) dimView(ctx, playBackdropFade);
 }
 function spaceObjectFade(centerY: number, top: number, bottom: number) {
   var opacity = band(centerY, top - 30, top + 40, bottom - 50, bottom + 30);
   return opacity * opacity * (3 - 2 * opacity);
 }
-function drawBgLayers(ctx: Ctx, camY: number, tick: number, map: string, menu?: boolean, playHeight?: number, customBackdrop = false, waterline?: number | null) {
+function drawBgLayers(ctx: Ctx, camY: number, tick: number, map: string, menu?: boolean, playHeight?: number) {
   var alt = Math.max(0, -camY - (LH - 70));
   var m = alt / PX_PER_M;
   var sky = skyAt(map, m);
   var i, k;
   /* v1.0: smooth sky (no 24 dashed bands)
      so layers meet a continuous gradient. */
-  var skyTop = Math.floor(viewY0() - VIEW_TOPPAD), skyBot = Math.ceil(viewY1()), skyH = skyBot - skyTop;
+  var skyTop = Math.floor(viewTop()), skyBot = Math.ceil(viewY1()), skyH = skyBot - skyTop;
   /* One gradient fill: separate 1-px rows leave faint seams once the phone scale is fractional (anti-aliased edges). */
   const height = playHeight ?? m;
-  if (!customBackdrop) {
-    var skyG = ctx.createLinearGradient(0, skyTop, 0, skyBot);
-    skyG.addColorStop(0, sky[0]); skyG.addColorStop(0.5, sky[1]); skyG.addColorStop(1, sky[2]);
-    ctx.fillStyle = skyG;
-    ctx.fillRect(Math.floor(viewX0()) - 1, skyTop, Math.ceil(viewW()) + 2, skyH);
-  }
+  var skyG = ctx.createLinearGradient(0, skyTop, 0, skyBot);
+  skyG.addColorStop(0, sky[0]); skyG.addColorStop(0.5, sky[1]); skyG.addColorStop(1, sky[2]);
+  ctx.fillStyle = skyG;
+  ctx.fillRect(Math.floor(viewX0()) - 1, skyTop, Math.ceil(viewW()) + 2, skyH);
   /* v1.0 final layers: s(name, speed) = scroll at this height relative to the layer's shown height */
   var LS = function (name: string, speed: number) { var l = bgL(map, name); return l ? speed * (alt - l.m * PX_PER_M) : 0; };
   /* stars / plankton / embers */
-  if (waterline != null) {
-    const wetTop = Math.max(skyTop, waterline);
-    if (wetTop < skyBot) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(Math.floor(viewX0()) - 1, wetTop, Math.ceil(viewW()) + 2, skyBot - wetTop);
-      ctx.clip();
-      ctx.globalAlpha = .32;
-      drawBgTile64(ctx, map, "stars", LS("stars", .065), LH, 0);
-      ctx.globalAlpha = .42;
-      drawBgTile64(ctx, map, "bubbles", LS("bubbles", .25) - tick * .45, LH, 0);
-      ctx.restore();
-    }
-  } else if (bgL(map, "stars")) {
-    ctx.globalAlpha = (customBackdrop ? .45 : 1) * clamp(0.55 + m / 2200, 0.55, 1);
+  if (bgL(map, "stars")) {
+    ctx.globalAlpha = clamp(0.55 + m / 2200, 0.55, 1);
     drawBgTile64(ctx, map, "stars", LS("stars", 0.065), LH, 0);
     ctx.globalAlpha = 1;
   } else if (map === "city" || map === "space" || map === "ice" || (map === "jungle" && m > 500)) {
@@ -243,23 +256,12 @@ function drawBgLayers(ctx: Ctx, camY: number, tick: number, map: string, menu?: 
       var sy = mod(Math.floor(hash(i + 50) * (LH + 40)) + alt * (0.04 + hash(i + 90) * 0.05), LH + 40) - 20;
       if (map !== "space" && m < 300 && sy > LH * 0.65) continue;
       var tw = (Math.floor(tick / 14) + i) % 9 === 0;
-      ctx.globalAlpha = (customBackdrop ? .42 : 1) * starA * (tw ? 0.5 : 1);
+      ctx.globalAlpha = starA * (tw ? 0.5 : 1);
       var scol = map === "space" && i % 5 === 0 ? "#88f4ff" : map === "space" && i % 7 === 0 ? "#ffa8f8" : "#fff6d8";
       rect(ctx, sx, sy, 1, 1, scol);
       if (i % 7 === 0 && !tw) { rect(ctx, sx - 1, sy, 3, 1, scol); rect(ctx, sx, sy - 1, 1, 3, scol); }
     }
     ctx.globalAlpha = 1;
-  }
-  if (customBackdrop) {
-    if (map === "ice") {
-      ctx.globalAlpha = .24;
-      drawBgTile64(ctx, map, "snow", LS("snow", .28) + tick * .4, LH, Math.sin(tick * .03) * 2);
-    } else if (map === "lava") {
-      ctx.globalAlpha = .26;
-      drawBgTile64(ctx, map, "embers", LS("embers", .30) - tick * .6, LH, Math.sin(tick * .04) * 2);
-    }
-    ctx.globalAlpha = 1;
-    return;
   }
   /* sun / moon */
   if (bgL(map, "sun_moon")) {
@@ -534,7 +536,7 @@ function drawPlatform(ctx: Ctx, p: any, cam: number, mapId?: string, tick?: numb
   var map = mapInfo(mapId || "city").id;
   var tk = tick || 0;
   var x = Math.round(p.x), y = Math.round(p.y - cam), w = p.w;
-  if (y < -16 || y > LH + 12) return;
+  if (y < viewTop() - 16 || y > LH + 12) return;
   if (p.rune) { drawMageRune(ctx, x + w / 2, y, w + 10, tk, Math.min(1, p.lifeT / 22)); return; }
   if (p.type === "cloud") {
     if (p.broken) return;
@@ -1052,7 +1054,7 @@ function drawWhirlpoolCurrent(ctx: Ctx, x: number, y: number, tick: number) {
 function drawPullCurrent(ctx: Ctx, mob: any, cam: number) {
   const radius = pullRadius(mob.kind), hole = mob.kind === "hole";
   const x = mob.x + mob.w / 2, y = mob.y + mob.h / 2 - cam;
-  if (y + radius < viewY0() || y - radius > viewY1()) return;
+  if (y + radius < viewTop() || y - radius > viewY1()) return;
   const tick = mob.t;
   const color = hole ? "#c799ff" : "#7fffec", bright = hole ? "#f5d6ff" : "#d9ffff";
   ctx.save();
@@ -1088,7 +1090,7 @@ function drawPullCurrent(ctx: Ctx, mob: any, cam: number) {
   ctx.restore();
 }
 function visibleWind(monsters: any[], cam: number, player: any) {
-  var top = cam + viewY0(), bottom = cam + viewY1();
+  var top = cam + viewTop(), bottom = cam + viewY1();
   var focus = player && player.alive ? clamp(player.y + PH / 2, top, bottom) : (top + bottom) / 2;
   var best = null, distance = Infinity;
   for (var i = 0; i < monsters.length; i++) {
@@ -1118,7 +1120,7 @@ function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean
   var windY = 0;
   if (m.b === "wind" && m.alive) {
     windY = m.baseY + m.h / 2 - cam;
-    if (windY + WIND_HALF_H <= viewY0() || windY - WIND_HALF_H >= viewY1()) return;
+    if (windY + WIND_HALF_H <= viewTop() || windY - WIND_HALF_H >= viewY1()) return;
   } else if (y < -60 || y > LH + 40) return;
   var frame = trackedMobFrame(m, t);
   var flip = m.b === "wind" || m.b === "lob" || m.b === "comet" ? m.dir < 0 : m.vx < 0;
@@ -1372,7 +1374,7 @@ function drawAbilityAtlas(ctx: Ctx, key: StageAbilityAtlas, ticks: number, x: nu
   const sh = image.naturalHeight / Math.ceil(atlas.frames / cols);
   const height = width * sh / sw;
   const top = y - atlas.anchorY * height;
-  if (top + height < viewY0() || top > viewY1()) return;
+  if (top + height < viewTop() || top > viewY1()) return;
   const frame = Math.floor(ticks * STEP * 30) % atlas.frames;
   ctx.save();
   ctx.globalAlpha = alpha;
@@ -1400,10 +1402,10 @@ function drawAbilityShot(ctx: Ctx, shot: any, cam: number, tick: number) {
     return;
   }
   var x = Math.round(shot.x + shot.dx * t), y = Math.round(shot.y + shot.dy * t - cam);
-  if (y < viewY0() - 7 || y > viewY1() + 7) return;
+  if (y < viewTop() - 7 || y > viewY1() + 7) return;
   ctx.save();
   ctx.beginPath();
-  ctx.rect(NINJA_WALL_WIDTH, viewY0(), LW - NINJA_WALL_WIDTH * 2, viewY1() - viewY0());
+  ctx.rect(NINJA_WALL_WIDTH, viewTop(), LW - NINJA_WALL_WIDTH * 2, viewY1() - viewTop());
   ctx.clip();
   drawShuriken(ctx, shot, cam, age, t, x, y);
   ctx.restore();

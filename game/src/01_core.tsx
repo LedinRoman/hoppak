@@ -14,13 +14,14 @@ var HUD_INSET = 0; /* world px pushed down so the play HUD clears the notch and 
 function viewX0() { return -VIEW_PAD; }
 function viewW() { return LW + VIEW_PAD * 2; }
 function viewY0() { return VIEW_CROP; }
+function viewTop() { return VIEW_CROP - VIEW_TOPPAD; }
 function viewY1() { return LH - VIEW_BOT; }
 function hudY(y: number) { return y + VIEW_CROP + HUD_INSET; }
-var VIEW_TOPPAD = 0; /* v1.0: game px above the view under the phone/Telegram top safe area: sky only, no play */
+var VIEW_TOPPAD = 0; /* World pixels above the HUD under the phone/Telegram top safe area. */
 var VIEW_BOT = 0; /* v0.59: world px hidden at the BOTTOM when play fills the phone width; render-only (sim view stays LH) */
 var VIEW_SHIFT = 0; /* v0.59: render-only look-down offset (0..VIEW_BOT) so a falling hero stays on screen until the sim death line */
 function viewBottom() { return LH - VIEW_BOT; } /* screen y (world px) of the visible bottom edge during play */
-function reviveScreenCenterY() { return (viewY0() - VIEW_TOPPAD + viewY1()) / 2; }
+function reviveScreenCenterY() { return (viewTop() + viewY1()) / 2; }
 /* Bottom crop cap: with the hero top on the camera line (LH*0.42) a normal bounce lands at most JUMP_H below the apex
    feet; keep that plus 12 px visible without any look-down. Past it the rest is cropped from the top (max TOP_CROP_MAX),
    then narrow side strips. 346 -> bottom <= 91, top <= 80 world px. */
