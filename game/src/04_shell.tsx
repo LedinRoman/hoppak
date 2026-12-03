@@ -4964,9 +4964,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     rect(ctx, x, cy - 3, width, 6, "#171325");
     rect(ctx, x + 1, cy - 3, width - 2, 6, "#3b465c");
     rect(ctx, x + 2, cy - 2, width - 4, 4, "#24283d");
-    const fillRatio = me.robotOverloadT > 0 && !rs.state ? me.robotOverloadT * STEP / ROBOT_OVERLOAD_SECONDS
-      : refusal > 0 || active || (ready && charges === 1) ? 1 : progress;
-    const fill = Math.round((width - 4) * fillRatio);
+    let activeRatio: number | null = null;
+    if (active && !rs.state) {
+      if (me.robotOverloadT > 0) activeRatio = me.robotOverloadT * STEP / ROBOT_OVERLOAD_SECONDS;
+      else if (me.knightGuardT > 0) activeRatio = me.knightGuardT * STEP / KNIGHT_GUARD_SECONDS;
+      else if (me.abilityRise?.kind === "ram") activeRatio = 0;
+    }
+    const fillRatio = activeRatio ?? (refusal > 0 || active || (ready && charges === 1) ? 1 : progress);
+    const fill = Math.round((width - 4) * clamp(fillRatio, 0, 1));
     if (fill > 0) {
       const color = refusal > 0 ? "#f3968d" : active ? "#ffe08b" : ready ? "#6fe5bb" : me.coolant ? "#a4faee" : "#87bef2";
       rect(ctx, x + 2, cy - 2, fill, 4, pressed ? mixHex(color, "#ffffff", .25) : color);

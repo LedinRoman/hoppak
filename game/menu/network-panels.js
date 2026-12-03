@@ -26,6 +26,11 @@ export function createMatchPanel(game, shell) {
   let pendingMap = "";
   const centerMap = bindCenteredRail(mapRail, selectMap);
 
+  function prioritizeMapImage(image) {
+    image.fetchPriority = "high";
+    image.loading = "eager";
+  }
+
   function renderMaps(room, maps, host, editable) {
     const options = host ? maps : maps.filter(map => map.id === room.map);
     const next = JSON.stringify([shell.language(), room.instance, options.map(map => [map.id, map.name, map.available]), editable]);
@@ -43,7 +48,8 @@ export function createMatchPanel(game, shell) {
         card.disabled = !editable || !map.available;
         const image = new Image(960, 320);
         image.alt = "";
-        image.loading = "lazy";
+        if (map.id === roomMap) prioritizeMapImage(image);
+        else image.loading = "lazy";
         image.decoding = "async";
         image.draggable = false;
         image.src = stageArtUrl("menu/art/map-previews/panoramas/" + map.id + ".webp");
@@ -58,7 +64,9 @@ export function createMatchPanel(game, shell) {
       if (focused && editable) items.find(card => card.dataset.matchMap === focused && !card.disabled)?.focus({ preventScroll: true });
     }
     for (const card of mapRail.children) {
-      card.setAttribute("aria-pressed", String(card.dataset.matchMap === roomMap));
+      const selected = card.dataset.matchMap === roomMap;
+      card.setAttribute("aria-pressed", String(selected));
+      if (selected) prioritizeMapImage(card.firstElementChild);
     }
     if (!pendingMap || pendingMap === roomMap) {
       pendingMap = "";
@@ -68,6 +76,7 @@ export function createMatchPanel(game, shell) {
 
   function selectMap(card, focus = false) {
     if (!card || card.disabled || !net.isHost() || net.st !== "online" || net.room?.phase !== "lobby") return;
+    prioritizeMapImage(card.firstElementChild);
     if (focus) card.focus({ preventScroll: true });
     centerMap(card, reducedMotion.matches ? "auto" : "smooth");
     const id = card.dataset.matchMap;
@@ -141,7 +150,6 @@ export function createMatchPanel(game, shell) {
     playerList.replaceChildren(...rows);
     find("match-add-bot").hidden = !host || room.players.length >= 4 || playing;
     find("match-friends").hidden = room.players.length >= 4 || playing;
-    find("match-hero").firstElementChild.textContent = ui.text("lobby.hero_label", { name: shell.heroes()[game.getSave().char].name });
     find("match-hero").disabled = !online || playing;
     renderMaps(room, maps, host, host && online && !playing);
     start.disabled = !online || playing || (host && (!hasOpponent || waiting));

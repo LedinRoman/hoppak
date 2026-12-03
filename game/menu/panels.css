@@ -1282,12 +1282,13 @@ summary.guide-entry-row:active,
   inline-size: 100%;
   block-size: 100%;
 }
-.match-map-card img { object-fit: cover; z-index: -2; }
+.match-map-card img { object-fit: cover; z-index: 0; }
 .match-map-card::before {
   content: "";
-  z-index: -1;
+  z-index: 1;
   background: linear-gradient(transparent 25%, #120b21f2);
 }
+.match-map-card span { position: relative; z-index: 2; }
 .match-map-card[data-centered] { border-color: #efbd72; }
 .match-map-card:focus-visible { filter: brightness(1.13); }
 .match-map-card:enabled:active { filter: brightness(.8); }

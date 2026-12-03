@@ -206,7 +206,7 @@ asset_marker = "/* stage asset URLs */ {}"
 if asset_marker in html:
     assets = {}
     for folder in ("menu/art/menu-backgrounds", "menu/art/map-previews/panoramas",
-                   "menu/art/shop", "menu/art/profile", "backgrounds", "art64/heroes-staging",
+                   "menu/art/shop", "menu/art/profile", "menu/art/hero-selection", "backgrounds", "art64/heroes-staging",
                    "art64/hazards-staging", "art64/abilities-staging", "i18n"):
         for path in sorted((site / folder).iterdir()):
             if path.suffix not in (".png", ".webp", ".json") or path.name == "locales.json":

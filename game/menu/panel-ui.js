@@ -6,9 +6,9 @@ export function createHeroCooldownLine(text, label) {
   const line = document.createElement("p");
   line.className = "hero-cooldown";
   const icon = document.createElement("img");
-  icon.src = "menu/art/hero-selection/cooldown-clock.png";
-  icon.width = 14;
-  icon.height = 14;
+  icon.src = stageArtUrl("menu/art/hero-selection/cooldown-clock.png");
+  icon.width = 18;
+  icon.height = 18;
   icon.alt = label;
   line.append(icon, text);
   return line;
