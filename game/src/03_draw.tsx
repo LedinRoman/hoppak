@@ -1357,7 +1357,7 @@ const stageAbilityAtlases = {
   knightShield: { src: "art64/abilities-staging/knight-shield.png", frames: 24, anchorY: 0.5 },
   knightImpact: { src: "art64/abilities-staging/knight-impact.png", frames: 18, anchorY: 0.5 },
   robotMorph: { src: "art64/abilities-staging/robot-overload-transform.png", frames: 55, anchorY: 320 / 404 },
-  robotJump: { src: "art64/abilities-staging/robot-overload-jump.png", frames: 42, anchorY: 320 / 404 },
+  robotJump: { src: "art64/abilities-staging/robot-overload-jump.png", frames: 48, anchorY: 320 / 404 },
 };
 type StageAbilityAtlas = keyof typeof stageAbilityAtlases;
 function stageAbilitySprites(hero: string) {
@@ -1377,12 +1377,13 @@ function drawAbilityAtlasFrame(ctx: Ctx, key: StageAbilityAtlas, frame: number, 
   const atlas = stageAbilityAtlases[key];
   const {image} = requestStageSprite(atlas.src);
   if (!image.complete || !image.naturalWidth) return false;
-  const cols = key === "robotMorph" || key === "robotJump" ? 10 : 6;
+  const cols = 6;
   const sw = image.naturalWidth / cols;
   const sh = image.naturalHeight / Math.ceil(atlas.frames / cols);
   const height = width * sh / sw;
   const top = y - atlas.anchorY * height;
   if (top + height < viewTop() || top > viewY1()) return false;
+  const tile = Math.floor(clamp(frame, 0, atlas.frames - 1));
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.imageSmoothingEnabled = false;
@@ -1392,7 +1393,7 @@ function drawAbilityAtlasFrame(ctx: Ctx, key: StageAbilityAtlas, frame: number, 
     ctx.save();
     ctx.translate(center, Math.round(top));
     ctx.scale(facing, 1);
-    ctx.drawImage(image, (frame % cols) * sw, Math.floor(frame / cols) * sh, sw, sh, -width / 2, 0, width, height);
+    ctx.drawImage(image, (tile % cols) * sw, Math.floor(tile / cols) * sh, sw, sh, -width / 2, 0, width, height);
     ctx.restore();
   }
   ctx.restore();
@@ -1405,12 +1406,14 @@ function drawRobotOverload(ctx: Ctx, p: any, sy: number, tick: number, facing: n
   if (p.robotOverloadT > 0) {
     if (elapsed < 50) return drawAbilityAtlasFrame(ctx, "robotMorph", Math.floor(elapsed * 30 / 50),
       x, foot, 76, 1, facing, true);
-    // The animation follows the physics-driven bounce instead of a separate clock.
-    const bounceTick = 7 - p.squash;
-    const frame = p.squash > 0 ? (bounceTick < 3 ? 31 + bounceTick * 2 : 6 + bounceTick - 3)
-      : p.vy < 0 ? 10 + Math.round(11 * (1 - clamp(-p.vy / Math.abs(JUMP_V * ROBOT_OVERLOAD_LAUNCH), 0, 1)))
-      : 22 + Math.round(8 * clamp(p.vy / 5.55, 0, 1));
-    return drawAbilityAtlasFrame(ctx, "robotJump", frame, x, foot, 76, 1, facing, true);
+    // Both strips follow the actual velocity. The directional strip has a forward knee and arm drive.
+    const directional = Math.abs(p.vx) > 0.55;
+    const bounceTick = clamp(Math.floor(7 - p.squash), 0, 6);
+    const frame = p.squash > 0 ? [18, 19, 20, 3, 5, 6, 8][bounceTick]
+      : p.vy < 0 ? 8 + Math.round(5 * (1 - clamp(-p.vy / Math.abs(JUMP_V * ROBOT_OVERLOAD_LAUNCH), 0, 1)))
+      : 14 + Math.round(3 * clamp(p.vy / 5.55, 0, 1));
+    const direction = directional ? Math.sign(p.vx) : facing;
+    return drawAbilityAtlasFrame(ctx, "robotJump", frame + (directional ? 24 : 0), x, foot, 76, 1, direction, true);
   }
   return elapsed < 35 && drawAbilityAtlasFrame(ctx, "robotMorph", 30 + Math.floor(elapsed * 25 / 35),
     x, foot, 76, 1, facing, true);
