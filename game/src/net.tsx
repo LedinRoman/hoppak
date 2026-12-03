@@ -34,6 +34,8 @@ function roomErrorText(code: string) {
    deaths are relayed as events; the server decides when the round ends (everybody fell). */
 /* Must match server PROTOCOL_VERSION in net @ 2e6bfc0 (hello { v, s }). */
 var NET_PROTO = 1;
+const RANKED_TIMER_HEIGHT = 14;
+const RANKED_TIMER_SPACE = RANKED_TIMER_HEIGHT + 4;
 /* Use the earlier terrain when talking to a server that has not enabled the new generator yet. */
 var LEGACY_ROOM_GEN = "1.0.4";
 var NET_SEND_MS = 66; /* own state ~15 Hz */
@@ -887,15 +889,16 @@ var NET: any = (function () {
         ? caption.charAt(0) + caption.slice(1).toLocaleLowerCase(locale) : caption;
       const direction = gameDirection();
       const flow = direction === "rtl" ? -1 : 1;
-      const radius = 7, padding = 7, gap = 4, iconWidth = 6, clockWidth = 26;
+      const radius = RANKED_TIMER_HEIGHT / 2;
+      const padding = 5, gap = 3, iconWidth = 6, clockWidth = 23;
       const fixedWidth = padding * 2 + iconWidth + gap * 2 + clockWidth;
-      const clockY = hudY(26);
+      const clockY = hudY(-RANKED_TIMER_SPACE);
       const middleY = clockY + radius;
 
       ctx.save();
       ctx.direction = direction;
       ctx.font = localeFont(7.5, true);
-      const labelWidth = Math.min(Math.ceil(ctx.measureText(label).width), LW - fixedWidth - 12);
+      const labelWidth = Math.min(Math.ceil(ctx.measureText(label).width), api.rankedTimerMaxWidth() - fixedWidth);
       const width = fixedWidth + labelWidth;
       const badgeLeft = (LW - width) / 2;
       ctx.beginPath();
@@ -935,7 +938,7 @@ var NET: any = (function () {
       if (notices?.length && N.st !== "reconnecting") {
         const text = notices[0].text;
         const width = Math.min(tinyWidth(text) + 12, 132);
-        const y = clockY + radius * 2 + 4;
+        const y = hudY(26);
         box(ctx, Math.round((LW - width) / 2), y, width, 11, C.navy, "#8a6172");
         drawTiny(ctx, text, LW / 2, y + 3, C.cream, "center", width - 8);
       }

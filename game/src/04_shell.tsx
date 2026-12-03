@@ -4534,15 +4534,35 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         w.netRanked ? tgNm.slice(0, 12) :
         stagingPlayArt && isBot ? t('lobby.bot_named', { n: gameBotNumber(tg.p) }) :
         /^(?:БОТ|BOT) \d$/.test(tgNm) ? tgNm : tgNm.slice(0, 3);
-      tg.w = textWidth(label, TYPE.M) + 4;
-      if (stagingPlayArt && !tg.p.alive) tg.w += 8;
+      const peerName = !isMe && tg.p.alive;
+      if (peerName) {
+        ctx.save();
+        ctx.font = localeFont(6.5, true);
+        ctx.direction = gameDirection();
+        tg.w = Math.min(Math.ceil(ctx.measureText(label).width) + 4, LW - 16);
+      } else {
+        tg.w = textWidth(label, TYPE.M) + 4;
+        if (stagingPlayArt && !tg.p.alive) tg.w += 8;
+      }
       for (var j = 0; j < i; j++) {
         var o = tags[j];
         if (Math.abs(o.x - tg.x) < (o.w + tg.w) / 2 + 1 && Math.abs(o.y - tg.y) < 10) tg.y = o.y - 10;
       }
       var lx = clamp(tg.x, tg.w / 2 + 1, LW - 12 - tg.w / 2);
+      if (peerName) {
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.lineWidth = 1.15;
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = "#19142a";
+        ctx.strokeText(label, lx, tg.y + 5, tg.w - 4);
+        ctx.fillStyle = TYPECOL.primary;
+        ctx.fillText(label, lx, tg.y + 5, tg.w - 4);
+        ctx.restore();
+        continue;
+      }
       ctx.globalAlpha = isMe ? 0.85 : stagingPlayArt ? 1 : 0.5;
-      if (!isMe) rect(ctx, Math.round(lx - tg.w / 2), tg.y, tg.w, 9, tg.p.alive ? C.navy : "#4a1020");
+      if (!isMe) rect(ctx, Math.round(lx - tg.w / 2), tg.y, tg.w, 9, "#4a1020");
       if (stagingPlayArt && !tg.p.alive) {
         drawText(ctx, "×", Math.round(lx - tg.w / 2) + 4, tg.y + 1, TYPECOL.danger, TYPE.M, "center");
         lx += 4;
@@ -5401,6 +5421,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     bindTgInsets();
     HUD_INSET = phase === "play" ? Math.max(0, Math.round(insetTopCss() / Math.max(0.01, cssScale || 1)) - VIEW_TOPPAD) : 0;
+    if (phase === "play" && world?.netRanked) {
+      // Only use the middle of Telegram's header when there is room between its native buttons.
+      const chromeHeight = Number((window as any).Telegram?.WebApp?.contentSafeAreaInset?.top) || 0;
+      rankedTimerInHeader = LW * cssScale >= 390 && chromeHeight >= RANKED_TIMER_SPACE * cssScale;
+      if (!rankedTimerInHeader) HUD_INSET += RANKED_TIMER_SPACE + 3;
+    }
     syncBackdrop(menuMap());
     if (phase === "play" && world && world.phase === "play" && !paused && !simHold && !tutorialModal()) {
       acc += dt;
@@ -5508,7 +5534,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
 
   /* net: what the online module may use from the shell */
+  let rankedTimerInHeader = false;
   var netApi: any = {
+    rankedTimerMaxWidth: () => rankedTimerInHeader ? LW / 2 : LW - 12,
     ctx: ctx, btn: btn, header: header, belowBand: contentTop, markBox: markBox, colX: colX, say: say, openMaps: openMaps, heroOwned: heroOwned, accountName: accountName, relayout: function () { resize(); },
     drawLobbyInvite: function (y: number) {
       const invite = visibleInviteNotice();
