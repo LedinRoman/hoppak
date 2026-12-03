@@ -51,6 +51,7 @@ export const BALANCED_WORLD_GEN = '1.0.5';
 export const LEGACY_RANKED_GEN = '1.0.4';
 /** Shared online break platforms come back after this many milliseconds. */
 export const BREAK_RESTORE_MS = 2500;
+export const ROBOT_OVERLOAD_RESTORE_MS = 3000;
 export const MOB_RESTORE_MS = 11_000;
 export const PICKUP_RESTORE_MS = 5_000;
 /** Bounds for the optional visual timers and hook offsets in a player snapshot. */

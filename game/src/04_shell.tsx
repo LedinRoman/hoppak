@@ -4468,7 +4468,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
             ctx.shadowColor = "rgba(255, 54, 75, .72)";
             ctx.shadowBlur = 4 * pScale;
           }
-          drawJumper(ctx, p.x, sy, p.look, faceDraw, pose, blink, p.alive, 1, "play", false, p.freezeT);
+          if (!drawRobotOverload(ctx, p, sy, w.tick, faceDraw))
+            drawJumper(ctx, p.x, sy, p.look, faceDraw, pose, blink, p.alive, 1, "play", false, p.freezeT);
         }
         ctx.restore();
         if (p.id === 0) drawReadyPip(p, sy);
@@ -4843,6 +4844,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   var AB_FI: any = { dash: 0, hook: 1, wall: 2, dome: 3, tele: 4, pound: 5 };
   function drawAbIcon(ab: string, x: number, y: number) {
+    if (ab === "overload") {
+      rect(ctx, x + 5, y + 1, 5, 2, "#ffd289"); rect(ctx, x + 4, y + 3, 5, 2, "#ffd289");
+      rect(ctx, x + 3, y + 5, 7, 2, "#fff2bc"); rect(ctx, x + 5, y + 7, 4, 2, "#ffd289");
+      rect(ctx, x + 5, y + 9, 2, 2, "#ff9d55");
+      return;
+    }
     if (ab === "shield" || ab === "pound") { drawHudIcon(ctx, "shield", x + 1, y + 1); return; }
     var sheet = typeof fx64Sheet === "function" ? fx64Sheet("abIcons") : null;
     var fi = AB_FI[ab];
@@ -4912,7 +4919,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     const H = CHARS[me.kind], rs = (window as any).__dbg?.ring || {};
     const ready = rs.state ? rs.state === "ready" : me.alive && abReady(me);
     const active = rs.state ? rs.state === "active" : me.alive && !!(me.dashT > 0 || me.hookN > 0 ||
-      me.wallT > 0 || me.domeT > 0 || me.knightGuardT > 0 || me.teleN > 0 || me.abilityRise || (H.ab === "dome" && me.abFx > 0));
+      me.wallT > 0 || me.domeT > 0 || me.knightGuardT > 0 || me.robotOverloadT > 0 || me.teleN > 0 || me.abilityRise || (H.ab === "dome" && me.abFx > 0));
     const refusal = rs.refuse ?? abDenyT;
     const charges = abCharges(H);
     const progress = clamp(rs.f ?? me.abCharge / abChargeCap(H), 0, 1);
@@ -4930,7 +4937,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     rect(ctx, x, cy - 2, width, 5, "#171325");
     rect(ctx, x + 1, cy - 2, width - 2, 5, "#3b465c");
     rect(ctx, x + 2, cy - 1, width - 4, 3, "#24283d");
-    const fill = Math.round((width - 4) * (refusal > 0 || active || (ready && charges === 1) ? 1 : progress));
+    const fillRatio = me.robotOverloadT > 0 && !rs.state ? me.robotOverloadT * STEP / ROBOT_OVERLOAD_SECONDS
+      : refusal > 0 || active || (ready && charges === 1) ? 1 : progress;
+    const fill = Math.round((width - 4) * fillRatio);
     if (fill > 0) {
       const color = refusal > 0 ? "#f3968d" : active ? "#ffe08b" : ready ? "#6fe5bb" : me.coolant ? "#a4faee" : "#87bef2";
       rect(ctx, x + 2, cy - 1, fill, 3, pressed ? mixHex(color, "#ffffff", .25) : color);
@@ -4941,7 +4950,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     for (let i = 1; i < charges; i++) rect(ctx, x + 2 + (width - 4) * i / charges, cy - 1, 1, 3, "#24283d");
 
     ctx.globalAlpha = ready || active || refusal > 0 ? 1 : .86;
-    if (!active && !ready && !rs.state && (H.ab === "tele" || H.ab === "pound")) {
+    if (me.robotOverloadT > 0 && !rs.state) {
+      drawTextO(ctx, String(Math.ceil(me.robotOverloadT * STEP)), iconX + 6, cy - 3, "#ffe08b", "center");
+    } else if (!active && !ready && !rs.state && (H.ab === "tele" || H.ab === "pound" || H.ab === "overload")) {
       const seconds = Math.max(0, Math.ceil((H.need - me.abCharge) * STEP / (me.coolant ? 2 : 1)));
       drawTextO(ctx, String(seconds), iconX + 6, cy - 3, TYPECOL.primary, "center");
     } else drawAbIcon(H.ab, iconX, cy - 6);
@@ -5803,7 +5814,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       heroes: function () {
         return CHARS.map((hero, index) => ({
           index, id: hero.id, name: hero.name, ability: hero.abName, price: hero.price,
-          description: t("ency.blurb.hero." + hero.id), available: heroOwned(index),
+          description: t("ency.blurb.hero." + (hero.ab === "overload" ? "robot_overload" : hero.id)), available: heroOwned(index),
         }));
       },
       chooseHero: function (index: number) {

@@ -99,33 +99,39 @@ function mkPlat(x: number, y: number, w: number, type: string, row: number) {
 function stampPlat(w: any, pl: any) {
   pl.seq = w.platSeq++;
   var pending = w.netBreaks && w.netBreaks[pl.seq];
-  if (pending && (pl.type === "break" || pl.type === "lava" || pl.type === "bubble")) {
+  if (pending) {
     delete w.netBreaks[pl.seq];
-    if (pending === "brk") { pl.broken = true; pl.breakT = 0; }
-    else { pl.broken = false; pl.restoreT = 16; }
+    if (pending === "overload" || pl.type === "break" || pl.type === "lava" || pl.type === "bubble") {
+      pl.broken = true;
+      pl.breakT = 0;
+      pl.overloadBreak = pending === "overload";
+    }
   }
   return pl;
 }
-function applyPlatformEvent(w: any, id: number, kind: string) {
+function applyPlatformEvent(w: any, id: number, kind: string, source?: string) {
   var idn = id | 0;
   if (idn < 0) return;
   var pl: any = null;
   for (var i = 0; i < w.platforms.length; i++) if (w.platforms[i].seq === idn) { pl = w.platforms[i]; break; }
   if (!pl) {
-    if (kind === "brk") w.netBreaks[idn] = "brk";
+    if (kind === "brk") w.netBreaks[idn] = source === "overload" ? "overload" : "brk";
     else delete w.netBreaks[idn];
     return;
   }
-  if (pl.type !== "break" && pl.type !== "lava" && pl.type !== "bubble") return;
+  if (source !== "overload" && !pl.overloadBreak && pl.type !== "break" && pl.type !== "lava" && pl.type !== "bubble") return;
   var bubble = pl.type === "bubble";
   if (kind === "brk") {
     if (pl.broken) return;
     pl.broken = true;
     pl.breakT = 14;
+    pl.overloadBreak = source === "overload";
     if (!bubble) spawnParts(w, pl.x + pl.w / 2, pl.y + 2, 8, C.brk, 2, 0.2, 2);
   } else {
     pl.broken = false;
     pl.breakT = 0;
+    pl.overloadBreak = false;
+    pl.respawnT = 0;
     pl.restoreT = bubble ? 0 : 16;
     spawnParts(w, pl.x + pl.w / 2, pl.y, 6, bubble ? "#88f8ff" : C.brkRim, 1.4, -0.04, 1);
   }
@@ -647,6 +653,7 @@ function newPlayer(i: number, kind: number, look: any, x: number, isBot: boolean
     bias: [0, -14, 14, 6][i], react: [1, 3, 4, 5][i], tgt: null, botDir: 0,
     abCharge: abChargeCap(CHARS[kind]), abFx: 0, hookT: 0, hookN: 0, hookFx: 0, hx0: 0, hy0: 0, htx: 0, hty: 0, hookPl: null, hookMob: null,
     teleT: 0, teleN: 0, knightGuardT: 0, abilityRise: null,
+    robotOverloadT: 0, robotMorphAt: -Infinity, robotPoweredJump: false,
     domeT: 0, domeSave: false, kills: 0, shieldT: 0, magnetT: 0, rocketT: 0, invT: 0, freezeT: 0, grabT: 0, grabMob: null, dashT: 0, poundT: 0, wallT: 0, wall: 0, teleFx: 0, ramFx: 0, stallT: 0, stallH: 0
   };
 }
@@ -923,6 +930,9 @@ function revivePlayer(w: any, p: any) {
   p.vy = JUMP_V;
   p.iceT = p.gravT = p.freezeT = p.teleN = p.hookN = p.dashT = p.poundT = p.ramFx = p.hookFx = p.teleFx = p.abFx = 0;
   p.knightGuardT = 0;
+  p.robotOverloadT = 0;
+  p.robotMorphAt = -Infinity;
+  p.robotPoweredJump = false;
   p.abilityRise = null;
   p.hookPl = p.hookMob = p.grabMob = null;
   p.whirlReleaseUntil = 0;
@@ -1027,6 +1037,8 @@ function landOn(w: any, p: any, pl: any) {
   p.y = pl.y - PH;
   p.baseY = pl.y;
   p.squash = 7;
+  var overload = p.robotOverloadT > 0;
+  p.robotPoweredJump = overload;
   var spr = pl.spring && overlapsX(p.x + LAND_PAD_X, PW - LAND_PAD_X * 2, pl.x + pl.w / 2 - 5, 10);
   if (spr) {
     p.vy = SPRING_V;
@@ -1039,12 +1051,14 @@ function landOn(w: any, p: any, pl: any) {
     spawnParts(w, p.x + 6, pl.y - 2, 8, "#8af860", 2.4, 0.04);
   } else if (pl.type === "lava") {
     p.vy = -6.7;
-    pl.broken = true;
-    pl.breakT = 14;
-    if (w.net) { pl.netTell = 1; pl.netKind = "lava"; }
+    if (!overload) {
+      pl.broken = true;
+      pl.breakT = 14;
+      if (w.net) { pl.netTell = 1; pl.netKind = "lava"; }
+    }
     if (p.id === 0) w.shake = 4;
     spawnParts(w, pl.x + pl.w / 2, pl.y, 10, "#ff9030", 2.6, 0.12, 2);
-  } else if (pl.type === "bubble") {
+  } else if (pl.type === "bubble" && !overload) {
     p.bubbleLiftT = BUBBLE_LIFT_TICKS;
     p.bubbleJumpV = p.poundT > 0 ? KNIGHT_RAM_V : JUMP_V;
     p.vy = -BUBBLE_LIFT_SPEED;
@@ -1078,7 +1092,19 @@ function landOn(w: any, p: any, pl: any) {
     if (p.id === 0) w.shake = 7;
     spawnParts(w, p.x + 6, pl.y, 14, "#ffd046", 3, 0.1, 2);
   }
-  if (pl.type === "break" && !pl.broken) {
+  if (overload) {
+    p.vy *= ROBOT_OVERLOAD_LAUNCH;
+    pl.overloadBreak = pl.broken = true;
+    pl.breakT = 14;
+    pl.restoreT = 0;
+    if (w.net && pl.seq >= 0) {
+      pl.netTell = 1;
+      pl.netKind = "overload";
+      pl.netBreakerBot = p.isBot ? p.pid : undefined;
+    } else if (!w.net && w.mode !== "solo") pl.respawnT = ROBOT_OVERLOAD_PLATFORM_RESTORE;
+    spawnParts(w, pl.x + pl.w / 2, pl.y + 2, 12, "#ffd289", 2.4, 0.22, 2);
+    if (p.id === 0) w.shake = 4;
+  } else if (pl.type === "break" && !pl.broken) {
     pl.broken = true;
     pl.breakT = 14;
     if (w.net) { pl.netTell = 1; pl.netKind = "break"; }
@@ -1261,11 +1287,12 @@ function mobEnv(mo: any) {
 }
 function abCharges(H: any) { return (H && H.charges > 1) ? (H.charges | 0) : 1; }
 function abChargeCap(H: any) { return H.need * abCharges(H); }
-function abReady(p: any) { return !p.knightGuardT && !p.abilityRise && p.abCharge >= CHARS[p.kind].need; }
+function abReady(p: any) { return !p.knightGuardT && !p.abilityRise && !p.robotOverloadT && p.abCharge >= CHARS[p.kind].need; }
 function addCharge(p: any, kind: string, n: number) {
   var H = CHARS[p.kind];
   if (H.ab === "wall" && p.wallT > 0) return;
   if (H.ab === "pound" && (p.knightGuardT || p.abilityRise)) return;
+  if (p.robotOverloadT > 0) return;
   if (H.charge === kind) p.abCharge = Math.min(abChargeCap(H), p.abCharge + n * (p.coolant ? 2 : 1));
 }
 function abilityTargets(w: any, p: any, cam: number) {
@@ -1390,6 +1417,13 @@ function useAbility(w: any, p: any) {
   }
   else if (H.ab === "dash") { p.vy = Math.min(p.vy, -6.6); p.vx = clamp(p.vx + p.face * 1.6, -MAX_VX * 1.3, MAX_VX * 1.3); p.dashT = 14; p.grabT = 0; spawnParts(w, p.x + 6, p.y + PH, 12, "#7ad8ff", 2.4, 0.08, 2); }
   else if (H.ab === "dome" || H.ab === "shield") { giveBonus(w, p, "shield", true); }
+  else if (H.ab === "overload") {
+    p.robotOverloadT = ROBOT_OVERLOAD_SECONDS / STEP;
+    p.robotMorphAt = w.tick;
+    if (p.bubbleLiftT > 0) popBubbleLift(w, p);
+    spawnParts(w, p.x + PW / 2, p.y + PH / 2, 10, "#ffd289", 1.8, 0.01, 2);
+    if (p.id === 0) hopSfx("bonus");
+  }
   else if (H.ab === "pound") {
     p.knightGuardT = KNIGHT_GUARD_SECONDS / STEP;
     p.grabT = 0; p.grabMob = null;
@@ -1413,6 +1447,7 @@ function botWantsAb(w: any, p: any) {
       Math.abs(wrapDx(mob.x + mob.w / 2 - p.x - PW / 2)) < 30);
   }
   if (ab === "dome" || ab === "shield") return w.tick % 200 === p.id * 41;
+  if (ab === "overload") return p.vy > 0 && hasLandablePlat(w, p);
   return p.vy > 1.2 && p.y > p.camY + LH * 0.7;
 }
 function giveBonus(w: any, p: any, kind: string, fromAbility = false) {
@@ -1595,7 +1630,11 @@ function tickWorld(w: any, inputs: any) {
     }
     if (pl.broken && pl.breakT > 0) pl.breakT--;
     if (pl.restoreT > 0) pl.restoreT--;
-    if (pl.respawnT > 0 && --pl.respawnT === 0) { pl.broken = false; spawnParts(w, pl.x + pl.w / 2, pl.y, 4, "#88f8ff", 1.2, -0.02, 1); }
+    if (pl.respawnT > 0 && --pl.respawnT === 0) {
+      pl.broken = pl.overloadBreak = false;
+      pl.breakT = 0;
+      spawnParts(w, pl.x + pl.w / 2, pl.y, 4, "#88f8ff", 1.2, -0.02, 1);
+    }
     if (pl.springT > 0) pl.springT--;
     if (pl.lifeT > 0 && --pl.lifeT === 0) { pl.broken = true; pl.breakT = 0; }
   }
@@ -1742,6 +1781,7 @@ function tickWorld(w: any, inputs: any) {
     if (p.gravT > 0) p.gravT--;
     addCharge(p, "time", 1);
     if (p.knightGuardT > 0) p.knightGuardT--;
+    if (p.robotOverloadT > 0 && --p.robotOverloadT === 0) p.robotMorphAt = w.tick;
     if (p.domeT > 0) p.domeT--;
     if (p.abFx > 0) p.abFx--;
     if (p.shieldT > 0) p.shieldT--;
@@ -1808,7 +1848,7 @@ function tickWorld(w: any, inputs: any) {
     if (p.freezeT > 0) { dir = 0; p.vx *= 0.9; }
     else if (inp.ax || dir) {
       /* Players and ranked bots share the same acceleration and speed limits. */
-      var cap = p.iceT > 0 ? MAX_VX * ICE_SPEED_MUL : MAX_VX;
+      var cap = MAX_VX * (p.iceT > 0 ? ICE_SPEED_MUL : 1) * (p.robotOverloadT > 0 ? ROBOT_OVERLOAD_MOVE : 1);
       var target: number;
       if (inp.ax) {
         target = cap * clamp(inp.ax, -1, 1);
@@ -1819,6 +1859,7 @@ function tickWorld(w: any, inputs: any) {
       var want = target - p.vx;
       var acc = (target * p.vx < 0) ? TURN_ACCEL : ACCEL;
       if (p.iceT > 0) acc *= ICE_ACCEL_MUL;
+      if (p.robotOverloadT > 0) acc *= ROBOT_OVERLOAD_MOVE;
       if (Math.abs(want) <= acc) p.vx = target;
       else p.vx += (want < 0 ? -1 : 1) * acc;
       p.vx = clamp(p.vx, -cap, cap);
@@ -1865,7 +1906,7 @@ function tickWorld(w: any, inputs: any) {
       }
     }
     if (!p.alive) continue;
-    var grav = p.gravT > 0 ? GRAVITY * 0.72 : GRAVITY;
+    var grav = GRAVITY * (p.gravT > 0 ? 0.72 : 1) * (p.robotPoweredJump ? ROBOT_OVERLOAD_GRAVITY : 1);
     if (p.dashT > 0 && w.tick % 2 === 0) spawnParts(w, p.x + 6 - p.face * 4, p.y + PH, 2, w.tick % 4 ? "#7ad8ff" : "#d8f8ff", 1.2, 0.08, 2);
     if (p.rocketT > 0) {
       p.rocketT--;

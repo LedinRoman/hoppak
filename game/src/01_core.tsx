@@ -139,8 +139,10 @@ function buildVersionText() {
 }
 
 
-/* When true, the robot keeps the old cosmos-shield (dome, saves a fall). Off: regular bonus shield. */
-var ROBOT_OLD_DOME = false;
+const ROBOT_OVERLOAD_SECONDS = 10, ROBOT_OVERLOAD_COOLDOWN = 30;
+const ROBOT_OVERLOAD_MOVE = 1.2, ROBOT_OVERLOAD_LAUNCH = 1.2, ROBOT_OVERLOAD_HEIGHT = 1.5;
+const ROBOT_OVERLOAD_GRAVITY = ROBOT_OVERLOAD_LAUNCH ** 2 / ROBOT_OVERLOAD_HEIGHT;
+const ROBOT_OVERLOAD_PLATFORM_RESTORE = 3 / STEP;
 const MAGE_RUNE_M = 70, MAGE_RUNE_RADIUS = 84, MAGE_RUNE_COOLDOWN = 8;
 const KNIGHT_GUARD_SECONDS = 4, KNIGHT_RAM_M = 100, KNIGHT_GUARD_COOLDOWN = 10;
 /* Heroes: look + ability. Each ability has its own TYPE (no repeats) and its own CHARGE:
@@ -149,7 +151,7 @@ var CHARS: any[] = [
   { id: "pilot", get name() { return t('hero.pilot.name'); }, hood: "#2c3a5c", price: 0, ab: "dash", get abName() { return t('hero.pilot.ability'); }, get type() { return t('hero.pilot.type'); }, get abDesc() { return [t('hero.pilot.description1'), t('hero.pilot.description2')]; }, charge: "time", need: 6 / STEP },
   { id: "pirate", get name() { return t('hero.pirate.name'); }, hood: "#a8282c", price: 150, ab: "hook", get abName() { return t('hero.pirate.ability'); }, get type() { return t('hero.pirate.type'); }, get abDesc() { return [t('hero.pirate.hook_mob'), t('hero.pirate.hook_platform')]; }, charge: "time", need: 500 },
   { id: "ninja", get name() { return t('hero.ninja.name'); }, hood: "#26305a", price: 200, ab: "wall", get abName() { return t('hero.ninja.ability'); }, get type() { return t('hero.ninja.type'); }, get abDesc() { return [t('hero.ninja.description1'), t('hero.ninja.description2')]; }, charge: "time", need: 400 },
-  { id: "robot", get name() { return t('hero.robot.name'); }, hood: "#d8dce8", price: 240, ab: ROBOT_OLD_DOME ? "dome" : "shield", get abName() { return t('hero.robot.shield_name'); }, get type() { return t('hero.robot.type'); }, get abDesc() { return [t('hero.robot.shield_hit'), t('hero.robot.shield_fall')]; }, charge: "height", need: 200 },
+  { id: "robot", get name() { return t('hero.robot.name'); }, hood: "#d8dce8", price: 240, ab: "overload", get abName() { return t('hero.robot.overload'); }, get type() { return t('hero.robot.overload_type'); }, get abDesc() { return [t('hero.robot.overload_time', { n: ROBOT_OVERLOAD_SECONDS, cd: ROBOT_OVERLOAD_COOLDOWN }), t('hero.robot.overload_platforms')]; }, charge: "time", need: ROBOT_OVERLOAD_COOLDOWN / STEP },
   { id: "mage", get name() { return t('hero.mage.name'); }, hood: "#7a3ac8", price: 280, ab: "tele", get abName() { return t('hero.mage.rune'); }, get type() { return t('hero.mage.type'); }, get abDesc() { return [t('hero.mage.rune_rise', { n: MAGE_RUNE_M, cd: MAGE_RUNE_COOLDOWN }), t('hero.mage.rune_burst')]; }, charge: "time", need: MAGE_RUNE_COOLDOWN / STEP },
   { id: "knight", get name() { return t('hero.knight.name'); }, hood: "#c02a2a", price: 320, ab: "pound", get abName() { return t('hero.knight.shield_ram'); }, get type() { return t('hero.knight.type'); }, get abDesc() { return [t('hero.knight.guard_time', { n: KNIGHT_GUARD_SECONDS, cd: KNIGHT_GUARD_COOLDOWN }), t('hero.knight.ram_rise', { n: KNIGHT_RAM_M })]; }, charge: "time", need: KNIGHT_GUARD_COOLDOWN / STEP }
 ];
@@ -1600,7 +1602,7 @@ function warmUiImages() {
   var encyIds = ["pilot", "pirate", "ninja", "robot", "mage", "knight", "blob", "frog", "parrot", "bat"];
   for (i = 0; i < encyIds.length; i++) loadUiImage("ency_" + encyIds[i], "ui/ency/" + encyIds[i] + ".png");
 }
-if (!STAGING_UI_FONT) warmUiImages();
+if (typeof Image !== "undefined" && !STAGING_UI_FONT) warmUiImages();
 /* Nearest-neighbour only, dest size an integer multiple of the source. */
 function drawUiPx(ctx: Ctx, key: string, x: number, y: number, mul?: number) {
   x = Math.round(x); y = Math.round(y);

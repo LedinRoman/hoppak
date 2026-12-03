@@ -6,10 +6,12 @@ const { RoomsService } = require('../dist/rooms.service');
 const { WORLD_GEN, BALANCED_WORLD_GEN, NET_LW, MOB_RESTORE_MS, PICKUP_RESTORE_MS } = require('../dist/protocol');
 
 const source = readFileSync(require.resolve('../dist/ranked-sim'), 'utf8');
-const { createWorld, makeLook, mkPlat, spawnMob, addPickup, applyNetWorldObject, syncNetWorldObjects, tickWorld, PX_PER_M } =
+const { createWorld, makeLook, mkPlat, stampPlat, spawnMob, addPickup, applyNetWorldObject, syncNetWorldObjects,
+  tickWorld, landOn, useAbility, abReady, applyPlatformEvent, PX_PER_M, JUMP_V, MAX_VX } =
   compileFunction(source + `
     LW = ${NET_LW};
-    return { createWorld, makeLook, mkPlat, spawnMob, addPickup, applyNetWorldObject, syncNetWorldObjects, tickWorld, PX_PER_M };
+    return { createWorld, makeLook, mkPlat, stampPlat, spawnMob, addPickup, applyNetWorldObject, syncNetWorldObjects,
+      tickWorld, landOn, useAbility, abReady, applyPlatformEvent, PX_PER_M, JUMP_V, MAX_VX };
   `, ['exports'])({});
 
 function newWorld(gen = WORLD_GEN) {
@@ -70,6 +72,75 @@ assert.equal(world.bullets.includes(bullet), true);
 tickWorld(world, {});
 assert.equal(world.bullets.includes(bullet), false);
 
+function robotWorld() {
+  const game = createWorld(42, 'solo', 3, makeLook(3, 'base', 'none'), 'ice', WORLD_GEN, true);
+  const robot = game.players[0];
+  game.training = true;
+  game.platforms = [];
+  game.monsters = [];
+  game.coins = [];
+  game.items = [];
+  game.nextY = -10000;
+  robot.y = -816;
+  robot.camY = -960;
+  return { game, robot };
+}
+function apex(overload) {
+  const { game, robot } = robotWorld();
+  if (overload) assert.equal(useAbility(game, robot), true);
+  landOn(game, robot, mkPlat(robot.x - 12, -800, 42, 'normal', 0));
+  assert.equal(robot.vy, JUMP_V * (overload ? 1.2 : 1));
+  const y = robot.y;
+  while (robot.vy < 0) tickWorld(game, { 0: { dir: 1 } });
+  assert.ok(Math.abs(robot.vx - MAX_VX * (overload ? 1.2 : 1)) < .001);
+  return y - robot.y;
+}
+assert.ok(Math.abs(apex(true) / apex(false) - 1.5) < .02);
+
+const overload = robotWorld();
+assert.equal(useAbility(overload.game, overload.robot), true);
+for (const type of ['normal', 'move', 'break', 'cloud', 'lava', 'bubble', 'bounce', 'ice', 'grav']) {
+  const plat = mkPlat(overload.robot.x - 12, -800, 42, type, 0);
+  overload.game.net = true;
+  landOn(overload.game, overload.robot, plat);
+  assert.deepEqual([plat.broken, plat.netKind, plat.netTell], [true, 'overload', 1], type);
+}
+overload.game.net = false;
+overload.game.mode = 'squad';
+const botMatchPlatform = mkPlat(20, -800, 42, 'normal', 0);
+overload.game.platforms.push(botMatchPlatform);
+landOn(overload.game, overload.robot, botMatchPlatform);
+function stay(ticks) {
+  for (let i = 0; i < ticks; i++) {
+    overload.robot.y = -840;
+    overload.robot.vy = 0;
+    tickWorld(overload.game, {});
+  }
+}
+stay(149);
+assert.equal(botMatchPlatform.broken, true);
+stay(1);
+assert.equal(botMatchPlatform.broken, false);
+stay(349);
+assert.equal(overload.robot.robotOverloadT, 1);
+assert.equal(overload.robot.abCharge, 0);
+stay(1);
+assert.equal(overload.robot.robotOverloadT, 0);
+assert.equal(overload.robot.abCharge, 0);
+stay(1499);
+assert.equal(abReady(overload.robot), false);
+stay(1);
+assert.equal(abReady(overload.robot), true);
+
+const late = robotWorld().game;
+late.platSeq = 45;
+applyPlatformEvent(late, 45, 'brk', 'overload');
+const latePlatform = stampPlat(late, mkPlat(20, -800, 42, 'normal', 0));
+late.platforms.push(latePlatform);
+assert.equal(latePlatform.broken, true);
+applyPlatformEvent(late, 45, 'rst', 'overload');
+assert.equal(latePlatform.broken, false);
+
 function socket() {
   const messages = [];
   return { readyState: 1, messages, send(raw) { messages.push(JSON.parse(raw)); } };
@@ -77,7 +148,7 @@ function socket() {
 const rooms = new RoomsService();
 try {
   const a = socket(), b = socket();
-  const { room, player: host } = rooms.create(a, 'Host', 0, WORLD_GEN);
+  const { room, player: host } = rooms.create(a, 'Host', 3, WORLD_GEN);
   const { player: guest } = rooms.join(b, room.code, 'Guest', 1, WORLD_GEN);
   rooms.setReady(room, guest, true);
   rooms.start(room, host);
@@ -100,6 +171,25 @@ try {
   for (const client of [a, b]) {
     assert.deepEqual(client.messages.filter(message => message.data?.restore).map(message => message.data.e), ['coin', 'item', 'mob']);
   }
+  const schedule = global.setTimeout;
+  let restore;
+  try {
+    global.setTimeout = (fn, delay) => {
+      assert.equal(delay, 3000);
+      assert.equal(restore, undefined, 'duplicate break must keep its original deadline');
+      restore = fn;
+      return 1;
+    };
+    rooms.event(room, guest, { e: 'brk', id: 45, k: 'overload' });
+    assert.equal(room.broken.has(45), false);
+    rooms.event(room, host, { e: 'brk', id: 45, k: 'overload' });
+    rooms.event(room, host, { e: 'brk', id: 45, k: 'overload' });
+    assert.equal(room.broken.has(45), true);
+    assert.equal(b.messages.at(-1).data.k, 'overload');
+    restore();
+    assert.equal(room.broken.has(45), false);
+    for (const client of [a, b]) assert.equal(client.messages.at(-1).data.e, 'rst');
+  } finally { global.setTimeout = schedule; }
   rooms.event(room, host, mob);
   assert.equal(room.depleted.size, 1, 'a revived mob can be defeated again');
   rooms.event(room, host, { e: 'dead', why: 'fall' });
@@ -108,4 +198,4 @@ try {
 } finally {
   rooms.onModuleDestroy();
 }
-console.log('PASS full platform patrol, penguin speed, projectile range and shared world respawns');
+console.log('PASS platform patrol, shared world respawns, Robot overload timing, jumps and platform breaks');

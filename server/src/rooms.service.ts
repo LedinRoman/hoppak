@@ -2,7 +2,7 @@ import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { randomBytes, randomInt } from 'crypto';
 import type { WebSocket } from 'ws';
 import {
-  STALE_MS, HERO_COUNT, MAPS, MAX_PLAYERS, NET_LW, Phase, PlayerInfo, RECONNECT_GRACE_MS, ROOM_IDLE_MS, SNAP_HZ, START_DELAY_MS, BREAK_RESTORE_MS,
+  STALE_MS, HERO_COUNT, MAPS, MAX_PLAYERS, NET_LW, Phase, PlayerInfo, RECONNECT_GRACE_MS, ROOM_IDLE_MS, SNAP_HZ, START_DELAY_MS, BREAK_RESTORE_MS, ROBOT_OVERLOAD_RESTORE_MS,
   MOB_RESTORE_MS, PICKUP_RESTORE_MS, POSE_LIMITS, RESPAWN_WORLD_GEN, WORLD_GEN,
 } from './protocol';
 import { setAccountKick } from './session-kick';
@@ -11,11 +11,11 @@ import type { RankedBot, RankedBotResult } from './ranked-bots';
 
 export type RankedEntrant = { ws: WebSocket & { sess: Sess }; id: string; session: string; name: string; kind: number };
 type RankingRow = { pid: number; name: string; kind: number; m: number; place: number; points?: number };
-type PlatformKind = 'break' | 'lava' | 'bubble';
+type PlatformKind = 'break' | 'lava' | 'bubble' | 'overload';
 type RankedWorldEvent = { e: 'mob'; id: string; pid: number; fxAt?: number } | { e: 'coin' | 'item'; i: number; seq: number; pid: number };
 type BotSimulator = {
   step(states: (number[] | null)[], dead: boolean[]): { pid: number; alive: boolean; why: string; state: number[]; fx?: number[] }[];
-  applyPlatformEvent(id: number, event: 'brk' | 'rst'): void;
+  applyPlatformEvent(id: number, event: 'brk' | 'rst', kind: PlatformKind): void;
   takePlatformBreaks(): { id: number; kind: PlatformKind }[];
   applyMobEvent(id: string): void;
   applyPickupEvent(kind: 'coin' | 'item', index: number, seq?: number): void;
@@ -457,7 +457,12 @@ export class RoomsService implements OnModuleDestroy {
     } else if (e === 'brk') {
       const id = Math.floor(Number(d.id));
       if (!Number.isFinite(id) || id < 0 || id > 1e7) return;
-      const kind = d.k === 'lava' || d.k === 'bubble' || d.k === 'break' ? d.k : 'break';
+      const kind = d.k === 'lava' || d.k === 'bubble' || d.k === 'overload' ? d.k : 'break';
+      if (kind === 'overload') {
+        const robot = d.b == null ? p : !r.ranked && r.host === p.pid
+          ? r.players.find(q => q.bot && q.pid === d.b) : undefined;
+        if (robot?.kind !== 3) return;
+      }
       this.breakPlatform(r, id, kind, p.pid);
     }
   }
@@ -484,14 +489,15 @@ export class RoomsService implements OnModuleDestroy {
   }
   private breakPlatform(r: Room, id: number, kind: PlatformKind, playerId = -1) {
     if (r.broken.has(id)) return;
-    r.ranked?.sim?.applyPlatformEvent(id, 'brk');
+    r.ranked?.sim?.applyPlatformEvent(id, 'brk', kind);
     this.broadcast(r, 'ev', { pid: playerId, e: 'brk', id, k: kind }, playerId);
-    const ms = kind === 'bubble' ? 1500 : kind === 'lava' ? 0 : BREAK_RESTORE_MS;
+    const ms = kind === 'overload' ? ROBOT_OVERLOAD_RESTORE_MS
+      : kind === 'bubble' ? 1500 : kind === 'lava' ? 0 : BREAK_RESTORE_MS;
     const timer = ms ? setTimeout(() => {
       if (!this.rooms.has(r.code)) return;
       r.broken.delete(id);
-      r.ranked?.sim?.applyPlatformEvent(id, 'rst');
-      this.broadcast(r, 'ev', { pid: playerId, e: 'rst', id });
+      r.ranked?.sim?.applyPlatformEvent(id, 'rst', kind);
+      this.broadcast(r, 'ev', { pid: playerId, e: 'rst', id, k: kind });
     }, ms) : null;
     r.broken.set(id, timer);
   }

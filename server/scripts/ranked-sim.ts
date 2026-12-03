@@ -99,6 +99,7 @@ function rankedAbility(world: any, bot: any, hazards: any[], skill: number, thre
   const low = bot.vy > 1 && bot.y > bot.camY + LH * (0.85 - skill * 0.19);
   const ability = CHARS[bot.kind].ab;
   if (ability === "shield" || ability === "dome") return danger;
+  if (ability === "overload") return !bot.grabT && bot.vy > 0 && hasLandablePlat(world, bot);
   if (ability === "wall") return danger || (skill > 0.5 && hazards.length > 1);
   if (ability === "pound") return skill > 0.45 && bot.vy > 0 &&
     hazards.some(mob => isTargetableMob(mob) && mob.y >= bot.y + PH && mob.y - bot.y - PH < 32 &&
@@ -131,11 +132,11 @@ export function rankedBots(seed: number, map: string, width: number, tier: numbe
     return bot;
   });
   return {
-    applyPlatformEvent(id: number, event: 'brk' | 'rst') {
-      applyPlatformEvent(world, id, event);
+    applyPlatformEvent(id: number, event: 'brk' | 'rst', kind?: string) {
+      applyPlatformEvent(world, id, event, kind);
     },
     takePlatformBreaks() {
-      const breaks: { id: number; kind: 'break' | 'lava' | 'bubble' }[] = [];
+      const breaks: { id: number; kind: 'break' | 'lava' | 'bubble' | 'overload' }[] = [];
       for (const platform of world.platforms) {
         if (!platform.netTell) continue;
         platform.netTell = 0;
@@ -200,7 +201,7 @@ export function rankedBots(seed: number, map: string, width: number, tier: numbe
         pid: p.id, alive: p.alive, why: p.why,
         fx: world.netObjects && p.alive ? peerPosePacket(p) : undefined,
         state: [p.x, p.y, p.vx, p.vy, p.face, p.alive ? 1 : 0, p.maxH,
-          (p.abFx > 0 ? 1 : 0) | (p.squash > 3 ? 2 : 0) | (p.domeT > 0 ? 4 : 0) |
+          (p.abFx > 0 ? 1 : 0) | (p.squash > 3 ? 2 : 0) | (p.domeT > 0 || p.robotOverloadT > 0 ? 4 : 0) |
           (p.shieldT > 0 ? 8 : 0) | (p.rocketT > 0 ? 16 : 0) | (p.wall ? 32 : 0) | (p.dashT > 0 ? 64 : 0) |
           (p.poundT > 0 ? 128 : 0) | (p.wall < 0 ? 2048 : 0) | (p.wallT > 0 ? 8192 : 0) |
           (p.freezeT > 0 ? 512 : 0) | (p.magnetT > 0 ? 1024 : 0) | (p.bubbleLiftT > 0 ? 32768 : 0)],

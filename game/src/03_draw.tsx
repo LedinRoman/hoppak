@@ -535,7 +535,10 @@ function drawPlatform(ctx: Ctx, p: any, cam: number, mapId?: string, tick?: numb
   var tk = tick || 0;
   var x = Math.round(p.x), y = Math.round(p.y - cam), w = p.w;
   if (y < viewTop() - 16 || y > LH + 12) return;
-  if (p.rune) { drawMageRune(ctx, x + w / 2, y, w + 10, tk, Math.min(1, p.lifeT / 22)); return; }
+  if (p.rune) {
+    if (!p.broken) drawMageRune(ctx, x + w / 2, y, w + 10, tk, Math.min(1, p.lifeT / 22));
+    return;
+  }
   if (p.type === "cloud") {
     if (p.broken) return;
     ctx.globalAlpha = p.lifeT < 60 && (p.lifeT >> 3) % 2 ? 0.5 : 1;
@@ -1353,27 +1356,33 @@ const stageAbilityAtlases = {
   mageRuneBurst: { src: "art64/abilities-staging/mage-fireball-burst.png", frames: 24, anchorY: 0.5 },
   knightShield: { src: "art64/abilities-staging/knight-shield.png", frames: 24, anchorY: 0.5 },
   knightImpact: { src: "art64/abilities-staging/knight-impact.png", frames: 18, anchorY: 0.5 },
+  robotMorph: { src: "art64/abilities-staging/robot-overload-transform.png", frames: 55, anchorY: 320 / 404 },
+  robotJump: { src: "art64/abilities-staging/robot-overload-jump.png", frames: 42, anchorY: 320 / 404 },
 };
 type StageAbilityAtlas = keyof typeof stageAbilityAtlases;
 function stageAbilitySprites(hero: string) {
   const keys: StageAbilityAtlas[] = hero === "mage" ? ["mageRune", "mageRuneBurst"]
-    : hero === "knight" ? ["knightShield", "knightImpact"] : [];
+    : hero === "knight" ? ["knightShield", "knightImpact"] : hero === "robot" ? ["robotMorph", "robotJump"] : [];
   return keys.map(key => requestStageSprite(stageAbilityAtlases[key].src, "high"));
 }
 // Render the baked Lottie frames at 30 fps through the same asset cache as the staged sprites.
 function drawAbilityAtlas(ctx: Ctx, key: StageAbilityAtlas, ticks: number, x: number, y: number,
                           width: number, alpha = 1, facing = 1, wrap = false) {
-  if (!stagingPlayArt) return;
+  const frame = Math.floor(ticks * STEP * 30) % stageAbilityAtlases[key].frames;
+  return drawAbilityAtlasFrame(ctx, key, frame, x, y, width, alpha, facing, wrap);
+}
+function drawAbilityAtlasFrame(ctx: Ctx, key: StageAbilityAtlas, frame: number, x: number, y: number,
+                               width: number, alpha: number, facing: number, wrap: boolean) {
+  if (!stagingPlayArt) return false;
   const atlas = stageAbilityAtlases[key];
   const {image} = requestStageSprite(atlas.src);
-  if (!image.complete || !image.naturalWidth) return;
-  const cols = 6;
+  if (!image.complete || !image.naturalWidth) return false;
+  const cols = key === "robotMorph" || key === "robotJump" ? 10 : 6;
   const sw = image.naturalWidth / cols;
   const sh = image.naturalHeight / Math.ceil(atlas.frames / cols);
   const height = width * sh / sw;
   const top = y - atlas.anchorY * height;
-  if (top + height < viewTop() || top > viewY1()) return;
-  const frame = Math.floor(ticks * STEP * 30) % atlas.frames;
+  if (top + height < viewTop() || top > viewY1()) return false;
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.imageSmoothingEnabled = false;
@@ -1387,6 +1396,24 @@ function drawAbilityAtlas(ctx: Ctx, key: StageAbilityAtlas, ticks: number, x: nu
     ctx.restore();
   }
   ctx.restore();
+  return true;
+}
+function drawRobotOverload(ctx: Ctx, p: any, sy: number, tick: number, facing: number) {
+  if (p.kind !== 3 || !p.alive) return false;
+  const elapsed = tick - p.robotMorphAt;
+  const x = p.x + PW / 2, foot = sy + PH;
+  if (p.robotOverloadT > 0) {
+    if (elapsed < 50) return drawAbilityAtlasFrame(ctx, "robotMorph", Math.floor(elapsed * 30 / 50),
+      x, foot, 76, 1, facing, true);
+    // The animation follows the physics-driven bounce instead of a separate clock.
+    const bounceTick = 7 - p.squash;
+    const frame = p.squash > 0 ? (bounceTick < 3 ? 31 + bounceTick * 2 : 6 + bounceTick - 3)
+      : p.vy < 0 ? 10 + Math.round(11 * (1 - clamp(-p.vy / Math.abs(JUMP_V * ROBOT_OVERLOAD_LAUNCH), 0, 1)))
+      : 22 + Math.round(8 * clamp(p.vy / 5.55, 0, 1));
+    return drawAbilityAtlasFrame(ctx, "robotJump", frame, x, foot, 76, 1, facing, true);
+  }
+  return elapsed < 35 && drawAbilityAtlasFrame(ctx, "robotMorph", 30 + Math.floor(elapsed * 25 / 35),
+    x, foot, 76, 1, facing, true);
 }
 function drawMageRune(ctx: Ctx, x: number, y: number, width: number, tick: number, alpha = 1) {
   drawAbilityAtlas(ctx, "mageRune", tick, x, y, width, alpha);

@@ -604,7 +604,7 @@ var NET: any = (function () {
   N.waiting = function (w: any) { return !!(w && w.net && w.tick === 0 && serverNow() < w.netAt); };
   function flags(p: any) {
     var boosting = p.startBoostFlight && p.startBoostFlight.tick < START_BOOST_FLIGHT_TICKS;
-    return (p.abFx > 0 || p.teleFx > 10 ? 1 : 0) | (p.squash > 3 ? 2 : 0) | (p.domeT > 0 ? 4 : 0) | (p.shieldT > 0 ? 8 : 0) |
+    return (p.abFx > 0 || p.teleFx > 10 ? 1 : 0) | (p.squash > 3 ? 2 : 0) | (p.domeT > 0 || p.robotOverloadT > 0 ? 4 : 0) | (p.shieldT > 0 ? 8 : 0) |
       (p.rocketT > 0 || boosting ? 16 : 0) | (p.wall ? 32 : 0) | (p.dashT > 0 ? 64 : 0) | (p.knightGuardT > 0 ? 128 : 0) | (p.hookN > 0 ? 256 : 0) |
       (p.freezeT > 0 ? 512 : 0) | (p.magnetT > 0 ? 1024 : 0) | (p.wall < 0 ? 2048 : 0) |
       (p.shieldT > 0 && p.shieldT <= SHIELD_BLINK_T ? 4096 : 0) |
@@ -613,7 +613,12 @@ var NET: any = (function () {
       (p.bubbleLiftT > 0 ? PLAYER_STATE_BUBBLE_LIFT : 0);
   }
   function applyFlags(w: any, p: any, ps: number) {
-    p.abFx = ps & 1 ? 5 : 0; p.squash = ps & 2 ? 4 : 0; p.domeT = ps & 4 ? 100 : 0;
+    p.abFx = ps & 1 ? 5 : 0; p.squash = ps & 2 ? 4 : 0;
+    if (p.kind === 3) {
+      var overload = p.alive && !!(ps & 4);
+      if (overload !== (p.robotOverloadT > 0)) p.robotMorphAt = w.tick;
+      p.robotOverloadT = overload ? 1 : 0;
+    } else p.domeT = ps & 4 ? 100 : 0;
     p.shieldT = ps & 8 ? (ps & 4096 ? 40 : 120) : 0;
     p.rocketT = ps & 16 ? 10 : 0; p.wall = ps & 32 ? (ps & 2048 ? -1 : 1) : 0; p.wallT = ps & 8192 ? (ps & 16384 ? 30 : 120) : (p.wall ? 10 : 0); p.dashT = ps & 64 ? 5 : 0;
     p.knightGuardT = ps & 128 ? 1 : 0; p.hookN = 0; p.magnetT = ps & 1024 ? 100 : 0;
@@ -750,7 +755,11 @@ var NET: any = (function () {
       }
       for (var bi = 0; bi < w.platforms.length; bi++) {
         var bp = w.platforms[bi];
-        if (bp.netTell) { bp.netTell = 0; send("ev", { e: "brk", id: bp.seq, k: bp.netKind || "break" }); }
+        if (bp.netTell) {
+          var platformEvent = { e: "brk", id: bp.seq, k: bp.netKind || "break",
+            b: bp.netKind === "overload" ? bp.netBreakerBot : undefined };
+          if (send("ev", platformEvent)) bp.netTell = 0;
+        }
       }
       for (var ci = 0; ci < w.coins.length; ci++) {
         var cn0 = w.coins[ci];
@@ -818,7 +827,7 @@ var NET: any = (function () {
           toast(w, t('play.player_eliminated', { name: rp.name }));
         }
       }       else if (e.e === "left" && rp) { rp.alive = false; rp.why = "left"; }
-      else if (e.e === "brk" || e.e === "rst") applyPlatformEvent(w, e.id, e.e);
+      else if (e.e === "brk" || e.e === "rst") applyPlatformEvent(w, e.id, e.e, e.k);
       else if (e.e === "coin" || e.e === "item") {
         if (w.netObjects && Number.isInteger(e.seq)) applyNetWorldObject(w, e, !!e.restore);
         else applyPickupEvent(w, e.e, e.i | 0, e.seq);
