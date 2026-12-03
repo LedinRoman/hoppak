@@ -1231,7 +1231,12 @@ function defeatMob(w: any, mo: any, visualDelay = 0) {
 function killMob(w: any, mo: any, p: any, noBounce?: boolean, abilityKill = false, visualDelay = 0) {
   if (!isTargetableMob(mo)) return;
   defeatMob(w, mo, visualDelay);
-  if (!noBounce) { p.vy = STOMP_V; p.y = mo.y - PH; }
+  if (!noBounce) {
+    p.y = mo.y - PH;
+    p.robotPoweredJump = p.robotOverloadT > 0;
+    p.vy = p.robotPoweredJump ? JUMP_V * ROBOT_OVERLOAD_LAUNCH : STOMP_V;
+    if (p.robotPoweredJump) p.squash = 7;
+  }
   p.kills++;
   if (p.id === 0) {
     if (!w.dailyEvents) w.dailyEvents = { mobs: {}, abilityKills: 0 };

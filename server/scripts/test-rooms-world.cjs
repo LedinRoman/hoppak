@@ -7,11 +7,11 @@ const { WORLD_GEN, BALANCED_WORLD_GEN, NET_LW, MOB_RESTORE_MS, PICKUP_RESTORE_MS
 
 const source = readFileSync(require.resolve('../dist/ranked-sim'), 'utf8');
 const { createWorld, makeLook, mkPlat, stampPlat, spawnMob, addPickup, applyNetWorldObject, syncNetWorldObjects,
-  tickWorld, landOn, useAbility, abReady, applyPlatformEvent, hurt, freezePlayer, grabPlayer, PX_PER_M, JUMP_V, MAX_VX } =
+  tickWorld, landOn, useAbility, abReady, applyPlatformEvent, hurt, freezePlayer, grabPlayer, PX_PER_M, PH, JUMP_V, STOMP_V, MAX_VX } =
   compileFunction(source + `
     LW = ${NET_LW};
     return { createWorld, makeLook, mkPlat, stampPlat, spawnMob, addPickup, applyNetWorldObject, syncNetWorldObjects,
-      tickWorld, landOn, useAbility, abReady, applyPlatformEvent, hurt, freezePlayer, grabPlayer, PX_PER_M, JUMP_V, MAX_VX };
+      tickWorld, landOn, useAbility, abReady, applyPlatformEvent, hurt, freezePlayer, grabPlayer, PX_PER_M, PH, JUMP_V, STOMP_V, MAX_VX };
   `, ['exports'])({});
 
 function newWorld(gen = WORLD_GEN) {
@@ -85,17 +85,45 @@ function robotWorld() {
   robot.camY = -960;
   return { game, robot };
 }
-function apex(overload) {
+function riseToApex(game, robot, dir) {
+  const y = robot.y;
+  while (robot.vy < 0) tickWorld(game, { 0: { dir } });
+  return y - robot.y;
+}
+function platformJumpHeight(overload) {
   const { game, robot } = robotWorld();
   if (overload) assert.equal(useAbility(game, robot), true);
   landOn(game, robot, mkPlat(robot.x - 12, -800, 42, 'normal', 0));
   assert.equal(robot.vy, JUMP_V * (overload ? 1.2 : 1));
-  const y = robot.y;
-  while (robot.vy < 0) tickWorld(game, { 0: { dir: 1 } });
+  const height = riseToApex(game, robot, 1);
   assert.ok(Math.abs(robot.vx - MAX_VX * (overload ? 1.2 : 1)) < .001);
-  return y - robot.y;
+  return height;
 }
-assert.ok(Math.abs(apex(true) / apex(false) - 1.5) < .02);
+const poweredHeight = platformJumpHeight(true);
+assert.ok(Math.abs(poweredHeight / platformJumpHeight(false) - 1.95) < .03);
+
+function stompHeight(expireOnImpact) {
+  const { game, robot } = robotWorld();
+  const bat = { kind: 'bat', b: 'fly', alive: true, x: robot.x, y: -800,
+    baseY: -800, vx: 0, amp: 0, w: 14, h: 10, t: 0 };
+  game.monsters.push(bat);
+  robot.y = bat.y - PH - 2;
+  robot.vy = 3;
+  assert.equal(useAbility(game, robot), true);
+  if (expireOnImpact) {
+    robot.robotOverloadT = 1;
+    robot.robotPoweredJump = true;
+  }
+  tickWorld(game, {});
+  assert.equal(bat.alive, false);
+  assert.equal(robot.y, bat.y - PH);
+  assert.equal(robot.kills, 1);
+  assert.equal(robot.robotPoweredJump, !expireOnImpact);
+  assert.equal(robot.vy, expireOnImpact ? STOMP_V : JUMP_V * 1.2);
+  return riseToApex(game, robot, 0);
+}
+assert.equal(stompHeight(false), poweredHeight);
+assert.ok(stompHeight(true) < platformJumpHeight(false));
 
 const overload = robotWorld();
 assert.equal(useAbility(overload.game, overload.robot), true);
