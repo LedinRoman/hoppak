@@ -52,26 +52,26 @@
     h1, h2, h3, p { margin: 0; }
     h1, h2, h3 { line-height: 1.12; }
     h1 { font-size: clamp(2.15rem, 4vw, 3.55rem); letter-spacing: -.018em; text-wrap: balance; }
-    h2 { font-size: clamp(1.65rem, 3.5vw, 2.5rem); }
+    h2 { font-size: clamp(1.65rem, 3.5vw, 2.5rem); text-wrap: balance; }
     h3 { font-size: 1.24rem; }
     .hero {
       display: grid;
-      grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+      grid-template-columns: minmax(0, .84fr) minmax(0, 1.16fr);
       overflow: hidden;
       position: relative;
-      background: #20172f;
+      background: linear-gradient(120deg, #251b36, #181128);
       border: 1px solid #725a8a;
       box-shadow: 0 5px #090615;
     }
-    .hero-copy { align-self: center; padding: clamp(1.4rem, 4.2vw, 3.35rem); }
+    .hero-copy { align-self: center; padding: clamp(1.35rem, 2.7vw, 2.3rem) clamp(1.4rem, 4.2vw, 3.35rem); }
     .hero:not(:has(.hero-media)) { grid-template-columns: 1fr; }
     .release-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; margin-block-end: 1rem; }
     .version-tag { color: var(--gold); font-size: .94rem; }
     .stage-tag { color: #c7b4e2; border-inline-start: 1px solid #705781; padding-inline-start: .8rem; font-size: .85rem; }
     .lead { color: #e5d8ec; max-inline-size: 33ch; margin-block-start: 1rem; }
-    .hero-media { margin: 0; background: #160f28; position: relative; min-block-size: 320px; }
-    .hero-media img { display: block; position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; }
-    .hero-media::after { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 12px 0 26px #1a112b88; }
+    .hero-media { margin: 0; background: #191226; position: relative; min-block-size: clamp(17rem, 27vw, 26rem); border-inline-start: 1px solid #725a8a70; }
+    .hero-media img { display: block; position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: contain; }
+    .hero-media::after { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 10px 0 22px #1a112b77; }
     .hero-links { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; margin-block-start: 1.45rem; }
     .button {
       display: inline-flex; min-block-size: 42px; align-items: center; justify-content: center;
@@ -84,8 +84,21 @@
     time, .meta { color: var(--muted); font-size: .86rem; overflow-wrap: anywhere; }
     .release-section { margin-block-start: clamp(2.6rem, 7vw, 4.5rem); }
     .section-heading { margin-block-end: 1.08rem; }
-    .changes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; border: 1px solid var(--line); background: var(--line); }
-    .changes > section { padding: clamp(1rem, 2.1vw, 1.55rem); background: var(--panel); }
+    .changes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(.55rem, 1.4vw, 1rem); }
+    .changes > section { padding: clamp(1.05rem, 2.65vw, 1.8rem); background: var(--panel); border: 1px solid var(--line); }
+    .comparison {
+      display: flex; align-items: baseline; gap: .65rem; margin-block-start: .85rem;
+      padding: .55rem .7rem; border-inline-start: 2px solid #80659a;
+      color: #d7c6e4; background: #271d37; font-size: .9rem;
+    }
+    .comparison-version { color: #e6cef6; flex-shrink: 0; font-weight: 700; }
+    .rollout {
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: .75rem 2rem;
+      margin-block-start: 1rem; padding: clamp(1.05rem, 2.65vw, 1.8rem);
+      border: 1px solid #7e604e; background: linear-gradient(110deg, #32233b, #20182e);
+    }
+    .rollout h3 { color: var(--gold); }
+    .rollout p + p { margin-block-start: .45rem; }
     .changes > ul { grid-column: 1 / -1; padding: 1rem 2rem; background: var(--panel); }
     .changes h3, .archive-content h3 { color: var(--gold); }
     .changes ul, .archive-content ul { margin: .8rem 0 0; padding-inline-start: 1.08rem; }
@@ -108,9 +121,9 @@
     .metadata { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .9rem; }
     .change-image { display: block; max-inline-size: 100%; block-size: auto; margin-block-start: .6rem; }
     #status:empty { display: none; }
-    @media (max-width: 720px) {
-      .hero, .changes { grid-template-columns: 1fr; }
-      .hero-media { grid-row: 1; min-block-size: 0; aspect-ratio: 16/9; }
+    @media (max-width: 840px) {
+      .hero, .changes, .rollout { grid-template-columns: 1fr; }
+      .hero-media { grid-row: 1; min-block-size: 0; aspect-ratio: 16/9; border-inline-start: 0; border-block-end: 1px solid #725a8a70; }
       .hero-media::after { box-shadow: inset 0 -12px 26px #1a112b88; }
       h1 { max-inline-size: 18ch; }
     }
@@ -119,7 +132,7 @@
       .brand { gap: .46rem; }
       .brand strong { font-size: 1.16rem; }
       .brand span { padding-inline-start: .46rem; }
-      .nav a:not(.button) { display: none; }
+      .nav .button { display: none; }
       .archive-row { grid-template-columns: 3.25rem minmax(0, 1fr) auto; padding-inline: .5rem; }
       .archive-tail { gap: .38rem; }
       .archive-tail time { white-space: normal; text-align: end; max-inline-size: 7ch; }
@@ -129,7 +142,7 @@
 <body>
   <div class="shell">
     <header class="top">
-      <a class="brand" href="/versions/"><strong>Хоппак</strong><span>Версии</span></a>
+      <a class="brand" href="/versions"><strong>Хоппак</strong><span>Версии</span></a>
       <nav class="nav" aria-label="Разделы каталога">
         <a href="#changes">Что нового</a>
         <a href="#archive">Архив</a>
@@ -174,6 +187,11 @@
       for (const section of version.sections || []) {
         const panel = add(target, 'section');
         add(panel, 'h3', section.title);
+        if (section.before && version.comparison?.version) {
+          const note = add(panel, 'p', null, 'comparison');
+          add(note, 'strong', version.comparison.version, 'comparison-version');
+          add(note, 'span', section.before);
+        }
         const list = add(panel, 'ul');
         for (const item of section.items || []) {
           const li = add(list, 'li', item.text);
@@ -204,7 +222,11 @@
       if (version.summary) add(copy, 'p', version.summary, 'lead');
       const actions = add(copy, 'div', null, 'hero-links');
       link(actions, version.channel === 'staging' ? 'Открыть стейдж' : 'Играть', version.play || version.path, 'button');
-      if (version.play && version.path !== version.play) link(actions, 'Архив сборки', version.path);
+      if (version.comparison?.path) {
+        link(actions, 'Сборка ' + version.comparison.version, version.comparison.path);
+      } else if (version.play && version.path !== version.play) {
+        link(actions, 'Архив сборки', version.path);
+      }
       const cover = version.cover && versionLink(version.cover.path);
       if (cover) {
         const figure = add(hero, 'figure', null, 'hero-media');
@@ -212,14 +234,22 @@
         img.src = cover;
         img.alt = version.cover.alt || '';
         img.fetchPriority = 'high';
-        img.width = 1440;
-        img.height = 810;
+        img.width = version.cover.width || 1440;
+        img.height = version.cover.height || 810;
       }
       if (version.sections?.length || version.changes?.length) {
         const section = add(catalog, 'section', null, 'release-section');
         section.id = 'changes';
-        add(section, 'h2', 'Что нового', 'section-heading');
+        const heading = version.comparison?.version
+          ? 'Что изменилось после ' + version.comparison.version : 'Что нового';
+        add(section, 'h2', heading, 'section-heading');
         addChanges(add(section, 'div', null, 'changes'), version);
+        if (version.rollout?.copy?.length) {
+          const note = add(section, 'aside', null, 'rollout');
+          add(note, 'h3', version.rollout.title);
+          const copy = add(note, 'div');
+          for (const paragraph of version.rollout.copy) add(copy, 'p', paragraph);
+        }
       }
     }
 
