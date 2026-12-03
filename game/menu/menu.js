@@ -412,8 +412,16 @@ function renderHeroPicker(previousIndex) {
     picks.append(button);
   }
   heroRail.replaceChildren(picks);
-  const equipped = heroRoster.findIndex(hero => hero.index === game.getSave().char);
-  return previewHero(previousIndex ?? Math.max(0, equipped), true);
+  const roomHero = heroPickerInMatch ? game.net.mePlayer()?.kind : undefined;
+  const equippedKind = roomHero ?? game.getSave().char;
+  const equipped = heroRoster.findIndex(hero => hero.index === equippedKind);
+  const active = previewHero(previousIndex ?? Math.max(0, equipped), true);
+  if (active && previousIndex === undefined) {
+    requestAnimationFrame(() => {
+      if (view === "heroes" && heroRail.children[previewHeroIndex] === active) centerHero(active, "auto");
+    });
+  }
+  return active;
 }
 
 function bindHeroPreviewSwipe() {

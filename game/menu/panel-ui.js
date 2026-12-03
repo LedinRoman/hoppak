@@ -153,7 +153,7 @@ export function bindCenteredRail(rail, select) {
     rail.removeAttribute("data-wheel-scrolling");
     mark(item);
     const offset = horizontalCenter(item) - horizontalCenter(rail);
-    if (Math.abs(offset) > 1) rail.scrollBy({ left: offset, behavior });
+    if (Math.abs(offset) > 1) rail.scrollTo({ left: rail.scrollLeft + offset, behavior });
   }
 
   function settleAfterScroll() {
