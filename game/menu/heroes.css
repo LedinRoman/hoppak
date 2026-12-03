@@ -146,7 +146,11 @@
   min-inline-size: 0;
   min-block-size: 0;
   margin-inline: calc(-1 * var(--picker-gutter));
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  cursor: grab;
 }
+.hero-picker-stage:active { cursor: grabbing; }
 .hero-picker-stage .hero-platform { inline-size: var(--platform-width); }
 #picker-hero {
   position: absolute;

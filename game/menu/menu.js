@@ -416,6 +416,31 @@ function renderHeroPicker(previousIndex) {
   return previewHero(previousIndex ?? Math.max(0, equipped), true);
 }
 
+function bindHeroPreviewSwipe() {
+  const stage = pickerCanvas.parentElement;
+  let start = null;
+  stage.addEventListener("pointerdown", event => {
+    if (!event.isPrimary || event.button !== 0 || heroRoster.length < 2) return;
+    start = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    stage.setPointerCapture(event.pointerId);
+  });
+  stage.addEventListener("pointerup", event => {
+    if (start?.id !== event.pointerId) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    start = null;
+    if (Math.abs(dx) < 32 || Math.abs(dx) <= Math.abs(dy)) return;
+    const step = dx < 0 ? 1 : -1;
+    previewHero(previewHeroIndex + (document.documentElement.dir === "rtl" ? -step : step));
+  });
+  const clearStart = event => {
+    if (start?.id === event.pointerId) start = null;
+  };
+  stage.addEventListener("pointercancel", clearStart);
+  stage.addEventListener("lostpointercapture", clearStart);
+  stage.addEventListener("dragstart", event => event.preventDefault());
+}
+
 function closeHeroPicker() {
   if (window.history.state?.hoppakMenu === "heroes") window.history.back();
 }
@@ -867,6 +892,7 @@ if (shell && heroContext && pickerContext) {
   });
   document.getElementById("friends-add").addEventListener("click", resizeHeroStages);
   window.addEventListener("popstate", synchronizeView);
+  bindHeroPreviewSwipe();
   heroRail.addEventListener("keydown", event => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault();
