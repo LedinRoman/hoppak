@@ -37,7 +37,7 @@
   color: #ffe0a2;
   text-shadow: 0 2px #a3624d, 0 4px #1c102a;
   filter: var(--menu-floating-shadow);
-  font: 400 clamp(29px, 8.8vw, 39px)/1 "Schueler SuperHyperXP Plus", system-ui, sans-serif;
+  font: 400 clamp(29px, 8.8vw, 39px)/1 var(--hoppak-ui-family);
   letter-spacing: .025em;
   text-align: center;
   user-select: none;

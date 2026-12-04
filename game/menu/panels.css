@@ -75,7 +75,7 @@
 .shop-purchase-top h2 {
   margin: 0 0 4px;
   color: var(--shop-accent);
-  font: 400 clamp(17px, 5.6vw, 23px)/1.07 "Schueler SuperHyperXP Plus", system-ui, sans-serif;
+  font: 400 clamp(17px, 5.6vw, 23px)/1.07 var(--hoppak-ui-family);
 }
 .shop-product-copy p,
 .shop-purchase-top p {
@@ -283,7 +283,7 @@
 .task-name {
   margin: 0 0 4px;
   color: var(--task-color);
-  font: 400 clamp(18px, 5.2vw, 22px)/1.07 "Schueler SuperHyperXP Plus", system-ui, sans-serif;
+  font: 400 clamp(18px, 5.2vw, 22px)/1.07 var(--hoppak-ui-family);
 }
 .task-scope {
   margin: 0;
@@ -623,7 +623,7 @@
   white-space: nowrap;
   margin: 0 0 4px;
   color: #f6e5d7;
-  font: 400 clamp(16px, 5vw, 20px)/1 "Schueler SuperHyperXP Plus", system-ui, sans-serif;
+  font: 400 clamp(16px, 5vw, 20px)/1 var(--hoppak-ui-family);
 }
 .friend-note {
   display: flex;
@@ -718,7 +718,7 @@ html[data-menu-shell][data-friend-dialog] body { overflow: hidden; overscroll-be
 .friends-dialog h2 {
   margin: 0 0 14px;
   color: #ffe0a2;
-  font: 400 clamp(18px, 6vw, 25px)/1.12 "Schueler SuperHyperXP Plus", system-ui, sans-serif;
+  font: 400 clamp(18px, 6vw, 25px)/1.12 var(--hoppak-ui-family);
 }
 .friends-dialog label { display: block; margin-block-end: 5px; font-size: 15px; }
 .friends-dialog input {
@@ -728,7 +728,7 @@ html[data-menu-shell][data-friend-dialog] body { overflow: hidden; overscroll-be
   border: 1px solid #917da3;
   background: #171126;
   color: #fff0cf;
-  font: 400 20px/1 "Schueler SuperHyperXP Plus", system-ui, sans-serif;
+  font: 400 20px/1 var(--hoppak-ui-family);
   text-transform: uppercase;
 }
 .friends-dialog input:focus-visible {
@@ -777,7 +777,7 @@ html[data-menu-shell][data-friend-dialog] body { overflow: hidden; overscroll-be
 .profile-name {
   margin: 0 0 8px;
   color: #ffe8c7;
-  font: 400 clamp(27px, 8vw, 35px)/1 "Schueler SuperHyperXP Plus", system-ui, sans-serif;
+  font: 400 clamp(27px, 8vw, 35px)/1 var(--hoppak-ui-family);
   overflow-wrap: anywhere;
   text-shadow: 0 2px #150d24;
 }
@@ -851,7 +851,7 @@ html[data-menu-shell][data-friend-dialog] body { overflow: hidden; overscroll-be
   display: grid;
   place-items: center;
   color: #fff0d6;
-  font: 400 22px/1 "Schueler SuperHyperXP Plus", system-ui, sans-serif;
+  font: 400 22px/1 var(--hoppak-ui-family);
   -webkit-text-stroke: 2px #1a1030;
   paint-order: stroke fill;
   pointer-events: none;
@@ -871,7 +871,7 @@ html[data-menu-shell][data-friend-dialog] body { overflow: hidden; overscroll-be
   margin: 0 0 7px;
   padding-inline: 5px;
   color: #ffe0a4;
-  font: 400 clamp(18px, 5vw, 22px)/1.1 "Schueler SuperHyperXP Plus", system-ui, sans-serif;
+  font: 400 clamp(18px, 5vw, 22px)/1.1 var(--hoppak-ui-family);
   text-shadow: 0 2px #180f29, 0 0 7px #180f29;
 }
 .settings-panel {
@@ -999,7 +999,7 @@ html[data-menu-shell][data-friend-dialog] body { overflow: hidden; overscroll-be
   padding: 3px 6px;
   background: #19112bcc;
   color: #f7e6d3;
-  font: 400 14px/1 "Schueler SuperHyperXP Plus", system-ui, sans-serif;
+  font: 400 14px/1 var(--hoppak-ui-family);
   pointer-events: none;
 }
 .settings-language select {
@@ -1073,7 +1073,7 @@ html[data-menu-shell][data-friend-dialog] body { overflow: hidden; overscroll-be
   color: #ffe0a4;
   background: var(--menu-description-background);
   text-align: center;
-  font: 400 clamp(22px, 6vw, 26px)/1.1 "Schueler SuperHyperXP Plus", system-ui, sans-serif;
+  font: 400 clamp(22px, 6vw, 26px)/1.1 var(--hoppak-ui-family);
   text-shadow: 0 2px #180f29, 0 0 7px #180f29;
 }
 .guide-description,
@@ -1212,7 +1212,7 @@ summary.guide-entry-row:active,
   margin: 0 0 7px;
   padding-inline: 5px;
   color: #ffe0a4;
-  font: 400 clamp(18px, 5vw, 22px)/1.1 "Schueler SuperHyperXP Plus", system-ui, sans-serif;
+  font: 400 clamp(18px, 5vw, 22px)/1.1 var(--hoppak-ui-family);
   text-shadow: 0 2px #180f29;
 }
 .match-players h2:focus { outline: none; }
@@ -1466,7 +1466,7 @@ summary.guide-entry-row:active,
 .league-search-head { padding-block-start: clamp(10px, 3.2svh, 32px); text-align: center; }
 .league-search-head h1 {
   margin: 0;
-  font: 400 clamp(29px, 8.6vw, 41px)/1.07 "Schueler SuperHyperXP Plus", system-ui, sans-serif;
+  font: 400 clamp(29px, 8.6vw, 41px)/1.07 var(--hoppak-ui-family);
   text-shadow: 0 2px #0b142b, 0 0 18px #2c6984;
   text-wrap: balance;
 }
@@ -1705,7 +1705,7 @@ summary.guide-entry-row:active,
   margin: 0;
   padding-inline: 5px;
   color: #ffe0a4;
-  font: 400 clamp(18px, 5vw, 22px)/1.1 "Schueler SuperHyperXP Plus", system-ui, sans-serif;
+  font: 400 clamp(18px, 5vw, 22px)/1.1 var(--hoppak-ui-family);
   text-shadow: 0 2px #180f29;
 }
 .results-rows { padding: 0; list-style: none; }

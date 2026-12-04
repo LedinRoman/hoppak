@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { MigrationInterface, QueryRunner } from 'typeorm';
+import { originalGameTranslationLocales } from '../game-translation-locales';
 
 const directory = resolve(__dirname, '../../../../game/i18n');
 type Dictionary = Record<string, string | Record<string, string>>;
@@ -11,8 +12,7 @@ async function readCatalog<T>(file: string): Promise<T> {
 
 export class GameTranslationLocales1795830000000 implements MigrationInterface {
   async up(q: QueryRunner): Promise<void> {
-    const locales = Object.keys(await readCatalog<Record<string, string>>('locales'));
-    if (locales.some(locale => !/^[a-z]{2}(?:-[A-Z]{2})?$/.test(locale))) throw new Error('Invalid game locale');
+    const locales = originalGameTranslationLocales;
     const allowed = locales.map(locale => `'${locale}'`).join(', ');
     await q.query(`ALTER TABLE public.game_translation
       DROP CONSTRAINT game_translation_locale_check,
