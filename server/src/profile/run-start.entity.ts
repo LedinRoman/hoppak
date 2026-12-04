@@ -28,4 +28,7 @@ export class RunStart {
 
   @Column({ name: 'started_at', type: 'timestamptz', default: () => 'now()', comment: 'timestamptz, когда сервер принял старт. Часы клиента не используются.' })
   startedAt: Date;
+
+  @Column({ name: 'umberstats_click_id', type: 'varchar', length: 128, nullable: true })
+  umberstatsClickId: string | null;
 }

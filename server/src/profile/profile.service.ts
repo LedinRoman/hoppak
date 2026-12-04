@@ -5,6 +5,7 @@ import { Player } from './player.entity';
 import { PlayerRun } from './player-run.entity';
 import { PlayerGeo } from './player-geo.entity';
 import { RunStart } from './run-start.entity';
+import { qualifyUmberstatsClick, umberstatsClickId } from './umberstats.service';
 import { ConsumablePurchase } from './consumable-purchase.entity';
 import { RulesPlausibility } from './rules-plausibility.entity';
 import { SuspiciousRun } from './suspicious-run.entity';
@@ -783,6 +784,9 @@ export class ProfileService implements OnModuleInit {
         }
       }
 
+      if (em && validated.clickId) {
+        await qualifyUmberstatsClick(em, validated.clickId, new Date(validated.startedAtMs), finishedAt);
+      }
       const xpGained = em && runId && runRepo && !fresh.mergedInto && this.progressionActive(finishedAt.getTime())
         ? await grantXp(em, fresh.id, 'run', runId, runXp(climbed)) : 0;
       if (xpGained) fresh.xpTotal += xpGained;
@@ -1108,7 +1112,7 @@ export class ProfileService implements OnModuleInit {
     }
   }
 
-  async beginRun(p: Player, rawRunId: unknown, rawMap: unknown, rawHero: unknown, resetAt?: unknown) {
+  async beginRun(p: Player, rawRunId: unknown, rawMap: unknown, rawHero: unknown, resetAt?: unknown, rawClickId?: unknown) {
     const startedAt = new Date();
     this.requireCurrentProgress(p, resetAt);
     const runId = sanitizeRunId(rawRunId);
@@ -1116,7 +1120,7 @@ export class ProfileService implements OnModuleInit {
     const map = typeof rawMap === 'string' && (MAP_IDS as readonly string[]).indexOf(rawMap) >= 0 ? rawMap : 'city';
     const hero = Math.max(0, Math.min(5, Math.floor(Number(rawHero) || 0)));
     await this.starts.createQueryBuilder().insert().values({
-      playerId: p.id, runId, map, hero, startedAt,
+      playerId: p.id, runId, map, hero, startedAt, umberstatsClickId: umberstatsClickId(rawClickId),
     }).orIgnore().execute();
   }
 
@@ -1166,7 +1170,7 @@ export class ProfileService implements OnModuleInit {
     playerId: string, runId: string, map: string,
     height: number, coins: number, bonusCoins: number, rawHero: unknown, rawVer: unknown, finishedAt: Date, rules: PlausRule[],
     resetAt: Date | null,
-  ): Promise<{ duration: number; startHeightM: number; startedAtMs: number } | null> {
+  ): Promise<{ duration: number; startHeightM: number; startedAtMs: number; clickId?: string | null } | null> {
     const treasures = Math.ceil(Math.max(0, bonusCoins) / 25);
     const hero = Math.max(0, Math.min(5, Math.floor(Number(rawHero) || 0)));
     const ver = String(rawVer || '').slice(0, 16);
@@ -1224,7 +1228,7 @@ export class ProfileService implements OnModuleInit {
     if (height - startHeightM > rule.maxHeightM) reasons.push('height');
     if (coins > rule.maxCoins) reasons.push('coins');
     if (treasures > rule.maxTreasures || bonusCoins > rule.maxTreasures * 25) reasons.push('treasures');
-    if (!reasons.length) return { duration, startHeightM, startedAtMs };
+    if (!reasons.length) return { duration, startHeightM, startedAtMs, clickId: start.umberstatsClickId };
     return reject(reasons.join(','), duration, { ...rule, maxHeightM: rule.maxHeightM + startHeightM });
   }
 }

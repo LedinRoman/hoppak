@@ -539,7 +539,7 @@ var PROFILE: any = (function () {
     var base = apiOrigin();
     var key = sessionKey();
     var accountData = path !== "/api/profile" && path !== "/api/profile/guest" &&
-      path !== "/api/profile/ranked/minimums" && !path.startsWith("/api/auth/");
+      path !== "/api/profile/ranked/minimums" && path !== "/api/profile/acquisition/umberstats" && !path.startsWith("/api/auth/");
     if (!base || typeof fetch === "undefined" || (accountData && P.live && !hasVerifiedSession())) {
       return Promise.resolve({ status: 0, ok: false, data: null });
     }
@@ -1038,9 +1038,23 @@ var PROFILE: any = (function () {
   var runRefs: any = {};
   var startInflight: any = {};
   var startDone: any = {};
-  function postStart(id: string, map: string, hero: number, tok: string, resetAt: string) {
+  const runClickIds = new Map<string, string>();
+  const clickStorageKey = "hoppak_umberstats_click";
+  let activeClickId = "";
+  function recordAdLanding() {
+    if (typeof window === "undefined" || !isPlainBrowser() || apiOrigin() !== window.location.origin) return;
+    const urlClickId = new URLSearchParams(window.location.search).get("cid");
+    try { activeClickId = sessionStorage.getItem(clickStorageKey) || ""; } catch (_e) {}
+    if (!activeClickId && urlClickId && /^[a-zA-Z0-9._~-]{1,128}$/.test(urlClickId)) {
+      activeClickId = urlClickId;
+      try { sessionStorage.setItem(clickStorageKey, activeClickId); } catch (_e) {}
+    }
+    if (activeClickId) void req("POST", "/api/profile/acquisition/umberstats", { cid: activeClickId }, undefined, true);
+  }
+  function postStart(id: string, map: string, hero: number, tok: string, resetAt: string, clickId?: string) {
     return req("POST", "/api/run/start", {
       runId: id, map: map || "", hero: hero == null ? 0 : hero, progressResetAt: resetAt,
+      umberstatsClickId: clickId,
     }, tok).then(function (res: any) {
       if (res && res.ok && res.data && res.data.ok) startDone[id] = 1;
       return res;
@@ -1066,7 +1080,8 @@ var PROFILE: any = (function () {
       if (res && res.status === 401) return "auth";
       if (isLocked()) return "locked";
       if (!tok && !hasCookieSession()) return "later";
-      return postStart(head.runId, head.map || "", head.hero, tok, head.progressResetAt || "").then(function (again: any) {
+      return postStart(head.runId, head.map || "", head.hero, tok, head.progressResetAt || "",
+        head.umberstatsClickId ?? runClickIds.get(head.runId)).then(function (again: any) {
         if (applyProgressConflict(again)) return "reset";
         if (startDone[head.runId]) { markStarted(head.runId); return "ok"; }
         if (again && (again.status === 404 || again.status === 405 || again.status === 501)) return "skip";
@@ -1253,6 +1268,7 @@ var PROFILE: any = (function () {
 
   P.init = function (api: any) {
     P.api = api;
+    recordAdLanding();
     var cachedOwner = readJson(CACHE_KEY, null);
     if (cachedOwner?.id) {
       if (!P.profile) P.profile = cachedOwner;
@@ -1308,8 +1324,9 @@ var PROFILE: any = (function () {
     runOwners.set(id, profileId());
     const resetAt = progressMarker();
     runProgressMarkers.set(id, resetAt);
+    if (activeClickId) runClickIds.set(id, activeClickId);
     var tok = getToken();
-    if (hasVerifiedSession()) startInflight[id] = postStart(id, map || "", hero, tok, resetAt);
+    if (hasVerifiedSession()) startInflight[id] = postStart(id, map || "", hero, tok, resetAt, activeClickId || undefined);
     return id;
   };
 
@@ -1470,13 +1487,16 @@ var PROFILE: any = (function () {
     var runId = meta?.runId || "";
     var owner = runOwners.get(runId) ?? profileId();
     const resetAt = runProgressMarkers.get(runId) ?? progressMarker();
+    const clickId = runClickIds.get(runId);
     runOwners.delete(runId);
     runProgressMarkers.delete(runId);
+    runClickIds.delete(runId);
     if (owner === profileId() && resetAt !== progressMarker()) return Promise.resolve(null);
     var item: any = {
       runId: runId,
       owner: owner,
       progressResetAt: resetAt,
+      umberstatsClickId: clickId,
       hero: meta && meta.hero != null ? meta.hero : 0,
       height: h,
       runCoins: c,
