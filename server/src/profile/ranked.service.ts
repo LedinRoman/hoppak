@@ -401,12 +401,12 @@ export class RankedService {
       let bots: RankedBot[] = [];
       if (ids.length < RANKED_SEATS) {
         const needed = RANKED_SEATS - ids.length;
-        if (time.seed === null) bots = pickRankedBots(rankedBotRoster(0, tier, group!), [], needed);
+        if (time.seed === null) bots = pickRankedBots(rankedBotRoster(0, tier, group!), [], needed, tier);
         else {
           const counts = await this.counts(em);
           for (let next = group!; bots.length < needed; next++) {
             const roster = await leagueBots(em, time.seed, tier, next, counts.get(`${tier}:${next}`) ?? 0);
-            bots = pickRankedBots(bots, roster, needed);
+            bots = pickRankedBots(bots, roster, needed, tier);
           }
         }
       }

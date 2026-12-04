@@ -27,6 +27,17 @@ const NAMES = [
 export type RankedBot = { name: string; kind: number; rating: number; id?: number };
 export type RankedBotResult = { id: number; place: number };
 
+// Stronger leagues favor heroes whose normal abilities help them sustain a faster climb.
+// The roster keeps each bot's name, rating and chosen hero.
+export const RANKED_BOT_HERO_WEIGHTS = [
+  [1, 1, 1, 1, 1, 1],
+  [1, 1, 1, 1, 1, 1],
+  [1, 1, 1, 1, 2, 2],
+  [1, 1, 1, 2, 3, 2],
+  [0, 0, 0, 1, 2, 0],
+  [0, 0, 0, 1, 2, 0],
+] as const;
+
 export function rankedBotRoster(seed: number, tier: number, group: number): RankedBot[] {
   // Each league group has its own stable random roster.
   let state = createHash('sha256').update(`${seed}:${tier}:${group}`).digest().readUInt32LE();
@@ -54,12 +65,21 @@ export function rankedBotCount(seed: number, tier: number, group: number, player
   return Math.max(0, slots - players);
 }
 
-export function pickRankedBots(primary: RankedBot[], extra: RankedBot[], count: number) {
+export function pickRankedBots(primary: RankedBot[], extra: RankedBot[], count: number, tier = 0) {
   const picks: RankedBot[] = [];
   const names = new Set<string>();
+  const weights = RANKED_BOT_HERO_WEIGHTS[tier] ?? RANKED_BOT_HERO_WEIGHTS[0];
   for (const candidates of [primary.slice(), extra.slice()]) {
     while (picks.length < count && candidates.length) {
-      const [bot] = candidates.splice(randomInt(candidates.length), 1);
+      const total = candidates.reduce((sum, bot) => sum + (weights[bot.kind] || 0), 0);
+      let index = 0;
+      if (total) {
+        let roll = randomInt(total);
+        index = candidates.findIndex(bot => (roll -= weights[bot.kind] || 0) < 0);
+      } else {
+        index = randomInt(candidates.length);
+      }
+      const [bot] = candidates.splice(index, 1);
       if (names.has(bot.name)) continue;
       names.add(bot.name);
       picks.push(bot);
