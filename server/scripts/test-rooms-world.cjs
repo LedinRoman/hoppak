@@ -6,15 +6,23 @@ const { RoomsService } = require('../dist/rooms.service');
 const { WORLD_GEN, BALANCED_WORLD_GEN, NET_LW, MOB_RESTORE_MS, PICKUP_RESTORE_MS } = require('../dist/protocol');
 
 const source = readFileSync(require.resolve('../dist/ranked-sim'), 'utf8');
-const { createWorld, makeLook, mkPlat, stampPlat, spawnMob, addPickup, applyNetWorldObject, syncNetWorldObjects,
+const { createWorld, generateUntil, makeLook, mkPlat, stampPlat, spawnMob, addPickup, applyNetWorldObject, syncNetWorldObjects,
   tickWorld, landOn, useAbility, abReady, applyPlatformEvent, hurt, freezePlayer, grabPlayer, PX_PER_M, PH, JUMP_V, STOMP_V, MAX_VX,
   GRAVITY, ROBOT_OVERLOAD_GRAVITY, ROBOT_OVERLOAD_LAUNCH } =
   compileFunction(source + `
     LW = ${NET_LW};
-    return { createWorld, makeLook, mkPlat, stampPlat, spawnMob, addPickup, applyNetWorldObject, syncNetWorldObjects,
+    return { createWorld, generateUntil, makeLook, mkPlat, stampPlat, spawnMob, addPickup, applyNetWorldObject, syncNetWorldObjects,
       tickWorld, landOn, useAbility, abReady, applyPlatformEvent, hurt, freezePlayer, grabPlayer, PX_PER_M, PH, JUMP_V, STOMP_V, MAX_VX,
       GRAVITY, ROBOT_OVERLOAD_GRAVITY, ROBOT_OVERLOAD_LAUNCH };
   `, ['exports'])({});
+
+const highWorld = map => {
+  const world = createWorld(42, 'solo', 0, makeLook(0, 'base', 'none'), map, WORLD_GEN, true);
+  generateUntil(world, -5000 * PX_PER_M);
+  return world;
+};
+assert.ok(highWorld('city').monsters.every(mob => mob.kind !== 'hole'));
+assert.ok(highWorld('space').monsters.some(mob => mob.kind === 'hole'));
 
 function newWorld(gen = WORLD_GEN) {
   const world = createWorld(42, 'solo', 0, makeLook(0, 'base', 'none'), 'ice', gen, true);

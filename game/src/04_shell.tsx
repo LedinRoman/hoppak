@@ -2,6 +2,7 @@
 /* ---------------- Game shell: screens, input, loop ---------------- */
 function startHoppak(canvas: HTMLCanvasElement): any {
   var raw = canvas.getContext("2d");
+  const showHitboxes = new URLSearchParams(window.location.search).get("hitboxes") === "1";
   var noop = function () {};
   if (!raw) return { destroy: noop };
   var ctx: Ctx = raw;
@@ -4581,6 +4582,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       drawText(ctx, label, lx, tg.y + (isMe ? 2 : 1), tg.p.alive ? (isMe ? TYPECOL.accent : TYPECOL.primary) : TYPECOL.danger, TYPE.M, "center");
       ctx.globalAlpha = 1;
     }
+    if (showHitboxes) drawWorldHitboxes(ctx, w, cam);
     ctx.restore();
     ctx.restore();
 

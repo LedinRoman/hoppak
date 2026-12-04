@@ -530,6 +530,82 @@ var MAP_PLAT: any = {
   aqua: { n: "#f07898", nD: "#a84468", nL: "#ffa8c0", edge: "#78fff0" },
   space: { n: "#6468b4", nD: "#3c4080", nL: "#98a0e8", edge: "#6ef4ff" }
 };
+const hitboxColors = { contact: "#ff698c", pickup: "#ffdb68", landing: "#7cf2b6", field: "#65e0ff" };
+
+function drawWorldHitboxes(ctx: Ctx, w: any, cam: number) {
+  ctx.save();
+  const lineWidth = Math.max(0.65, 1 / ctx.getTransform().a);
+  const left = viewX0(), right = LW + VIEW_PAD;
+  const offsets = [0, -LW, LW];
+  function box(x: number, y: number, width: number, height: number, color: string) {
+    for (const offset of offsets) {
+      const xx = x + offset;
+      if (xx + width <= left || xx >= right) continue;
+      ctx.lineWidth = lineWidth * 2.4;
+      ctx.strokeStyle = "#141a26";
+      ctx.strokeRect(xx, y - cam, width, height);
+      ctx.lineWidth = lineWidth;
+      ctx.strokeStyle = color;
+      ctx.strokeRect(xx, y - cam, width, height);
+    }
+  }
+  function ring(x: number, y: number, radius: number, color: string) {
+    ctx.beginPath();
+    for (const offset of offsets) {
+      const xx = x + offset;
+      if (xx + radius <= left || xx - radius >= right) continue;
+      ctx.moveTo(xx + radius, y - cam);
+      ctx.arc(xx, y - cam, radius, 0, Math.PI * 2);
+    }
+    ctx.lineWidth = lineWidth * 2.4;
+    ctx.strokeStyle = "#141a26";
+    ctx.stroke();
+    ctx.lineWidth = lineWidth;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+  }
+  function mobContact(bounds: number[]) {
+    box(bounds[0] + MOB_CONTACT_PAD_X, bounds[1], bounds[2] - 2 * MOB_CONTACT_PAD_X, bounds[3], hitboxColors.contact);
+  }
+  for (const p of w.players) {
+    if (!p.alive) continue;
+    const pad = p.abilityRise || p.hookN > 0 ? RISE_PICKUP_PAD : 0;
+    box(p.x + HURT_PAD_X, p.y + PH - HURT_H, PW - 2 * HURT_PAD_X, HURT_H, hitboxColors.contact);
+    box(p.x - pad, p.y - pad, PW + 2 * pad, PH + 2 * pad, hitboxColors.pickup);
+    box(p.x + LAND_PAD_X, p.y + PH, PW - 2 * LAND_PAD_X, 0, hitboxColors.landing);
+  }
+  for (const coin of w.coins) {
+    if (!coin.taken) box(coin.x, coin.y, COIN_PICKUP_SIZE, COIN_PICKUP_SIZE, hitboxColors.pickup);
+  }
+  for (const item of w.items) {
+    if (!item.taken) box(item.x - BONUS_PICKUP_OFFSET, item.y - BONUS_PICKUP_OFFSET,
+      BONUS_PICKUP_SIZE, BONUS_PICKUP_SIZE, hitboxColors.pickup);
+  }
+  for (const mob of w.monsters) {
+    if (!mob.alive) continue;
+    const x = mob.x + mob.w / 2, y = mob.y + mob.h / 2;
+    if (mob.b === "wind") {
+      ctx.lineWidth = lineWidth;
+      ctx.strokeStyle = hitboxColors.field;
+      ctx.strokeRect(left, mob.baseY + mob.h / 2 - WIND_HALF_H - cam, right - left, WIND_HALF_H * 2);
+    } else if (mob.b === "pull") {
+      const hole = mob.kind === "hole";
+      const radius = w.pullFields ? pullRadius(mob.kind) : hole ? mob.w / 2 * HOLE_PULL_RANGE_MUL : WHIRL_RANGE;
+      ring(x, y, radius, hitboxColors.field);
+      ring(x, y, hole ? HOLE_KILL_RADIUS : WHIRL_CORE, hole ? hitboxColors.contact : hitboxColors.field);
+    } else if (isTargetableMob(mob)) {
+      mobContact(mobBox(mob));
+      if (mob.kind === "blob") mobContact(blobTopBox(mob));
+      if (mob.b === "heat" && mob.st === "attack") {
+        const radius = heatRingRadius(mob);
+        ring(x, y, radius, hitboxColors.contact);
+        ring(x, y, radius - HEAT_RING_WIDTH, hitboxColors.contact);
+      }
+    }
+  }
+  ctx.restore();
+}
+
 function drawPlatform(ctx: Ctx, p: any, cam: number, mapId?: string, tick?: number) {
   var map = mapInfo(mapId || "city").id;
   var tk = tick || 0;

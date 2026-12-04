@@ -357,7 +357,7 @@ function addMobBypass(w: any, row: any[], home: any, from: any[]) {
 function spawnMob(w: any, row: any[], y: number, gap: number, m: number, d: number, isMove: boolean) {
   var r = w.rng;
   var solidCount = row.filter(function (p: any) { return isPerm(p.type); }).length;
-  var roster = mapInfo(w.map).mobs;
+  var roster = w.map === "city" ? CITY_MOB_SCHEDULE : mapInfo(w.map).mobs;
   var elig: any[] = [], totalW = 0;
   for (var ri = 0; ri < roster.length; ri++) {
     var k = roster[ri][0], from = roster[ri][1], M = MOBS[k];
@@ -470,7 +470,8 @@ function spawnMob(w: any, row: any[], y: number, gap: number, m: number, d: numb
   }
   if (M2.b === "comet") { ex.cT = randInt(r, 20, 90); }
   var flying = mkMob(kind, mx, my, d, ex);
-  addWorldMob(w, flying);
+  // Keep the row reservation without putting a City black hole into play.
+  if (kind !== "hole" || w.map !== "city") addWorldMob(w, flying);
   return flying;
 }
 function addPickup(w: any, kind: "coin" | "item", pickup: any) {
@@ -1288,8 +1289,9 @@ function blobTopBox(mo: any) {
   /* A narrower cap above the body follows the head as the slime turns. */
   return [mo.x + (mo.vx < 0 ? 0 : 2), mo.y - 3, mo.w - 2, 4];
 }
-function overlapsMobBox(x: number, y: number, w: number, h: number, box: number[], padX: number) {
-  return y < box[1] + box[3] && y + h > box[1] && overlapsX(x, w, box[0] + padX, box[2] - padX * 2);
+function overlapsMobBox(x: number, y: number, w: number, h: number, box: number[]) {
+  return y < box[1] + box[3] && y + h > box[1] &&
+    overlapsX(x, w, box[0] + MOB_CONTACT_PAD_X, box[2] - MOB_CONTACT_PAD_X * 2);
 }
 /* motion envelope of a mob (for tests: must not cross platforms) */
 function mobEnv(mo: any) {
@@ -1409,7 +1411,7 @@ function stepAbilityRise(w: any, p: any) {
   p.y = nextY;
   p.x = mod(p.x + p.vx + PW / 2, LW) - PW / 2;
   p.maxH = Math.max(p.maxH, -(p.y + PH));
-  collectPickups(w, p, 2);
+  collectPickups(w, p, RISE_PICKUP_PAD);
   if (rise.tick < rise.duration) return;
   p.abilityRise = null;
   p.vy = 0;
@@ -1518,7 +1520,7 @@ function collectPickups(w: any, p: any, pad = 0) {
         }
       }
     }
-    if (overlapsX(x, width, coin.x, 6) && coin.y + 6 > top && coin.y < bottom) {
+    if (overlapsX(x, width, coin.x, COIN_PICKUP_SIZE) && coin.y + COIN_PICKUP_SIZE > top && coin.y < bottom) {
       coin.taken = true;
       coin.magnetTarget = null;
       coin.netTell = w.net ? 1 : 0;
@@ -1532,7 +1534,10 @@ function collectPickups(w: any, p: any, pad = 0) {
   }
   for (var j = 0; j < w.items.length; j++) {
     var item = w.items[j];
-    if (!item.taken && item.y < rewardLimit && overlapsX(x, width, item.x - 2, 14) && item.y + 12 > top && item.y - 2 < bottom) {
+    const itemTop = item.y - BONUS_PICKUP_OFFSET;
+    if (!item.taken && item.y < rewardLimit &&
+        overlapsX(x, width, item.x - BONUS_PICKUP_OFFSET, BONUS_PICKUP_SIZE) &&
+        itemTop + BONUS_PICKUP_SIZE > top && itemTop < bottom) {
       item.idx = j;
       pickItem(w, p, item);
       if (w.net) item.netTell = 1;
@@ -1682,7 +1687,8 @@ function tickWorld(w: any, inputs: any) {
       if (!sq.alive) continue;
       for (var sc = 0; sc < w.coins.length; sc++) {
         var scn = w.coins[sc];
-        if (!scn.taken && overlapsX(sq.x - 2, PW + 4, scn.x, 6) && scn.y + 6 > sq.y - 2 && scn.y < sq.y + PH + 2) {
+        if (!scn.taken && overlapsX(sq.x - 2, PW + 4, scn.x, COIN_PICKUP_SIZE) &&
+            scn.y + COIN_PICKUP_SIZE > sq.y - 2 && scn.y < sq.y + PH + 2) {
           scn.taken = true;
           spawnParts(w, scn.x + 3, scn.y + 3, 6, "#ffe07a", 1.8, 0, 1);
         }
@@ -1869,7 +1875,7 @@ function tickWorld(w: any, inputs: any) {
       }
       var hmh = Math.max(0, -(p.y + PH));
       if (hmh > p.maxH) { addCharge(p, "height", (hmh - p.maxH) / PX_PER_M); p.maxH = hmh; }
-      collectPickups(w, p, 2);
+      collectPickups(w, p, RISE_PICKUP_PAD);
       continue;
     }
     if (p.grabT > 0) {
@@ -1989,10 +1995,10 @@ function tickWorld(w: any, inputs: any) {
       }
       var hurtX = p.x + HURT_PAD_X, hurtY = p.y + PH - HURT_H, hurtW = PW - HURT_PAD_X * 2;
       var bb = m2.kind === "blob" ? blobTopBox(m2) : mobBox(m2);
-      var contact = overlapsMobBox(hurtX, hurtY, hurtW, HURT_H, bb, 1);
+      var contact = overlapsMobBox(hurtX, hurtY, hurtW, HURT_H, bb);
       if (!contact && m2.kind === "blob") {
         bb = mobBox(m2);
-        contact = overlapsMobBox(hurtX, hurtY, hurtW, HURT_H, bb, 1);
+        contact = overlapsMobBox(hurtX, hurtY, hurtW, HURT_H, bb);
       }
       if (contact) {
         if (m2.kind === "monkey") monkeyContact = m2;
