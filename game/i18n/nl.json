@@ -250,6 +250,7 @@
   "play.spectating": "Je kijkt naar {name}",
   "play.waiting": "Wacht op anderen",
   "profile.guest": "Login: gast",
+  "profile.temporary": "Tijdelijk profiel",
   "profile.local_progress": "Progress op het apparaat",
   "profile.login_failed": "Login mislukte",
   "profile.login_telegram": "Log in met telegram",

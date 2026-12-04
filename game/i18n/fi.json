@@ -250,6 +250,7 @@
   "play.spectating": "Seurataan pelaajaa {name}",
   "play.waiting": "Toisten odotukset",
   "profile.guest": "Lohde: vieraan",
+  "profile.temporary": "Väliaikainen profiili",
   "profile.local_progress": "Edistyminen laitteessa",
   "profile.login_failed": "Login epäonnistui",
   "profile.login_telegram": "Liity telegramilla",

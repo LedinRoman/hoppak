@@ -250,6 +250,7 @@
   "play.spectating": "Наблюдаваш {name}",
   "play.waiting": "Очаквайки други",
   "profile.guest": "Логин: Гост",
+  "profile.temporary": "Временен профил",
   "profile.local_progress": "Прогресът в устройството",
   "profile.login_failed": "Лингви не успеха",
   "profile.login_telegram": "Влезте в програмата с телеграма",

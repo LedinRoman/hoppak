@@ -250,6 +250,7 @@
   "play.spectating": "กำลังดู {name}",
   "play.waiting": "รอสําหรับคนอื่น ๆ",
   "profile.guest": "โลก: บุคคลทั่วไป",
+  "profile.temporary": "โปรไฟล์ชั่วคราว",
   "profile.local_progress": "การพัฒนาอุปกรณ์",
   "profile.login_failed": "โลกอินฟราเรด",
   "profile.login_telegram": "เข้าสู่ระบบด้วยโทรศัพท์",

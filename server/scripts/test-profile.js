@@ -86,10 +86,11 @@ function makeMemoryRepos() {
     },
     async findOne({ where }) {
       for (const p of players.values()) {
-        if (where.id && p.id === where.id) return hydratePlayer(p);
-        if (where.auth && where.auth.tokenHash && p.guestTokenHash === where.auth.tokenHash) return hydratePlayer(p);
-        if (where.tg && where.tg.telegramId && String(p.telegramId) === String(where.tg.telegramId)) return hydratePlayer(p);
-        if (where.auth && where.auth.previousTokenHash && p.previousTokenHash === where.auth.previousTokenHash) return hydratePlayer(p);
+        for (const clause of [].concat(where)) {
+          if (clause.id && p.id === clause.id) return hydratePlayer(p);
+          if (clause.auth && Object.entries(clause.auth).every(([key, value]) => p.auth?.[key] === value)) return hydratePlayer(p);
+          if (clause.tg && clause.tg.telegramId && String(p.telegramId) === String(clause.tg.telegramId)) return hydratePlayer(p);
+        }
       }
       return null;
     },
@@ -1520,6 +1521,16 @@ async function testTelegramWidget() {
     assert.strictEqual(viaCookie.data.profile.telegramId, '61001');
     assert.strictEqual(viaCookie.data.token, undefined);
 
+    const withGuestBearer = await req(base, 'GET', '/api/profile', undefined, gTok);
+    assert.strictEqual(withGuestBearer.status, 401, 'linking a temporary profile revokes its bearer');
+    const miniApp = await req(base, 'POST', '/api/auth/telegram', { initData: makeInitData(TEST_BOT_TOKEN, 61001) });
+    assert.strictEqual(miniApp.data.profile.id, gId);
+    const miniToken = miniApp.data.token;
+    assert.ok(miniToken);
+    const browserAfterMiniApp = await req(base, 'GET', '/api/profile', undefined, undefined, { cookie: SESSION_COOKIE + '=' + cookieVal });
+    assert.strictEqual(browserAfterMiniApp.status, 200);
+    assert.strictEqual(browserAfterMiniApp.data.profile.coins, 1500);
+
     const guestViaCookie = await req(base, 'POST', '/api/profile/guest', undefined, undefined, { cookie: SESSION_COOKIE + '=' + cookieVal });
     assert.strictEqual(guestViaCookie.status, 201);
     assert.strictEqual(guestViaCookie.data.session, 'cookie');
@@ -1551,6 +1562,10 @@ async function testTelegramWidget() {
     assertSessionCookie(loggedOut.setCookie, true);
     const afterLogout = await req(base, 'GET', '/api/profile', undefined, undefined, { cookie: SESSION_COOKIE + '=' + mergedCookie });
     assert.strictEqual(afterLogout.status, 401);
+    const miniAppAfterBrowserLogout = await req(base, 'GET', '/api/profile', undefined, miniToken);
+    assert.strictEqual(miniAppAfterBrowserLogout.status, 200);
+    assert.strictEqual(miniAppAfterBrowserLogout.data.profile.id, gId);
+    assert.strictEqual(miniAppAfterBrowserLogout.data.profile.coins, 3500);
 
     process.env.TELEGRAM_BOT_TOKEN = '1234567:unit-test-bot-token-not-real';
     assert.strictEqual(publicBotId(process.env.TELEGRAM_BOT_TOKEN), 1234567);

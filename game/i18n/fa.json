@@ -250,6 +250,7 @@
   "play.spectating": "در حال تماشای {name}",
   "play.waiting": "منتظر دیگران",
   "profile.guest": "بایگانی برچسب: مهمان",
+  "profile.temporary": "نمایهٔ موقت",
   "profile.local_progress": "پیشرفت در دستگاه",
   "profile.login_failed": "Login شکست خورده",
   "profile.login_telegram": "با تلگرام وارد شوید",

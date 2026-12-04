@@ -10,6 +10,7 @@ import { ConsumablePurchase } from './consumable-purchase.entity';
 import { RulesPlausibility } from './rules-plausibility.entity';
 import { SuspiciousRun } from './suspicious-run.entity';
 import { hashToken, newGuestToken } from './auth';
+import { finishTemporaryProfileMerge } from './profile-merge';
 import { parseAndVerifyInitData, parseAndVerifyWidgetData, VerifiedTelegramInitData } from './telegram';
 import { bucketFor, plausBuckets, PlausRule } from './plausibility';
 import { displayName } from './display-name';
@@ -351,18 +352,25 @@ export class ProfileService implements OnModuleInit {
     return { map, entries: rows.filter(row => row.position <= limit).map(entry), self: self ? entry(self) : null };
   }
 
-  async findByToken(token: string): Promise<Player | null> {
-    const repo = this.requireDb();
-    return repo.findOne({ where: { auth: { tokenHash: hashToken(token) } } });
-  }
-
-  async requireByToken(token: string | null, opts?: { allowPrevious?: boolean }): Promise<Player> {
-    if (!token) throw new HttpException({ ok: false, error: 'UNAUTHORIZED' }, HttpStatus.UNAUTHORIZED);
+  async findByToken(token: string, viaCookie = false): Promise<Player | null> {
     const repo = this.requireDb();
     const hash = hashToken(token);
-    const cur = await repo.findOne({ where: { auth: { tokenHash: hash } } });
+    if (!viaCookie) return repo.findOne({ where: { auth: { tokenHash: hash } } });
+    const browser = await repo.findOne({ where: { auth: { browserTokenHash: hash } } });
+    if (browser) return browser;
+
+    // Cookies issued before browser sessions were split used the current bearer.
+    const legacy = await repo.findOne({ where: { auth: { tokenHash: hash } } });
+    return legacy?.telegramId && !legacy.auth?.browserTokenHash ? legacy : null;
+  }
+
+  async requireByToken(token: string | null, opts?: { allowPrevious?: boolean; viaCookie?: boolean }): Promise<Player> {
+    if (!token) throw new HttpException({ ok: false, error: 'UNAUTHORIZED' }, HttpStatus.UNAUTHORIZED);
+    const cur = await this.findByToken(token, opts?.viaCookie);
     if (cur) return cur;
-    const prev = await repo.findOne({ where: { auth: { previousTokenHash: hash } } });
+    const hash = hashToken(token);
+    const auth = opts?.viaCookie ? { previousBrowserTokenHash: hash } : { previousTokenHash: hash };
+    const prev = await this.requireDb().findOne({ where: { auth } });
     if (prev && opts?.allowPrevious) return prev;
     if (prev) {
       throw new HttpException(
@@ -389,7 +397,7 @@ export class ProfileService implements OnModuleInit {
         const status = err && typeof err.getStatus === 'function' ? err.getStatus() : 0;
         if (cookie && cookie !== bearer && (status === 401 || status === 409)) {
           try {
-            return { player: await this.requireByToken(cookie, opts), viaCookie: true };
+            return { player: await this.requireByToken(cookie, { ...opts, viaCookie: true }), viaCookie: true };
           } catch {
             throw err;
           }
@@ -397,7 +405,7 @@ export class ProfileService implements OnModuleInit {
         throw err;
       }
     }
-    if (cookie) return { player: await this.requireByToken(cookie, opts), viaCookie: true };
+    if (cookie) return { player: await this.requireByToken(cookie, { ...opts, viaCookie: true }), viaCookie: true };
     return null;
   }
 
@@ -901,6 +909,28 @@ export class ProfileService implements OnModuleInit {
     return next;
   }
 
+  private rotateBrowserSession(player: Player): string {
+    const token = newGuestToken();
+    const auth = player.auth!;
+    auth.previousBrowserTokenHash = auth.browserTokenHash || null;
+    auth.browserTokenHash = hashToken(token);
+    return token;
+  }
+
+  async upgradeLegacyBrowserSession(player: Player, cookie: string): Promise<string | null> {
+    const hash = hashToken(cookie);
+    if (player.auth?.browserTokenHash || player.guestTokenHash !== hash) return null;
+    const repo = this.requireDb();
+    return repo.manager.transaction(async em => {
+      const writable = em.getRepository(Player);
+      const current = await this.loadLocked(writable, player.id);
+      if (!current?.telegramId || current.auth?.browserTokenHash || current.guestTokenHash !== hash) return null;
+      const token = this.rotateBrowserSession(current);
+      await writable.save(current);
+      return token;
+    });
+  }
+
   private updateTelegram(player: Player, tg: VerifiedTelegramInitData) {
     Object.assign(player.tg!, {
       username: tg.username,
@@ -927,21 +957,31 @@ export class ProfileService implements OnModuleInit {
 
   async authTelegramWidget(guestToken: string | null, body: unknown): Promise<TelegramAuthResult> {
     const verified = parseAndVerifyWidgetData(body, this.requireBotToken());
-    return this.completeTelegramAuth(guestToken, verified, (body as Record<string, unknown>).utm);
+    return this.completeTelegramAuth(guestToken, verified, (body as Record<string, unknown>).utm, true);
   }
 
-  /** Invalidate the current bearer/cookie value. Logout also drops previousTokenHash so the old value cannot finish a run. */
-  async revokeSession(token: string): Promise<void> {
-    if (!token) return;
-    const repo = this.requireDb();
-    const hash = hashToken(token);
-    const found = await repo.findOne({ where: { auth: { tokenHash: hash } } })
-      || await repo.findOne({ where: { auth: { previousTokenHash: hash } } });
+  /** Log out the credential actually presented. A stale browser cannot revoke a newer login. */
+  async revokeSession(token: string, viaCookie = false): Promise<void> {
+    const found = await this.findByToken(token, viaCookie);
     if (!found) return;
-    this.rotateSession(found);
-    found.previousTokenHash = null;
-    found.previousTokenAt = null;
-    await repo.save(found);
+    const hash = hashToken(token);
+    const repo = this.requireDb();
+    await repo.manager.transaction(async em => {
+      const writable = em.getRepository(Player);
+      const current = await this.loadLocked(writable, found.id);
+      if (!current?.auth) return;
+      if (viaCookie && current.auth.browserTokenHash) {
+        if (current.auth.browserTokenHash !== hash) return;
+        this.rotateBrowserSession(current);
+        current.auth.previousBrowserTokenHash = null;
+      } else {
+        if (current.guestTokenHash !== hash) return;
+        this.rotateSession(current);
+        current.previousTokenHash = null;
+        current.previousTokenAt = null;
+      }
+      await writable.save(current);
+    });
   }
 
   /**
@@ -955,10 +995,13 @@ export class ProfileService implements OnModuleInit {
     guestToken: string | null,
     verified: VerifiedTelegramInitData,
     utm?: unknown,
+    viaCookie = false,
   ): Promise<TelegramAuthResult> {
     const repo = this.requireDb();
     const { telegramId } = verified;
     const tokenHash = guestToken ? hashToken(guestToken) : null;
+    const activeHash = (player: Player) => viaCookie ? player.auth?.browserTokenHash : player.guestTokenHash;
+    const rotate = (player: Player) => viaCookie ? this.rotateBrowserSession(player) : this.rotateSession(player);
     // Only the launch parameter verified by Telegram can authorise a reward.
     const referrerId = registrationReferrer(verified.startParam);
 
@@ -967,9 +1010,9 @@ export class ProfileService implements OnModuleInit {
         await playerRepo.manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', ['telegram-auth:' + telegramId]);
       }
       const foundTg = await playerRepo.findOne({ where: { tg: { telegramId } } });
-      const foundGuest = tokenHash
-        ? await playerRepo.findOne({ where: { auth: { tokenHash } } })
-        : null;
+      const foundGuest = tokenHash ? await playerRepo.findOne({ where: viaCookie
+        ? [{ auth: { tokenHash } }, { auth: { browserTokenHash: tokenHash } }]
+        : { auth: { tokenHash } } }) : null;
       const mayAward = !foundTg && referrerId && (!foundGuest || foundGuest.registrationReferrer === referrerId);
       const mayMerge = foundTg && foundGuest && foundTg.id !== foundGuest.id && !foundGuest.telegramId && !foundGuest.mergedInto;
       if (this.social && (mayAward || mayMerge)) {
@@ -982,7 +1025,8 @@ export class ProfileService implements OnModuleInit {
       );
       const existingByTg = (foundTg && locked.get(foundTg.id)) || foundTg || null;
       const candidate = foundGuest && locked.get(foundGuest.id);
-      const guest = candidate?.guestTokenHash === tokenHash ? candidate : null;
+      const guest = candidate && (candidate.guestTokenHash === tokenHash ||
+        (viaCookie && candidate.auth?.browserTokenHash === tokenHash)) ? candidate : null;
 
       if (guest && guest.telegramId && String(guest.telegramId) !== String(telegramId)) {
         throw new HttpException({ ok: false, error: 'GUEST_ALREADY_LINKED' }, HttpStatus.CONFLICT);
@@ -990,7 +1034,7 @@ export class ProfileService implements OnModuleInit {
 
       if (existingByTg) {
         this.updateTelegram(existingByTg, verified);
-        if (guest && guest.id === existingByTg.id && guestToken) {
+        if (guest && guest.id === existingByTg.id && guestToken && activeHash(existingByTg) === tokenHash) {
           await playerRepo.save(existingByTg);
           return { token: guestToken, profile: this.publicOf(existingByTg), linked: false, merged: false, login: 'existing' as const, playerId: existingByTg.id, replacedSession: null };
         }
@@ -998,8 +1042,12 @@ export class ProfileService implements OnModuleInit {
           const mergedCoins = this.applyMerge(existingByTg, guest);
           await this.social?.mergeGuest(playerRepo.manager, guest.id, existingByTg.id);
           this.closeGuest(guest, existingByTg.id);
-          const nextToken = this.rotateSession(existingByTg);
+          const replacedSession = activeHash(existingByTg) || null;
+          const nextToken = rotate(existingByTg);
           await playerRepo.save(guest);
+          if (playerRepo.manager.connection?.options.type === 'postgres') {
+            await finishTemporaryProfileMerge(playerRepo.manager, guest, existingByTg.id);
+          }
           if (this.progressionActive()) {
             existingByTg.xpTotal = await mergedXpTotal(playerRepo.manager, existingByTg.id);
           }
@@ -1012,12 +1060,13 @@ export class ProfileService implements OnModuleInit {
             mergedCoins,
             login: 'merged' as const,
             playerId: existingByTg.id,
-            replacedSession: existingByTg.previousTokenHash,
+            replacedSession,
           };
         }
-        const nextToken = this.rotateSession(existingByTg);
+        const replacedSession = activeHash(existingByTg) || null;
+        const nextToken = rotate(existingByTg);
         await playerRepo.save(existingByTg);
-        return { token: nextToken, profile: this.publicOf(existingByTg), linked: false, merged: false, login: 'existing' as const, playerId: existingByTg.id, replacedSession: existingByTg.previousTokenHash };
+        return { token: nextToken, profile: this.publicOf(existingByTg), linked: false, merged: false, login: 'existing' as const, playerId: existingByTg.id, replacedSession };
       }
 
       if (guest) {
@@ -1028,18 +1077,25 @@ export class ProfileService implements OnModuleInit {
         guest.telegramLinkedAt = new Date();
         guest.registrationUtm ??= registrationUtm(utm, verified.startParam);
         this.updateTelegram(guest, verified);
+        const token = viaCookie ? rotate(guest) : guestToken!;
+        if (viaCookie) {
+          this.rotateSession(guest);
+          guest.previousTokenHash = null;
+          guest.previousTokenAt = null;
+        }
         await playerRepo.save(guest);
         if (inviter) await creditReferral(playerRepo.manager, inviter.id, guest.id);
-        return { token: guestToken!, profile: this.publicOf(guest), linked: true, merged: false, login: 'linked' as const, playerId: guest.id, replacedSession: null };
+        return { token, profile: this.publicOf(guest), linked: true, merged: false, login: 'linked' as const, playerId: guest.id, replacedSession: null };
       }
 
       const token = newGuestToken();
       const created = Player.make({ guestTokenHash: hashToken(token), telegramId });
+      const browserToken = viaCookie ? rotate(created) : token;
       created.registrationUtm = registrationUtm(utm, verified.startParam);
       this.updateTelegram(created, verified);
       await playerRepo.save(created);
       if (inviter && !foundGuest) await creditReferral(playerRepo.manager, inviter.id, created.id);
-      return { token, profile: this.publicOf(created), linked: true, merged: false, login: 'created' as const, playerId: created.id, replacedSession: null };
+      return { token: browserToken, profile: this.publicOf(created), linked: true, merged: false, login: 'created' as const, playerId: created.id, replacedSession: null };
     };
 
     const run = async () => {
@@ -1094,19 +1150,19 @@ export class ProfileService implements OnModuleInit {
   }
 
   /** null = unknown token (offline guest); { replaced: true } = a token that a newer login has rotated out. */
-  async identityForToken(token: string | null): Promise<{ id: string; name: string; sessionId: string } | { replaced: true } | null> {
+  async identityForToken(token: string | null, viaCookie = false): Promise<{ id: string; name: string; sessionId: string } | { replaced: true } | null> {
     if (!token || !this.players) return null;
     try {
-      const p = await this.findByToken(token);
-      if (!p) {
-        const prev = await this.players.findOne({ where: { auth: { previousTokenHash: hashToken(token) } } });
-        return prev ? { replaced: true } : null;
-      }
+      const p = await this.requireByToken(token, { viaCookie });
       let first: string | null = null;
       let user: string | null = null;
       if (p.tg) { first = p.tg.firstName; user = p.tg.username; }
       return { id: p.id, name: displayName(first, user, p.id), sessionId: hashToken(token) };
     } catch (err) {
+      if (err instanceof HttpException) {
+        if (err.getStatus() === HttpStatus.CONFLICT) return { replaced: true };
+        if (err.getStatus() === HttpStatus.UNAUTHORIZED) return null;
+      }
       console.error('identity lookup failed');
       return null;
     }

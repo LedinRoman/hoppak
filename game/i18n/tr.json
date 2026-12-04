@@ -250,6 +250,7 @@
   "play.spectating": "{name} izleniyor",
   "play.waiting": "Başkalarını beklemek",
   "profile.guest": "Login : Misafir",
+  "profile.temporary": "Geçici profil",
   "profile.local_progress": "cihazda ilerleme",
   "profile.login_failed": "Login Başarısız",
   "profile.login_telegram": "Telegram ile giriş yapın",

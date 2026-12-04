@@ -250,6 +250,7 @@
   "play.spectating": "Đang xem {name}",
   "play.waiting": "chờ đợi người khác",
   "profile.guest": "Login: Khách",
+  "profile.temporary": "Hồ sơ tạm thời",
   "profile.local_progress": "tiến bộ trên thiết bị",
   "profile.login_failed": "Login thất bại",
   "profile.login_telegram": "Đăng nhập với Telegram",

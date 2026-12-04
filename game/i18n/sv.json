@@ -250,6 +250,7 @@
   "play.spectating": "Tittar på {name}",
   "play.waiting": "Väntar på andra",
   "profile.guest": "Login: Gäst",
+  "profile.temporary": "Tillfällig profil",
   "profile.local_progress": "Framsteg på enheten",
   "profile.login_failed": "Login misslyckas",
   "profile.login_telegram": "Anmäl dig med telegram",

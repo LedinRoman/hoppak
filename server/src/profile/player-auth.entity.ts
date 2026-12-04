@@ -22,4 +22,12 @@ export class PlayerAuth {
 
   @Column({ name: 'previous_token_at', type: 'timestamptz', nullable: true, comment: 'timestamptz, когда текущий токен стал предыдущим (вход с другого устройства).' })
   previousTokenAt: Date | null;
+
+  @Index('player_auth_browser_token_hash_idx', { unique: true, where: '"browser_token_hash" IS NOT NULL' })
+  @Column({ name: 'browser_token_hash', type: 'varchar', length: 64, nullable: true })
+  browserTokenHash: string | null;
+
+  @Index('player_auth_previous_browser_token_hash_idx')
+  @Column({ name: 'previous_browser_token_hash', type: 'varchar', length: 64, nullable: true })
+  previousBrowserTokenHash: string | null;
 }

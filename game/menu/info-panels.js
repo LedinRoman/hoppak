@@ -16,11 +16,10 @@ export function createProfilePanel(game, shell) {
     const data = shell.account();
     const { best, coins } = game.getSave();
     const message = shell.message();
-    const telegramLink = data.login && shell.telegramStageLink();
-    const key = JSON.stringify([data, best, coins, shell.language(), message, telegramLink]);
+    const key = JSON.stringify([data, best, coins, shell.language(), message]);
     if (signature === key) return;
     signature = key;
-    find("profile-name").textContent = data.name;
+    find("profile-name").textContent = data.temporary ? ui.text("profile.temporary") : data.name;
     const portraitSrc = avatarArt(data.avatarTier);
     if (avatarPortrait.getAttribute("src") !== portraitSrc) avatarPortrait.src = portraitSrc;
     find("profile-league").hidden = !data.league;
@@ -41,13 +40,12 @@ export function createProfilePanel(game, shell) {
       find("profile-xp-next").textContent = level.xpForNextLevel == null ? ui.text("progression.max")
         : shell.text("progression.xp_remaining", { n: ui.number(Math.max(0, level.xpForNextLevel - level.xpInLevel)) });
     }
-    find("profile-best").textContent = ui.meters(best);
-    ui.balance(find("profile-coins"), coins);
+    find("profile-best").textContent = data.reconnect ? "—" : ui.meters(best);
+    const balance = find("profile-coins");
+    if (data.reconnect) balance.textContent = "—";
+    else ui.balance(balance, coins);
     const auth = find("profile-auth");
-    const telegram = find("profile-telegram");
-    telegram.hidden = !telegramLink;
-    if (telegramLink) telegram.href = telegramLink;
-    auth.hidden = !data.logout && (!data.login || !!telegramLink);
+    auth.hidden = !data.login && !data.logout;
     auth.classList.toggle("menu-button--play", data.login);
     auth.classList.toggle("menu-button--featured", data.login);
     auth.dataset.screen = data.logout ? "profile-logout" : "profile-login";
@@ -261,26 +259,19 @@ export function createRecordsPanel(game, shell) {
 export function createSessionPanel(game, shell) {
   const screen = document.getElementById("session-screen");
   const button = screen.querySelector("#session-takeover");
-  const link = screen.querySelector("#session-telegram");
   const note = screen.querySelector("#session-note");
   const status = screen.querySelector("#session-status");
   const ui = panelUI(shell);
   button.addEventListener("click", () => { game.tap("session:takeover"); render(); });
   function render() {
-    const body = ui.text(link.hidden ? "session.replaced_body" : "session.replaced_browser");
+    const body = ui.text("session.replaced_body");
     if (note.textContent !== body) note.textContent = body;
     const message = ui.sentence(shell.message());
     if (message !== status.textContent) status.textContent = message;
     status.hidden = !message;
     button.disabled = shell.sessionBusy();
   }
-  return { screen, open() {
-    const url = shell.telegramStageLink();
-    if (url) link.href = url;
-    link.hidden = !url;
-    button.hidden = !!url;
-    render();
-  }, tick: render };
+  return { screen, open: render, tick: render };
 }
 
 export function createLevelRewardDialog(shell) {

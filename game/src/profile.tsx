@@ -217,7 +217,8 @@ var PROFILE: any = (function () {
         var raw = fromHash[1].replace(/-/g, "+").replace(/_/g, "/");
         var pad = raw.length % 4;
         if (pad > 1) raw += "====".slice(0, 4 - pad);
-        var obj = JSON.parse((window as any).atob(raw));
+        var bytes = Uint8Array.from(window.atob(raw), char => char.charCodeAt(0));
+        var obj = JSON.parse(new TextDecoder().decode(bytes));
         if (obj && obj.hash && (obj.id != null) && obj.auth_date) return widgetBody(obj);
       }
       if (params.get("hash") && params.get("id") && params.get("auth_date")) {
@@ -883,6 +884,11 @@ var PROFILE: any = (function () {
     return req("POST", "/api/profile/guest", { ...registrationLanding, startParam }).then(function (res: any) {
       if (!handleStatus(res)) return null;
       if (lsGet("hoppak_save") !== stamp) return null;
+      if (res.data.session === "cookie" && isPlainBrowser()) {
+        setCookieSession(true);
+        dropToken(getToken());
+        return { token: "", profile: res.data.profile };
+      }
       if (res.data.token) setToken(res.data.token);
       return { token: res.data.token || getToken(), profile: res.data.profile };
     });
@@ -902,40 +908,48 @@ var PROFILE: any = (function () {
       P.sessionKey = sessionKey();
       return deferMigration ? Promise.resolve(prof) : syncMigrate(token, prof);
     };
+    var finishCookie = function (profile: any) {
+      setCookieSession(true);
+      dropToken(getToken());
+      return finish("", profile);
+    };
+    var finishResponse = function (token: string, data: any) {
+      return data.session === "cookie" && isPlainBrowser()
+        ? finishCookie(data.profile) : finish(token, data.profile);
+    };
     var fromCookie = function () {
       return req("GET", "/api/profile").then(function (res: any) {
         if (isLocked()) return null;
         if (res.ok && res.data && res.data.ok && res.data.profile) {
-          setCookieSession(true);
-          dropToken(getToken());
-          return finish("", res.data.profile);
+          return finishCookie(res.data.profile);
         }
         if (res.status === 401) setCookieSession(false);
         else handleStatus(res);
         return null;
       });
     };
+    var recoverBrowser = function () {
+      if (isTelegramProf(P.profile || readJson(CACHE_KEY, null))) {
+        P.st = "offline";
+        return Promise.resolve(null);
+      }
+      return createGuest().then(function (made: any) {
+        return made ? finish(made.token, made.profile) : null;
+      });
+    };
     if (isPlainBrowser() && hasCookieSession()) {
       return fromCookie().then(function (prof: any) {
         if (prof || isLocked() || hasCookieSession()) return prof;
-        if (tok) {
-          /* Cookie missing/expired; try the stored token once, then mint a guest. */
-        } else {
-          return createGuest().then(function (made: any) {
-            if (!made) return null;
-            return finish(made.token, made.profile);
-          });
-        }
+        /* A linked profile stays available for sign-in even if its cookie expired. */
+        if (!tok) return recoverBrowser();
         return req("GET", "/api/profile", undefined, tok).then(function (res: any) {
           if (isLocked()) return null;
           if (!handleStatus(res) || !res.data || !res.data.profile) {
+            if (res.status !== 401) return null;
             dropToken(tok);
-            return createGuest().then(function (made: any) {
-              if (!made) return null;
-              return finish(made.token, made.profile);
-            });
+            return recoverBrowser();
           }
-          return finish(tok, res.data.profile);
+          return finishResponse(tok, res.data);
         });
       });
     }
@@ -952,11 +966,8 @@ var PROFILE: any = (function () {
           if (isPlainBrowser() && hasCookieSession()) {
             dropToken(tok);
             return fromCookie().then(function (prof: any) {
-              if (prof || isLocked()) return prof;
-              return createGuest().then(function (made: any) {
-                if (!made) return null;
-                return finish(made.token, made.profile);
-              });
+              if (prof || isLocked() || hasCookieSession()) return prof;
+              return recoverBrowser();
             });
           }
           if (replaced(res.status, res.data)) return null;
@@ -972,16 +983,13 @@ var PROFILE: any = (function () {
           });
         }
         if (!handleStatus(res)) return null;
-        return finish(tok, res.data.profile);
+        return finishResponse(tok, res.data);
       });
     }
     if (isPlainBrowser()) {
       return fromCookie().then(function (prof: any) {
         if (prof || isLocked()) return prof;
-        return createGuest().then(function (made: any) {
-          if (!made) return null;
-          return finish(made.token, made.profile);
-        });
+        return recoverBrowser();
       });
     }
     return createGuest().then(function (made: any) {
@@ -1247,6 +1255,9 @@ var PROFILE: any = (function () {
     return ensureProfile(!!readInitData()).then(function (prof: any) {
       if (isLocked()) return recoverLockedSession();
       if (!prof) {
+        if (widget) return widgetAuth(getToken(), widget).then(function (auth: any) {
+          return auth ? afterAuth(auth) : null;
+        });
         var cached = readJson(CACHE_KEY, null);
         if (cached && !P.profile) P.profile = cached;
         var hasQueuedProgress = getRunQueue().length || getPendingBuys().length;
@@ -1729,6 +1740,7 @@ var PROFILE: any = (function () {
       st: P.st,
       profile: prof,
       tokenPresent: !!getToken() || hasCookieSession(),
+      verified: P.live && hasVerifiedSession() && !isLocked(),
       queueLen: getRunQueue().length,
       pendingBuysLen: getPendingBuys().length,
       pendingSpend: pendingSpend(),
@@ -1776,8 +1788,7 @@ var PROFILE: any = (function () {
       var url = "https://oauth.telegram.org/auth"
         + "?bot_id=" + encodeURIComponent(String(res.data.botId))
         + "&origin=" + encodeURIComponent(origin)
-        + "&return_to=" + encodeURIComponent(widgetCallbackUrl())
-        + "&request_access=write";
+        + "&return_to=" + encodeURIComponent(widgetCallbackUrl());
       (window as any).location.href = url;
     }, function () {
       P.tgWebStarting = false;

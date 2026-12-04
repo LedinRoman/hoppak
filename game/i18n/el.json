@@ -250,6 +250,7 @@
   "play.spectating": "Παρακολουθείς τον παίκτη {name}",
   "play.waiting": "Περιμένοντας τους άλλους",
   "profile.guest": "Λίγα λόγια: Guest",
+  "profile.temporary": "Προσωρινό προφίλ",
   "profile.local_progress": "Προοδευτικό σε συσκευή",
   "profile.login_failed": "Το login αποτύχει",
   "profile.login_telegram": "Εισάγετε με το τηλεγράμμα",

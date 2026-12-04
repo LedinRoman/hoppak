@@ -250,6 +250,7 @@
   "play.spectating": "Sleduješ hráče {name}",
   "play.waiting": "Čekání na ostatní",
   "profile.guest": "Login: host",
+  "profile.temporary": "Dočasný profil",
   "profile.local_progress": "Pokrok v zařízení",
   "profile.login_failed": "Login neúspěšný",
   "profile.login_telegram": "Přihlaste se s telegramem",

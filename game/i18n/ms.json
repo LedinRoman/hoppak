@@ -250,6 +250,7 @@
   "play.spectating": "Sedang menonton {name}",
   "play.waiting": "Menunggu orang lain",
   "profile.guest": "Tag: tetamu",
+  "profile.temporary": "Profil sementara",
   "profile.local_progress": "Kemajuan dalam peranti",
   "profile.login_failed": "Login gagal",
   "profile.login_telegram": "Mendaftar dengan telegram",

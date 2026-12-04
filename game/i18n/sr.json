@@ -250,6 +250,7 @@
   "play.spectating": "Гледаш играча {name}",
   "play.waiting": "Čekajući na druge",
   "profile.guest": "Логин: Гост",
+  "profile.temporary": "Привремени профил",
   "profile.local_progress": "Napredak na uređaju",
   "profile.login_failed": "Login neuspeo",
   "profile.login_telegram": "Пријавите се са телеграмом",

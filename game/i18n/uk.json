@@ -250,6 +250,7 @@
   "play.spectating": "Спостерігаємо за гравцем {name}",
   "play.waiting": "Чекаючи на інших",
   "profile.guest": "Логотип: Гость",
+  "profile.temporary": "Тимчасовий профіль",
   "profile.local_progress": "Прогрес на пристрої",
   "profile.login_failed": "Логотип не вдався",
   "profile.login_telegram": "Зареєструйтесь за допомогою телеграму",

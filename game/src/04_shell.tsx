@@ -1931,13 +1931,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function telegramLoginAvailable() {
     try {
       var st = typeof PROFILE !== "undefined" && PROFILE && PROFILE.getState && PROFILE.getState();
-      return !!(st && st.apiOrigin && !st.telegramId && st.auth !== "telegram");
+      return !!(st?.apiOrigin && (st.auth !== "telegram" ||
+        (st.plainBrowser && !st.verified && st.st !== "syncing")));
     } catch (_e) { return false; }
   }
   function webLogoutAvailable() {
     try {
       var st = typeof PROFILE !== "undefined" && PROFILE && PROFILE.getState && PROFILE.getState();
-      return !!(st && st.plainBrowser && st.cookieSession && (st.telegramId || st.auth === "telegram"));
+      return !!(st?.plainBrowser && st.verified && st.cookieSession && st.auth === "telegram");
     } catch (_e) { return false; }
   }
   function profileOwner(): string { return PROFILE && PROFILE.profile && PROFILE.profile.id || ""; }
@@ -2160,7 +2161,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var name = accountName(true);
     drawText(ctx, name, x + 40, y + 24, TYPECOL.primary, TYPE.M, "left");
     var entryY = y + 54;
-    drawText(ctx, linked ? t('profile.telegram') : t('profile.guest'), x + 8, entryY, TYPECOL.primary, TYPE.M, "left");
+    drawText(ctx, linked ? t('profile.telegram') : t('profile.temporary'), x + 8, entryY, TYPECOL.primary, TYPE.M, "left");
     if (!linked) drawText(ctx, t('profile.local_progress'), x + 8, entryY + 12, TYPECOL.muted, TYPE.M, "left");
     var stats = runStatsOwner === profileOwner() ? runStats : null;
     var sy = entryY + (linked ? 16 : 26);
@@ -5923,11 +5924,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       },
       language: gameLanguage,
       text: t,
-      telegramStageLink: function () {
-        if (!stagingPlayArt || !PROFILE.isPlainBrowser()) return "";
-        return typeof HOP_PROD_SITE !== "undefined" && HOP_PROD_SITE ?
-          "https://t.me/HoppakBot/play" : "https://t.me/HoppakBot/stage";
-      },
       sessionBusy: function () { return !!PROFILE.takingOver; },
       insets: function () { return { top: insetTopCss(), bottom: insetBottomUiCss() }; },
       pauseState: function () {
@@ -6136,20 +6132,23 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         return true;
       },
       account: function () {
-        const profile = PROFILE.getState().profile;
+        const state = PROFILE.getState();
+        const profile = state.profile;
         const linked = telegramLinked();
-        const leagueUnlocked = PROFILE.live && campaignComplete();
+        const leagueUnlocked = state.verified && campaignComplete();
         if (leagueUnlocked && (leagueOwner !== profileOwner() || Date.now() >= leagueRefreshAt)) loadLeague();
         const league = leagueUnlocked && leagueOwner === profileOwner() ? leagueData : null;
         const avatarTier = profile?.avatar?.startsWith("league:") ? profile.avatar.slice(7) : "";
         const earned = new Set([...(careerForOwner()?.badges || []), ...(league?.badges || []), avatarTier]);
         const tiers = Object.keys(leagueThemes).filter(tier => earned.has(tier));
         return { name: profile?.displayName || accountName(false), linked,
+          temporary: Boolean(profile && !linked),
+          reconnect: state.plainBrowser && linked && !state.verified,
           progression: profileCareer(),
           league: league && { tier: league.tier, rating: league.rating },
           avatarTier: tiers.includes(avatarTier) ? avatarTier : "",
           avatars: Object.keys(leagueThemes).map(tier => ({ tier, earned: tiers.includes(tier) })),
-          login: !linked && telegramLoginAvailable(), logout: linked && webLogoutAvailable() };
+          login: telegramLoginAvailable(), logout: webLogoutAvailable() };
       },
       chooseAvatar: function (avatar: string) {
         if (phase !== "menu" || !showProf || !avatarPage || !PROFILE.live ||

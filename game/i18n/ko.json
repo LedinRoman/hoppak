@@ -250,6 +250,7 @@
   "play.spectating": "{name} 관전 중",
   "play.waiting": "다른 사람들을 기다리는",
   "profile.guest": "로그인 : 손님",
+  "profile.temporary": "임시 프로필",
   "profile.local_progress": "장치에 대한 진보",
   "profile.login_failed": "로그인 실패",
   "profile.login_telegram": "텔레그램으로 로그인하세요",

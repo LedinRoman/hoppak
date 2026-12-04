@@ -250,6 +250,7 @@
   "play.spectating": "{name}を観戦中",
   "play.waiting": "他者を待つ",
   "profile.guest": "ログイン:ゲスト",
+  "profile.temporary": "一時プロフィール",
   "profile.local_progress": "デバイスでの進歩",
   "profile.login_failed": "ログイン失敗",
   "profile.login_telegram": "テレグラムでログイン",

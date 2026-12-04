@@ -250,6 +250,7 @@
   "play.spectating": "Viendo a {name}",
   "play.waiting": "Esperando por los demás",
   "profile.guest": "Logotipo: invitado",
+  "profile.temporary": "Perfil temporal",
   "profile.local_progress": "Progreso en el dispositivo",
   "profile.login_failed": "El login falló",
   "profile.login_telegram": "Envío con telegram",
