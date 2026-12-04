@@ -495,6 +495,7 @@ function applyPickupEvent(w: any, kind: "coin" | "item", index: number, seq?: nu
   if (!pickup || pickup.taken) return;
   pickup.taken = true;
   if (kind === "item") pickup.popT = 8;
+  else pickup.magnetTarget = null;
   spawnParts(w, pickup.x + 3, pickup.y + 3, 6, kind === "coin" ? "#ffe07a" : "#ffd046", 1.8, 0, 1);
 }
 function placeSingleCoin(w: any, row: any[], y: number, rng: () => number) {
@@ -1216,6 +1217,7 @@ function applyNetWorldObject(w: any, event: NetWorldObject, restore = false, vis
     pickup.taken = false;
     pickup.netTell = 0;
     pickup.popT = 0;
+    if (event.e === "coin") pickup.magnetTarget = null;
   } else if (event.seq < (event.e === "coin" ? w.coinSeq : w.itemSeq)) {
     applyPickupEvent(w, event.e, -1, event.seq);
   }
@@ -1496,19 +1498,29 @@ function collectPickups(w: any, p: any, pad = 0) {
   var cx = p.x + PW / 2, cy = p.y + PH / 2;
   var x = p.x - pad, top = p.y - pad, bottom = p.y + PH + pad, width = PW + pad * 2;
   var rewardLimit = w.startHeightM ? -w.startHeightM * PX_PER_M : Infinity;
+  const pullSpeed = Math.max(3.4, Math.min(12, Math.hypot(p.vx, p.vy) + 1.5));
   for (var i = 0; i < w.coins.length; i++) {
     var coin = w.coins[i];
-    if (coin.taken || coin.y >= rewardLimit) continue;
-    if (p.magnetT > 0) {
-      var dx = wrapDx(cx - (coin.x + 3)), dy = cy - (coin.y + 3), dist = Math.sqrt(dx * dx + dy * dy);
-      if (dist < MAGNET_RADIUS && dist > 0.5) {
-        var move = Math.min(dist, 3.4);
-        coin.x += dx / dist * move;
-        coin.y += dy / dist * move;
+    if (coin.taken) continue;
+    if (coin.magnetTarget && !coin.magnetTarget.alive) coin.magnetTarget = null;
+    const following = coin.magnetTarget === p;
+    if (!following && coin.y >= rewardLimit) continue;
+    if (following || (!coin.magnetTarget && p.magnetT > 0)) {
+      const dx = wrapDx(cx - (coin.x + 3)), dy = cy - (coin.y + 3);
+      const distanceSquared = dx * dx + dy * dy;
+      if (following || distanceSquared < MAGNET_RADIUS * MAGNET_RADIUS) {
+        coin.magnetTarget = p;
+        if (distanceSquared > 0.25) {
+          const distance = Math.sqrt(distanceSquared);
+          const fraction = Math.min(1, pullSpeed / distance);
+          coin.x = mod(coin.x + 3 + dx * fraction, LW) - 3;
+          coin.y += dy * fraction;
+        }
       }
     }
     if (overlapsX(x, width, coin.x, 6) && coin.y + 6 > top && coin.y < bottom) {
       coin.taken = true;
+      coin.magnetTarget = null;
       coin.netTell = w.net ? 1 : 0;
       coin.idx = i;
       w.runCoins += 1;
@@ -2096,7 +2108,10 @@ function tickWorld(w: any, inputs: any) {
     if (!any) cut = w.cameraY + LH + 80;
     w.platforms = w.platforms.filter(function (a: any) { return a.y < cut; });
     w.monsters = w.monsters.filter(function (a: any) { return (a.home ? a.home.y : a.y) < cut; });
-    w.coins = w.coins.filter(function (a: any) { return w.netObjects ? (a.spawnY ?? a.y) < cut : a.y < cut && !a.taken; });
+    w.coins = w.coins.filter(function (a: any) {
+      if (!a.taken && a.magnetTarget?.alive) return true;
+      return w.netObjects ? (a.spawnY ?? a.y) < cut : a.y < cut && !a.taken;
+    });
     w.items = w.items.filter(function (a: any) { return a.y < cut && (w.netObjects || !a.taken || a.popT > 0); });
     w.bullets = w.bullets.filter(function (a: any) { return a.y < cut; });
   }

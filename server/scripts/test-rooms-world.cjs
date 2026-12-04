@@ -58,9 +58,11 @@ addPickup(world, 'item', bonusObject);
 assert.equal(coinObject.taken, true, 'a late-generated coin starts depleted');
 assert.equal(bonusObject.taken, true, 'a late-generated bonus starts depleted');
 coinObject.x = 100;
+coinObject.magnetTarget = world.players[0];
 for (let i = 0; i < 35; i++) tickWorld(world, {});
 syncNetWorldObjects(world, [mob]);
 assert.deepEqual([coinObject.x, coinObject.taken, bonusObject.taken], [70, false, false]);
+assert.equal(coinObject.magnetTarget, null);
 assert.equal(world.coins.includes(coinObject) && world.items.includes(bonusObject), true);
 applyNetWorldObject(world, mob, true);
 const revived = world.monsters.find(object => object.netId === mob.id);
@@ -87,6 +89,40 @@ function robotWorld() {
   robot.camY = -960;
   return { game, robot };
 }
+
+const magnet = robotWorld();
+magnet.game.netObjects = null;
+const pulled = { x: magnet.robot.x + 3, y: magnet.robot.y + 99 };
+const outOfRange = { x: pulled.x, y: pulled.y + 40 };
+addPickup(magnet.game, 'coin', pulled);
+addPickup(magnet.game, 'coin', outOfRange);
+magnet.robot.magnetT = 2;
+const originalY = pulled.y;
+tickWorld(magnet.game, {});
+assert.equal(pulled.magnetTarget, magnet.robot);
+assert.ok(pulled.y < originalY);
+assert.equal(outOfRange.magnetTarget, undefined);
+
+magnet.robot.y -= 420;
+magnet.robot.camY = magnet.robot.y - 145;
+magnet.robot.vy = 0;
+magnet.game.tick = 29;
+const lastY = pulled.y;
+tickWorld(magnet.game, {});
+assert.equal(magnet.robot.magnetT, 0);
+assert.ok(pulled.y < lastY && magnet.game.coins.includes(pulled));
+const targetY = magnet.robot.y;
+for (let i = 0; !pulled.taken && i < 220; i++) {
+  magnet.robot.y = targetY;
+  magnet.robot.vy = 0;
+  tickWorld(magnet.game, {});
+}
+assert.equal(pulled.taken, true);
+assert.equal(pulled.magnetTarget, null);
+tickWorld(magnet.game, {});
+assert.equal(magnet.game.runCoins, 1, 'a chasing coin pays once');
+assert.equal(outOfRange.y, originalY + 40);
+
 function riseToApex(game, robot, dir) {
   const y = robot.y;
   let apex = y;
