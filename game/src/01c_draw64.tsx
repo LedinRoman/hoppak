@@ -76,14 +76,15 @@ function drawSpring64(ctx: Ctx, p: any, x: number, y: number, w: number): boolea
   ctx.restore();
   return true;
 }
-/** World coin (pickup box unchanged: the old 6x6 coin centre is kept, the art is 14x14 game px). */
+/** The 14×14 world sprite and the pickup circle share the same centre. */
 function drawCoin64(ctx: Ctx, x: number, y: number, t: number): boolean {
   var m = ART64.coin, cv = art64Cv("coin", m.src);
   if (!cv) return false;
   var f = Math.floor(t / 7) % m.n;
   var smooth = ctx.imageSmoothingEnabled;
   if (smooth) ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(cv, f * m.cw, 0, m.cw, m.ch, x + 3 - m.cw / 4, y + 3 - m.ch / 4, m.cw / 2, m.ch / 2);
+  ctx.drawImage(cv, f * m.cw, 0, m.cw, m.ch, x + COIN_CENTER_OFFSET - m.cw / 4,
+    y + COIN_CENTER_OFFSET - m.ch / 4, m.cw / 2, m.ch / 2);
   if (smooth) ctx.imageSmoothingEnabled = true;
   return true;
 }
