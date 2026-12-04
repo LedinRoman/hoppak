@@ -5799,8 +5799,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   document.addEventListener("visibilitychange", onVis);
   window.addEventListener("pageshow", audioForeground);
   window.addEventListener("focus", audioForeground);
-  const websiteAudio = typeof PROFILE === "undefined" || PROFILE.isPlainBrowser();
-  if (websiteAudio) window.addEventListener("pointerup", audioUnlock, true);
+  const isWebsite = typeof PROFILE === "undefined" || PROFILE.isPlainBrowser();
+  if (isWebsite) {
+    window.addEventListener("pointerup", audioUnlock, true);
+    canvas.style.filter = "brightness(0.9)";
+  }
   document.addEventListener("touchmove", noScroll, { passive: false });
   document.addEventListener("gesturestart", noScroll);
   document.addEventListener("selectstart", noScroll);
@@ -5846,7 +5849,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       document.removeEventListener("visibilitychange", onVis);
       window.removeEventListener("pageshow", audioForeground);
       window.removeEventListener("focus", audioForeground);
-      if (websiteAudio) window.removeEventListener("pointerup", audioUnlock, true);
+      if (isWebsite) {
+        window.removeEventListener("pointerup", audioUnlock, true);
+        canvas.style.removeProperty("filter");
+      }
       unbindAudioActivation?.();
       document.removeEventListener("touchmove", noScroll);
       document.removeEventListener("gesturestart", noScroll);
