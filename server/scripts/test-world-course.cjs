@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { compileFunction } = require('node:vm');
-const { MAPS, NET_LW, WORLD_GEN, PULL_FIELD_WORLD_GEN, BALANCED_WORLD_GEN, LEGACY_RANKED_GEN } = require('../dist/protocol');
+const { MAPS, NET_LW, WORLD_GEN, COIN_BOOST_WORLD_GEN, PULL_FIELD_WORLD_GEN, BALANCED_WORLD_GEN, LEGACY_RANKED_GEN } = require('../dist/protocol');
 
 const source = readFileSync(join(__dirname, '../dist/ranked-sim.js'), 'utf8');
 const {
@@ -117,7 +117,7 @@ const coinRows = { early: [0, 0], late: [0, 0] };
 for (const map of ['city', 'ice', 'space']) {
   for (let seed = 1; seed <= 30; seed++) {
     const previous = world(seed, map, PULL_FIELD_WORLD_GEN);
-    const current = world(seed, map);
+    const current = world(seed, map, COIN_BOOST_WORLD_GEN);
     while (current.nextY > -3000 * PX_PER_M) {
       const segment = -current.nextY < 1000 * PX_PER_M ? 'early' : 'late';
       const before = previous.coins.length, after = current.coins.length;

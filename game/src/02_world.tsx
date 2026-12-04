@@ -444,8 +444,9 @@ function spawnMob(w: any, row: any[], y: number, gap: number, m: number, d: numb
   var my = Math.round(y - gap / 2 - M2.h / 2);
   var mx = randInt(r, 6, LW - M2.w - 6);
   var ex: any = { shootT: randInt(r, 40, 140), t: randInt(r, 0, 200), dir: r() < 0.5 ? -1 : 1 };
+  var bestD = -1;
   if (M2.b === "pull") {
-    var best = mx, bestD = -1;
+    var best = mx;
     for (var t = 0; t < 8; t++) {
       var cx = randInt(r, 10, LW - M2.w - 10);
       var dmin = 1e9;
@@ -457,7 +458,7 @@ function spawnMob(w: any, row: any[], y: number, gap: number, m: number, d: numb
       }
       if (dmin > bestD) { bestD = dmin; best = cx; }
     }
-    if (w.pullFields && bestD < pullRadius(kind) + PW / 2) return false;
+    if (w.pullFields && bestD < pullRadius(kind, false) + PW / 2) return false;
     mx = best;
   }
   var sp = lerp(0.4, 0.95, d) * (0.8 + r() * 0.4);
@@ -470,8 +471,15 @@ function spawnMob(w: any, row: any[], y: number, gap: number, m: number, d: numb
   }
   if (M2.b === "comet") { ex.cT = randInt(r, 20, 90); }
   var flying = mkMob(kind, mx, my, d, ex);
-  // Keep the row reservation without putting a City black hole into play.
-  if (kind !== "hole" || w.map !== "city") addWorldMob(w, flying);
+  if (kind === "hole" && w.map === "city") return flying;
+  if (M2.b === "pull" && w.tunedPullFields) {
+    const centerY = flying.baseY + flying.h / 2;
+    // Keep the seeded row reservation even when the hazard itself is skipped.
+    if (bestD < pullRadius(kind, true) + PW / 2 ||
+      (w.lastPullY != null && w.lastPullY - centerY < PULL_MIN_GAP)) return flying;
+    w.lastPullY = centerY;
+  }
+  addWorldMob(w, flying);
   return flying;
 }
 function addPickup(w: any, kind: "coin" | "item", pickup: any) {
@@ -706,15 +714,17 @@ function stampRunMode(w: any) {
   w.runMode = classifyRunMode(w.players);
 }
 function createWorld(seed: number, mode: string, humanKind: number, humanLook: any, mapId?: string, generation = WORLD_GEN, online = false) {
-  const pullFields = generation === WORLD_GEN || generation === PULL_FIELD_WORLD_GEN;
+  const tunedPullFields = generation === WORLD_GEN;
+  const boostedCoins = tunedPullFields || generation === COIN_BOOST_WORLD_GEN;
+  const pullFields = boostedCoins || generation === PULL_FIELD_WORLD_GEN;
   const modernWorld = pullFields || generation === RESPAWN_WORLD_GEN;
   var w: any = {
     seed: seed >>> 0, rng: mulberry32(seed >>> 0), coinRng: mulberry32(seed ^ 0x8428ac37), mode: mode, map: mapInfo(mapId || "city").id,
-    coinBoostRng: generation === WORLD_GEN ? mulberry32(seed ^ 0x2bacb8d5) : null,
+    coinBoostRng: boostedCoins ? mulberry32(seed ^ 0x2bacb8d5) : null,
     platforms: [], monsters: [], bullets: [], coins: [], items: [], particles: [], abilityShots: [],
-    nextY: -24, rowN: 1, platSeq: 0, coinSeq: 0, itemSeq: 0, netBreaks: {}, lastKind: "", lastMobRow: {}, lastWindY: null, cameraY: -LH + 70, tick: 0, shake: 0,
+    nextY: -24, rowN: 1, platSeq: 0, coinSeq: 0, itemSeq: 0, netBreaks: {}, lastKind: "", lastMobRow: {}, lastWindY: null, lastPullY: null, cameraY: -LH + 70, tick: 0, shake: 0,
     reachFrom: [{ x: 8, w: LW - 16 }], reachGap: 24,
-    modernWorld, balancedCourse: modernWorld || generation === BALANCED_WORLD_GEN, pullFields,
+    modernWorld, balancedCourse: modernWorld || generation === BALANCED_WORLD_GEN, pullFields, tunedPullFields,
     netObjects: online && modernWorld ? new Map<string, NetWorldObject>() : null,
     phase: "play", players: [], finishWait: 0, activeTicks: 0, runCoins: 0, bonusCoins: 0, paid: false, freezeMobT: 0, toast: "", toastT: 0, nextBonusM: 0, fallWarn: 0, liftWarn: 0, warnSfxT: 0
   };
@@ -1617,7 +1627,10 @@ function heatRingHits(mo: any, x: number, y: number, w: number, h: number) {
   var fx = dx + w / 2, fy = dy + h / 2;
   return nx * nx + ny * ny <= r * r && fx * fx + fy * fy >= (r - HEAT_RING_WIDTH) ** 2;
 }
-function pullRadius(kind: string) { return kind === "hole" ? HOLE_FIELD_RADIUS : WHIRL_FIELD_RADIUS; }
+function pullRadius(kind: string, tuned: boolean) {
+  if (tuned) return kind === "hole" ? TUNED_HOLE_RADIUS : TUNED_WHIRL_RADIUS;
+  return kind === "hole" ? HOLE_FIELD_RADIUS : WHIRL_FIELD_RADIUS;
+}
 
 function applyPullField(w: any, p: any, mob: any, dir: number) {
   if (invuln(p)) return;
@@ -1625,7 +1638,7 @@ function applyPullField(w: any, p: any, mob: any, dir: number) {
   if (!isHole && w.tick < p.whirlReleaseUntil) return;
   const dx = wrapDx(mob.x + mob.w / 2 - (p.x + PW / 2));
   const dy = mob.y + mob.h / 2 - (p.y + PH / 2);
-  const distance = Math.hypot(dx, dy), radius = pullRadius(mob.kind);
+  const distance = Math.hypot(dx, dy), radius = pullRadius(mob.kind, w.tunedPullFields);
   if (distance >= radius) return;
   if (distance < (isHole ? HOLE_KILL_RADIUS : WHIRL_CORE)) {
     if (isHole) {
@@ -1642,7 +1655,7 @@ function applyPullField(w: any, p: any, mob: any, dir: number) {
     return;
   }
   const inward = 1 - distance / radius;
-  const strength = inward * (0.28 + 0.72 * inward);
+  const strength = inward * (0.28 + 0.72 * inward) * (w.tunedPullFields ? PULL_ACCEL_SCALE : 1);
   const nx = dx / distance, ny = dy / distance;
   if (isHole) {
     p.vx += nx * .72 * strength;
