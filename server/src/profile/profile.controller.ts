@@ -8,6 +8,7 @@ import { OnlineService } from '../online.service';
 import { RankedService } from './ranked.service';
 import { RANKED_THRESHOLDS } from '../ranked-rules';
 import type { Player } from './player.entity';
+import { UmberstatsService } from './umberstats.service';
 
 @Controller('api')
 export class ProfileController {
@@ -17,6 +18,7 @@ export class ProfileController {
     private readonly profiles: ProfileService,
     @Optional() private readonly online?: OnlineService,
     @Optional() private readonly rankedService?: RankedService,
+    @Optional() private readonly umberstats?: UmberstatsService,
   ) {}
 
   /** HTTP activity counts as "seen" (login, profile load, run start/finish). Throttled inside the service. */
@@ -238,15 +240,20 @@ export class ProfileController {
     return { ok: true, encyclopedia };
   }
 
+  @Post('profile/acquisition/umberstats')
+  async umberstatsLanding(@Body() body?: { cid?: string }) {
+    return { ok: await this.umberstats?.recordLanding(body?.cid) ?? false };
+  }
+
   @Post('run/start')
   async start(
     @Req() req: Request,
     @Headers('authorization') auth?: string,
-    @Body() body?: { runId?: string; map?: string; hero?: number; progressResetAt?: string },
+    @Body() body?: { runId?: string; map?: string; hero?: number; progressResetAt?: string; umberstatsClickId?: string },
   ) {
     const { bearer, cookie } = this.tokens(req, auth);
     const { player } = await this.profiles.playerFromRequest(bearer, cookie);
-    await this.profiles.beginRun(player, body?.runId, body?.map, body?.hero, body?.progressResetAt);
+    await this.profiles.beginRun(player, body?.runId, body?.map, body?.hero, body?.progressResetAt, body?.umberstatsClickId);
     this.seen(player.id);
     return { ok: true };
   }

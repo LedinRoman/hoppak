@@ -966,7 +966,14 @@ function resumeGameAudio(input = false) {
   preloadSfx();
   hopMusic(musicCur || musicCue("menu", "city"));
 }
-function audioUnlock() {
+function audioUnlock(event?: Event) {
+  // Temporary website gate. Mini Apps keep their existing audio activation.
+  if (!audioUnlocked && (typeof PROFILE === "undefined" || PROFILE.isPlainBrowser())) {
+    const tap = event?.isTrusted && (event.type === "touchend" ||
+      (typeof PointerEvent !== "undefined" && event instanceof PointerEvent &&
+        event.type === "pointerup" && event.isPrimary && event.button === 0));
+    if (!tap) return;
+  }
   audioUnlocked = true;
   resumeGameAudio(true);
 }
