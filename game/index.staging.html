@@ -22,6 +22,12 @@
         if (maps.includes(last)) map = last;
         else if (maps.includes(save.bg) && save.mapBest?.[save.bg] > 0) map = save.bg;
         if (save.v5 && heroes[save.char]) hero = heroes[save.char];
+        for (const option of ["brightness", "contrast"]) {
+          const value = save.display?.[option];
+          if (Number.isFinite(value) && value >= 50 && value <= 150) {
+            document.documentElement.style.setProperty("--display-" + option, String(value / 100));
+          }
+        }
         language = localStorage.getItem("hoppak.language");
       } catch {}
       document.documentElement.dataset.menuMap = map;
@@ -538,17 +544,32 @@
       <section class="settings-group" aria-labelledby="settings-audio-title">
         <h2 id="settings-audio-title" data-menu-text="settings.volume">Звук и вибрация</h2>
         <div class="settings-panel">
-          <div class="settings-volume">
+          <div class="settings-slider">
             <label for="settings-music" data-menu-text="settings.music">Музыка</label>
             <output id="settings-music-value" for="settings-music"></output>
             <input id="settings-music" data-audio-channel="music" type="range" min="0" max="100" step="10">
           </div>
-          <div class="settings-volume">
+          <div class="settings-slider">
             <label for="settings-effects" data-menu-text="settings.effects">Эффекты</label>
             <output id="settings-effects-value" for="settings-effects"></output>
             <input id="settings-effects" data-audio-channel="effects" type="range" min="0" max="100" step="10">
           </div>
           <label class="settings-row"><span data-menu-text="settings.vibration_label">Вибрация</span><input type="checkbox" class="settings-switch" role="switch" id="settings-vibration"></label>
+        </div>
+      </section>
+      <section class="settings-group" aria-labelledby="settings-display-title">
+        <h2 id="settings-display-title" data-menu-text="settings.display">Изображение</h2>
+        <div class="settings-panel">
+          <div class="settings-slider">
+            <label for="settings-brightness" data-menu-text="settings.brightness">Яркость</label>
+            <output id="settings-brightness-value" for="settings-brightness">90%</output>
+            <input id="settings-brightness" data-display-option="brightness" type="range" min="50" max="150" value="90">
+          </div>
+          <div class="settings-slider">
+            <label for="settings-contrast" data-menu-text="settings.contrast">Контрастность</label>
+            <output id="settings-contrast-value" for="settings-contrast">100%</output>
+            <input id="settings-contrast" data-display-option="contrast" type="range" min="50" max="150" value="100">
+          </div>
         </div>
       </section>
       <section class="settings-group" aria-labelledby="settings-control-title">

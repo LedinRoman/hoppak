@@ -5,10 +5,11 @@ export function createSettingsPanel(game, shell) {
   const ui = panelUI(shell);
 
   const scroll = screen.querySelector(".settings-scroll");
-  const volumeControls = Array.from(screen.querySelectorAll("[data-audio-channel]"), range => ({
+  const sliders = Array.from(screen.querySelectorAll(".settings-slider input[type=range]"), range => ({
     range,
     output: screen.querySelector("#" + range.id + "-value"),
     channel: range.dataset.audioChannel,
+    displayOption: range.dataset.displayOption,
   }));
   const vibration = screen.querySelector("#settings-vibration");
   const fps = screen.querySelector("#settings-fps");
@@ -24,10 +25,13 @@ export function createSettingsPanel(game, shell) {
 
   function render() {
     const state = shell.settings();
-    for (const { range, output, channel } of volumeControls) {
-      range.value = Math.round(state.volumes[channel] * 100);
+    for (const { range, output, channel, displayOption } of sliders) {
+      range.value = channel ? Math.round(state.volumes[channel] * 100) : state.display[displayOption];
       output.value = range.value + "%";
-      range.style.setProperty("--volume-fill", output.value);
+      range.setAttribute("aria-valuetext", output.value);
+      const min = Number(range.min), max = Number(range.max);
+      const fill = (range.valueAsNumber - min) / (max - min) * 100;
+      range.style.setProperty("--range-fill", fill + "%");
     }
     vibration.checked = state.vibration;
     fps.checked = state.showFps;
@@ -37,15 +41,18 @@ export function createSettingsPanel(game, shell) {
     }
   }
 
-  for (const { range, channel } of volumeControls) {
+  for (const { range, channel, displayOption } of sliders) {
     range.addEventListener("input", () => {
-      shell.setVolume(channel, range.valueAsNumber / 100);
+      if (channel) shell.setVolume(channel, range.valueAsNumber / 100);
+      else shell.setDisplay(displayOption, range.valueAsNumber);
       render();
     });
-    range.addEventListener("change", () => {
-      game.audioUnlock();
-      if (channel === "effects") game.sfxPlay("tick");
-    });
+    if (channel) {
+      range.addEventListener("change", () => {
+        game.audioUnlock();
+        if (channel === "effects") game.sfxPlay("tick");
+      });
+    }
   }
   fps.addEventListener("change", () => { shell.setFps(fps.checked); render(); });
   vibration.addEventListener("change", () => { game.tap("vib"); render(); });

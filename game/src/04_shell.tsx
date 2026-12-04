@@ -18,6 +18,16 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var playAfterProfile = false;
   var tutorial: { lesson: number; retry: boolean; used: boolean; stompAt: number; target: ReturnType<typeof setUpTutorialLesson> } | null = null;
   var save = loadSave();
+  save.display = {
+    brightness: Number.isFinite(save.display?.brightness) ? clamp(save.display.brightness, 50, 150) : 90,
+    contrast: Number.isFinite(save.display?.contrast) ? clamp(save.display.contrast, 50, 150) : 100,
+  };
+  function applyDisplaySettings() {
+    const style = document.documentElement.style;
+    style.setProperty("--display-brightness", String(save.display.brightness / 100));
+    style.setProperty("--display-contrast", String(save.display.contrast / 100));
+  }
+  applyDisplaySettings();
   const fpsCounter = document.getElementById("fps-counter");
   let fpsSince = 0, fpsFrames = 0;
   if (fpsCounter) fpsCounter.hidden = save.showFps !== true;
@@ -5816,7 +5826,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   const isWebsite = typeof PROFILE === "undefined" || PROFILE.isPlainBrowser();
   if (isWebsite) {
     window.addEventListener("pointerup", audioUnlock, true);
-    canvas.style.filter = "brightness(0.9)";
+    wrap?.setAttribute("data-website", "");
   }
   document.addEventListener("touchmove", noScroll, { passive: false });
   document.addEventListener("gesturestart", noScroll);
@@ -5995,7 +6005,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       },
       message: function () { return flashT > 0 && flashPh === phase ? flash : ""; },
       settings: function () {
-        return { volumes: { music: audioOn ? musicVol : 0, effects: audioOn ? sfxVol : 0 },
+        return { volumes: { music: audioOn ? musicVol : 0, effects: audioOn ? sfxVol : 0 }, display: { ...save.display },
           vibration: vibOn, gesture: save.abilityGesture, tilt: save.tiltSteering === true,
           language: gameLanguage(), languages: languageOptions, showFps: save.showFps === true };
       },
@@ -6016,6 +6026,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         clearLocalProgress();
         writeSave(save);
         return true;
+      },
+      setDisplay: function (option: "brightness" | "contrast", level: number) {
+        if (phase !== "menu" || !showSet || !Number.isFinite(level)) return;
+        const value = clamp(level, 50, 150);
+        if (value === save.display[option]) return;
+        save.display[option] = value;
+        applyDisplaySettings();
+        writeSave(save);
       },
       setVolume: function (channel: "music" | "effects", level: number) {
         if (phase !== "menu" || !showSet || !Number.isFinite(level)) return;
