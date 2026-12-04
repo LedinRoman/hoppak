@@ -2297,6 +2297,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     boardOwner = owner;
     boardData = null;
     boardLoading = true;
+    if (!initialProfileReady) return;
     PROFILE.leaderboard(boardMap ? MAPS[boardMap - 1].id : "all").then(function (res: any) {
       if (request !== boardRequest) return;
       boardLoading = false;
@@ -2389,7 +2390,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     return currentLeagueTheme() ? UI_IMGS["menu_league_" + leagueData.tier] : undefined;
   }
   function loadLeague() {
-    if (leagueLoading || leagueRefilling) return;
+    if (!initialProfileReady || leagueLoading || leagueRefilling) return;
     var owner = profileOwner();
     if (owner !== leagueOwner) { leagueData = null; leagueRows = []; leagueOwner = owner; leagueRefillMessage = ""; }
     leagueLoading = true;
@@ -2527,9 +2528,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       return;
     }
     if (!data) {
-      drawText(ctx, leagueLoading ? t('league.loading') : (leagueError || t('league.unavailable')),
+      const loading = leagueLoading || !initialProfileReady;
+      drawText(ctx, loading ? t('league.loading') : (leagueError || t('league.unavailable')),
         LW / 2, y + 8, TYPECOL.muted, TYPE.M, "center");
-      if (!leagueLoading) btn("league:retry", x + 26, y + 24, 100, 19, C.navy, t('common.retry'));
+      if (!loading) btn("league:retry", x + 26, y + 24, 100, 19, C.navy, t('common.retry'));
       return;
     }
     var now = Date.now();
@@ -5653,6 +5655,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (!offerTutorial() && playAfterProfile && running && phase === "menu" && !showSet && !showProf && !NET.room) activate("start");
       playAfterProfile = false;
       if (running && showProf) updateRunStats();
+      if (running && phase === "leaderboard") loadLeaderboard();
+      if (running && phase === "league") loadLeague();
       if (running && (phase === "menu" || phase === "friends")) refreshFriends();
     };
     PROFILE.init(profileApi).then(profileReady, profileReady);
@@ -5919,7 +5923,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         const updating = !!data && leagueCycleUpdating(data, now);
         const theme = currentLeagueTheme();
         return {
-          data, rows: data ? leagueRows : [], loading: leagueLoading, updating, refilling: leagueRefilling,
+          data, rows: data ? leagueRows : [], loading: leagueLoading || !initialProfileReady, updating, refilling: leagueRefilling,
           activeMatch: leagueMatchInProgress(),
           refillMessage: leagueRefillMessage, error: leagueError,
           connectionError: updating && NET.err === t("league.rollover") ? "" : NET.err,
