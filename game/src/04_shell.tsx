@@ -5870,7 +5870,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     });
   } else raf = requestAnimationFrame(frame);
 
-  if (preferredGameLanguage === gameLanguage()) refreshGameTranslations();
+  if (isWebsite && configOrigin && !supportsGameLanguage(storedGameLanguage)) {
+    const initialLanguageChange = languageChange;
+    void loadBrowserGameLanguage(configOrigin).then(locale => {
+      if (!running || languageChange !== initialLanguageChange || !PROFILE.isPlainBrowser()) return;
+      if (locale && locale !== gameLanguage()) return chooseLanguage(locale, false);
+      refreshGameTranslations();
+    });
+  } else if (preferredGameLanguage === gameLanguage()) refreshGameTranslations();
   else chooseLanguage(preferredGameLanguage, false);
   var socialPollTick = 0;
   var socialPoll = setInterval(function () {
