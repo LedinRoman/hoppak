@@ -57,6 +57,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var simHold = false; /* test hook: sim frozen (no overlay), stepped with simTicks */
   var acc = 0, uiAcc = 0, UI_STEP = 1 / 60, lastT = -1, raf = 0, running = true, driving = false, ui = 0;
   var androidCanvas = false, androidDprLimit = 2, androidLateFrames = 0;
+  const androidScaleKey = "hoppak_android_solo_scale";
+  const deviceMemory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  const lowMemory = deviceMemory != null && deviceMemory > 0 && deviceMemory <= 4;
+  let androidPlayScale = storageGet(androidScaleKey) === "1" || lowMemory || /\bRedmi 10C\b/i.test(navigator.userAgent) ? 1 : 2;
+  let androidPlayLateFrames = 0;
+  const soloRender = { tick: -1, x: 0, y: 0, cameraY: 0 };
   var hits: CanvasHit[] = [];
   const canvasControls = createCanvasControls(canvas, (id, value) => {
     audioUnlock();
@@ -380,6 +386,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   function toggleCinema() { if (cinemaOn) exitCinema(); else enterCinema(); }
   function androidNetPlay() { return androidCanvas && phase === "play" && world && world.net; }
+  function androidLocalPlay() { return androidCanvas && fieldLocked && phase === "play" && world && !world.net; }
   function resize() {
     var vs = viewSize();
     var cssW = Math.max(1, vs.w), cssH = Math.max(1, vs.h);
@@ -478,8 +485,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       // In Android matches, rasterize each game pixel once and let the browser upscale the canvas.
       // The controls and safe-area layout still use CSS coordinates.
       var nativePixels = androidNetPlay();
-      // Keep both source art pixels per game pixel on Glacier without rasterizing extra device pixels.
-      var rasterDpr = androidCanvas && fillWidth && world?.map === "ice" ? Math.min(dpr, 2 / cssScale) : dpr;
+      // Cap the backing canvas separately from the CSS size and safe-area layout.
+      var rasterDpr = androidLocalPlay() ? Math.min(dpr, androidPlayScale / cssScale) : dpr;
       var pxW = Math.max(1, Math.round(nativePixels ? worldW : cssWpx * rasterDpr));
       var pxH = Math.max(1, Math.round(nativePixels ? worldH : cssHpx * rasterDpr));
       canvas.width = pxW;
@@ -1079,6 +1086,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (sessionNote) return;
     cancelRunPreparation?.();
     cancelPendingStartingBonuses(world);
+    androidPlayLateFrames = 0;
+    soloRender.tick = -1;
     /* Menus may be taller than 346 on tall phones; the field is always FIELD_W×346 before the world exists. */
     phase = "play"; fieldLocked = false; resize();
     var s = seed != null ? seed : ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
@@ -4397,8 +4406,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     /* Render-only: snap the camera to a device pixel, as 0.56 did with world-pixel sprite rounds, to avoid shimmer under fractional scale. Physics/camY stay untouched. */
     var me0 = w.players[0];
     var flight = me0 && me0.startBoostFlight;
-    var blend = flight && !paused && !simHold ? clamp(acc / STEP, 0, 1) : 1;
     var reviving = w.tick < w.secondLifeLaunch;
+    const smoothSolo = androidLocalPlay() && w.mode === "solo" && !paused && !simHold &&
+      !flight && !reviving && me0?.alive && soloRender.tick === w.tick &&
+      Math.abs(me0.y - soloRender.y) <= PH * 2 && Math.abs(w.cameraY - soloRender.cameraY) <= PH * 2;
+    var blend = (flight || smoothSolo) && !paused && !simHold ? clamp(acc / STEP, 0, 1) : 1;
     if (reviving) VIEW_SHIFT = Math.min(VIEW_BOT, w.secondLifeViewShift);
     else if (VIEW_BOT > 0 && me0) {
       /* Look-down: keep the hero's feet >= 20 px above the visible bottom; snap down at once, ease back up 2 px/frame. */
@@ -4406,8 +4418,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       VIEW_SHIFT = lookT >= VIEW_SHIFT ? lookT : Math.max(lookT, VIEW_SHIFT - 2);
     } else VIEW_SHIFT = 0;
     /* Keep the platform fixed in the world even if Telegram changes its insets during the animation. */
-    var eye = reviving ? w.secondLifeY - PH - reviveScreenCenterY() :
-      (flight ? lerp(flight.prevCam, w.cameraY, blend) : w.cameraY) + VIEW_SHIFT;
+    const cameraY = flight ? lerp(flight.prevCam, w.cameraY, blend) :
+      smoothSolo ? lerp(soloRender.cameraY, w.cameraY, blend) : w.cameraY;
+    var eye = reviving ? w.secondLifeY - PH - reviveScreenCenterY() : cameraY + VIEW_SHIFT;
     var cam = Math.round(eye * pScaleY) / pScaleY;
     const screenTop = viewTop();
     const worldTop = cam + screenTop, viewEnd = cam + viewY1();
@@ -4502,6 +4515,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var inFlight = p.id === 0 && flight;
       var sx = inFlight ? lerp(flight.prevX, p.x, blend) : p.x;
       var sy = (inFlight ? lerp(p.prevY, p.y, blend) : p.y) - cam;
+      if (p === me0 && smoothSolo) {
+        sx = soloRender.x + wrapDx(p.x - soloRender.x) * blend;
+        sy = lerp(soloRender.y, p.y, blend) - cam;
+      }
       if (sy < screenTop - 22 || sy > viewY1() + 10) continue;
       if (p.id === 0 && p.alive && reviveAge >= 0 && reviveAge < SECOND_LIFE_ANIM) {
         drawSecondLifeHero(p, wrapDrawX(p.x, PW), sy, reviveAge);
@@ -5402,7 +5419,17 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (!running) return;
     if (lastT < 0) lastT = now;
     var frameMs = now - lastT;
-    if (androidCanvas && !androidNetPlay() && androidDprLimit > 1.5 && window.devicePixelRatio > 1.5 && !document.hidden && !driving) {
+    if (androidLocalPlay()) {
+      if (androidPlayScale > 1 && pScale > 1 && !paused && !simHold && !document.hidden && !driving && frameMs > 0 && frameMs < 250) {
+        // Alternating frames that miss the next refresh still add up to sustained jank.
+        androidPlayLateFrames = clamp(androidPlayLateFrames + (frameMs > 25 ? 2 : -1), 0, 20);
+        if (androidPlayLateFrames === 20) {
+          androidPlayScale = 1;
+          storageSet(androidScaleKey, "1");
+          resize();
+        }
+      }
+    } else if (androidCanvas && !androidNetPlay() && androidDprLimit > 1.5 && window.devicePixelRatio > 1.5 && !document.hidden && !driving) {
       androidLateFrames = frameMs > 25 && frameMs < 250 ? androidLateFrames + 1 : Math.max(0, androidLateFrames - 2);
       /* Keep the lower resolution for the session to avoid resizing back and forth mid-run. */
       if (androidLateFrames >= 12) {
@@ -5449,7 +5476,15 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       acc += dt;
       var steps = 0;
       if (world.net && NET.waiting && NET.waiting(world)) acc = 0;
+      const smoothSolo = androidLocalPlay() && world.mode === "solo";
       while (acc + 1e-9 >= STEP && steps < 5) {
+        if (smoothSolo) {
+          const local = world.players[0];
+          soloRender.tick = world.tick + 1;
+          soloRender.x = local.x;
+          soloRender.y = local.y;
+          soloRender.cameraY = world.cameraY;
+        }
         tickWorld(world, collectInputs());
         acc -= STEP;
         steps++;
@@ -5668,6 +5703,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   } else { NET.tryResume(netApi); offerTutorial(); }
   function onVis() {
     acc = 0; uiAcc = 0; lastT = -1; fpsSince = 0;
+    androidPlayLateFrames = 0;
+    soloRender.tick = -1;
     lastAbilityTap = null;
     audioForeground();
     if (document.hidden && phase === "play" && !world.netRanked) paused = true;
