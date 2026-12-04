@@ -1182,7 +1182,7 @@ function localizedTextEnabled() {
   var locale = typeof gameLanguage === "function" ? gameLanguage() : "en";
   return locale !== "en" && locale !== "ru";
 }
-var localeFontFiles: Record<string, string> = { ar: "arabic", fa: "arabic", hi: "devanagari", th: "thai", zh: "chinese", ja: "japanese", ko: "korean" };
+var localeFontFiles: Record<string, string> = { ar: "arabic", fa: "arabic", hi: "devanagari", bn: "bengali", th: "thai", zh: "chinese", ja: "japanese", ko: "korean" };
 var loadingLocaleFonts = new Set<string>();
 var localizedMeasure: Ctx | null = null;
 var localizedWidths = new Map<string, number>();
@@ -1192,7 +1192,8 @@ function localeFontFile() { return localeFontFiles[gameLanguage()] || "european"
 function localeFont(size: number, useRequestedSize = false) {
   if (STAGING_UI_FONT) return "400 " + (useRequestedSize ? size : STAGING_UI_FONT_SIZE) +
     "px " + STAGING_UI_FONT_FAMILY + ", Hoppak-" + localeFontFile() + ", system-ui, sans-serif";
-  return "600 " + size + "px Hoppak-" + localeFontFile() + ", system-ui, sans-serif";
+  var family = localeFontFile();
+  return (family === "bengali" ? "400 " : "600 ") + size + "px Hoppak-" + family + ", system-ui, sans-serif";
 }
 function loadLocaleFont() {
   if (typeof FontFace === "undefined" || !document.fonts) return;
@@ -1205,7 +1206,13 @@ function loadLocaleFont() {
   var family = localeFontFile();
   if (loadingLocaleFonts.has(family)) return;
   loadingLocaleFonts.add(family);
-  var face = new FontFace("Hoppak-" + family, "url(ui/fonts/" + family + ".woff2)", { weight: "600" });
+  if (family === "bengali" && STAGING_UI_FONT) {
+    document.fonts.load("400 16px Hoppak-bengali", "বাংলা")
+      .then(() => localizedWidths.clear())
+      .catch(() => loadingLocaleFonts.delete(family));
+    return;
+  }
+  var face = new FontFace("Hoppak-" + family, "url(ui/fonts/" + family + ".woff2)", { weight: family === "bengali" ? "400" : "600" });
   face.load().then(function (font) {
     document.fonts.add(font);
     localizedWidths.clear();

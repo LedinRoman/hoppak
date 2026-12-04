@@ -36,7 +36,7 @@ function resolveGameLanguage(raw: unknown) {
   const locale = raw.trim().toLowerCase().replace(/_/g, "-");
   const exact = Object.keys(GAME_I18N_LANGUAGES).find(supported => supported.toLowerCase() === locale);
   const primary = locale.split("-")[0];
-  const base = primary === "in" ? "id" : primary;
+  const base = primary === "in" ? "id" : primary === "tl" ? "fil" : primary;
   return exact || (supportsGameLanguage(base) ? base : base === "pt" ? "pt-BR" : undefined);
 }
 

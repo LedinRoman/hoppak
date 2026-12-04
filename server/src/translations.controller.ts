@@ -20,7 +20,7 @@ export class TranslationsController {
       return { version: 1, locale: browserLanguageFromCountry(countryOfIp(ip)) };
     }
 
-    const locales = typeof locale === 'string' && /^[a-z]{2}(?:-[A-Z]{2})?$/.test(locale) ? [locale] : ['ru', 'en'];
+    const locales = typeof locale === 'string' && /^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(locale) ? [locale] : ['ru', 'en'];
     const dictionaries: Record<string, Record<string, string | Record<string, string>>> = Object.create(null);
     for (const code of locales) dictionaries[code] = Object.create(null);
     let defaultLanguage: string | null = 'en';
