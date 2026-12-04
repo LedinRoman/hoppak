@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { compileFunction } = require('node:vm');
-const { NET_LW, WORLD_GEN, RESPAWN_WORLD_GEN } = require('../dist/protocol');
+const { NET_LW, WORLD_GEN, COIN_BOOST_WORLD_GEN, RESPAWN_WORLD_GEN } = require('../dist/protocol');
 
 const source = readFileSync(join(__dirname, '../dist/ranked-sim.js'), 'utf8');
 const { createWorld, makeLook, genRow, tickWorld, pullRadius, PW, PH, PX_PER_M, isPerm, wrapDx } =
@@ -27,14 +27,31 @@ function fixture(kind, dx, dy, generation = WORLD_GEN) {
   return { w, p, x, y };
 }
 const step = (w, dir = 0) => tickWorld(w, [{ dir, ax: 0 }]);
-const edge = fixture('hole', -pullRadius('hole') + 3, 0);
+for (const kind of ['hole', 'whirl']) {
+  const tunedRadius = pullRadius(kind, true);
+  const oldRadius = pullRadius(kind, false);
+  assert.ok(tunedRadius > oldRadius);
+  const tuned = fixture(kind, -tunedRadius / 2, 0);
+  const old = fixture(kind, -oldRadius / 2, 0, COIN_BOOST_WORLD_GEN);
+  step(tuned.w);
+  step(old.w);
+  assert.ok(Math.abs(tuned.p.vx / old.p.vx - 0.75) < 1e-10, kind + ' pulls 25% less at the same relative depth');
+  const wider = fixture(kind, -(oldRadius + tunedRadius) / 2, 0);
+  const outside = fixture(kind, -tunedRadius, 0);
+  step(wider.w);
+  step(outside.w);
+  assert.ok(wider.p.vx > 0 && outside.p.vx === 0, kind + ' reaches farther but stops at the field edge');
+}
+
+const edge = fixture('hole', -pullRadius('hole', true) + 3, 0);
 const inner = fixture('hole', -10, 0);
 step(edge.w, -1);
 step(inner.w, -1);
 assert.ok(edge.p.alive && edge.p.vx < 0, 'a held direction escapes at the edge');
 assert.ok(inner.p.alive && inner.p.vx > 0 && inner.p.pullShrink > 0, 'inner pull wins against steering');
-for (let i = 0; i < 20 && inner.p.alive; i++) step(inner.w, -1);
-assert.equal(inner.p.why, 'hole');
+const doomed = fixture('hole', -8, 0);
+for (let i = 0; i < 20 && doomed.p.alive; i++) step(doomed.w, -1);
+assert.equal(doomed.p.why, 'hole', 'the close approach still reaches the core');
 
 const shield = fixture('hole', 0, 0);
 shield.p.shieldT = 20;
@@ -52,7 +69,7 @@ const core = fixture('whirl', 0, 0);
 step(core.w, 1);
 assert.ok(core.p.alive && core.p.vx > 2 && core.p.vy > 3 && core.p.whirlReleaseUntil > core.w.tick);
 for (let i = 0; i < 12; i++) step(core.w, 1);
-assert.ok(core.p.y + PH/2 > core.y + pullRadius('whirl'), 'an ejected player clears the field');
+assert.ok(core.p.y + PH/2 > core.y + pullRadius('whirl', true), 'an ejected player clears the field');
 const previous = fixture('whirl', 0, 0, RESPAWN_WORLD_GEN);
 step(previous.w);
 assert.equal(previous.p.why, 'whirl');
@@ -62,16 +79,34 @@ const totals = { hole: 0, whirl: 0 };
 for (const map of ['city', 'space', 'aqua']) {
   for (const seed of [1, 42, 2024, 31337]) {
     const w = createWorld(seed, 'solo', 0, makeLook(0, 'base', 'none'), map);
+    const old = createWorld(seed, 'solo', 0, makeLook(0, 'base', 'none'), map, COIN_BOOST_WORLD_GEN);
+    let lastCenter = Infinity;
     while (w.nextY > -4500 * PX_PER_M) {
-      const start = w.platforms.length, before = w.monsters.length;
+      const start = w.platforms.length, before = w.monsters.length, oldBefore = old.monsters.length;
       genRow(w);
-      const mob = w.monsters[before];
-      if (mob?.b !== 'pull') continue;
+      genRow(old);
+      const mob = w.monsters[before], oldMob = old.monsters[oldBefore];
+      assert.equal(w.nextY, old.nextY, 'pull hazards do not change the terrain sequence');
+      assert.deepEqual(w.platforms.slice(start), old.platforms.slice(start));
+      assert.equal(w.coinSeq, old.coinSeq);
+      assert.equal(w.itemSeq, old.itemSeq);
+      if (mob?.b !== 'pull') {
+        if (oldMob?.b !== 'pull') assert.deepEqual(mob, oldMob);
+        continue;
+      }
+      assert.equal(mob.kind, oldMob?.kind);
+      assert.equal(mob.x, oldMob.x);
       totals[mob.kind]++;
+      const center = mob.y + mob.h / 2;
+      assert.ok(lastCenter - center >= 600, 'one hole or whirlpool per screen');
+      lastCenter = center;
       const landings = w.platforms.slice(start).filter(p => isPerm(p.type));
-      assert.ok(landings.some(p => Math.abs(wrapDx(p.x+p.w/2-(mob.x+mob.w/2))) >= pullRadius(mob.kind)+PW/2));
+      assert.ok(landings.some(p => Math.abs(wrapDx(p.x + p.w / 2 - (mob.x + mob.w / 2))) >= pullRadius(mob.kind, true) + PW / 2));
     }
+    assert.deepEqual(w.coins, old.coins);
+    assert.deepEqual(w.items, old.items);
+    if (map === 'city') assert.ok(w.monsters.every(mob => mob.kind !== 'hole'));
   }
 }
 assert.ok(totals.hole && totals.whirl, 'both hazards still spawn in seeded courses');
-console.log('PASS steering, core, shield, freeze, ejection, legacy rooms and spawn clearance', totals);
+console.log('PASS weaker pull, wider fields, shield, ejection, spawn spacing and seeded courses', totals);

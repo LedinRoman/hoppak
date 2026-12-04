@@ -7,12 +7,12 @@ const { WORLD_GEN, BALANCED_WORLD_GEN, NET_LW, MOB_RESTORE_MS, PICKUP_RESTORE_MS
 
 const source = readFileSync(require.resolve('../dist/ranked-sim'), 'utf8');
 const { createWorld, generateUntil, makeLook, mkPlat, stampPlat, spawnMob, addPickup, overlapsCoin, applyNetWorldObject, syncNetWorldObjects,
-  tickWorld, landOn, useAbility, abReady, applyPlatformEvent, hurt, freezePlayer, grabPlayer, PX_PER_M, PH, JUMP_V, STOMP_V, MAX_VX,
+  tickWorld, landOn, useAbility, abReady, applyPlatformEvent, hurt, freezePlayer, grabPlayer, PX_PER_M, PW, PH, JUMP_V, STOMP_V, MAX_VX,
   GRAVITY, ROBOT_OVERLOAD_GRAVITY, ROBOT_OVERLOAD_LAUNCH } =
   compileFunction(source + `
     LW = ${NET_LW};
     return { createWorld, generateUntil, makeLook, mkPlat, stampPlat, spawnMob, addPickup, overlapsCoin, applyNetWorldObject, syncNetWorldObjects,
-      tickWorld, landOn, useAbility, abReady, applyPlatformEvent, hurt, freezePlayer, grabPlayer, PX_PER_M, PH, JUMP_V, STOMP_V, MAX_VX,
+      tickWorld, landOn, useAbility, abReady, applyPlatformEvent, hurt, freezePlayer, grabPlayer, PX_PER_M, PW, PH, JUMP_V, STOMP_V, MAX_VX,
       GRAVITY, ROBOT_OVERLOAD_GRAVITY, ROBOT_OVERLOAD_LAUNCH };
   `, ['exports'])({});
 
@@ -112,6 +112,20 @@ addPickup(heroPickup.game, 'item', highBonus);
 tickWorld(heroPickup.game, {});
 assert.deepEqual([highCoin.taken, highBonus.taken, heroPickup.game.runCoins], [true, true, 1]);
 assert.ok(heroPickup.robot.shieldT > 0);
+
+for (const powered of [false, true]) {
+  const { game, robot } = robotWorld();
+  if (powered) assert.equal(useAbility(game, robot), true);
+  const center = robot.x + PW / 2;
+  const halfWidth = powered ? 15 : 9;
+  const nearCoin = { x: center + halfWidth + 7 - 3, y: robot.y + 2 };
+  const farCoin = { x: center - halfWidth - 7.5 - 3, y: nearCoin.y };
+  addPickup(game, 'coin', nearCoin);
+  addPickup(game, 'coin', farCoin);
+  tickWorld(game, {});
+  assert.equal(nearCoin.taken, true, 'the narrower pickup collects at the boundary');
+  assert.equal(Boolean(farCoin.taken), false, 'the old wider pickup would collect this coin');
+}
 
 for (const powered of [false, true]) {
   const { game, robot } = robotWorld();

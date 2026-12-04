@@ -43,14 +43,14 @@ var PH = 16;
 var LAND_PAD_X = 0; /* was 1: land with PW-2 */
 // Widths follow each hero's torso, with a larger area for picking up items.
 const HERO_HITBOXES = [
-  { contactWidth: 11, contactHeight: 26, pickupWidth: 18, pickupHeight: 29 }, // Captain
-  { contactWidth: 12, contactHeight: 27, pickupWidth: 19, pickupHeight: 30 }, // Pirate
-  { contactWidth: 10, contactHeight: 25, pickupWidth: 18, pickupHeight: 28 }, // Ninja
-  { contactWidth: 12, contactHeight: 27, pickupWidth: 20, pickupHeight: 30 }, // Robot
-  { contactWidth: 11, contactHeight: 25, pickupWidth: 19, pickupHeight: 29 }, // Mage
-  { contactWidth: 13, contactHeight: 26, pickupWidth: 20, pickupHeight: 29 }, // Knight
+  { contactWidth: 11, contactHeight: 26, pickupWidth: 16, pickupHeight: 29 }, // Captain
+  { contactWidth: 12, contactHeight: 27, pickupWidth: 17, pickupHeight: 30 }, // Pirate
+  { contactWidth: 10, contactHeight: 25, pickupWidth: 16, pickupHeight: 28 }, // Ninja
+  { contactWidth: 12, contactHeight: 27, pickupWidth: 18, pickupHeight: 30 }, // Robot
+  { contactWidth: 11, contactHeight: 25, pickupWidth: 17, pickupHeight: 29 }, // Mage
+  { contactWidth: 13, contactHeight: 26, pickupWidth: 18, pickupHeight: 29 }, // Knight
 ];
-const ROBOT_OVERLOAD_HITBOX = { contactWidth: 24, contactHeight: 34, pickupWidth: 32, pickupHeight: 39 };
+const ROBOT_OVERLOAD_HITBOX = { contactWidth: 24, contactHeight: 34, pickupWidth: 30, pickupHeight: 39 };
 function heroHitboxes(player: any) {
   if (player.kind === 3 && player.robotOverloadT > 0) return ROBOT_OVERLOAD_HITBOX;
   return HERO_HITBOXES[player.kind] || HERO_HITBOXES[0];
@@ -84,7 +84,7 @@ var WIND_PUSH = 0.1275;
 /* Keep the old pull constants for rooms created by earlier clients. */
 var HOLE_W = 17;
 var HOLE_H = 17;
-var HOLE_SPRITE_SCALE = 0.575;
+var HOLE_SPRITE_SCALE = 0.66;
 var HOLE_ART_CX = 31.5;
 var HOLE_DARKEN = 0.87;
 var HOLE_PULL_RANGE_MUL = 2.5;
@@ -94,6 +94,9 @@ var HOLE_PULL_ACCEL_CAP = 0.10;
 var HOLE_PULL_VY = 0.6;
 var HOLE_FIELD_RADIUS = 32;
 var WHIRL_FIELD_RADIUS = 39;
+const TUNED_HOLE_RADIUS = 38, TUNED_WHIRL_RADIUS = 46;
+const PULL_ACCEL_SCALE = 0.75;
+const PULL_MIN_GAP = 600; // Includes the extra world visible on tall phones.
 var WHIRL_RELEASE_TICKS = 22;
 var ICE_BOOST_T = 32;
 var ICE_ACCEL_MUL = 1.25;
@@ -105,7 +108,8 @@ var X_SEP = 10; /* min horizontal gap between platforms of one row */
 var BALANCED_WORLD_GEN = "1.0.5";
 var RESPAWN_WORLD_GEN = "1.0.6";
 var PULL_FIELD_WORLD_GEN = "1.0.7";
-var WORLD_GEN = "1.0.8";
+var COIN_BOOST_WORLD_GEN = "1.0.8";
+var WORLD_GEN = "1.0.9";
 var INK = "#0c0818";
 
 var C: any = {

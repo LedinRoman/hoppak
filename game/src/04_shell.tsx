@@ -4457,14 +4457,16 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     applyMobContrast(ctx, function () {
       var wind = w.map === "ice" ? visibleWind(w.monsters, cam, me0) : null;
+      const limitPull = w.tunedPullFields && (w.map === "space" || w.map === "aqua") && viewEnd - worldTop > PULL_MIN_GAP - 64;
+      const pull = limitPull ? visiblePullHazard(w.monsters, worldTop, viewEnd, me0) : null;
       for (i = 0; i < w.monsters.length; i++) {
         var mo = w.monsters[i];
         if (mo.b === "wind" && mo !== wind) continue;
+        if (mo.b === "pull" && limitPull && mo !== pull) continue;
         if (mo.deathFxAt) mo = { ...mo, alive: true };
-        if (w.pullFields && mo.b === "pull" && mo.alive && !(w.freezeMobT > 0)) drawPullCurrent(ctx, mo, cam);
         var mw = (MOBS[mo.kind] && MOBS[mo.kind].w) || 12;
         withWrapX(mo.x, mw, function (xx: number) {
-          var ox = mo.x; mo.x = xx; drawMob(ctx, mo, cam, w.map, w.freezeMobT > 0, w.pullFields); mo.x = ox;
+          var ox = mo.x; mo.x = xx; drawMob(ctx, mo, cam, w.map, w.freezeMobT > 0); mo.x = ox;
         });
       }
     }, w.map);
