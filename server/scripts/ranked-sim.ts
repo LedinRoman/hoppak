@@ -12,6 +12,8 @@ function rankedHazards(world: any, bot: any) {
 }
 
 function rankedThreat(world: any, bot: any, hazards: any[], steer: number, skill: number) {
+  const { contactWidth, contactHeight } = heroHitboxes(bot);
+  const contactOffsetX = (PW - contactWidth) / 2;
   const gravity = bot.gravT > 0 ? GRAVITY * 0.72 : GRAVITY;
   const cap = bot.iceT > 0 ? MAX_VX * ICE_SPEED_MUL : MAX_VX;
   const acceleration = bot.iceT > 0 ? ICE_ACCEL_MUL : 1;
@@ -41,14 +43,14 @@ function rankedThreat(world: any, bot: any, hazards: any[], steer: number, skill
       const padding = heat ? 12 : 2;
       const [left, top, width, height] = box;
       const stomp = vy > 0 && previousFeet <= top + 5 && !(mob.b === "puff" && mob.big) && !heat;
-      if (stomp || feet < top - padding || feet - HURT_H > top + height + padding) continue;
-      if (overlapsX(x + HURT_PAD_X, PW - HURT_PAD_X * 2, left + (mob.vx || 0) * tick - padding, width + 2 * padding)) return tick;
+      if (stomp || feet < top - padding || feet - contactHeight > top + height + padding) continue;
+      if (overlapsX(x + contactOffsetX, contactWidth, left + (mob.vx || 0) * tick - padding, width + 2 * padding)) return tick;
     }
     for (const bullet of bullets) {
       if (bullet.life < tick) continue;
       const bx = bullet.x + (bullet.vx || 0) * tick;
       const by = bullet.y + bullet.vy * tick + (bullet.g || 0) * tick * (tick - 1) / 2;
-      if (by + 5 > feet - HURT_H && by < feet && overlapsX(x + HURT_PAD_X, PW - HURT_PAD_X * 2, bx - 2, 5)) return tick;
+      if (by + 5 > feet - contactHeight && by < feet && overlapsX(x + contactOffsetX, contactWidth, bx - 2, 5)) return tick;
     }
   }
   return ahead + 1;

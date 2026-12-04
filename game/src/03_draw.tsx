@@ -570,12 +570,14 @@ function drawWorldHitboxes(ctx: Ctx, w: any, cam: number) {
   for (const p of w.players) {
     if (!p.alive) continue;
     const pad = p.abilityRise || p.hookN > 0 ? RISE_PICKUP_PAD : 0;
-    box(p.x + HURT_PAD_X, p.y + PH - HURT_H, PW - 2 * HURT_PAD_X, HURT_H, hitboxColors.contact);
-    box(p.x - pad, p.y - pad, PW + 2 * pad, PH + 2 * pad, hitboxColors.pickup);
+    const { contactWidth, contactHeight, pickupWidth, pickupHeight } = heroHitboxes(p);
+    const center = p.x + PW / 2, feet = p.y + PH;
+    box(center - contactWidth / 2, feet - contactHeight, contactWidth, contactHeight, hitboxColors.contact);
+    box(center - pickupWidth / 2 - pad, feet - pickupHeight - pad, pickupWidth + 2 * pad, pickupHeight + 2 * pad, hitboxColors.pickup);
     box(p.x + LAND_PAD_X, p.y + PH, PW - 2 * LAND_PAD_X, 0, hitboxColors.landing);
   }
   for (const coin of w.coins) {
-    if (!coin.taken) box(coin.x, coin.y, COIN_PICKUP_SIZE, COIN_PICKUP_SIZE, hitboxColors.pickup);
+    if (!coin.taken) ring(coin.x + COIN_CENTER_OFFSET, coin.y + COIN_CENTER_OFFSET, COIN_PICKUP_RADIUS, hitboxColors.pickup);
   }
   for (const item of w.items) {
     if (!item.taken) box(item.x - BONUS_PICKUP_OFFSET, item.y - BONUS_PICKUP_OFFSET,
