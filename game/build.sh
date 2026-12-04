@@ -91,12 +91,12 @@ ocean_frames = {
     "ray": (54, 36, -5.5, -5),
     "bob": (38, 42, -3.5, -2),
     "puffer": (40, 38, -4, -3.5),
-    "whirl": (40, 40, -3, -3),
 }
 ocean = {
     kind: dict(src=png_uri(art_dir / "ocean" / f"{kind}.png"), fw=fw, fh=fh, n=4, ox=ox, oy=oy, scale=0.5)
     for kind, (fw, fh, ox, oy) in ocean_frames.items()
 }
+ocean["whirl"] = dict(src=png_uri(art_dir / "ocean" / "whirl.png"), fw=40, fh=40, n=4, ox=-4.5, oy=-4.5, scale=0.575)
 parts.append("Object.assign(MOB_SPRITES, " + json.dumps(ocean, separators=(",", ":")) + ");")
 space_frames = {"alien": (38, 46, -3.5, -9), "comet": (68, 40, -11, -6)}
 space = {
@@ -106,9 +106,11 @@ space = {
 parts.append("Object.assign(MOB_SPRITES, " + json.dumps(space, separators=(",", ":")) + ");")
 if staging_art:
     # Each 10 × 10 atlas is a four-second loop sampled at 25 FPS, one frame per two game ticks.
+    hazard_scale = 0.575
     hazards = {
         kind: dict(src=(art_dir / "hazards-staging" / f"{kind}.png").as_posix(), fw=96, fh=96,
-                   n=100, cols=10, frameTicks=2, ox=(hitbox - 48) / 2, oy=(hitbox - 48) / 2, scale=0.5)
+                   n=100, cols=10, frameTicks=2, ox=(hitbox - 96 * hazard_scale) / 2,
+                   oy=(hitbox - 96 * hazard_scale) / 2, scale=hazard_scale)
         for kind, hitbox in (("hole", 17), ("whirl", 14))
     }
     parts.append("Object.assign(MOB_SPRITES, " + json.dumps(hazards, separators=(",", ":")) + ");")

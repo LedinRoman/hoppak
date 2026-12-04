@@ -4,7 +4,7 @@ import {
 } from '@nestjs/websockets';
 import type { WebSocket } from 'ws';
 import type { IncomingMessage } from 'node:http';
-import { BALANCED_WORLD_GEN, LEGACY_RANKED_GEN, MAX_MSGS_PER_SEC, PROTOCOL_VERSION, PULL_FIELD_WORLD_GEN, RESPAWN_WORLD_GEN, WORLD_GEN } from './protocol';
+import { BALANCED_WORLD_GEN, COIN_BOOST_WORLD_GEN, LEGACY_RANKED_GEN, MAX_MSGS_PER_SEC, PROTOCOL_VERSION, PULL_FIELD_WORLD_GEN, RESPAWN_WORLD_GEN, WORLD_GEN } from './protocol';
 import { RoomError, RoomsService, Sess, stats } from './rooms.service';
 import { ProfileService } from './profile/profile.service';
 import { OnlineService } from './online.service';
@@ -188,7 +188,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     if (identity && 'replaced' in identity) { this.denyReplaced(ws); return; }
     if (!identity || !this.ranked) { this.rooms.send(ws, 'err', { code: 'RANKED_SIGN_IN' }); return; }
     const gen = RoomsService.cleanGen(d?.g);
-    if (![WORLD_GEN, PULL_FIELD_WORLD_GEN, RESPAWN_WORLD_GEN, BALANCED_WORLD_GEN, LEGACY_RANKED_GEN].includes(gen)) {
+    if (![WORLD_GEN, COIN_BOOST_WORLD_GEN, PULL_FIELD_WORLD_GEN, RESPAWN_WORLD_GEN, BALANCED_WORLD_GEN, LEGACY_RANKED_GEN].includes(gen)) {
       this.rooms.send(ws, 'err', { code: 'GEN' }); return;
     }
     ws.sess.accountId = identity.id;

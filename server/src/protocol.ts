@@ -45,7 +45,8 @@
  * A bot does not open a socket, so the generation check on join is unchanged.
  */
 export const PROTOCOL_VERSION = 1;
-export const WORLD_GEN = '1.0.8';
+export const WORLD_GEN = '1.0.9';
+export const COIN_BOOST_WORLD_GEN = '1.0.8';
 export const PULL_FIELD_WORLD_GEN = '1.0.7';
 export const RESPAWN_WORLD_GEN = '1.0.6';
 export const BALANCED_WORLD_GEN = '1.0.5';
