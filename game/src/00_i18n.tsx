@@ -28,18 +28,21 @@ function telegramGameLanguage() {
       } catch (_e) {}
     }
   }
-  if (typeof raw !== "string") return "en";
-  var locale = raw.trim().toLowerCase().replace(/_/g, "-");
-  var exact = Object.keys(GAME_I18N_LANGUAGES).find(function (supported) {
-    return supported.toLowerCase() === locale;
-  });
-  var base = locale.split("-")[0];
-  return exact || (supportsGameLanguage(base) ? base : base === "pt" ? "pt-BR" : "en");
+  return resolveGameLanguage(raw) || "en";
+}
+
+function resolveGameLanguage(raw: unknown) {
+  if (typeof raw !== "string") return undefined;
+  const locale = raw.trim().toLowerCase().replace(/_/g, "-");
+  const exact = Object.keys(GAME_I18N_LANGUAGES).find(supported => supported.toLowerCase() === locale);
+  const primary = locale.split("-")[0];
+  const base = primary === "in" ? "id" : primary;
+  return exact || (supportsGameLanguage(base) ? base : base === "pt" ? "pt-BR" : undefined);
 }
 
 try {
-  var storedGameLanguage = localStorage.getItem(gameLanguageKey);
-  if (supportsGameLanguage(storedGameLanguage)) gameLanguageChoice = storedGameLanguage;
+  var storedGameLanguage = resolveGameLanguage(localStorage.getItem(gameLanguageKey));
+  if (storedGameLanguage) gameLanguageChoice = storedGameLanguage;
 } catch (_e) {}
 
 const preferredGameLanguage = gameLanguageChoice;
