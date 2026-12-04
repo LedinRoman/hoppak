@@ -263,9 +263,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     loadGameTranslations(PROFILE.apiOrigin(), function () { if (running) { updateDesktopLanguage(); resize(); } });
   }
   let languageChange = 0;
+  let languageLoad: Promise<void> | null = null;
   function chooseLanguage(locale: string, remember = true) {
     languageOpen = false;
     const change = ++languageChange;
+    languageLoad = null;
     if (locale === gameLanguage()) {
       if (remember && stagingPlayArt) setGameLanguage(locale);
       return;
@@ -278,10 +280,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       refreshGameTranslations();
     };
     if (GAME_I18N_BUILTIN[locale]) { apply(); return; }
-    return loadBuiltinGameLanguage(locale).then(loaded => {
+    const loading = loadBuiltinGameLanguage(locale).then(loaded => {
       if (loaded) apply();
       else if (!remember && change === languageChange && running) refreshGameTranslations();
+    }).finally(() => {
+      if (languageLoad === loading) languageLoad = null;
     });
+    languageLoad = loading;
+    return loading;
   }
   function drawLanguagePicker() {
     var anchor = languagePickerBounds;
@@ -1023,7 +1029,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     return true;
   }
   function runCoinsCollected(w: any) { return (w.runCoins || 0) + (w.bonusCoins || 0); }
-  function prepareRunStart(map: string, start: () => void) {
+  function prepareRunStart(map: string, start: () => void, languageReady: Promise<void> | null = null) {
     cancelRunPreparation?.();
     if (!stagingPlayArt) { start(); return; }
     const backdrops = preparePlayBackdrops(map);
@@ -1031,8 +1037,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     const sprite = heroSpriteSource(hero.id, true);
     const heroReady = heroSprite(hero.id, true);
     const heroFx = stageAbilitySprites(hero.id);
-    if (backdrops.settled && stageSpritesReady && heroReady && heroFx.every(asset => asset.image.complete)) { start(); return; }
+    if (!languageReady && backdrops.settled && stageSpritesReady && heroReady && heroFx.every(asset => asset.image.complete)) { start(); return; }
     const assets: Promise<void>[] = [backdrops.ready, warmStageSprites(), ...heroFx.map(asset => asset.ready)];
+    if (languageReady) assets.push(languageReady);
     if (sprite?.startsWith("art64/")) assets.push(requestStageSprite(sprite, "high").ready);
     const hazard = map === "space" ? MOB_SPRITES.hole : map === "aqua" ? MOB_SPRITES.whirl : null;
     if (hazard?.src?.startsWith("art64/")) requestStageSprite(hazard.src, "low");
@@ -1186,7 +1193,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var step = TUTORIAL_STEPS[lesson];
       tutorial = { lesson, retry: false, used: false, stompAt: 0, target: setUpTutorialLesson(world, step) };
       if (step) world.players[0].vy = JUMP_V;
-    });
+    }, lesson < 0 ? languageLoad : null);
   }
   function offerTutorial() {
     if (!initialProfileReady || !running || phase !== "menu" || showSet || showProf ||
@@ -2301,6 +2308,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     boardOwner = owner;
     boardData = null;
     boardLoading = true;
+    if (!initialProfileReady) return;
     PROFILE.leaderboard(boardMap ? MAPS[boardMap - 1].id : "all").then(function (res: any) {
       if (request !== boardRequest) return;
       boardLoading = false;
@@ -2398,7 +2406,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     return currentLeagueTheme() ? UI_IMGS["menu_league_" + leagueData.tier] : undefined;
   }
   function loadLeague() {
-    if (leagueLoading) return;
+    if (!initialProfileReady || leagueLoading) return;
     var owner = profileOwner();
     if (owner !== leagueOwner) { leagueData = null; leagueRows = []; leagueOwner = owner; }
     leagueLoading = true;
@@ -5629,6 +5637,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (!offerTutorial() && playAfterProfile && running && phase === "menu" && !showSet && !showProf && !NET.room) activate("start");
       playAfterProfile = false;
       if (running && showProf) updateRunStats();
+      if (running && phase === "leaderboard") loadLeaderboard();
+      if (running && phase === "league") loadLeague();
       if (running && (phase === "menu" || phase === "friends")) refreshFriends();
     };
     PROFILE.init(profileApi).then(profileReady, profileReady);
@@ -5802,7 +5812,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   const isWebsite = typeof PROFILE === "undefined" || PROFILE.isPlainBrowser();
   if (isWebsite) {
     window.addEventListener("pointerup", audioUnlock, true);
-    canvas.style.filter = "brightness(0.9)";
+    wrap?.setAttribute("data-website", "");
   }
   document.addEventListener("touchmove", noScroll, { passive: false });
   document.addEventListener("gesturestart", noScroll);
@@ -5895,7 +5905,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         const updating = !!data && leagueCycleUpdating(data, now);
         const theme = currentLeagueTheme();
         return {
-          data, rows: data ? leagueRows : [], loading: leagueLoading, updating,
+          data, rows: data ? leagueRows : [], loading: leagueLoading || !initialProfileReady, updating,
           activeMatch: leagueMatchInProgress(), error: leagueError,
           connectionError: updating && NET.err === t("league.rollover") ? "" : NET.err,
           search: searching ? { elapsed: NET.rankedTime(), seats: NET.rankedSeats } : null,

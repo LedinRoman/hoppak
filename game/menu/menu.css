@@ -51,7 +51,7 @@ html[data-menu-shell] { background: #100b21; overscroll-behavior: none; }
   --menu-viewport-height: 100svh;
   --menu-floating-shadow: drop-shadow(0 3px 4px #100a2059);
   --menu-backdrop-frame-width: min(100vw, 430px);
-  --menu-backdrop-dim: .24;
+  --menu-backdrop-dim: .07;
   --menu-description-background: linear-gradient(90deg, transparent, #161026ed 14%, #161026ed 86%, transparent);
   --menu-control-compact: 44px;
   --menu-control-square: 44px;
@@ -99,7 +99,7 @@ html[data-menu-shell] { background: #100b21; overscroll-behavior: none; }
   /* Keep the same art scale when Telegram changes the available height. */
   --menu-backdrop-width: calc(var(--menu-backdrop-frame-width) * 1.08);
   --menu-backdrop-edge: max(0px, calc(100% - var(--menu-backdrop-width) * var(--menu-backdrop-ratio, 1.7768)));
-  background-color: var(--menu-backdrop-sky);
+  background-color: #101010;
   background-image:
     linear-gradient(180deg, var(--menu-backdrop-sky) var(--menu-backdrop-edge),
       rgb(23 16 39 / calc(var(--menu-backdrop-dim) * .42)) calc(var(--menu-backdrop-edge) + 48px),
@@ -108,13 +108,10 @@ html[data-menu-shell] { background: #100b21; overscroll-behavior: none; }
   background-position: center, var(--menu-backdrop-position);
   background-size: 100% 100%, var(--menu-backdrop-width) auto;
   background-repeat: no-repeat;
-}
-
-:is(.start-screen, .hero-picker).menu-backdrop {
-  --menu-backdrop-dim: .07;
-  background-color: #101010;
   background-blend-mode: normal, screen;
 }
+
+#wrap[data-website]:not([data-menu-backdrop]) #c { filter: brightness(.9); }
 
 .intro {
   display: flex;
