@@ -241,6 +241,7 @@
   "play.spectating": "观看 {name}",
   "play.waiting": "等待别人",
   "profile.guest": "标签:客人",
+  "profile.temporary": "临时档案",
   "profile.local_progress": "设备上的进展",
   "profile.login_failed": "登录失败",
   "profile.login_telegram": "通过电报登录",

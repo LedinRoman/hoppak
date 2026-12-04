@@ -56,9 +56,11 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     if (shown) return shown;
     return idn ? idn.name : d?.name;
   }
-  private async identity(token: unknown) {
-    if (!this.profiles || typeof token !== 'string' || !token) return null;
-    try { return await this.profiles.identityForToken(token); } catch { return null; }
+  private async identity(token: unknown, cookie?: string) {
+    if (!this.profiles) return null;
+    const bearer = typeof token === 'string' && token ? await this.profiles.identityForToken(token) : null;
+    if (bearer && !('replaced' in bearer)) return bearer;
+    return cookie ? await this.profiles.identityForToken(cookie, true) || bearer : bearer;
   }
   /** The login behind this socket's token was replaced by another device: no seat, tell the client, close 4001. */
   private denyReplaced(ws: Sock) {
@@ -180,7 +182,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     if (ws.sess.winN > MAX_MSGS_PER_SEC) return;
     const request = Symbol();
     this.rankedRequests.set(ws, request);
-    const identity = await this.identity(d?.pt || ws.sess.profileCookie);
+    const identity = await this.identity(d?.pt, ws.sess.profileCookie);
     if (this.rankedRequests.get(ws) !== request || ws.readyState !== 1) return;
     this.rankedRequests.delete(ws);
     if (identity && 'replaced' in identity) { this.denyReplaced(ws); return; }
@@ -208,7 +210,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
   @SubscribeMessage('create')
   async create(@ConnectedSocket() ws: Sock, @MessageBody() d: any) {
     this.cancelRanked(ws);
-    const idn0 = await this.identity(d?.pt);
+    const idn0 = await this.identity(d?.pt, ws.sess.profileCookie);
     if (idn0 && 'replaced' in idn0) { this.denyReplaced(ws); return; }
     const idn = idn0;
     this.guard(ws, () => {
@@ -227,7 +229,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
   @SubscribeMessage('join')
   async join(@ConnectedSocket() ws: Sock, @MessageBody() d: any) {
     this.cancelRanked(ws);
-    const idn0 = await this.identity(d?.pt);
+    const idn0 = await this.identity(d?.pt, ws.sess.profileCookie);
     if (idn0 && 'replaced' in idn0) { this.denyReplaced(ws); return; }
     const idn = idn0;
     this.guard(ws, () => {

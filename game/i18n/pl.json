@@ -241,6 +241,7 @@
   "play.spectating": "Spójrz na {name}",
   "play.waiting": "Czekając na innych",
   "profile.guest": "Login: Gość",
+  "profile.temporary": "Profil tymczasowy",
   "profile.local_progress": "postępy w urządzeniach",
   "profile.login_failed": "Login nie powiodł",
   "profile.login_telegram": "Zapisz się z telegramem",

@@ -241,6 +241,7 @@
   "play.spectating": "देखते हैं {name}",
   "play.waiting": "दूसरों का इंतजार",
   "profile.guest": "लॉगिन: मेहमान",
+  "profile.temporary": "अस्थायी प्रोफ़ाइल",
   "profile.local_progress": "उपकरण पर प्रगति",
   "profile.login_failed": "लॉगिन असफल",
   "profile.login_telegram": "टेलीग्राम के साथ लॉग इन करें",

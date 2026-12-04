@@ -241,6 +241,7 @@
   "play.spectating": "مشاهدة {name}",
   "play.waiting": "الانتظار للآخرين",
   "profile.guest": "الـ : ضيف",
+  "profile.temporary": "ملف شخصي مؤقت",
   "profile.local_progress": "التقدم على الجهاز",
   "profile.login_failed": "لاين فشل",
   "profile.login_telegram": "تسجيل الدخول مع التليغرام",

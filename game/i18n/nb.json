@@ -241,6 +241,7 @@
   "play.spectating": "Se på {name}",
   "play.waiting": "Venter på andre",
   "profile.guest": "Login: gjest",
+  "profile.temporary": "Midlertidig profil",
   "profile.local_progress": "Fremgang på enheten",
   "profile.login_failed": "Login mislyktes",
   "profile.login_telegram": "Log inn med telegram",

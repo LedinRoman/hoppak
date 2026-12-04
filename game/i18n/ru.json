@@ -250,6 +250,7 @@
   "play.spectating": "СМОТРИМ {name}",
   "play.waiting": "ЖДЁМ ОСТАЛЬНЫХ",
   "profile.guest": "ВХОД: ГОСТЕВОЙ",
+  "profile.temporary": "Временный профиль",
   "profile.local_progress": "ПРОГРЕСС НА УСТРОЙСТВЕ",
   "profile.login_failed": "НЕ УДАЛОСЬ ВОЙТИ",
   "profile.login_telegram": "ВОЙТИ ЧЕРЕЗ ТЕЛЕГРАМ",

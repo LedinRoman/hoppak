@@ -241,6 +241,7 @@
   "play.spectating": "Vidiš {name}",
   "play.waiting": "Čekajući na druge",
   "profile.guest": "Login: gost",
+  "profile.temporary": "Privremeni profil",
   "profile.local_progress": "Napredak na uređaju",
   "profile.login_failed": "Login neuspješan",
   "profile.login_telegram": "Prijavite se s telegramom",

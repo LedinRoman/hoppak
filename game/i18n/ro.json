@@ -241,6 +241,7 @@
   "play.spectating": "Vizualizare {name}",
   "play.waiting": "Aşteptând pe alţii",
   "profile.guest": "Login: Oaspeți",
+  "profile.temporary": "Profil temporar",
   "profile.local_progress": "Progresul pe dispozitiv",
   "profile.login_failed": "Loginul a eşuat",
   "profile.login_telegram": "Înregistrare cu telegram",

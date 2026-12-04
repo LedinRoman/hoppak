@@ -241,6 +241,7 @@
   "play.spectating": "Megfigyelés {name}",
   "play.waiting": "Várni a többieknek",
   "profile.guest": "Login: Vendég",
+  "profile.temporary": "Ideiglenes profil",
   "profile.local_progress": "Előrejelzés a készülékben",
   "profile.login_failed": "Login nem sikerült",
   "profile.login_telegram": "Jelentkezzen be a telegrammal",

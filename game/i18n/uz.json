@@ -241,6 +241,7 @@
   "play.spectating": "Kuzatilmoqda: {name}",
   "play.waiting": "Boshqalar kutilmoqda",
   "profile.guest": "Kirish: mehmon",
+  "profile.temporary": "Vaqtinchalik profil",
   "profile.local_progress": "U'zadi bilan bilan",
   "profile.login_failed": "Login bilan bilan boʻyadi",
   "profile.login_telegram": "Telegram orqali kirish",

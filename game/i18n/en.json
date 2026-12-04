@@ -250,6 +250,7 @@
   "play.spectating": "WATCHING {name}",
   "play.waiting": "WAITING FOR OTHERS",
   "profile.guest": "LOGIN: GUEST",
+  "profile.temporary": "Temporary profile",
   "profile.local_progress": "PROGRESS ON DEVICE",
   "profile.login_failed": "LOGIN FAILED",
   "profile.login_telegram": "LOG IN WITH TELEGRAM",

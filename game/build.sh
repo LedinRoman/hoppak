@@ -161,13 +161,12 @@ if [ "${1:-}" = "site" ] || [ "$MODERN_SITE" = 1 ]; then
   HTML_SRC="index.html"
   SITE_FLAGS=""
   if [ -n "${HOP_API:-}" ]; then DEFS="${DEFS} --define:HOP_API=\"${HOP_API}\""; fi
-  # HOP_STAGING selects the modern interface. HOP_PROD_SITE selects the published Mini App link.
+  # HOP_STAGING selects the modern interface.
   if [ "$MODERN_SITE" = 1 ]; then
     DEFS="${DEFS} --define:HOP_STAGING=true"
     HTML_SRC="index.staging.html"
     SITE_FLAGS="--minify --charset=utf8"
   fi
-  if [ "${1:-}" = "release" ]; then DEFS="${DEFS} --define:HOP_PROD_SITE=true"; fi
   $ESB /tmp/hoppak.game.ts --loader:.ts=ts --format=iife --target=es2017 \
     ${DEFS} ${BUILD_DEFS} ${SITE_FLAGS} \
     --outfile=site/hoppak.js --log-level=warning

@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Header, Headers, HttpException, HttpStatus, Logger, Optional, Post, Query, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { ProfileService } from './profile.service';
-import { accessToken, bearerToken, clearSessionCookie, cookieToken, setSessionCookie } from './auth';
+import { accessToken, accessViaCookie, bearerToken, clearSessionCookie, cookieToken, setSessionCookie } from './auth';
 import { publicBotId } from './telegram';
 import { clientAddress } from './client-ip';
 import { OnlineService } from '../online.service';
@@ -57,9 +57,13 @@ export class ProfileController {
   }
 
   @Get('profile')
-  async get(@Req() req: Request, @Headers('authorization') auth?: string) {
+  async get(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Headers('authorization') auth?: string) {
     const { bearer, cookie } = this.tokens(req, auth);
     const { player, viaCookie } = await this.profiles.playerFromRequest(bearer, cookie);
+    if (viaCookie && cookie) {
+      const replacement = await this.profiles.upgradeLegacyBrowserSession(player, cookie);
+      if (replacement) setSessionCookie(res, replacement);
+    }
     await this.geo(player.id, req);
     this.seen(player.id);
     return this.withSession(player, viaCookie);
@@ -369,7 +373,7 @@ export class ProfileController {
     const token = accessToken(req, auth);
     if (token) {
       try {
-        await this.profiles.revokeSession(token);
+        await this.profiles.revokeSession(token, accessViaCookie(req, auth));
       } catch {
         /* Already invalid or profile DB off — still clear the cookie. */
       }

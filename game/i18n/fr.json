@@ -241,6 +241,7 @@
   "play.spectating": "Regarder {name}",
   "play.waiting": "Attendre les autres",
   "profile.guest": "Logement : invités",
+  "profile.temporary": "Profil temporaire",
   "profile.local_progress": "Progrès sur l’appareil",
   "profile.login_failed": "Logan échoué",
   "profile.login_telegram": "Entrer avec le telegram",

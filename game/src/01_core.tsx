@@ -1152,7 +1152,6 @@ var FIRST_TOAST: any = {
 
 
 declare const HOP_STAGING: boolean;
-declare const HOP_PROD_SITE: boolean;
 var STAGING_UI_FONT = typeof HOP_STAGING !== "undefined" && HOP_STAGING;
 var STAGING_UI_FONT_SIZE = 9;
 var STAGING_UI_FONT_FAMILY = '"Schueler SuperHyperXP Plus"';
