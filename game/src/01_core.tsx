@@ -44,6 +44,10 @@ var PH = 16;
 var LAND_PAD_X = 0; /* was 1: land with PW-2 */
 var HURT_PAD_X = 1;
 var HURT_H = 24;
+const MOB_CONTACT_PAD_X = 1;
+const COIN_PICKUP_SIZE = 6;
+const BONUS_PICKUP_SIZE = 14, BONUS_PICKUP_OFFSET = 2;
+const RISE_PICKUP_PAD = 2;
 var GRAVITY = 0.19;
 var JUMP_V = -5.55;
 var KNIGHT_RAM_V = JUMP_V * 1.42;
@@ -656,8 +660,10 @@ var BUBBLE = {
 /* Phone scale is the 0.56 fractional nearest-neighbor fill. World stays 160×346, LW/NET_LW unchanged. */
 /* Campaign maps: open the next one by reaching `goal` m here AND paying its price.
    mobs: [kind, from metres]. Every from-metres is >= 120 (Roman: all mobs from 120 m). */
+// Keep the retired hazard's roll so the course still matches existing multiplayer seeds.
+const CITY_MOB_SCHEDULE = [["blob", 120], ["trash", 400], ["bat", 800], ["hole", 1500], ["ufo", 2200]];
 var MAPS: any[] = [
-  { id: "city", get name() { return t('map.city.name'); }, price: 0, goal: 2000, special: "", mobs: [["blob", 120], ["trash", 400], ["bat", 800], ["hole", 1500], ["ufo", 2200]] },
+  { id: "city", get name() { return t('map.city.name'); }, price: 0, goal: 2000, special: "", mobs: CITY_MOB_SCHEDULE.filter(([kind]) => kind !== "hole") },
   { id: "jungle", get name() { return t('map.jungle.name'); }, price: 80, goal: 2000, special: "bounce", mobs: [["frog", 120], ["parrot", 300], ["snake", 550], ["bat", 900], ["monkey", 1400]] },
   { id: "ice", get name() { return t('map.ice.name'); }, price: 100, goal: 2000, special: "ice", mobs: [["penguin", 120], ["owl", 400], ["frost", 750], ["wind", 1200]] },
   { id: "lava", get name() { return t('map.lava.name'); }, price: 120, goal: 2000, special: "lava", mobs: [["armadillo", 120], ["salamander", 380], ["ashray", 700], ["cinderspirit", 1100]] },
