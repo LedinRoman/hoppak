@@ -4,7 +4,7 @@ const RANKED_BOT_DIFFICULTY = [
   { reaction: 6, precision: 8, takeoff: 4, hazardLookahead: 12, detours: false },
   { reaction: 4, precision: 11, takeoff: 13, hazardLookahead: 28, detours: true },
   { reaction: 3, precision: 14, takeoff: 25, hazardLookahead: 53, detours: true },
-  { reaction: 2, precision: 18, takeoff: 36, hazardLookahead: 64, detours: true },
+  { reaction: 1, precision: 16, takeoff: 33, hazardLookahead: 64, detours: true },
   { reaction: 1, precision: 18, takeoff: 36, hazardLookahead: 64, detours: true },
 ] as const;
 type RankedBotDifficulty = (typeof RANKED_BOT_DIFFICULTY)[number];
