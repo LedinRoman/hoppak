@@ -1,4 +1,4 @@
-/** ISO-3166 alpha-2 → main language, stored only. The UI is not localized. */
+/** ISO-3166 alpha-2 to main language for profile analytics. */
 const LANG: Record<string, string> = {
   RU: 'ru', BY: 'ru', KZ: 'ru', UA: 'uk', US: 'en', GB: 'en', IE: 'en', AU: 'en', CA: 'en', NZ: 'en',
   DE: 'de', AT: 'de', CH: 'de', FR: 'fr', BE: 'fr', ES: 'es', MX: 'es', AR: 'es', IT: 'it', PT: 'pt',
@@ -11,6 +11,23 @@ const LANG: Record<string, string> = {
 export function originLanguage(country: string | null): string | null {
   if (!country) return null;
   return LANG[country] || null;
+}
+
+const GAME_COUNTRY_LANGUAGES: Record<string, string> = {
+  KZ: 'kk', NO: 'nb', BR: 'pt-BR', PT: 'pt-BR',
+  AO: 'pt-BR', CV: 'pt-BR', GW: 'pt-BR', MZ: 'pt-BR', ST: 'pt-BR', TL: 'pt-BR',
+  BO: 'es', CL: 'es', CO: 'es', CR: 'es', CU: 'es', DO: 'es', EC: 'es', GT: 'es',
+  HN: 'es', NI: 'es', PA: 'es', PE: 'es', PR: 'es', PY: 'es', SV: 'es', UY: 'es', VE: 'es',
+  BH: 'ar', DZ: 'ar', IQ: 'ar', JO: 'ar', KW: 'ar', LB: 'ar', LY: 'ar', MA: 'ar',
+  OM: 'ar', PS: 'ar', QA: 'ar', SD: 'ar', SY: 'ar', TN: 'ar', YE: 'ar',
+  IR: 'fa', LI: 'de', LU: 'fr', MC: 'fr', SM: 'it', MD: 'ro', MO: 'zh', BN: 'ms',
+};
+const LANGUAGES_WITHOUT_GAME_TRANSLATIONS = new Set(['az', 'et', 'he', 'hy', 'ka', 'lt', 'lv', 'sl']);
+
+export function browserLanguageFromCountry(country: string | null): string {
+  if (!country) return 'en';
+  const locale = GAME_COUNTRY_LANGUAGES[country] ?? originLanguage(country);
+  return locale && !LANGUAGES_WITHOUT_GAME_TRANSLATIONS.has(locale) ? locale : 'en';
 }
 
 /** Loopback, link-local and RFC1918 addresses have no country. */

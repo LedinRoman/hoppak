@@ -100,6 +100,19 @@ function t(key: string, params: Record<string, string | number> = {}) {
   });
 }
 
+async function loadBrowserGameLanguage(origin: string) {
+  try {
+    const response = await fetch(origin + "/api/translations?locale=auto", {
+      credentials: "omit",
+      cache: "no-store",
+      signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(2000) : undefined
+    });
+    if (!response.ok) return;
+    const data = await response.json();
+    if (data?.version === 1 && supportsGameLanguage(data.locale)) return data.locale;
+  } catch (_e) { /* Keep English when the locale service is unavailable. */ }
+}
+
 function loadGameTranslations(origin: string, onLoaded: () => void) {
   var locale = gameLanguage();
   if (!origin) return;
