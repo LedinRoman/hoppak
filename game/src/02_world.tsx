@@ -836,6 +836,14 @@ function overlapsX(ax: number, aw: number, bx: number, bw: number) {
 }
 function wrapDx(dx: number) { if (dx > LW / 2) dx -= LW; if (dx < -LW / 2) dx += LW; return dx; }
 
+function overlapsCoin(coin: any, x: number, y: number, width: number, height: number) {
+  const cy = coin.y + COIN_CENTER_OFFSET;
+  const dy = Math.max(0, y - cy, cy - y - height);
+  if (dy > COIN_PICKUP_RADIUS) return false;
+  const dx = Math.max(0, Math.abs(wrapDx(coin.x + COIN_CENTER_OFFSET - x - width / 2)) - width / 2);
+  return dx * dx + dy * dy <= COIN_PICKUP_RADIUS * COIN_PICKUP_RADIUS;
+}
+
 function botDir(p: any, w: any) {
   if (!p.alive) return 0;
   var pcx = p.x + PW / 2;
@@ -1498,7 +1506,9 @@ function pickItem(w: any, p: any, it: any) {
 function collectPickups(w: any, p: any, pad = 0) {
   if (p.isBot && !w.netRanked) return;
   var cx = p.x + PW / 2, cy = p.y + PH / 2;
-  var x = p.x - pad, top = p.y - pad, bottom = p.y + PH + pad, width = PW + pad * 2;
+  const { pickupWidth, pickupHeight } = heroHitboxes(p);
+  const width = pickupWidth + pad * 2;
+  const x = cx - width / 2, top = p.y + PH - pickupHeight - pad, bottom = p.y + PH + pad;
   var rewardLimit = w.startHeightM ? -w.startHeightM * PX_PER_M : Infinity;
   const pullSpeed = Math.max(3.4, Math.min(12, Math.hypot(p.vx, p.vy) + 1.5));
   for (var i = 0; i < w.coins.length; i++) {
@@ -1508,19 +1518,19 @@ function collectPickups(w: any, p: any, pad = 0) {
     const following = coin.magnetTarget === p;
     if (!following && coin.y >= rewardLimit) continue;
     if (following || (!coin.magnetTarget && p.magnetT > 0)) {
-      const dx = wrapDx(cx - (coin.x + 3)), dy = cy - (coin.y + 3);
+      const dx = wrapDx(cx - (coin.x + COIN_CENTER_OFFSET)), dy = cy - (coin.y + COIN_CENTER_OFFSET);
       const distanceSquared = dx * dx + dy * dy;
       if (following || distanceSquared < MAGNET_RADIUS * MAGNET_RADIUS) {
         coin.magnetTarget = p;
         if (distanceSquared > 0.25) {
           const distance = Math.sqrt(distanceSquared);
           const fraction = Math.min(1, pullSpeed / distance);
-          coin.x = mod(coin.x + 3 + dx * fraction, LW) - 3;
+          coin.x = mod(coin.x + COIN_CENTER_OFFSET + dx * fraction, LW) - COIN_CENTER_OFFSET;
           coin.y += dy * fraction;
         }
       }
     }
-    if (overlapsX(x, width, coin.x, COIN_PICKUP_SIZE) && coin.y + COIN_PICKUP_SIZE > top && coin.y < bottom) {
+    if (overlapsCoin(coin, x, top, width, bottom - top)) {
       coin.taken = true;
       coin.magnetTarget = null;
       coin.netTell = w.net ? 1 : 0;
@@ -1685,10 +1695,11 @@ function tickWorld(w: any, inputs: any) {
     for (var sp = 1; sp < w.players.length; sp++) {
       var sq = w.players[sp];
       if (!sq.alive) continue;
+      const { pickupWidth, pickupHeight } = heroHitboxes(sq);
+      const x = sq.x + (PW - pickupWidth) / 2 - 2, y = sq.y + PH - pickupHeight - 2;
       for (var sc = 0; sc < w.coins.length; sc++) {
         var scn = w.coins[sc];
-        if (!scn.taken && overlapsX(sq.x - 2, PW + 4, scn.x, COIN_PICKUP_SIZE) &&
-            scn.y + COIN_PICKUP_SIZE > sq.y - 2 && scn.y < sq.y + PH + 2) {
+        if (!scn.taken && overlapsCoin(scn, x, y, pickupWidth + 4, pickupHeight + 4)) {
           scn.taken = true;
           spawnParts(w, scn.x + 3, scn.y + 3, 6, "#ffe07a", 1.8, 0, 1);
         }
@@ -1983,6 +1994,8 @@ function tickWorld(w: any, inputs: any) {
     // Check ram contact before a platform can end the dive on the same tick.
     if (!p.poundT) landAfterFall(w, p);
     var monkeyContact: any = null;
+    const { contactWidth, contactHeight } = heroHitboxes(p);
+    const contactOffsetX = (PW - contactWidth) / 2, contactOffsetY = PH - contactHeight;
     for (k = 0; k < w.monsters.length; k++) {
       var m2 = w.monsters[k];
       if (!isTargetableMob(m2)) continue;
@@ -1993,12 +2006,12 @@ function tickWorld(w: any, inputs: any) {
         if (threat && !m2.warn) { m2.warn = 1; hopSfx("warn"); hopVib(8); }
         if (threat) m2.warnT = 18;
       }
-      var hurtX = p.x + HURT_PAD_X, hurtY = p.y + PH - HURT_H, hurtW = PW - HURT_PAD_X * 2;
+      const hurtX = p.x + contactOffsetX, hurtY = p.y + contactOffsetY;
       var bb = m2.kind === "blob" ? blobTopBox(m2) : mobBox(m2);
-      var contact = overlapsMobBox(hurtX, hurtY, hurtW, HURT_H, bb);
+      var contact = overlapsMobBox(hurtX, hurtY, contactWidth, contactHeight, bb);
       if (!contact && m2.kind === "blob") {
         bb = mobBox(m2);
-        contact = overlapsMobBox(hurtX, hurtY, hurtW, HURT_H, bb);
+        contact = overlapsMobBox(hurtX, hurtY, contactWidth, contactHeight, bb);
       }
       if (contact) {
         if (m2.kind === "monkey") monkeyContact = m2;
@@ -2031,7 +2044,7 @@ function tickWorld(w: any, inputs: any) {
         else if (m2.b === "snake") { grabPlayer(w, p, m2); if (p.grabT > 0) break; }
         else { hurt(w, p, "mob", m2); if (!p.alive) break; }
       } else if (!mobFrozen && m2.b === "heat" && m2.st === "attack" &&
-        heatRingHits(m2, hurtX, hurtY, hurtW, HURT_H)) {
+        heatRingHits(m2, hurtX, hurtY, contactWidth, contactHeight)) {
         hurt(w, p, "mob:" + m2.kind, null);
         if (!p.alive) break;
       }
@@ -2041,12 +2054,13 @@ function tickWorld(w: any, inputs: any) {
     for (k = 0; k < w.bullets.length; k++) {
       var bl = w.bullets[k];
       if (bl.life <= 0) continue;
-      if (overlapsX(p.x + HURT_PAD_X, PW - HURT_PAD_X * 2, bl.x - 1, 3) && bl.y + 4 > p.y + PH - HURT_H && bl.y < p.y + PH) {
+      if (overlapsX(p.x + contactOffsetX, contactWidth, bl.x - 1, 3) &&
+          bl.y + 4 > p.y + contactOffsetY && bl.y < p.y + PH) {
         /* Body contact resolves first. Its own overlapping nut must not undo the bounce. */
         if (monkeyContact && bl.kind === "nut" && bl.source === monkeyContact) { bl.life = 0; continue; }
         if (enemyInvuln(p) || p.knightGuardT > 0) { bl.life = 0; continue; }
         bl.life = 0;
-        if (bl.kind === "ice") freezePlayer(w, p, p.x + PW / 2 + wrapDx(bl.x - (p.x + PW / 2)), clamp(bl.y + 3, p.y + PH - HURT_H, p.y + PH));
+        if (bl.kind === "ice") freezePlayer(w, p, p.x + PW / 2 + wrapDx(bl.x - (p.x + PW / 2)), clamp(bl.y + 3, p.y + contactOffsetY, p.y + PH));
         else hurt(w, p, "shot", null, bl.sourceKind || (bl.source && bl.source.kind));
         if (!p.alive) break;
       }

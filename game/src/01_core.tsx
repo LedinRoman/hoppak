@@ -39,13 +39,24 @@ var REMOTE_ALPHA = 0.84;
 var PW = 12;
 var NINJA_WALL_WIDTH = 8;
 var PH = 16;
-/* Contact with mobs and their projectiles uses a 10×24 box anchored to the feet.
-   PW×PH still controls wrapping, landing, and the sprite anchor. */
+/* PW×PH controls wrapping, landing and the sprite anchor. */
 var LAND_PAD_X = 0; /* was 1: land with PW-2 */
-var HURT_PAD_X = 1;
-var HURT_H = 24;
+// Widths follow each hero's torso, with a larger area for picking up items.
+const HERO_HITBOXES = [
+  { contactWidth: 11, contactHeight: 26, pickupWidth: 18, pickupHeight: 29 }, // Captain
+  { contactWidth: 12, contactHeight: 27, pickupWidth: 19, pickupHeight: 30 }, // Pirate
+  { contactWidth: 10, contactHeight: 25, pickupWidth: 18, pickupHeight: 28 }, // Ninja
+  { contactWidth: 12, contactHeight: 27, pickupWidth: 20, pickupHeight: 30 }, // Robot
+  { contactWidth: 11, contactHeight: 25, pickupWidth: 19, pickupHeight: 29 }, // Mage
+  { contactWidth: 13, contactHeight: 26, pickupWidth: 20, pickupHeight: 29 }, // Knight
+];
+const ROBOT_OVERLOAD_HITBOX = { contactWidth: 24, contactHeight: 34, pickupWidth: 32, pickupHeight: 39 };
+function heroHitboxes(player: any) {
+  if (player.kind === 3 && player.robotOverloadT > 0) return ROBOT_OVERLOAD_HITBOX;
+  return HERO_HITBOXES[player.kind] || HERO_HITBOXES[0];
+}
 const MOB_CONTACT_PAD_X = 1;
-const COIN_PICKUP_SIZE = 6;
+const COIN_CENTER_OFFSET = 3, COIN_PICKUP_RADIUS = 7;
 const BONUS_PICKUP_SIZE = 14, BONUS_PICKUP_OFFSET = 2;
 const RISE_PICKUP_PAD = 2;
 var GRAVITY = 0.19;

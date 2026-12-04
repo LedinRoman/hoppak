@@ -6,12 +6,12 @@ const { RoomsService } = require('../dist/rooms.service');
 const { WORLD_GEN, BALANCED_WORLD_GEN, NET_LW, MOB_RESTORE_MS, PICKUP_RESTORE_MS } = require('../dist/protocol');
 
 const source = readFileSync(require.resolve('../dist/ranked-sim'), 'utf8');
-const { createWorld, generateUntil, makeLook, mkPlat, stampPlat, spawnMob, addPickup, applyNetWorldObject, syncNetWorldObjects,
+const { createWorld, generateUntil, makeLook, mkPlat, stampPlat, spawnMob, addPickup, overlapsCoin, applyNetWorldObject, syncNetWorldObjects,
   tickWorld, landOn, useAbility, abReady, applyPlatformEvent, hurt, freezePlayer, grabPlayer, PX_PER_M, PH, JUMP_V, STOMP_V, MAX_VX,
   GRAVITY, ROBOT_OVERLOAD_GRAVITY, ROBOT_OVERLOAD_LAUNCH } =
   compileFunction(source + `
     LW = ${NET_LW};
-    return { createWorld, generateUntil, makeLook, mkPlat, stampPlat, spawnMob, addPickup, applyNetWorldObject, syncNetWorldObjects,
+    return { createWorld, generateUntil, makeLook, mkPlat, stampPlat, spawnMob, addPickup, overlapsCoin, applyNetWorldObject, syncNetWorldObjects,
       tickWorld, landOn, useAbility, abReady, applyPlatformEvent, hurt, freezePlayer, grabPlayer, PX_PER_M, PH, JUMP_V, STOMP_V, MAX_VX,
       GRAVITY, ROBOT_OVERLOAD_GRAVITY, ROBOT_OVERLOAD_LAUNCH };
   `, ['exports'])({});
@@ -23,6 +23,12 @@ const highWorld = map => {
 };
 assert.ok(highWorld('city').monsters.every(mob => mob.kind !== 'hole'));
 assert.ok(highWorld('space').monsters.some(mob => mob.kind === 'hole'));
+
+assert.equal(overlapsCoin({ x: 66, y: -795 }, 50, -800, 12, 16), true, 'tangent to the side');
+assert.equal(overlapsCoin({ x: 67, y: -795 }, 50, -800, 12, 16), false, 'outside the radius');
+assert.equal(overlapsCoin({ x: 63, y: -792 }, 50, -810, 12, 16), true, 'inside the corner arc');
+assert.equal(overlapsCoin({ x: 65, y: -791 }, 50, -810, 12, 16), false, 'outside the corner arc');
+assert.equal(overlapsCoin({ x: 1, y: -795 }, NET_LW - 13, -800, 12, 16), true, 'wraps across the seam');
 
 function newWorld(gen = WORLD_GEN) {
   const world = createWorld(42, 'solo', 0, makeLook(0, 'base', 'none'), 'ice', gen, true);
@@ -96,6 +102,26 @@ function robotWorld() {
   robot.y = -816;
   robot.camY = -960;
   return { game, robot };
+}
+
+const heroPickup = robotWorld();
+const highCoin = { x: heroPickup.robot.x + 3, y: heroPickup.robot.y - 17 };
+const highBonus = { kind: 'shield', x: heroPickup.robot.x + 2, y: heroPickup.robot.y - 16 };
+addPickup(heroPickup.game, 'coin', highCoin);
+addPickup(heroPickup.game, 'item', highBonus);
+tickWorld(heroPickup.game, {});
+assert.deepEqual([highCoin.taken, highBonus.taken, heroPickup.game.runCoins], [true, true, 1]);
+assert.ok(heroPickup.robot.shieldT > 0);
+
+for (const powered of [false, true]) {
+  const { game, robot } = robotWorld();
+  const bat = { kind: 'bat', b: 'fly', alive: true, x: robot.x + 14, y: robot.y + 3,
+    baseY: robot.y + 3, vx: 0, amp: 0, w: 14, h: 10, t: 0 };
+  game.monsters.push(bat);
+  if (powered) assert.equal(useAbility(game, robot), true);
+  tickWorld(game, {});
+  assert.equal(robot.alive, true);
+  assert.equal(bat.alive, !powered, 'side contact follows the Robot form');
 }
 
 const magnet = robotWorld();
