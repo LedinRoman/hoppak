@@ -47,6 +47,7 @@ html[data-menu-shell] { background: #100b21; overscroll-behavior: none; }
 }
 
 :root {
+  --hoppak-ui-family: "Schueler SuperHyperXP Plus", Hoppak-bengali, system-ui, sans-serif;
   filter: brightness(calc(1.3005 * var(--display-brightness, .9))) contrast(var(--display-contrast, 1));
   --menu-viewport-height: 100svh;
   --menu-floating-shadow: drop-shadow(0 3px 4px #100a2059);
@@ -201,7 +202,7 @@ html[data-menu-shell] { background: #100b21; overscroll-behavior: none; }
   cursor: pointer;
   touch-action: manipulation;
   user-select: none;
-  font: 400 19px/1 "Schueler SuperHyperXP Plus", system-ui, sans-serif;
+  font: 400 19px/1 var(--hoppak-ui-family);
   text-align: start;
 }
 .menu-button::before,

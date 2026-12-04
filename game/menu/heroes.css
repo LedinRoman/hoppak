@@ -29,7 +29,7 @@
   margin: 0;
   color: #ffe0a2;
   text-shadow: 0 2px #a3624d, 0 4px #1c102a;
-  font: 400 clamp(29px, 8.8vw, 38px)/1 "Schueler SuperHyperXP Plus", system-ui, sans-serif;
+  font: 400 clamp(29px, 8.8vw, 38px)/1 var(--hoppak-ui-family);
   letter-spacing: .025em;
 }
 .menu-rail-strip .menu-rail-arrow {
@@ -188,7 +188,7 @@
   justify-content: center;
   gap: 1px 4px;
   color: #ffe3a2;
-  font: 400 clamp(12px, 3.75vw, 15px)/1 "Schueler SuperHyperXP Plus", system-ui, sans-serif;
+  font: 400 clamp(12px, 3.75vw, 15px)/1 var(--hoppak-ui-family);
   font-variant-numeric: tabular-nums;
   text-shadow: 0 2px #1a122a, 0 0 4px #120b1b;
 }
@@ -223,7 +223,7 @@
 }
 .hero-picker-name {
   margin: 0 0 6px;
-  font: 400 clamp(26px, 8vw, 32px)/1.07 "Schueler SuperHyperXP Plus", system-ui, sans-serif;
+  font: 400 clamp(26px, 8vw, 32px)/1.07 var(--hoppak-ui-family);
 }
 .hero-picker-ability {
   display: flex;

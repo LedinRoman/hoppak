@@ -1,13 +1,14 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { MigrationInterface, QueryRunner } from 'typeorm';
+import { originalGameTranslationLocales } from '../game-translation-locales';
 
 const keys = ['hero.ninja.shurikens', 'hero.mage.magic_arrow'];
 const directory = resolve(__dirname, '../../../../game/i18n');
 
 export class HeroAbilityTranslations1795860000000 implements MigrationInterface {
   async up(q: QueryRunner): Promise<void> {
-    const locales = Object.keys(JSON.parse(await readFile(resolve(directory, 'locales.json'), 'utf8')));
+    const locales = originalGameTranslationLocales;
     for (const locale of locales) {
       const dictionary = JSON.parse(await readFile(resolve(directory, `${locale}.json`), 'utf8'));
       for (const key of keys) {

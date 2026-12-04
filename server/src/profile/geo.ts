@@ -14,7 +14,7 @@ export function originLanguage(country: string | null): string | null {
 }
 
 const GAME_COUNTRY_LANGUAGES: Record<string, string> = {
-  KZ: 'kk', NO: 'nb', BR: 'pt-BR', PT: 'pt-BR',
+  BD: 'bn', PH: 'fil', KZ: 'kk', NO: 'nb', BR: 'pt-BR', PT: 'pt-BR',
   AO: 'pt-BR', CV: 'pt-BR', GW: 'pt-BR', MZ: 'pt-BR', ST: 'pt-BR', TL: 'pt-BR',
   BO: 'es', CL: 'es', CO: 'es', CR: 'es', CU: 'es', DO: 'es', EC: 'es', GT: 'es',
   HN: 'es', NI: 'es', PA: 'es', PE: 'es', PR: 'es', PY: 'es', SV: 'es', UY: 'es', VE: 'es',
