@@ -46,12 +46,8 @@ export function rankedBotRoster(seed: number, tier: number, group: number): Rank
   });
 }
 
-export function rankedBotCount(seed: number, tier: number, group: number, players: number) {
-  // Reserve 89–96 bots in a one-player Wood group, then trade one bot for each new player.
-  const size = createHash('sha256').update(`${seed}:size:${group}`).digest();
-  let slots = 90 + size[0] % 8;
-  for (let i = 1; i <= tier; i++) slots -= 3 + size[i] % 3;
-  return Math.max(0, slots - players);
+export function rankedBotCount(players: number) {
+  return Math.max(0, RANKED_GROUP_CAP - players);
 }
 
 export function pickRankedBots(primary: RankedBot[], extra: RankedBot[], count: number) {

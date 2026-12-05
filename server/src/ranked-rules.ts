@@ -1,7 +1,7 @@
 export type RankedFinishEntry = { id: string; place: number; map?: string; cause?: string; durationMs?: number };
 
 export const RANKED_TIERS = ['wood', 'stone', 'copper', 'silver', 'gold', 'diamond'] as const;
-export const RANKED_MINIMUMS = [1000, 1150, 1350, 1600, 1900, 2250] as const;
+export const RANKED_MINIMUMS = [1000, 1500, 2000, 3000, 5000, 7000] as const;
 export const RANKED_POINT_STEP = 5;
 export const RANKED_TICKETS = 10;
 export const RANKED_GROUP_CAP = 100;
@@ -14,8 +14,8 @@ export const RANKED_SEATS = 4;
 export const RANKED_SEARCH_MS = (RANKED_SEATS - 1) * RANKED_BOT_JOIN_MS;
 export const RANKED_BOARD_PLACES = 5;
 export const RANKED_THRESHOLDS = Object.fromEntries(RANKED_TIERS.map((tier, i) => [tier, RANKED_MINIMUMS[i]]));
-export const RANKED_PROMOTION = [0.2, 0.2, 0.2, 0.2, 0.2, 0] as const;
-export const RANKED_DEMOTION = [0, 0.2, 0.2, 0.2, 0.2, 0.2] as const;
+const RANKED_PROMOTION_PLACES = [30, 25, 20, 15, 10, 0] as const;
+const RANKED_DEMOTION_PLACES = [0, 20, 25, 30, 40, 50] as const;
 
 export function rankedPoints(tier: number, place: number) {
   if (place === 1) return tier < 2 ? 25 : tier < 4 ? 20 : 15;
@@ -23,9 +23,15 @@ export function rankedPoints(tier: number, place: number) {
   return place === 3 ? -5 : -10;
 }
 
+export function rankedMovementZones(tier: number, count: number) {
+  const promotionPlaces = Math.min(count, RANKED_PROMOTION_PLACES[tier]);
+  const demotionPlaces = Math.min(count - promotionPlaces, RANKED_DEMOTION_PLACES[tier]);
+  return { promotionPlaces, demotionPlaces };
+}
+
 export function rankedMovement(tier: number, index: number, count: number, rating: number) {
-  if (tier < RANKED_TIERS.length - 1 && index < Math.floor(count * RANKED_PROMOTION[tier]) &&
-    rating >= RANKED_MINIMUMS[tier + 1]) return tier + 1;
-  if (tier > 0 && index >= count - Math.floor(count * RANKED_DEMOTION[tier])) return tier - 1;
+  const { promotionPlaces, demotionPlaces } = rankedMovementZones(tier, count);
+  if (index < promotionPlaces && rating >= RANKED_MINIMUMS[tier + 1]) return tier + 1;
+  if (demotionPlaces > 0 && index >= count - demotionPlaces) return tier - 1;
   return tier;
 }

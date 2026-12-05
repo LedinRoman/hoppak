@@ -8,10 +8,10 @@ import { awardLeagueBadges, readLeagueBadges } from './progression';
 import { pickRankedBots, type RankedBot, type RankedBotResult, rankedBotCount, rankedBotRoster } from '../ranked-bots';
 import { leagueBots, moveLeagueBots, type LeagueBot } from './ranked-bot-leagues';
 import {
-  RANKED_BOARD_PLACES, RANKED_CYCLE_MS, RANKED_DEMOTION, RANKED_GROUP_CAP,
-  RANKED_MINIMUMS, RANKED_POINT_STEP, RANKED_PROMOTION,
+  RANKED_BOARD_PLACES, RANKED_CYCLE_MS, RANKED_GROUP_CAP,
+  RANKED_MINIMUMS, RANKED_POINT_STEP,
   RANKED_SEATS, RANKED_TICKETS, RANKED_THRESHOLDS, RANKED_TIERS, RANKED_DURATION_MS,
-  rankedMovement, rankedPoints, type RankedFinishEntry,
+  rankedMovement, rankedMovementZones, rankedPoints, type RankedFinishEntry,
 } from '../ranked-rules';
 
 type Member = {
@@ -24,7 +24,7 @@ type Member = {
   tickets_used: number;
 };
 
-type LeagueGroup = Pick<Member, 'tier' | 'group_no'> & { departed?: number };
+type LeagueGroup = Pick<Member, 'tier' | 'group_no'>;
 type LeagueClock = {
   cycle: number; current: number; day: string; next_day: string;
   seed: number | null;
@@ -106,12 +106,12 @@ export class RankedService {
     if (seed === null || !groups.length) return;
     const counts = await this.counts(em);
     const seen = new Set<string>();
-    for (const { tier, group_no, departed = 0 } of groups) {
+    for (const { tier, group_no } of groups) {
       const key = `${tier}:${group_no}`;
       if (seen.has(key)) continue;
       seen.add(key);
       const players = counts.get(key) ?? 0;
-      await leagueBots(em, seed, tier, group_no, players, players + departed);
+      await leagueBots(em, seed, tier, group_no, players);
     }
   }
 
@@ -120,8 +120,7 @@ export class RankedService {
     const botSlots = slots.flatMap(slot => 'bot' in slot ? [slot] : []);
     if (!botSlots.length) return slots;
 
-    const promotionPlaces = Math.floor(slots.length * RANKED_PROMOTION[tier]);
-    const demotionPlaces = Math.floor(slots.length * RANKED_DEMOTION[tier]);
+    const { promotionPlaces, demotionPlaces } = rankedMovementZones(tier, slots.length);
     const strongest = botSlots[0].bot;
     const weakest = botSlots[botSlots.length - 1].bot;
     const adjustments = new Map<number, number>();
@@ -155,7 +154,7 @@ export class RankedService {
     ), remember_leagues AS (
       INSERT INTO player_league_badge (player_id, tier)
       SELECT player_id, tier FROM departed ON CONFLICT DO NOTHING
-    ) SELECT tier, group_no, count(*)::int AS departed FROM departed GROUP BY tier, group_no`, [id]);
+    ) SELECT DISTINCT tier, group_no FROM departed`, [id]);
   }
 
   /** A match whose room process disappeared expires and releases its ticket reservations. */
@@ -221,7 +220,7 @@ export class RankedService {
       await awardLeagueBadges(em, movers.map(row => ({ id: row.id, tier: Math.max(row.tier, row.origin.tier) })));
     }
     if (time.seed !== null && botMoves.length) {
-      changed.push(...await moveLeagueBots(em, time.seed, botMoves, await this.counts(em)));
+      changed.push(...await moveLeagueBots(em, botMoves, await this.counts(em)));
     }
     await this.syncBotGroups(em, time.seed, changed);
     await em.query('UPDATE ranked_player SET cycle_matches = 0, cycle_wins = 0, cycle_places = 0 WHERE cycle_matches > 0');
@@ -260,8 +259,6 @@ export class RankedService {
       [existing] = await em.query(`INSERT INTO ranked_player (player_id, group_no, ticket_day)
         VALUES ($1, $2, $3) RETURNING *, to_char(ticket_day, 'YYYY-MM-DD') AS ticket_day`, [id, group, day]);
       await awardLeagueBadges(em, [{ id, tier: 0 }]);
-      const vacancy = vacancies.find(row => row.tier === 0 && row.group_no === group && row.departed);
-      if (vacancy?.departed) vacancy.departed--;
       vacancies.push(existing!);
     }
     await this.syncBotGroups(em, seed, vacancies);
@@ -363,7 +360,7 @@ export class RankedService {
         minimums: RANKED_THRESHOLDS,
         promotion: member.tier + 1 < RANKED_TIERS.length ? {
           tier: RANKED_TIERS[member.tier + 1],
-          places: Math.floor(entries.length * RANKED_PROMOTION[member.tier]),
+          places: rankedMovementZones(member.tier, entries.length).promotionPlaces,
         } : null,
         entries: entries.filter(entry => entry.place <= leaderCount || entry.movement > 0 || entry.me),
         demotions,
@@ -458,9 +455,10 @@ export class RankedService {
         const counts = await this.counts(em);
         const tiers = [...RANKED_TIERS.keys()];
         const groups = tiers.map(tier => {
-          const needed = Number(RANKED_PROMOTION[tier] > 0) + Number(RANKED_DEMOTION[tier] > 0);
+          const { promotionPlaces, demotionPlaces } = rankedMovementZones(tier, RANKED_GROUP_CAP);
+          const needed = Number(promotionPlaces > 0) + Number(demotionPlaces > 0);
           let group = 1;
-          while (rankedBotCount(seed, tier, group, counts.get(`${tier}:${group}`) ?? 0) < needed) group++;
+          while (rankedBotCount(counts.get(`${tier}:${group}`) ?? 0) < needed) group++;
           return group;
         });
         const members: { tier: number; rating: number }[] = await em.query(`
