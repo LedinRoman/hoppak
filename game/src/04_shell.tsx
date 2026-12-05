@@ -7,6 +7,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   if (!raw) return { destroy: noop };
   var ctx: Ctx = raw;
   var wrap = canvas.parentElement;
+  const page = document.documentElement;
+  const isWebsite = typeof PROFILE === "undefined" || PROFILE.isPlainBrowser();
+  const useWebsiteFrame = stagingPlayArt && isWebsite;
   const stagePauseDialog = document.getElementById("pause-screen") as HTMLDialogElement | null;
   let menuBackHandler: (() => boolean) | null = null;
   var phase = "menu"; /* menu | shop | items | camp | ency | lobby | play | results | font */
@@ -157,15 +160,19 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   function syncBackdrop(mapId: string) {
     if (!wrap) return;
-    var theme = phase === "league" ? currentLeagueTheme() : null;
-    var backdropKey = theme ? theme.base : mapId;
+    const desktopFrame = useWebsiteFrame && isWide;
+    const theme = !desktopFrame && phase === "league" ? currentLeagueTheme() : null;
+    const backdropKey = desktopFrame ? "website:" + mapId : theme?.base ?? mapId;
     if (backdropKey === lastBackdropMap) return;
     lastBackdropMap = backdropKey || "";
     if (theme) { wrap.style.background = theme.base; return; }
-    if (stagingPlayArt) { wrap.style.background = "#100b21"; return; }
-    var cols = skyAt(mapId, 0);
-    var gradient = "linear-gradient(" + cols[0] + " 0%, " + cols[1] + " 50%, " + cols[2] + " 100%)";
-    wrap.style.background = gradient;
+    if (stagingPlayArt && !desktopFrame) { wrap.style.background = "#100b21"; return; }
+    const cols = skyAt(mapId, 0);
+    const gradient = "linear-gradient(" + cols[0] + " 0%, " + cols[1] + " 50%, " + cols[2] + " 100%)";
+    if (desktopFrame) {
+      page.style.setProperty("--website-backdrop", gradient);
+      wrap.style.background = cinemaOn ? "#000000" : "transparent";
+    } else wrap.style.background = gradient;
   }
   /* Menu / lobby sky follows the map that is actually selected on this screen. */
   function menuMap() {
@@ -381,6 +388,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
        would treat a landscape phone (844×390) as a desktop. */
     isPhone = isCoarsePointer() && Math.min(cssW, cssH) < 540;
     isWide = cssW >= 540 && !isPhone;
+    if (useWebsiteFrame) page.toggleAttribute("data-website-frame", isWide);
     var tgPlatform = (window as any).Telegram?.WebApp?.platform;
     androidCanvas = !isWide && (tgPlatform === "android" || /\bAndroid\b/i.test(navigator.userAgent));
     if (androidCanvas) dpr = Math.min(dpr, androidDprLimit);
@@ -5832,7 +5840,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   document.addEventListener("visibilitychange", onVis);
   window.addEventListener("pageshow", audioForeground);
   window.addEventListener("focus", audioForeground);
-  const isWebsite = typeof PROFILE === "undefined" || PROFILE.isPlainBrowser();
   if (isWebsite) {
     window.addEventListener("pointerup", audioUnlock, true);
     wrap?.setAttribute("data-website", "");
@@ -5892,6 +5899,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (isWebsite) {
         window.removeEventListener("pointerup", audioUnlock, true);
         canvas.style.removeProperty("filter");
+      }
+      if (useWebsiteFrame) {
+        page.removeAttribute("data-website-frame");
+        page.style.removeProperty("--website-backdrop");
       }
       unbindAudioActivation?.();
       document.removeEventListener("touchmove", noScroll);

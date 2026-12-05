@@ -11,6 +11,18 @@ html[data-menu-shell] body {
   background: #100b21;
 }
 html[data-menu-shell] { background: #100b21; overscroll-behavior: none; }
+html[data-website-frame] body { background: var(--website-backdrop, #100b21); }
+html[data-menu-shell][data-website-frame] body {
+  --website-frame-gutter: 16px;
+  --website-frame-height: max(0px, calc(var(--menu-viewport-height) - 2 * var(--website-frame-gutter)));
+  box-sizing: border-box;
+  padding-block: var(--website-frame-gutter);
+}
+html[data-website-frame] body > .menu-backdrop {
+  --menu-viewport-height: var(--website-frame-height);
+  border-radius: 4px;
+  box-shadow: 0 0 0 2px #f6ecd0, 0 0 0 6px #162040, 0 20px 60px rgb(0 0 0 / .7);
+}
 .menu-backdrop {
   flex: none;
   margin-block: auto;
