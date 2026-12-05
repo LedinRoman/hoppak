@@ -167,6 +167,11 @@ export function createShopPanel(game, shell) {
     scroll.scrollTop = 0;
     offer = null;
     render();
+    if (shell.shop().fromLeague) {
+      const ticket = list.querySelector('[data-product="league-ticket"]').getBoundingClientRect();
+      const viewport = scroll.getBoundingClientRect();
+      scroll.scrollTop += ticket.top - viewport.top + (ticket.height - scroll.clientHeight) / 2;
+    }
     refreshOffer();
   }, tick: render, close() { ++revision; if (dialog.open) dialog.close(); } };
 }
