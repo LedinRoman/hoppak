@@ -9,6 +9,8 @@ import { setAccountKick } from './session-kick';
 import { RANKED_CUT_MS, RANKED_DURATION_MS, RANKED_SEATS, RANKED_START_DELAY_MS, type RankedFinishEntry } from './ranked-rules';
 import type { RankedBot, RankedBotResult } from './ranked-bots';
 
+const RANKED_TICK_MS = 20;
+
 export type RankedEntrant = { ws: WebSocket & { sess: Sess }; id: string; session: string; name: string; kind: number };
 type RankingRow = { pid: number; name: string; kind: number; m: number; place: number; points?: number; eliminatedAt?: number };
 type PlatformKind = 'break' | 'lava' | 'bubble' | 'overload';
@@ -347,7 +349,7 @@ export class RoomsService implements OnModuleDestroy {
       r.ranked.cutAt = r.startAt + 2 * RANKED_CUT_MS;
       r.ranked.endsAt = r.startAt + RANKED_DURATION_MS;
       this.pushRoom(r);
-      r.ranked.timer = setInterval(() => this.stepRanked(r), 20);
+      r.ranked.timer = setInterval(() => this.stepRanked(r), RANKED_TICK_MS);
     }
     this.broadcast(r, 'start', this.startView(r));
     if (r.snapTimer) clearInterval(r.snapTimer);
@@ -388,7 +390,7 @@ export class RoomsService implements OnModuleDestroy {
     let m = num(d.m, 0, 1e7) || 0;
     const now = Date.now();
     if (r.ranked) {
-      if (now < r.startAt) return;
+      if (now < r.startAt || now >= r.ranked.endsAt) return;
       const maxRise = 500 + 1000 * Math.max(0, (now - r.startAt) / 1000);
       const localRise = 450 + 1000 * Math.max(0.02, (now - who.lastStAt) / 1000);
       if (-y > maxRise || (who.st && who.st[1] - y > localRise)) return;
@@ -418,7 +420,10 @@ export class RoomsService implements OnModuleDestroy {
   }
   event(r: Room, p: Player, d: any) {
     if (r.phase !== 'play' || !d || typeof d.e !== 'string') return;
-    if ((r.ranked || r.depleted) && Date.now() < r.startAt) return;
+    if (r.ranked || r.depleted) {
+      const now = Date.now();
+      if (now < r.startAt || (r.ranked && now >= r.ranked.endsAt)) return;
+    }
     const e = d.e;
     if (e === 'dead') {
       if (r.ranked) {
@@ -533,16 +538,16 @@ export class RoomsService implements OnModuleDestroy {
     this.pushRoom(r);
   }
 
-  private rankedDeath(r: Room, p: Player, why: string, disconnectedAt = 0) {
-    if (p.dead || r.phase !== 'play') return;
-    p.dead = true;
-    p.eliminatedAt = disconnectedAt || Date.now();
+  private rankedDeath(r: Room, p: Player, why: string, eliminatedAt = Date.now()) {
     const ranked = r.ranked!;
+    if (p.dead || r.phase !== 'play' || eliminatedAt >= ranked.endsAt) return;
+    p.dead = true;
+    p.eliminatedAt = eliminatedAt;
     ranked.dead.push(p.pid);
     if (p.accountId) {
       p.rankedFinish = {
         map: r.map,
-        cause: disconnectedAt ? 'disconnect' : why,
+        cause: why === 'left' && p.offSince ? 'disconnect' : why,
         durationMs: Math.max(0, Math.min(RANKED_DURATION_MS, p.eliminatedAt - r.startAt)),
       };
     }
@@ -552,7 +557,8 @@ export class RoomsService implements OnModuleDestroy {
   private stepRanked(r: Room, now = Date.now()) {
     const ranked = r.ranked!;
     if (r.phase !== 'play' || now < r.startAt) return;
-    const targetTick = Math.floor((now - r.startAt) / 20);
+    const timedOut = now >= ranked.endsAt;
+    const targetTick = Math.floor((Math.min(now, ranked.endsAt) - r.startAt) / RANKED_TICK_MS);
     if (ranked.sim) {
       const states = r.players.map(p => p.st);
       for (let i = 0; ranked.simulated < targetTick && i < 5; i++, ranked.simulated++) {
@@ -564,19 +570,22 @@ export class RoomsService implements OnModuleDestroy {
           p.fx = r.depleted ? sample.fx : undefined;
           p.stDirty = true;
           p.m = Math.floor(sample.state[6] / 8);
-          if (!sample.alive) this.rankedDeath(r, p, sample.why || 'fall');
+          if (!sample.alive) {
+            const eliminatedAt = r.startAt + (ranked.simulated + 1) * RANKED_TICK_MS;
+            this.rankedDeath(r, p, sample.why || 'fall', eliminatedAt);
+          }
         }
         for (const { id, kind } of ranked.sim.takePlatformBreaks()) this.breakPlatform(r, id, kind);
         for (const event of ranked.sim.takeWorldEvents()) this.shareWorldObject(r, event);
       }
     }
     const alive = r.players.filter(p => !p.dead).sort((a, b) => b.m - a.m || (b.st?.[6] || 0) - (a.st?.[6] || 0) || a.pid - b.pid);
-    while (alive.length > 1 && now >= ranked.cutAt && now < ranked.endsAt) {
+    while (alive.length > 1 && now >= ranked.cutAt && !timedOut) {
       const cut = (ranked.cutAt - r.startAt) / RANKED_CUT_MS - 1;
-      if (alive.length > RANKED_SEATS - cut) this.rankedDeath(r, alive.pop()!, 'ranked_cut');
+      if (alive.length > RANKED_SEATS - cut) this.rankedDeath(r, alive.pop()!, 'ranked_cut', ranked.cutAt);
       ranked.cutAt += RANKED_CUT_MS;
     }
-    if (alive.length > 1 && now < ranked.endsAt) return;
+    if (alive.length > 0 && !timedOut) return;
     const ordered = r.players.slice().sort((a, b) => b.m - a.m);
     let place = 1;
     const ranking = ordered.map((p, i) => {
@@ -620,7 +629,7 @@ export class RoomsService implements OnModuleDestroy {
   }
   private remove(r: Room, p: Player) {
     if (r.ranked) {
-      this.rankedDeath(r, p, 'left', p.offSince);
+      this.rankedDeath(r, p, 'left', p.offSince || Date.now());
       this.byToken.delete(p.token);
       p.ws = null;
       this.pushRoom(r);
