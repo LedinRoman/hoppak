@@ -7,6 +7,7 @@ on:
       - 'game/**'
       - 'scripts/deploy-stage.sh'
       - 'scripts/deploy-stage-profile.sh'
+      - 'scripts/deploy-stage-rooms.sh'
       - 'scripts/publish-prod-client.py'
       - 'scripts/deploy-prod-profile.sh'
       - 'deploy/releases/**'

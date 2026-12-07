@@ -3,7 +3,7 @@ set -euo pipefail
 umask 077
 
 image=$1
-[[ $image =~ ^hoppak-staging:0\.(94|96|97)-[a-f0-9]{12}$ ]]
+[[ $image =~ ^hoppak-staging:0\.(94|96|97|98)-[a-f0-9]{12}$ ]]
 version=${image#hoppak-staging:}
 cd /srv/hopper-staging
 exec 9>state/.lock
