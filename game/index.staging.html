@@ -127,38 +127,40 @@
       <button class="menu-button" data-screen="invite:join" type="button">Войти</button>
       <button class="menu-button" data-screen="invite:close" type="button" aria-label="Закрыть">×</button>
     </div>
-    <nav id="start-actions" class="start-actions" aria-label="Главное меню">
-      <button class="menu-button menu-button--wide menu-button--play" type="button" data-screen="play" aria-controls="play-actions" aria-expanded="false"><span data-menu-text="menu.play_label">Играть</span></button>
-      <button class="menu-button menu-button--wide" type="button" data-screen="heroes" aria-controls="hero-picker"><span data-menu-text="menu.choose_hero">Выбрать героя</span></button>
-      <button class="menu-button" type="button" data-screen="shop">
-        <img src="menu/art/menu-icons/shop.png" srcset="menu/art/menu-icons/shop@2x.png 2x, menu/art/menu-icons/shop@3x.png 3x" width="28" height="28" alt=""><span data-menu-text="shop.title">Магазин</span>
-      </button>
-      <button class="menu-button" type="button" data-screen="tasks">
-        <img src="menu/art/menu-icons/tasks.png" srcset="menu/art/menu-icons/tasks@2x.png 2x, menu/art/menu-icons/tasks@3x.png 3x" width="28" height="28" alt=""><span data-menu-text="daily.title">Задания</span>
-      </button>
-      <button class="menu-button" type="button" data-screen="profile">
-        <img src="menu/art/menu-icons/profile.png" srcset="menu/art/menu-icons/profile@2x.png 2x, menu/art/menu-icons/profile@3x.png 3x" width="28" height="28" alt=""><span data-menu-text="profile.title">Профиль</span>
-      </button>
-      <button class="menu-button" type="button" data-screen="friends">
-        <img src="menu/art/menu-icons/friends.png" srcset="menu/art/menu-icons/friends@2x.png 2x, menu/art/menu-icons/friends@3x.png 3x" width="28" height="28" alt=""><span data-menu-text="menu.friends">Друзья</span>
-      </button>
-      <button class="menu-button" type="button" data-screen="encyclopedia">
-        <img src="menu/art/menu-icons/guide.png" srcset="menu/art/menu-icons/guide@2x.png 2x, menu/art/menu-icons/guide@3x.png 3x" width="28" height="28" alt=""><span data-menu-text="menu.encyclopedia">Справочник</span>
-      </button>
-      <button class="menu-button" type="button" data-screen="settings">
-        <img src="menu/art/menu-icons/settings.png" srcset="menu/art/menu-icons/settings@2x.png 2x, menu/art/menu-icons/settings@3x.png 3x" width="28" height="28" alt=""><span data-menu-text="settings.title">Настройки</span>
-      </button>
-    </nav>
-    <nav id="play-actions" class="start-actions" aria-label="Режимы игры" hidden>
-      <button class="menu-button menu-button--wide menu-button--play menu-button--featured" type="button" data-screen="campaign"><span data-menu-text="campaign.title">Кампания</span></button>
-      <button class="menu-button menu-button--wide" type="button" data-screen="friendly-match" aria-controls="match-screen"><span data-menu-text="menu.friendly_match">Дружеский матч</span></button>
-      <button class="menu-button menu-button--wide menu-button--league" type="button" data-screen="leagues" disabled>
-        <img class="league-lock" src="menu/art/menu-icons/league-lock.png" srcset="menu/art/menu-icons/league-lock@2x.png 2x, menu/art/menu-icons/league-lock@3x.png 3x" width="28" height="28" alt="">
-        <span class="league-copy"><span data-menu-text="menu.leagues">Лиги</span><small id="league-lock-note" data-menu-text="menu.league_unlock_hint">Открой все карты</small></span>
-        <img class="league-lock" src="menu/art/menu-icons/league-lock.png" srcset="menu/art/menu-icons/league-lock@2x.png 2x, menu/art/menu-icons/league-lock@3x.png 3x" width="28" height="28" alt="">
-      </button>
-      <button class="menu-button menu-button--wide" type="button" data-screen="back-to-home"><span data-menu-text="common.back">Назад</span></button>
-    </nav>
+    <div class="menu-actions">
+      <nav id="start-actions" class="start-actions" aria-label="Главное меню">
+        <button class="menu-button menu-button--wide menu-button--play" type="button" data-screen="play" aria-controls="play-actions" aria-expanded="false"><span data-menu-text="menu.play_label">Играть</span></button>
+        <button class="menu-button menu-button--wide" type="button" data-screen="heroes" aria-controls="hero-picker"><span data-menu-text="menu.choose_hero">Выбрать героя</span></button>
+        <button class="menu-button" type="button" data-screen="shop">
+          <img src="menu/art/menu-icons/shop.png" srcset="menu/art/menu-icons/shop@2x.png 2x, menu/art/menu-icons/shop@3x.png 3x" width="28" height="28" alt=""><span data-menu-text="shop.title">Магазин</span>
+        </button>
+        <button class="menu-button" type="button" data-screen="tasks">
+          <img src="menu/art/menu-icons/tasks.png" srcset="menu/art/menu-icons/tasks@2x.png 2x, menu/art/menu-icons/tasks@3x.png 3x" width="28" height="28" alt=""><span data-menu-text="daily.title">Задания</span>
+        </button>
+        <button class="menu-button" type="button" data-screen="profile">
+          <img src="menu/art/menu-icons/profile.png" srcset="menu/art/menu-icons/profile@2x.png 2x, menu/art/menu-icons/profile@3x.png 3x" width="28" height="28" alt=""><span data-menu-text="profile.title">Профиль</span>
+        </button>
+        <button class="menu-button" type="button" data-screen="friends">
+          <img src="menu/art/menu-icons/friends.png" srcset="menu/art/menu-icons/friends@2x.png 2x, menu/art/menu-icons/friends@3x.png 3x" width="28" height="28" alt=""><span data-menu-text="menu.friends">Друзья</span>
+        </button>
+        <button class="menu-button" type="button" data-screen="encyclopedia">
+          <img src="menu/art/menu-icons/guide.png" srcset="menu/art/menu-icons/guide@2x.png 2x, menu/art/menu-icons/guide@3x.png 3x" width="28" height="28" alt=""><span data-menu-text="menu.encyclopedia">Справочник</span>
+        </button>
+        <button class="menu-button" type="button" data-screen="settings">
+          <img src="menu/art/menu-icons/settings.png" srcset="menu/art/menu-icons/settings@2x.png 2x, menu/art/menu-icons/settings@3x.png 3x" width="28" height="28" alt=""><span data-menu-text="settings.title">Настройки</span>
+        </button>
+      </nav>
+      <nav id="play-actions" class="start-actions" aria-label="Режимы игры" hidden>
+        <button class="menu-button menu-button--wide menu-button--play menu-button--featured" type="button" data-screen="campaign"><span data-menu-text="campaign.title">Кампания</span></button>
+        <button class="menu-button menu-button--wide" type="button" data-screen="friendly-match" aria-controls="match-screen"><span data-menu-text="menu.friendly_match">Дружеский матч</span></button>
+        <button class="menu-button menu-button--wide menu-button--league" type="button" data-screen="leagues" disabled>
+          <img class="league-lock" src="menu/art/menu-icons/league-lock.png" srcset="menu/art/menu-icons/league-lock@2x.png 2x, menu/art/menu-icons/league-lock@3x.png 3x" width="28" height="28" alt="">
+          <span class="league-copy"><span data-menu-text="menu.leagues">Лиги</span><small id="league-lock-note" data-menu-text="menu.league_unlock_hint">Открой все карты</small></span>
+          <img class="league-lock" src="menu/art/menu-icons/league-lock.png" srcset="menu/art/menu-icons/league-lock@2x.png 2x, menu/art/menu-icons/league-lock@3x.png 3x" width="28" height="28" alt="">
+        </button>
+        <button class="menu-button menu-button--wide" type="button" data-screen="back-to-home"><span data-menu-text="common.back">Назад</span></button>
+      </nav>
+    </div>
     <p id="menu-error" role="alert" hidden></p>
   </main>
   <section class="hero-picker menu-backdrop" id="hero-picker" aria-labelledby="hero-picker-title" hidden>

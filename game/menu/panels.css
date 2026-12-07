@@ -1634,6 +1634,15 @@ summary.guide-entry-row:active,
   color: #ffe0a4;
 }
 .bonus-option[aria-pressed="true"] .bonus-check { border-color: #d7ae70; }
+.bonus-option[aria-pressed="true"] .bonus-check::after {
+  content: "";
+  box-sizing: border-box;
+  width: 6px;
+  height: 11px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
 .bonuses-footer {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

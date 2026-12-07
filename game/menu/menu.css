@@ -173,12 +173,16 @@ html[data-website-frame] body > .menu-backdrop {
   gap: 10px;
 }
 .start-actions[hidden] { display: none; }
-.start-screen:has(#play-actions:not([hidden])) {
-  padding-block-end: max(25px, var(--menu-safe-bottom, env(safe-area-inset-bottom)));
+.menu-actions {
+  display: grid;
+  flex: 1 0 auto;
 }
+.menu-actions > nav { grid-area: 1 / 1; }
+#start-actions { align-self: start; }
+/* Keep the home menu's layout space so switching modes does not resize the hero. */
+#start-actions[hidden] { display: grid; visibility: hidden; }
 #play-actions:not([hidden]) {
   display: flex;
-  flex: 1 0 auto;
   flex-direction: column;
 }
 #play-actions [data-screen="back-to-home"] {

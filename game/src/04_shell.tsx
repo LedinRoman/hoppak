@@ -393,6 +393,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function toggleCinema() { if (cinemaOn) exitCinema(); else enterCinema(); }
   function androidNetPlay() { return androidCanvas && phase === "play" && world && world.net; }
   function androidLocalPlay() { return androidCanvas && fieldLocked && phase === "play" && world && !world.net; }
+  function smoothLocalSolo(run: any) {
+    return !run.net && run.mode === "solo" && (isWide || androidLocalPlay());
+  }
   function resize() {
     var vs = viewSize();
     var cssW = Math.max(1, vs.w), cssH = Math.max(1, vs.h);
@@ -4413,7 +4416,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var me0 = w.players[0];
     var flight = me0 && me0.startBoostFlight;
     var reviving = w.tick < w.secondLifeLaunch;
-    const smoothSolo = androidLocalPlay() && w.mode === "solo" && !paused && !simHold &&
+    const smoothSolo = smoothLocalSolo(w) && !paused && !simHold &&
       !flight && !reviving && me0?.alive && soloRender.tick === w.tick &&
       Math.abs(me0.y - soloRender.y) <= PH * 2 && Math.abs(w.cameraY - soloRender.cameraY) <= PH * 2;
     var blend = (flight || smoothSolo) && !paused && !simHold ? clamp(acc / STEP, 0, 1) : 1;
@@ -5482,7 +5485,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       acc += dt;
       var steps = 0;
       if (world.net && NET.waiting && NET.waiting(world)) acc = 0;
-      const smoothSolo = androidLocalPlay() && world.mode === "solo";
+      const smoothSolo = smoothLocalSolo(world);
       while (acc + 1e-9 >= STEP && steps < 5) {
         if (smoothSolo) {
           const local = world.players[0];

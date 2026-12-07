@@ -277,7 +277,7 @@ export function bindBonusOptions(game, shell, list, scroll) {
       const copy = textNode("span", "", "bonus-copy");
       copy.append(textNode("span", ui.sentence(item.title), "bonus-name"),
         textNode("span", ui.text("shop.in_stock", { n: ui.number(item.stock) }), "bonus-stock"));
-      const check = textNode("span", item.selected ? "✓" : "", "bonus-check");
+      const check = textNode("span", "", "bonus-check");
       check.setAttribute("aria-hidden", "true");
       button.append(image, copy, check);
       row.append(button);
