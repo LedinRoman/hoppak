@@ -4622,8 +4622,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var isMe = tg.p.id === 0;
       var tgNm = String(tg.p.name || t('lobby.bot'));
       const isBot = tg.p.bot || tg.p.isBot;
+      const watchedPeer = !me0.alive && w.watchP === tg.p && !isBot;
       var label = !tg.p.alive ? t('play.eliminated') : isMe ? "▼" :
-        w.netRanked || (watch === tg.p && !isBot) ? tgNm.slice(0, 12) :
+        w.netRanked || watchedPeer ? tgNm.slice(0, 12) :
         stagingPlayArt && isBot ? t('lobby.bot_named', { n: gameBotNumber(tg.p) }) :
         /^(?:БОТ|BOT) \d$/.test(tgNm) ? tgNm : tgNm.slice(0, 3);
       const peerName = !isMe && tg.p.alive;
