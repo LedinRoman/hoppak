@@ -534,6 +534,7 @@
   "settings.controls": "Styring",
   "settings.tilt": "Styr med vipping",
   "settings.language_label": "Språk",
+  "settings.smooth_motion": "Jevn bevegelse i solospill",
   "settings.fps": "FPS-teller",
   "settings.reset_confirm": "Nullstill",
   "settings.reset_progress": "Nullstill fremdriften",

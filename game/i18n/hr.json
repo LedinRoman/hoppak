@@ -537,6 +537,7 @@
   "settings.controls": "Upravljanje",
   "settings.tilt": "Upravljanje naginjanjem",
   "settings.language_label": "Jezik",
+  "settings.smooth_motion": "Glatko kretanje u solo igri",
   "settings.fps": "Brojač FPS-a",
   "settings.reset_confirm": "Poništi",
   "settings.reset_progress": "Poništi napredak",

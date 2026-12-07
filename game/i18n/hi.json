@@ -534,6 +534,7 @@
   "settings.controls": "नियंत्रण",
   "settings.tilt": "झुकाकर चलाएँ",
   "settings.language_label": "भाषा",
+  "settings.smooth_motion": "एकल खेल में सहज गति",
   "settings.fps": "FPS काउंटर",
   "settings.reset_confirm": "रीसेट करें",
   "settings.reset_progress": "प्रगति रीसेट करें",

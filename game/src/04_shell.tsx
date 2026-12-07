@@ -394,7 +394,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function androidNetPlay() { return androidCanvas && phase === "play" && world && world.net; }
   function androidLocalPlay() { return androidCanvas && fieldLocked && phase === "play" && world && !world.net; }
   function smoothLocalSolo(run: any) {
-    return !run.net && run.mode === "solo" && (isWide || androidLocalPlay());
+    return save.smoothMotion !== false && !run.net && run.mode === "solo";
   }
   function resize() {
     var vs = viewSize();
@@ -6066,8 +6066,13 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       settings: function () {
         return { volumes: { music: audioOn ? musicVol : 0, effects: audioOn ? sfxVol : 0 }, display: { ...save.display },
           vibration: vibOn, gesture: save.abilityGesture, tilt: save.tiltSteering === true,
-          oneFingerSteering: save.oneFingerSteering === true,
+          oneFingerSteering: save.oneFingerSteering === true, smoothMotion: save.smoothMotion !== false,
           language: gameLanguage(), languages: languageOptions, showFps: save.showFps === true };
+      },
+      setSmoothMotion: function (enabled: boolean) {
+        if (phase !== "menu" || !showSet) return;
+        save.smoothMotion = enabled === true;
+        writeSave(save);
       },
       setFps: function (enabled: boolean) {
         if (phase !== "menu" || !showSet) return;

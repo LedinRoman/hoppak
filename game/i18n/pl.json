@@ -540,6 +540,7 @@
   "settings.controls": "Sterowanie",
   "settings.tilt": "Sterowanie przechylaniem",
   "settings.language_label": "Język",
+  "settings.smooth_motion": "Płynny ruch w grze solo",
   "settings.fps": "Licznik FPS",
   "settings.reset_confirm": "Zresetuj",
   "settings.reset_progress": "Zresetuj postęp",

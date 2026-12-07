@@ -531,6 +531,7 @@
   "settings.controls": "操作",
   "settings.tilt": "倾斜操控",
   "settings.language_label": "语言",
+  "settings.smooth_motion": "单人模式动作平滑",
   "settings.fps": "帧率显示",
   "settings.reset_confirm": "重置",
   "settings.reset_progress": "重置进度",

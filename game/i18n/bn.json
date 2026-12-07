@@ -553,6 +553,7 @@
   "settings.controls": "নিয়ন্ত্রণ",
   "settings.tilt": "কাত করে দিক বদলান",
   "settings.language_label": "ভাষা",
+  "settings.smooth_motion": "একক খেলায় মসৃণ চলাচল",
   "settings.fps": "FPS মিটার",
   "settings.reset_confirm": "রিসেট করুন",
   "settings.reset_progress": "অগ্রগতি রিসেট করুন",

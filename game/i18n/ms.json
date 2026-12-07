@@ -531,6 +531,7 @@
   "settings.controls": "Kawalan",
   "settings.tilt": "Kawal dengan mencondongkan",
   "settings.language_label": "Bahasa",
+  "settings.smooth_motion": "Pergerakan lancar dalam mod solo",
   "settings.fps": "Pengira FPS",
   "settings.reset_confirm": "Tetapkan semula",
   "settings.reset_progress": "Tetapkan semula kemajuan",

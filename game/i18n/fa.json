@@ -534,6 +534,7 @@
   "settings.controls": "کنترل‌ها",
   "settings.tilt": "کنترل با کج کردن",
   "settings.language_label": "زبان",
+  "settings.smooth_motion": "حرکت روان در بازی تک‌نفره",
   "settings.fps": "شمارشگر FPS",
   "settings.reset_confirm": "بازنشانی",
   "settings.reset_progress": "بازنشانی پیشرفت",

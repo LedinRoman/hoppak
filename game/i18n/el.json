@@ -534,6 +534,7 @@
   "settings.controls": "Χειρισμός",
   "settings.tilt": "Χειρισμός με κλίση",
   "settings.language_label": "Γλώσσα",
+  "settings.smooth_motion": "Ομαλή κίνηση στο ατομικό παιχνίδι",
   "settings.fps": "Μετρητής FPS",
   "settings.reset_confirm": "Επαναφορά",
   "settings.reset_progress": "Επαναφορά προόδου",

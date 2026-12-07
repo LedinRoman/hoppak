@@ -13,6 +13,7 @@ export function createSettingsPanel(game, shell) {
   }));
   const vibration = screen.querySelector("#settings-vibration");
   const oneFinger = screen.querySelector("#settings-one-finger");
+  const smoothMotion = screen.querySelector("#settings-smooth-motion");
   const fps = screen.querySelector("#settings-fps");
   bindProgressReset(shell, ui);
   const language = screen.querySelector("#settings-language");
@@ -36,6 +37,7 @@ export function createSettingsPanel(game, shell) {
     }
     vibration.checked = state.vibration;
     oneFinger.checked = state.oneFingerSteering;
+    smoothMotion.checked = state.smoothMotion;
     fps.checked = state.showFps;
     language.value = state.language;
     for (const button of gestures) {
@@ -57,6 +59,7 @@ export function createSettingsPanel(game, shell) {
     }
   }
   oneFinger.addEventListener("change", () => { shell.setOneFingerSteering(oneFinger.checked); render(); });
+  smoothMotion.addEventListener("change", () => { shell.setSmoothMotion(smoothMotion.checked); render(); });
   fps.addEventListener("change", () => { shell.setFps(fps.checked); render(); });
   vibration.addEventListener("change", () => { game.tap("vib"); render(); });
   language.addEventListener("change", async () => {

@@ -537,6 +537,7 @@
   "settings.controls": "Controles",
   "settings.tilt": "Control por inclinación",
   "settings.language_label": "Idioma",
+  "settings.smooth_motion": "Movimiento fluido en solitario",
   "settings.fps": "Contador de FPS",
   "settings.reset_confirm": "Restablecer",
   "settings.reset_progress": "Restablecer progreso",

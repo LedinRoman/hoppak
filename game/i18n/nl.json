@@ -534,6 +534,7 @@
   "settings.controls": "Besturing",
   "settings.tilt": "Sturen door te kantelen",
   "settings.language_label": "Taal",
+  "settings.smooth_motion": "Vloeiende beweging in solo",
   "settings.fps": "FPS-teller",
   "settings.reset_confirm": "Wissen",
   "settings.reset_progress": "Voortgang wissen",

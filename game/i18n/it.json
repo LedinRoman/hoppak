@@ -537,6 +537,7 @@
   "settings.controls": "Comandi",
   "settings.tilt": "Controllo a inclinazione",
   "settings.language_label": "Lingua",
+  "settings.smooth_motion": "Movimento fluido in solitaria",
   "settings.fps": "Contatore FPS",
   "settings.reset_confirm": "Azzera",
   "settings.reset_progress": "Azzera i progressi",

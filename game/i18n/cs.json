@@ -540,6 +540,7 @@
   "settings.controls": "Ovládání",
   "settings.tilt": "Ovládání nakláněním",
   "settings.language_label": "Jazyk",
+  "settings.smooth_motion": "Plynulý pohyb v sólové hře",
   "settings.fps": "Počítadlo FPS",
   "settings.reset_confirm": "Vynulovat",
   "settings.reset_progress": "Obnovit postup",

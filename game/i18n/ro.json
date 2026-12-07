@@ -537,6 +537,7 @@
   "settings.controls": "Comenzi",
   "settings.tilt": "Control prin înclinare",
   "settings.language_label": "Limbă",
+  "settings.smooth_motion": "Mișcare fluidă în modul solo",
   "settings.fps": "Contor FPS",
   "settings.reset_confirm": "Resetează",
   "settings.reset_progress": "Resetează progresul",

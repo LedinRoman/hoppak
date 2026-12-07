@@ -531,6 +531,7 @@
   "settings.controls": "Kontrol",
   "settings.tilt": "Kendali dengan memiringkan",
   "settings.language_label": "Bahasa",
+  "settings.smooth_motion": "Gerakan halus saat bermain solo",
   "settings.fps": "Penghitung FPS",
   "settings.reset_confirm": "Reset",
   "settings.reset_progress": "Atur ulang progres",

@@ -534,6 +534,7 @@
   "settings.controls": "Ohjaus",
   "settings.tilt": "Ohjaus kallistamalla",
   "settings.language_label": "Kieli",
+  "settings.smooth_motion": "Sulava liike yksinpelissä",
   "settings.fps": "FPS-laskuri",
   "settings.reset_confirm": "Nollaa",
   "settings.reset_progress": "Nollaa edistyminen",

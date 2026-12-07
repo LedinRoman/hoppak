@@ -534,6 +534,7 @@
   "settings.controls": "Boshqaruv",
   "settings.tilt": "Qiyalatib boshqarish",
   "settings.language_label": "Til",
+  "settings.smooth_motion": "Yakka o‘yinda ravon harakat",
   "settings.fps": "FPS hisoblagichi",
   "settings.reset_confirm": "Nollash",
   "settings.reset_progress": "Taraqqiyotni tiklash",

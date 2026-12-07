@@ -573,6 +573,7 @@
   "settings.one_finger": "Управление одним пальцем",
   "settings.tilt": "Движение наклоном",
   "settings.language_label": "Язык игры",
+  "settings.smooth_motion": "Плавность движения в соло",
   "settings.fps": "Счётчик FPS",
   "settings.reset_confirm": "Сброс",
   "settings.reset_progress": "Сбросить прогресс",

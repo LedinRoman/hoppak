@@ -553,6 +553,7 @@
   "settings.controls": "Mga kontrol",
   "settings.tilt": "Ikiling para gumalaw",
   "settings.language_label": "Wika",
+  "settings.smooth_motion": "Makinis na galaw sa solo",
   "settings.fps": "Bilang ng FPS",
   "settings.reset_confirm": "I-reset",
   "settings.reset_progress": "I-reset ang progreso",

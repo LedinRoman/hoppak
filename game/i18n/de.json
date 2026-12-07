@@ -534,6 +534,7 @@
   "settings.controls": "Steuerung",
   "settings.tilt": "Neigungssteuerung",
   "settings.language_label": "Sprache",
+  "settings.smooth_motion": "Flüssige Bewegung im Solospiel",
   "settings.fps": "FPS-Anzeige",
   "settings.reset_confirm": "Zurücksetzen",
   "settings.reset_progress": "Fortschritt zurücksetzen",

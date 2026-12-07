@@ -534,6 +534,7 @@
   "settings.controls": "Управление",
   "settings.tilt": "Управление с наклон",
   "settings.language_label": "Език",
+  "settings.smooth_motion": "Плавно движение в соло режим",
   "settings.fps": "Брояч на FPS",
   "settings.reset_confirm": "Нулирай",
   "settings.reset_progress": "Нулиране на напредъка",

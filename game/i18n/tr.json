@@ -534,6 +534,7 @@
   "settings.controls": "Kontroller",
   "settings.tilt": "Eğerek kontrol et",
   "settings.language_label": "Dil",
+  "settings.smooth_motion": "Tek kişilik oyunda akıcı hareket",
   "settings.fps": "FPS sayacı",
   "settings.reset_confirm": "Sıfırla",
   "settings.reset_progress": "İlerlemeyi sıfırla",

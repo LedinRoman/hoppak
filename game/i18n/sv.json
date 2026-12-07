@@ -534,6 +534,7 @@
   "settings.controls": "Styrning",
   "settings.tilt": "Lutningsstyrning",
   "settings.language_label": "Språk",
+  "settings.smooth_motion": "Mjuk rörelse i sololäge",
   "settings.fps": "FPS-räknare",
   "settings.reset_confirm": "Återställ",
   "settings.reset_progress": "Återställ framsteg",

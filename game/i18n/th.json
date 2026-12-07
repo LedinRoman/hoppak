@@ -531,6 +531,7 @@
   "settings.controls": "การควบคุม",
   "settings.tilt": "เอียงเพื่อควบคุม",
   "settings.language_label": "ภาษา",
+  "settings.smooth_motion": "การเคลื่อนไหวลื่นไหลในโหมดเดี่ยว",
   "settings.fps": "ตัวนับ FPS",
   "settings.reset_confirm": "รีเซ็ต",
   "settings.reset_progress": "รีเซ็ตความคืบหน้า",

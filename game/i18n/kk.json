@@ -534,6 +534,7 @@
   "settings.controls": "Басқару",
   "settings.tilt": "Еңкейту арқылы басқару",
   "settings.language_label": "Тіл",
+  "settings.smooth_motion": "Жеке ойындағы бірқалыпты қозғалыс",
   "settings.fps": "FPS есептегіші",
   "settings.reset_confirm": "Нөлдеу",
   "settings.reset_progress": "Прогресті қалпына келтіру",

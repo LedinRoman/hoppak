@@ -540,6 +540,7 @@
   "settings.controls": "Керування",
   "settings.tilt": "Керування нахилом",
   "settings.language_label": "Мова",
+  "settings.smooth_motion": "Плавність руху в соло",
   "settings.fps": "Лічильник FPS",
   "settings.reset_confirm": "Скинути",
   "settings.reset_progress": "Скинути прогрес",

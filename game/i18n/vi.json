@@ -531,6 +531,7 @@
   "settings.controls": "Điều khiển",
   "settings.tilt": "Nghiêng để điều khiển",
   "settings.language_label": "Ngôn ngữ",
+  "settings.smooth_motion": "Chuyển động mượt khi chơi đơn",
   "settings.fps": "Bộ đếm FPS",
   "settings.reset_confirm": "Đặt lại",
   "settings.reset_progress": "Đặt lại tiến trình",

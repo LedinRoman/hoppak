@@ -531,6 +531,7 @@
   "settings.controls": "조작",
   "settings.tilt": "기울여 조작",
   "settings.language_label": "언어",
+  "settings.smooth_motion": "솔로 플레이 움직임 보정",
   "settings.fps": "FPS 표시",
   "settings.reset_confirm": "초기화",
   "settings.reset_progress": "진행 상황 초기화",

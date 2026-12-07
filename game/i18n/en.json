@@ -567,6 +567,7 @@
   "settings.one_finger": "One-finger steering",
   "settings.tilt": "Tilt to steer",
   "settings.language_label": "Language",
+  "settings.smooth_motion": "Smooth motion in solo runs",
   "settings.fps": "FPS counter",
   "settings.reset_confirm": "Reset",
   "settings.reset_progress": "Reset progress",

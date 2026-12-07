@@ -531,6 +531,7 @@
   "settings.controls": "操作",
   "settings.tilt": "傾き操作",
   "settings.language_label": "言語",
+  "settings.smooth_motion": "ソロプレイの動きを滑らかに",
   "settings.fps": "FPSカウンター",
   "settings.reset_confirm": "リセット",
   "settings.reset_progress": "進行状況をリセット",

@@ -534,6 +534,7 @@
   "settings.controls": "Irányítás",
   "settings.tilt": "Irányítás döntéssel",
   "settings.language_label": "Nyelv",
+  "settings.smooth_motion": "Folyamatos mozgás egyjátékos módban",
   "settings.fps": "FPS-számláló",
   "settings.reset_confirm": "Visszaállítás",
   "settings.reset_progress": "Haladás visszaállítása",

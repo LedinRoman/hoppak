@@ -546,6 +546,7 @@
   "settings.controls": "التحكم",
   "settings.tilt": "التحريك بالإمالة",
   "settings.language_label": "اللغة",
+  "settings.smooth_motion": "سلاسة الحركة في اللعب الفردي",
   "settings.fps": "عداد FPS",
   "settings.reset_confirm": "إعادة ضبط",
   "settings.reset_progress": "إعادة ضبط التقدم",
