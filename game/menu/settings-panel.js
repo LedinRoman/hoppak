@@ -122,7 +122,6 @@ function bindTiltControl(shell, ui, control, status) {
   }
 
   const orientation = window.screen.orientation;
-  const gravitySign = window.Telegram?.WebApp?.platform === "ios" ? -1 : 1;
   let enabled = false;
   let acceleration = 0;
   let direction = 0;
@@ -143,6 +142,7 @@ function bindTiltControl(shell, ui, control, status) {
 
     const linear = event.acceleration?.[axis];
     const gravityComponent = gravity[axis] - (Number.isFinite(linear) ? linear : 0);
+    const gravitySign = window.Telegram?.WebApp?.platform === "ios" ? -1 : 1;
     const screenTilt = gravitySign * gravityComponent * (rotated ? Math.sin(angle) : -Math.cos(angle));
     acceleration = acceleration * .55 + screenTilt * .45;
     const threshold = direction === 0 ? 1.65 : 1.1;
