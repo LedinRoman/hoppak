@@ -7,6 +7,7 @@ export function createShopPanel(game, shell) {
   const list = find("shop-products");
   const scroll = screen.querySelector(".shop-scroll");
   const dialog = find("shop-purchase");
+  const adDialog = find("shop-ad-dialog");
   const less = find("shop-quantity-less");
   const more = find("shop-quantity-more");
   const pay = find("shop-purchase-pay");
@@ -22,6 +23,11 @@ export function createShopPanel(game, shell) {
   let revision = 0;
   let signature = "";
   let opener = null;
+  let adProduct = "";
+  let quota = null;
+  let adBusy = false;
+  let adRevision = 0;
+  let quotaRefreshAt = 0;
 
   function illustration(id, priority) {
     let image = images.get(id);
@@ -49,7 +55,8 @@ export function createShopPanel(game, shell) {
 
   function render() {
     const { coins, products } = state();
-    const next = JSON.stringify([coins, products, busy, shell.ready(), shell.language()]);
+    const ready = shell.ready();
+    const next = JSON.stringify([coins, products, busy, ready, shell.language(), quota, adBusy]);
     if (signature === next) return;
     signature = next;
     ui.balance(find("shop-balance"), coins);
@@ -65,9 +72,19 @@ export function createShopPanel(game, shell) {
       const action = row.querySelector(".shop-price");
       action.dataset.shopItem = product.id;
       const unaffordable = !product.pending && coins < product.price;
-      action.disabled = !shell.ready() || busy || product.unavailable || !product.price || unaffordable;
+      action.disabled = !ready || busy || product.unavailable || !product.price || unaffordable;
       action.toggleAttribute("data-unaffordable", unaffordable || Boolean(product.unavailable));
       action.firstElementChild.textContent = product.price ? ui.number(product.price) : "—";
+      const ad = row.querySelector(".shop-ad");
+      ad.hidden = !ready || busy || !product.price || !unaffordable;
+      if (!ad.hidden) {
+        const remaining = quota?.remaining[product.id];
+        const count = (remaining == null ? "—" : ui.number(remaining)) + " / " + ui.number(quota?.limit ?? 3);
+        ad.dataset.shopAd = product.id;
+        ad.disabled = adBusy || !(remaining > 0);
+        ad.querySelector(".shop-ad-quota").textContent = count;
+        ad.setAttribute("aria-label", ui.text("shop.watch_ad") + " · " + product.title + ", " + count);
+      }
       return row;
     });
     for (const id of upcomingIds) {
@@ -76,11 +93,17 @@ export function createShopPanel(game, shell) {
       row.querySelector("h3").textContent = ui.text("menu.coming_soon");
       rows.push(row);
     }
-    const focused = document.activeElement?.dataset.shopItem;
+    const focus = document.activeElement?.dataset;
+    const focused = focus?.shopItem || focus?.shopAd;
     const position = scroll.scrollTop;
     list.replaceChildren(...rows);
     scroll.scrollTop = position;
-    if (focused) list.querySelector('[data-shop-item="' + focused + '"]:enabled')?.focus({ preventScroll: true });
+    focusProduct(focused);
+  }
+
+  function focusProduct(id) {
+    if (!id || screen.hidden) return;
+    list.querySelector('[data-shop-ad="' + id + '"]:enabled, [data-shop-item="' + id + '"]:enabled')?.focus({ preventScroll: true });
   }
 
   function details() {
@@ -112,15 +135,61 @@ export function createShopPanel(game, shell) {
     }).catch(() => {});
   }
 
+  function applyQuota(response) {
+    if (response?.ok && response.data?.quota) {
+      quota = response.data.quota;
+      quotaRefreshAt = Date.now() + (quota.resetSeconds + 1) * 1000;
+    } else {
+      quotaRefreshAt = Date.now() + 10000;
+    }
+  }
+
+  async function refreshQuota() {
+    const request = ++adRevision;
+    quotaRefreshAt = Infinity;
+    const response = await game.profile.shopAdQuota();
+    if (request !== adRevision) return;
+    applyQuota(response);
+    render();
+  }
+
+  async function openAd(offerId) {
+    const request = ++adRevision;
+    adBusy = true;
+    render();
+    const response = await game.profile.startShopAd(offerId);
+    if (request !== adRevision) return;
+    adBusy = false;
+    applyQuota(response);
+    if (response?.ok && response.data?.opened) {
+      if (offerId !== "league-ticket") game.tap("shop:ad:items:" + offerId);
+      status.textContent = "";
+      adProduct = offerId;
+      adDialog.showModal();
+    } else {
+      status.textContent = ui.text("shop.ads_soon");
+    }
+    render();
+  }
+
   list.addEventListener("click", event => {
-    const button = event.target.closest("[data-shop-item]");
-    if (!button || button.disabled) return;
+    const button = event.target.closest("[data-shop-item], [data-shop-ad]");
+    if (!button || button.disabled || button.hidden) return;
+    const adItem = button.dataset.shopAd;
+    if (adItem) {
+      void openAd(adItem);
+      return;
+    }
     active = button.dataset.shopItem;
     quantity = 1;
     opener = button;
     find("shop-purchase-notice").textContent = "";
     details();
     dialog.showModal();
+  });
+  adDialog.addEventListener("close", () => {
+    focusProduct(adProduct);
+    adProduct = "";
   });
   find("shop-purchase-cancel").addEventListener("click", () => dialog.close());
   less.addEventListener("click", () => { quantity--; details(); });
@@ -166,14 +235,25 @@ export function createShopPanel(game, shell) {
     status.textContent = "";
     scroll.scrollTop = 0;
     offer = null;
+    quota = null;
+    adBusy = false;
     render();
+    void refreshQuota();
     if (shell.shop().fromLeague) {
       const ticket = list.querySelector('[data-product="league-ticket"]').getBoundingClientRect();
       const viewport = scroll.getBoundingClientRect();
       scroll.scrollTop += ticket.top - viewport.top + (ticket.height - scroll.clientHeight) / 2;
     }
     refreshOffer();
-  }, tick: render, close() { ++revision; if (dialog.open) dialog.close(); } };
+  }, tick() {
+    if (!adBusy && Date.now() >= quotaRefreshAt) void refreshQuota();
+    render();
+  }, close() {
+    ++revision;
+    ++adRevision;
+    if (dialog.open) dialog.close();
+    if (adDialog.open) adDialog.close();
+  } };
 }
 
 export function createTasksPanel(game, shell) {

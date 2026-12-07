@@ -287,6 +287,12 @@
         </button>
       </div>
     </dialog>
+    <dialog id="shop-ad-dialog" class="menu-dialog ad-dialog" aria-labelledby="shop-ad-title">
+      <p class="ad-placeholder" id="shop-ad-title" data-menu-text="results.reward_demo_ad">Демо рекламы</p>
+      <form method="dialog" class="ad-close-form">
+        <button class="ad-close" type="submit" aria-label="Закрыть" data-menu-aria="common.close" autofocus>×</button>
+      </form>
+    </dialog>
   </section>
   <template id="shop-product-template">
     <li class="shop-product">
@@ -297,9 +303,15 @@
       </div>
       <div class="shop-product-actions">
         <span class="shop-stock"></span>
-        <button class="menu-button menu-button--wide menu-button--play shop-price" type="button" aria-haspopup="dialog">
-          <span></span><img loading="lazy" class="shop-coin" src="menu/art/hero-selection/coin.png" width="16" height="16" alt="">
-        </button>
+        <div class="shop-product-buttons">
+          <button class="menu-button menu-button--wide menu-button--play menu-button--featured shop-ad" type="button" aria-haspopup="dialog" hidden>
+            <img src="menu/art/rewards/video.png" width="29" height="23" loading="lazy" decoding="async" alt="">
+            <span class="shop-ad-quota" dir="ltr"></span>
+          </button>
+          <button class="menu-button menu-button--wide menu-button--play shop-price" type="button" aria-haspopup="dialog">
+            <span></span><img loading="lazy" class="shop-coin" src="menu/art/hero-selection/coin.png" width="16" height="16" alt="">
+          </button>
+        </div>
       </div>
     </li>
   </template>
@@ -528,14 +540,14 @@
       <button class="menu-button menu-button--wide" type="button" data-screen="results-home"><span data-menu-text="common.menu">Меню</span></button>
     </footer>
   </section>
-  <dialog id="results-video-dialog" class="menu-dialog" aria-labelledby="results-video-title">
+  <dialog id="results-video-dialog" class="menu-dialog ad-dialog" aria-labelledby="results-video-title">
     <h2 id="results-video-title" data-menu-text="results.reward_video_title">Видео за награду</h2>
-    <p data-video-placeholder hidden data-menu-text="results.reward_demo_ad">Демо рекламы</p>
+    <p class="ad-placeholder" data-video-placeholder hidden data-menu-text="results.reward_demo_ad">Демо рекламы</p>
     <video playsinline muted preload="metadata" hidden></video>
     <div class="results-video-actions">
       <button class="menu-button menu-button--wide menu-button--play" type="button" data-video-play hidden><span data-menu-text="results.reward_play">Воспроизвести</span></button>
-      <form method="dialog" class="results-video-close-form">
-        <button class="results-video-close" type="submit" aria-label="Закрыть" data-menu-aria="common.close" autofocus>×</button>
+      <form method="dialog" class="ad-close-form">
+        <button class="ad-close" type="submit" aria-label="Закрыть" data-menu-aria="common.close" autofocus>×</button>
       </form>
     </div>
   </dialog>

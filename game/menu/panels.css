@@ -102,11 +102,37 @@
   gap: 6px;
 }
 .shop-stock { color: #c7b9d1; font-size: 14px; }
-.shop-price, .shop-pay { --edge: 4px 4px 5px 4px; }
+.shop-product-buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+.shop-price, .shop-pay, .shop-ad { --edge: 4px 4px 5px 4px; }
+
+.shop-ad {
+  flex: 0 0 44px;
+  inline-size: 44px;
+  block-size: var(--menu-control-compact);
+  flex-direction: column;
+  gap: 0;
+  padding-inline: 0;
+}
+.shop-screen .shop-ad { padding-block-end: 4px; }
+.shop-ad[hidden] { display: none; }
+.shop-ad img {
+  flex: 0 0 23px;
+  inline-size: 29px;
+  block-size: 23px;
+}
+.shop-ad-quota {
+  font-size: 11px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
 
 .shop-price {
   grid-column: auto;
-  margin-inline-start: auto;
   inline-size: 80px;
   flex: 0 0 80px;
   block-size: var(--menu-control-compact);
@@ -114,8 +140,8 @@
   padding-inline: 8px;
   font-size: 17px;
 }
-.shop-price::before,
-.shop-price::after { inset-block: 3px; }
+.shop-product-buttons .menu-button::before,
+.shop-product-buttons .menu-button::after { inset-block: 3px; }
 .shop-screen .shop-coin {
   inline-size: 16px;
   block-size: 16px;
@@ -1855,7 +1881,7 @@ summary.guide-entry-row:active,
 .reward-result:empty {
   block-size: 0;
 }
-#results-video-dialog {
+.ad-dialog {
   position: fixed;
   inset: 0;
   box-sizing: border-box;
@@ -1869,19 +1895,19 @@ summary.guide-entry-row:active,
   background: #171225;
   color: #ffe7b9;
 }
-#results-video-dialog[open] { display: grid; place-items: center; }
+.ad-dialog[open] { display: grid; place-items: center; }
 #results-video-title { position: absolute; clip-path: inset(50%); }
-#results-video-dialog [data-video-placeholder] { margin: 0; font-size: 24px; }
-#results-video-dialog video { display: block; inline-size: 100%; block-size: 100%; min-block-size: 0; object-fit: contain; }
-#results-video-dialog [hidden] { display: none; }
+.ad-placeholder { margin: 0; font-size: 24px; text-align: center; }
+#results-video-dialog video:not([hidden]) { display: block; inline-size: 100%; block-size: 100%; min-block-size: 0; object-fit: contain; }
+.ad-dialog [hidden] { display: none; }
 .results-video-actions { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
 .results-video-actions button { pointer-events: auto; }
-.results-video-close-form {
+.ad-close-form {
   position: absolute;
   top: max(12px, env(safe-area-inset-top));
   right: max(12px, env(safe-area-inset-right));
 }
-.results-video-close {
+.ad-close {
   display: grid;
   place-items: center;
   width: 44px;
@@ -1894,7 +1920,7 @@ summary.guide-entry-row:active,
   font: 30px/1 system-ui, sans-serif;
   cursor: pointer;
 }
-.results-video-close:focus-visible { outline: 2px solid #ffce83; outline-offset: 2px; }
+.ad-close:focus-visible { outline: 2px solid #ffce83; outline-offset: 2px; }
 .results-video-actions .menu-button[hidden] { display: none; }
 
 .match-room-actions, .profile-actions {

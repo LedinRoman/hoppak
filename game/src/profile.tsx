@@ -1664,6 +1664,19 @@ var PROFILE: any = (function () {
         P.flushShopAdClicks();
       });
   };
+  const shopAdRequests = new Map<string, string>();
+  P.shopAdQuota = function () { return profileFeature("/api/profile/shop/ad-quota"); };
+  P.startShopAd = async function (offer: string) {
+    const owner = profileId();
+    const key = owner + ":" + offer;
+    const requestId = shopAdRequests.get(key) || makeRunId();
+    shopAdRequests.set(key, requestId);
+    const response = await profileFeature("/api/profile/shop/ad-start", { owner, offer, requestId });
+    if (response.ok || ("status" in response && response.status >= 400 && response.status < 500)) {
+      shopAdRequests.delete(key);
+    }
+    return response;
+  };
   P.runVideoOffer = function () { return profileFeature("/api/profile/run-video"); };
   P.runVideo = function (runId: string, viewingId?: string) {
     const owner = profileId();

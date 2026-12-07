@@ -13,6 +13,7 @@ const HISTORY: readonly [table: string, key: readonly string[], timestamp?: stri
   ['consumable_purchase', ['request_id']],
   ['player_feedback', ['request_id']],
   ['shop_ad_click', ['request_id']],
+  ['shop_ad_view', ['request_id']],
   ['suspicious_runs', ['id']],
   ['daily_start_inventory', []],
 ];

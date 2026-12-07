@@ -2,7 +2,7 @@ import { HttpException, HttpStatus, Injectable, Optional } from '@nestjs/common'
 import { InjectDataSource } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
 import { DataSource, EntityManager } from 'typeorm';
-import { MAP_IDS, sanitizeRunId } from './limits';
+import { MAP_IDS, SINGLE_TICKET_COINS, sanitizeRunId } from './limits';
 import { displayName } from './display-name';
 import { awardLeagueBadges, readLeagueBadges } from './progression';
 import { pickRankedBots, type RankedBot, type RankedBotResult, rankedBotCount, rankedBotRoster } from '../ranked-bots';
@@ -32,7 +32,6 @@ type LeagueClock = {
 };
 const REFILL_COINS = 500;
 const REFILL_TICKETS = 3;
-const SINGLE_TICKET_COINS = 500;
 const SINGLE_TICKET_KEY = 'league-ticket';
 const REQUIRED_MAPS = Object.fromEntries(MAP_IDS.slice(1).map(map => [`map:${map}`, 1]));
 const STANDINGS_ORDER = 'rating DESC, cycle_wins DESC, cycle_places::float / NULLIF(cycle_matches, 0) NULLS LAST, member.player_id';

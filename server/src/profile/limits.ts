@@ -30,6 +30,7 @@ export const START_BOOST_PRICE = 250;
 export const START_BOOST_HEIGHT = 500;
 export const COOLANT_KEY = 'item:coolant';
 export const COOLANT_PRICE = 500;
+export const SINGLE_TICKET_COINS = 500;
 export const CONSUMABLE_KEYS = [SECOND_LIFE_KEY, START_BOOST_KEY, COOLANT_KEY] as const;
 
 /** Server-authoritative prices, matching CHARS and MAPS in 01_core.tsx. */
