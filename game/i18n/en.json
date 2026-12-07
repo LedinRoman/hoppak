@@ -284,6 +284,8 @@
   "results.reward_video": "For watching a video",
   "results.reward_video_title": "Watch a video for a reward",
   "results.reward_play": "Play video",
+  "results.reward_demo_ad": "Demo ad",
+  "results.reward_demo_bonus": "Demo bonus +{n}",
   "results.reward_bonus": "Bonus +{n}",
   "results.reward_selected": "Multiplier ×{n}",
   "results.reward_multipliers": "Multipliers from ×2 to ×5",

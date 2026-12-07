@@ -528,10 +528,13 @@
   </section>
   <dialog id="results-video-dialog" class="menu-dialog" aria-labelledby="results-video-title">
     <h2 id="results-video-title" data-menu-text="results.reward_video_title">Видео за награду</h2>
-    <video playsinline muted preload="metadata"></video>
+    <p data-video-placeholder hidden data-menu-text="results.reward_demo_ad">Демо рекламы</p>
+    <video playsinline muted preload="metadata" hidden></video>
     <div class="results-video-actions">
       <button class="menu-button menu-button--wide menu-button--play" type="button" data-video-play hidden><span data-menu-text="results.reward_play">Воспроизвести</span></button>
-      <form method="dialog"><button class="menu-button menu-button--wide" type="submit"><span data-menu-text="common.close">Закрыть</span></button></form>
+      <form method="dialog" class="results-video-close-form">
+        <button class="results-video-close" type="submit" aria-label="Закрыть" data-menu-aria="common.close" autofocus>×</button>
+      </form>
     </div>
   </dialog>
   <section class="guide-screen menu-backdrop" id="guide-screen" aria-labelledby="guide-title" hidden>

@@ -20,6 +20,8 @@ export function createResultsReward(screen, game, shell) {
   const reel = section.querySelector(".reward-reel");
   const button = section.querySelector("button");
   const status = section.querySelector(".reward-result");
+  const coin = screen.querySelector("#results-earned + img");
+  const placeholder = document.querySelector("#results-video-dialog [data-video-placeholder]");
   const dialog = document.getElementById("results-video-dialog");
   const video = dialog.querySelector("video");
   const play = dialog.querySelector("[data-video-play]");
@@ -32,16 +34,17 @@ export function createResultsReward(screen, game, shell) {
   }
 
   function enable() {
-    button.disabled = !active?.available || !active.eligible || active.busy;
+    button.disabled = !active || active.busy || !(active.demo || (active.available && active.eligible));
   }
 
   function settle(state, receipt) {
-    state.world.runVideoReward = receipt;
+    if (!receipt.demo) state.world.runVideoReward = receipt;
     if (active !== state) return;
     state.pending = null;
     state.maskedBalance = null;
     button.hidden = true;
-    setStatus("results.reward_bonus", { n: ui.number(receipt.bonus) });
+    setStatus(receipt.demo ? "results.reward_demo_bonus" : "results.reward_bonus", { n: ui.number(receipt.bonus) });
+    status.append(coin.cloneNode());
     reel.setAttribute("aria-label", ui.text("results.reward_selected", { n: receipt.multiplier }));
   }
 
@@ -84,11 +87,20 @@ export function createResultsReward(screen, game, shell) {
     state.busy = true;
     setStatus();
     enable();
+    if (state.demo) {
+      state.previewing = true;
+      placeholder.hidden = false;
+      video.hidden = true;
+      dialog.showModal();
+      return;
+    }
     const response = await game.profile.runVideo(state.world.runId);
     if (active !== state) return;
     if (!response.ok) return failed(state, response.data?.error);
     if (response.data.multiplier) return reveal(state, response.data);
     state.viewingId = response.data.viewingId;
+    placeholder.hidden = true;
+    video.hidden = false;
     video.src = response.data.videoUrl;
     dialog.showModal();
     void playVideo();
@@ -116,6 +128,14 @@ export function createResultsReward(screen, game, shell) {
   play.addEventListener("click", () => void playVideo());
   dialog.addEventListener("close", () => {
     stopVideo();
+    if (active?.previewing) {
+      active.previewing = false;
+      const roll = Math.random();
+      const multiplier = roll < .50 ? 2 : roll < .75 ? 3 : roll < .90 ? 4 : 5;
+      const base = shell.result()?.earned || 24;
+      reveal(active, { multiplier, bonus: base * (multiplier - 1), demo: true });
+      return;
+    }
     if (active?.viewingId) {
       active.viewingId = null;
       active.busy = false;
@@ -157,12 +177,13 @@ export function createResultsReward(screen, game, shell) {
       else void game.profile?.runVideoOffer?.().then(response => {
         if (active !== state) return;
         state.available = response.ok && response.data?.available === true;
+        state.demo = response.ok && response.data?.available === false;
         enable();
       });
     },
 
     close() {
-      if (active?.pending) active.world.runVideoReward = active.pending;
+      if (active?.pending && !active.pending.demo) active.world.runVideoReward = active.pending;
       active?.animation?.destroy();
       active = null;
       if (dialog.open) dialog.close();

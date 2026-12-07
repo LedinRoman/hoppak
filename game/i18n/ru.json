@@ -286,6 +286,8 @@
   "results.reward_video": "За просмотр видео",
   "results.reward_video_title": "Видео за награду",
   "results.reward_play": "Воспроизвести",
+  "results.reward_demo_ad": "Демо рекламы",
+  "results.reward_demo_bonus": "Демо-бонус +{n}",
   "results.reward_bonus": "Бонус +{n}",
   "results.reward_selected": "Выпал множитель ×{n}",
   "results.reward_multipliers": "Множители от ×2 до ×5",
