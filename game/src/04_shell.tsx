@@ -1592,7 +1592,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (typeof PROFILE !== "undefined" && PROFILE) PROFILE.buy("map:" + M.id, M.price);
     });
   }
-  function remoteAlpha(): number { return REMOTE_ALPHA; }
+  function remoteAlpha(friendlyMatch: boolean): number { return friendlyMatch ? REMOTE_ALPHA - 0.12 : REMOTE_ALPHA; }
   function recomputeHold() {
     var l = false, r = false;
     if (phase === "play" && !paused) for (var k in pointers) {
@@ -4559,6 +4559,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var wp = w.players[wi];
       drawNinjaWalls(ctx, wp, wp.y - cam, cam, w.tick, wp.id === 0 && !wp.remote, LH);
     }
+    const friendlyMatch = w.net && !w.netRanked;
+    const friendlyElapsedMs = friendlyMatch ? NET.serverNow() - w.netAt : 0;
+    const showLocalMarker = !friendlyMatch || (friendlyElapsedMs >= 0 && friendlyElapsedMs < 10_000);
     var tags: any[] = [];
     for (var pi = w.players.length - 1; pi >= 0; pi--) {
       var p = w.players[pi];
@@ -4584,7 +4587,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         var faceDraw = p.wall === -1 ? 1 : p.wall === 1 ? -1 : p.face;
         drawFxBack(p, sy, cam, pose, faceDraw, w.tick);
         ctx.save();
-        ctx.globalAlpha = p.id !== 0 ? remoteAlpha() : 1; /* own hero always opaque */
+        ctx.globalAlpha = p.id !== 0 ? remoteAlpha(friendlyMatch) : 1; /* own hero always opaque */
         if (!(w.pullFields && !p.alive && p.why === "hole")) {
           if (p.pullShrink > 0) {
             const x = p.x + PW / 2, y = sy + PH / 2;
@@ -4605,7 +4608,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         p.x = ox;
       };
       drawHeroAt(p.wallT > 0 ? sx : wrapDrawX(sx, PW));
-      if (w.mode === "squad") tags.push({ p: p, x: sx + 6, y: Math.round(sy) - 13 });
+      const ownLivingHero = p.id === 0 && p.alive;
+      if (w.mode === "squad" && (!ownLivingHero || showLocalMarker)) {
+        const labelOffset = friendlyMatch && ownLivingHero ? 19 : 13;
+        tags.push({ p: p, x: sx + 6, y: Math.round(sy) - labelOffset });
+      }
     }
     tags.sort(function (a: any, b: any) { return b.y - a.y; });
     for (i = 0; i < tags.length; i++) {

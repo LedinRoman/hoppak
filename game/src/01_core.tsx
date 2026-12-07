@@ -1501,7 +1501,7 @@ function placeSnakeHead(mo: any) {
 var CM_COLOR: any = {};
 var CM_PROBE: any = null;
 var CM_BAKE: any = typeof WeakMap !== "undefined" ? new WeakMap() : null;
-function cmPx(pct: number, r: number, g: number, b: number) {
+function cmPx(pct: number, r: number, g: number, b: number, brightness = 1) {
   var s = pct / 100, c = pct / 100, o = 127.5 * (1 - c);
   var r1 = (0.213 + 0.787 * s) * r + (0.715 - 0.715 * s) * g + (0.072 - 0.072 * s) * b;
   var g1 = (0.213 - 0.213 * s) * r + (0.715 + 0.285 * s) * g + (0.072 - 0.072 * s) * b;
@@ -1509,7 +1509,7 @@ function cmPx(pct: number, r: number, g: number, b: number) {
   r1 = r1 < 0 ? 0 : r1 > 255 ? 255 : r1;
   g1 = g1 < 0 ? 0 : g1 > 255 ? 255 : g1;
   b1 = b1 < 0 ? 0 : b1 > 255 ? 255 : b1;
-  return [Math.round(r1 * c + o), Math.round(g1 * c + o), Math.round(b1 * c + o)];
+  return [r1, g1, b1].map(channel => Math.round(clamp(channel * c + o, 0, 255) * brightness));
 }
 function cmParse(css: string): any {
   var m = /^#([0-9a-f]{3,8})$/i.exec(css);
@@ -1533,12 +1533,12 @@ function cmParse(css: string): any {
     return [d[0], d[1], d[2], d[3] / 255];
   } catch (_e) { return null; }
 }
-function cmColor(pct: number, css: string): string {
-  var key = pct + "|" + css, hit = CM_COLOR[key];
+function cmColor(pct: number, css: string, brightness: number): string {
+  var key = pct + "|" + brightness + "|" + css, hit = CM_COLOR[key];
   if (hit !== undefined) return hit;
   var rgba = cmParse(css), out = css;
   if (rgba) {
-    var t = cmPx(pct, rgba[0], rgba[1], rgba[2]);
+    var t = cmPx(pct, rgba[0], rgba[1], rgba[2], brightness);
     out = rgba[3] >= 1 ? "rgb(" + t[0] + "," + t[1] + "," + t[2] + ")" : "rgba(" + t[0] + "," + t[1] + "," + t[2] + "," + rgba[3] + ")";
   }
   CM_COLOR[key] = out;
@@ -1553,7 +1553,9 @@ function cmBake(st: any, pct: number, src: any): any {
   if (tag !== "[object HTMLImageElement]" && tag !== "[object HTMLCanvasElement]" && tag !== "[object ImageBitmap]") return null;
   var m = CM_BAKE.get(src);
   if (!m) { m = {}; CM_BAKE.set(src, m); }
-  var e = m[pct];
+  const brightness = st.brightness;
+  const key = pct + "|" + brightness;
+  var e = m[key];
   if (e && e.w === w && e.h === h) return e.cv;
   try {
     var cv = document.createElement("canvas"); cv.width = w; cv.height = h;
@@ -1565,11 +1567,11 @@ function cmBake(st: any, pct: number, src: any): any {
       if (d[i + 3] === 0) continue;
       k = (d[i] << 16) | (d[i + 1] << 8) | d[i + 2];
       t = lut[k];
-      if (!t) { t = cmPx(pct, d[i], d[i + 1], d[i + 2]); lut[k] = t; }
+      if (!t) { t = cmPx(pct, d[i], d[i + 1], d[i + 2], brightness); lut[k] = t; }
       d[i] = t[0]; d[i + 1] = t[1]; d[i + 2] = t[2];
     }
     g.putImageData(id, 0, 0);
-    m[pct] = { w: w, h: h, cv: cv };
+    m[key] = { w: w, h: h, cv: cv };
     return cv;
   } catch (_e) {
     st.broken = true;
@@ -1578,7 +1580,7 @@ function cmBake(st: any, pct: number, src: any): any {
 }
 function cmInstall(ctx: any): any {
   if (ctx.__cm) return ctx.__cm;
-  var st: any = { pct: 0, broken: false, canvas: ctx.canvas };
+  var st: any = { pct: 0, brightness: 1, broken: false, canvas: ctx.canvas };
   var P = Object.getPrototypeOf(ctx);
   var names = ["fillStyle", "strokeStyle"];
   for (var ni = 0; ni < names.length; ni++) {
@@ -1589,7 +1591,7 @@ function cmInstall(ctx: any): any {
       Object.defineProperty(ctx, name, {
         configurable: true, enumerable: true,
         get: function () { return d.get.call(ctx); },
-        set: function (v: any) { d.set.call(ctx, st.pct && typeof v === "string" ? cmColor(st.pct, v) : v); }
+        set: function (v: any) { d.set.call(ctx, st.pct && typeof v === "string" ? cmColor(st.pct, v, st.brightness) : v); }
       });
     })(names[ni]);
   }
@@ -1608,10 +1610,10 @@ function cmInstall(ctx: any): any {
       var og = ctx[gname];
       if (!og) return;
       ctx[gname] = function () {
-        var gr = og.apply(ctx, arguments), pct = st.pct;
+        var gr = og.apply(ctx, arguments), pct = st.pct, brightness = st.brightness;
         if (pct) {
           var oa = gr.addColorStop;
-          gr.addColorStop = function (off: number, col: string) { return oa.call(gr, off, typeof col === "string" ? cmColor(pct, col) : col); };
+          gr.addColorStop = function (off: number, col: string) { return oa.call(gr, off, typeof col === "string" ? cmColor(pct, col, brightness) : col); };
         }
         return gr;
       };
@@ -1625,24 +1627,23 @@ function cmInstall(ctx: any): any {
   ctx.__cm = st;
   return st;
 }
-function applyContrast(ctx: Ctx, pct: number, fn: any) {
+function applyContrast<T>(ctx: Ctx, pct: number, fn: () => T, brightness = 1): T {
   // Apply the same two-point lift to the built-in palette and the server palette.
   pct += 2;
-  if (pct === 100) { fn(); return; }
+  if (pct === 100 && brightness === 1) return fn();
   var st = cmInstall(ctx);
   if (st.broken) {
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    ctx.filter = "saturate(" + pct + "%) contrast(" + pct + "%)";
-    fn();
-    ctx.restore();
-    return;
+    ctx.filter = "saturate(" + pct + "%) contrast(" + pct + "%) brightness(" + brightness + ")";
+    try { return fn(); } finally { ctx.restore(); }
   }
-  var prev = st.pct;
+  var prev = st.pct, prevBrightness = st.brightness;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
   st.pct = pct;
-  try { fn(); } finally { st.pct = prev; ctx.restore(); }
+  st.brightness = brightness;
+  try { return fn(); } finally { st.pct = prev; st.brightness = prevBrightness; ctx.restore(); }
 }
 function applyBgContrast(ctx: Ctx, fn: any, mapId: string, contrastBonus: number) {
   applyContrast(ctx, VISUAL_CONTRAST.bg + (mapId === "lava" ? 5 : 0) + contrastBonus, fn);
@@ -1651,7 +1652,7 @@ var LAVA_CONTRAST_BONUS = 7, OCEAN_MOB_CONTRAST_BONUS = 10;
 function applyPlatContrast(ctx: Ctx, fn: any, mapId?: string) {
   applyContrast(ctx, VISUAL_CONTRAST.platforms + (mapId === "lava" ? LAVA_CONTRAST_BONUS : 0), fn);
 }
-function applyHeroContrast(ctx: Ctx, fn: any) { applyContrast(ctx, VISUAL_CONTRAST.hero, fn); }
+function applyHeroContrast<T>(ctx: Ctx, fn: () => T): T { return applyContrast(ctx, VISUAL_CONTRAST.hero, fn, 0.93); }
 function applyMobContrast(ctx: Ctx, fn: any, mapId?: string) {
   var bonus = mapId === "lava" ? LAVA_CONTRAST_BONUS : mapId === "aqua" ? OCEAN_MOB_CONTRAST_BONUS : 0;
   applyContrast(ctx, VISUAL_CONTRAST.mobs + bonus, fn);

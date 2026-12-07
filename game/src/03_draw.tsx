@@ -1439,10 +1439,10 @@ function drawAbilityAtlasFrame(ctx: Ctx, key: StageAbilityAtlas, frame: number, 
 function drawRobotOverload(ctx: Ctx, p: any, sy: number, tick: number, facing: number) {
   if (p.kind !== 3 || !p.alive) return false;
   const elapsed = tick - p.robotMorphAt;
-  const x = p.x + PW / 2, foot = sy + PH;
+  const x = p.x + PW / 2, foot = sy + PH, alpha = ctx.globalAlpha;
   if (p.robotOverloadT > 0) {
-    if (elapsed < 50) return drawAbilityAtlasFrame(ctx, "robotMorph", Math.floor(elapsed * 30 / 50),
-      x, foot, 76, 1, facing, true);
+    if (elapsed < 50) return applyHeroContrast(ctx, () => drawAbilityAtlasFrame(ctx, "robotMorph", Math.floor(elapsed * 30 / 50),
+      x, foot, 76, alpha, facing, true));
     // Both strips follow the actual velocity. The directional strip has a forward knee and arm drive.
     const directional = Math.abs(p.vx) > 0.55;
     const bounceTick = clamp(Math.floor(7 - p.squash), 0, 6);
@@ -1450,10 +1450,10 @@ function drawRobotOverload(ctx: Ctx, p: any, sy: number, tick: number, facing: n
       : p.vy < 0 ? 8 + Math.round(5 * (1 - clamp(-p.vy / Math.abs(JUMP_V * ROBOT_OVERLOAD_LAUNCH), 0, 1)))
       : 14 + Math.round(3 * clamp(p.vy / 5.55, 0, 1));
     const direction = directional ? Math.sign(p.vx) : facing;
-    return drawAbilityAtlasFrame(ctx, "robotJump", frame + (directional ? 24 : 0), x, foot, 76, 1, direction, true);
+    return applyHeroContrast(ctx, () => drawAbilityAtlasFrame(ctx, "robotJump", frame + (directional ? 24 : 0), x, foot, 76, alpha, direction, true));
   }
-  return elapsed < 35 && drawAbilityAtlasFrame(ctx, "robotMorph", 30 + Math.floor(elapsed * 25 / 35),
-    x, foot, 76, 1, facing, true);
+  return elapsed < 35 && applyHeroContrast(ctx, () => drawAbilityAtlasFrame(ctx, "robotMorph", 30 + Math.floor(elapsed * 25 / 35),
+    x, foot, 76, alpha, facing, true));
 }
 function drawMageRune(ctx: Ctx, x: number, y: number, width: number, tick: number, alpha = 1) {
   drawAbilityAtlas(ctx, "mageRune", tick, x, y, width, alpha);
