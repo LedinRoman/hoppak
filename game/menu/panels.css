@@ -118,10 +118,14 @@
   margin-inline-start: auto;
 }
 
-.shop-ad {
-  flex: 0 0 72px;
-  inline-size: 72px;
+.shop-product-buttons .menu-button {
+  flex: 0 0 80px;
+  inline-size: 80px;
   block-size: var(--menu-control-compact);
+}
+.shop-product-buttons .menu-button::before { inset-block: 1px; }
+
+.shop-ad {
   gap: 2px;
   padding-inline: 2px;
 }
@@ -139,14 +143,9 @@
 
 .shop-price {
   grid-column: auto;
-  inline-size: 80px;
-  flex: 0 0 80px;
-  block-size: var(--menu-control-compact);
   gap: 4px;
   padding-inline: 8px;
 }
-.shop-product-buttons .menu-button::before { inset-block: 3px; }
-.shop-product-buttons .shop-ad::before { inset-block: 1px; }
 .shop-screen .shop-coin {
   inline-size: 16px;
   block-size: 16px;
