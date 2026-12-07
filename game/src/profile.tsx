@@ -1664,6 +1664,19 @@ var PROFILE: any = (function () {
         P.flushShopAdClicks();
       });
   };
+  P.runVideoOffer = function () { return profileFeature("/api/profile/run-video"); };
+  P.runVideo = function (runId: string, viewingId?: string) {
+    const owner = profileId();
+    return enqueue(async function () {
+      if (!owner || owner !== profileId()) return { ok: false, data: null };
+      const path = viewingId ? "/api/profile/run-video/claim" : "/api/profile/run-video/start";
+      const res = await profileFeature(path, { runId, viewingId });
+      if (owner !== profileId()) return { ok: false, data: null };
+      if (res.ok && res.data?.profile?.id === owner) applyProfile(res.data.profile);
+      return res;
+    });
+  };
+
   P.dailyTasks = function (claim?: {id: number; day: string}) {
     if (!claim && P.live && !getRunQueue().length) return profileFeature("/api/profile/daily");
     var owner = profileId();

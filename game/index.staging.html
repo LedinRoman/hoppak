@@ -498,6 +498,17 @@
         <div><dt data-menu-text="results.collected">Заработано</dt><dd><span id="results-earned"></span><img src="menu/art/hero-selection/coin.png" width="17" height="17" alt=""></dd></div>
         <div><dt data-menu-text="menu.balance">Баланс</dt><dd><span id="results-balance"></span><img src="menu/art/hero-selection/coin.png" width="17" height="17" alt=""></dd></div>
       </dl>
+      <section class="results-reward" aria-label="Множитель награды" data-menu-aria="results.reward_multipliers">
+        <div class="reward-reel" role="img">×2–×5</div>
+        <div class="reward-action">
+          <button class="menu-button menu-button--wide menu-button--play" id="reward-open" type="button" aria-describedby="reward-caption" disabled>
+            <img class="reward-ad-icon" src="menu/art/rewards/video.png" width="36" height="32" loading="lazy" decoding="async" alt="">
+            <span id="reward-label" data-menu-text="results.reward_increase">Увеличить награду</span>
+          </button>
+          <span id="reward-caption" hidden data-menu-text="results.reward_video">За просмотр видео</span>
+          <p class="reward-result" role="status"></p>
+        </div>
+      </section>
       <p id="results-limit" class="results-limit" hidden></p>
       <section id="results-standings" class="results-group" aria-labelledby="results-standings-title" hidden>
         <h2 id="results-standings-title" data-menu-text="lobby.participants">Места</h2>
@@ -515,6 +526,14 @@
       <button class="menu-button menu-button--wide" type="button" data-screen="results-home"><span data-menu-text="common.menu">Меню</span></button>
     </footer>
   </section>
+  <dialog id="results-video-dialog" class="menu-dialog" aria-labelledby="results-video-title">
+    <h2 id="results-video-title" data-menu-text="results.reward_video_title">Видео за награду</h2>
+    <video playsinline muted preload="metadata"></video>
+    <div class="results-video-actions">
+      <button class="menu-button menu-button--wide menu-button--play" type="button" data-video-play hidden><span data-menu-text="results.reward_play">Воспроизвести</span></button>
+      <form method="dialog"><button class="menu-button menu-button--wide" type="submit"><span data-menu-text="common.close">Закрыть</span></button></form>
+    </div>
+  </dialog>
   <section class="guide-screen menu-backdrop" id="guide-screen" aria-labelledby="guide-title" hidden>
     <h1 class="guide-title menu-plaque" id="guide-title" tabindex="-1" data-menu-text="ency.title">Справочник</h1>
     <div class="guide-scroll" data-menu-aria="ency.title" aria-label="Разделы справочника" role="region" tabindex="0">

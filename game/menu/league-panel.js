@@ -1,22 +1,11 @@
 
 import { bindBonusOptions } from "./commerce.js";
-import { panelUI, stageArtUrl, textNode } from "./panel-ui.js";
+import { loadLottie, panelUI, stageArtUrl, textNode } from "./panel-ui.js";
 
 const searchCover = "menu/art/leagues/search.webp";
 const lobbySize = 4;
 let searchAssets;
 let searchImage;
-
-function loadLottie() {
-  if (window.lottie) return Promise.resolve(window.lottie);
-  return new Promise((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = stageArtUrl("menu/art/leagues/lottie-light-canvas.min.js");
-    script.addEventListener("load", () => window.lottie ? resolve(window.lottie) : reject(), { once: true });
-    script.addEventListener("error", () => { script.remove(); reject(); }, { once: true });
-    document.head.append(script);
-  });
-}
 
 function warmLeagueSearch() {
   if (!searchImage) {

@@ -1,3 +1,4 @@
+import { createResultsReward } from "./results-reward.js";
 import { panelUI, portrait, stageArtUrl, textNode } from "./panel-ui.js";
 
 function avatarArt(tier) {
@@ -132,6 +133,7 @@ export function createResultsPanel(game, shell) {
   const find = id => screen.querySelector("#" + id);
   const ui = panelUI(shell);
   const scroll = screen.querySelector(".results-scroll");
+  const reward = createResultsReward(screen, game, shell);
   let signature = "";
 
   function updateScrollPrompt() {
@@ -143,7 +145,8 @@ export function createResultsPanel(game, shell) {
   function render() {
     const run = shell.result();
     if (!run) return;
-    const key = JSON.stringify([shell.language(), run]);
+    const rewardState = reward.display(run);
+    const key = JSON.stringify([shell.language(), run, rewardState]);
     if (signature === key) return;
     signature = key;
     find("results-map").textContent = ui.text("map." + game.getWorld().map + ".name");
@@ -178,8 +181,8 @@ export function createResultsPanel(game, shell) {
       if (ranked.points == null) points.setAttribute("aria-label", ui.text("league.points_pending"));
       else points.removeAttribute("aria-label");
     }
-    find("results-earned").textContent = "+" + ui.number(run.earned);
-    ui.balance(find("results-balance"), run.balance);
+    find("results-earned").textContent = "+" + ui.number(run.earned + rewardState.bonus);
+    ui.balance(find("results-balance"), rewardState.balance);
     const limit = find("results-limit");
     limit.textContent = run.limit;
     limit.hidden = !run.limit;
@@ -207,9 +210,10 @@ export function createResultsPanel(game, shell) {
   return { screen, available: () => !!shell.result(), open() {
     signature = "";
     scroll.scrollTop = 0;
+    reward.open();
     shell.refreshResultTasks();
     render();
-  }, tick: render };
+  }, close: reward.close, tick: render };
 }
 
 export function createRecordsPanel(game, shell) {

@@ -102,6 +102,30 @@ export class ProfileController {
     return this.profiles.setAvatar(player, body.avatar);
   }
 
+  @Get('profile/run-video')
+  @Header('Cache-Control', 'no-store')
+  async runVideo(@Req() req: Request, @Headers('authorization') auth?: string) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    await this.profiles.playerFromRequest(bearer, cookie);
+    return { ok: true, ...await this.profiles.runVideoAvailable() };
+  }
+
+  @Post('profile/run-video/start')
+  async startRunVideo(@Req() req: Request, @Headers('authorization') auth?: string,
+    @Body() body?: { runId?: unknown }) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    return { ok: true, ...await this.profiles.startRunVideo(player, body?.runId) };
+  }
+
+  @Post('profile/run-video/claim')
+  async claimRunVideo(@Req() req: Request, @Headers('authorization') auth?: string,
+    @Body() body?: { runId?: unknown; viewingId?: unknown }) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    return { ok: true, ...await this.profiles.claimRunVideo(player, body?.runId, body?.viewingId) };
+  }
+
   @Get('profile/progression')
   @Header('Cache-Control', 'no-store')
   async progression(@Req() req: Request, @Headers('authorization') auth?: string) {

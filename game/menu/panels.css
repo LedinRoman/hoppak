@@ -1758,6 +1758,96 @@ summary.guide-entry-row:active,
 }
 .results-screen[data-more-results] .results-more { visibility: visible; }
 .results-more .guide-chevron { margin: 0; transform: translateY(-3px) rotate(90deg); }
+
+.results-reward {
+  display: grid;
+  grid-template-columns: clamp(88px, 28vw, 112px) minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+  margin-block: 7px 0;
+  padding: 3px 4px;
+}
+.reward-reel {
+  inline-size: 100%;
+  aspect-ratio: 116 / 50;
+  overflow: hidden;
+  border-radius: 4px;
+  display: grid;
+  place-items: center;
+  color: #f6dfb5;
+  font-size: clamp(17px, 5vw, 22px);
+  line-height: 1;
+}
+.reward-reel canvas { inline-size: 100%; block-size: 100%; }
+.reward-action {
+  display: grid;
+  align-self: stretch;
+  min-block-size: 44px;
+  min-inline-size: 0;
+}
+#reward-open {
+  --edge: 5px 5px 6px 5px;
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 44px;
+  padding-inline: 8px;
+  gap: 7px;
+  color: #ffebbe;
+  font-size: clamp(15px, 4.1vw, 18px);
+  text-shadow: 0 2px #442738;
+}
+#reward-open[hidden] {
+  display: none;
+}
+#reward-open::before {
+  inset: 2px 3px 3px;
+  border: 0;
+  background: linear-gradient(180deg, #81596a, #583c52 46%, #422e46 100%);
+  box-shadow: inset 0 -3px #302039;
+  filter: brightness(var(--lightness, 1));
+}
+#reward-open::after {
+  filter: sepia(.48) saturate(1.25) brightness(1.18);
+}
+#reward-open:enabled:focus-visible {
+  outline: 2px solid #ffce83;
+  outline-offset: 2px;
+}
+#reward-open:disabled {
+  color: #ead1a8;
+  opacity: .86;
+}
+#reward-label {
+  white-space: normal;
+  text-align: center;
+}
+.menu-button img.reward-ad-icon {
+  flex: 0 0 36px;
+  inline-size: 36px;
+  block-size: 32px;
+  margin-inline: -3px;
+  object-fit: contain;
+  image-rendering: auto;
+}
+.reward-result {
+  place-content: center;
+  margin: 0;
+  color: #ffe5a9;
+  text-align: center;
+}
+.reward-result:not(:empty) {
+  display: grid;
+  padding-inline: 8px;
+  background: linear-gradient(90deg, transparent, #292039ee 12%, #292039ee 88%, transparent);
+}
+.reward-result:empty {
+  block-size: 0;
+}
+#results-video-dialog { inline-size: min(420px, calc(100% - 28px)); }
+#results-video-dialog video { display: block; inline-size: 100%; max-block-size: 58svh; background: #15101f; }
+.results-video-actions { display: grid; gap: 6px; margin-block-start: 10px; }
+.results-video-actions .menu-button[hidden] { display: none; }
+
 .match-room-actions, .profile-actions {
   display: grid;
   gap: 7px;

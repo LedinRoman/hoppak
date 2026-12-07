@@ -216,3 +216,18 @@ export function bindCenteredRail(rail, select) {
 
   return center;
 }
+
+let lottieLoading;
+export function loadLottie() {
+  if (window.lottie) return Promise.resolve(window.lottie);
+  if (!lottieLoading) {
+    lottieLoading = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = stageArtUrl("menu/art/leagues/lottie-light-canvas.min.js");
+      script.addEventListener("load", () => window.lottie ? resolve(window.lottie) : reject(), { once: true });
+      script.addEventListener("error", () => { script.remove(); reject(); }, { once: true });
+      document.head.append(script);
+    }).catch(error => { lottieLoading = null; throw error; });
+  }
+  return lottieLoading;
+}

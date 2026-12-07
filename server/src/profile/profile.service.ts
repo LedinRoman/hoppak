@@ -17,7 +17,7 @@ import { displayName } from './display-name';
 import { countryOfIp, originLanguage } from './geo';
 import { kickAccount } from '../session-kick';
 import { publishAccountKick } from '../account-kick-bus';
-import { randomUUID } from 'crypto';
+import { randomInt, randomUUID } from 'crypto';
 import { parseRunMode } from './run-mode';
 import { RANKED_TIERS } from '../ranked-rules';
 import { SocialService } from './social.service';
@@ -521,6 +521,84 @@ export class ProfileService implements OnModuleInit {
       const start = await em.getRepository(RunStart).findOne({ where: { playerId: fresh.id, runId } });
       if (start && fresh.progressResetAt && start.startedAt < fresh.progressResetAt) this.progressStale(fresh);
       return operation(em, fresh, start, runId);
+    });
+  }
+
+  private async runVideoCampaign(em: EntityManager) {
+    const [row] = await em.query("SELECT value FROM game_settings WHERE key = 'run_video_reward'");
+    const value = row?.value;
+    if (!value?.enabled || typeof value.videoUrl !== 'string' ||
+        !Number.isInteger(value.watchSeconds) || value.watchSeconds < 5 || value.watchSeconds > 120) return null;
+    try {
+      const url = new URL(value.videoUrl);
+      if (url.protocol === 'https:' && !url.username && !url.password) {
+        return { videoUrl: url.href, watchSeconds: value.watchSeconds as number };
+      }
+    } catch { /* The configured video is unavailable. */ }
+    return null;
+  }
+
+  async runVideoAvailable() {
+    return { available: !!await this.runVideoCampaign(this.requireDb().manager) };
+  }
+
+  private async runVideoBase(em: EntityManager, fresh: Player, runId: string) {
+    const run = await em.getRepository(PlayerRun).findOne({ where: { playerId: fresh.id, runId } });
+    if (run?.finishedAt && fresh.progressResetAt && run.finishedAt < fresh.progressResetAt) this.progressStale(fresh);
+    if (!run?.finishedAt || run.awarded <= 0) {
+      throw new HttpException({ ok: false, error: 'RUN_REWARD_PENDING' }, HttpStatus.CONFLICT);
+    }
+    return run.awarded;
+  }
+
+  startRunVideo(player: Player, rawRunId: unknown) {
+    return this.withLockedRunStart(player, rawRunId, async (em, fresh, _start, runId) => {
+      await this.runVideoBase(em, fresh, runId);
+      const [receipt] = await em.query(
+        'SELECT multiplier, bonus_coins FROM run_video_reward WHERE player_id = $1 AND run_id = $2',
+        [fresh.id, runId],
+      );
+      if (receipt?.multiplier) {
+        return { multiplier: receipt.multiplier, bonus: receipt.bonus_coins, profile: this.toPublic(fresh) };
+      }
+      const campaign = await this.runVideoCampaign(em);
+      if (!campaign) throw new HttpException({ ok: false, error: 'VIDEO_UNAVAILABLE' }, HttpStatus.NOT_FOUND);
+      const viewingId = randomUUID();
+      await em.query(`
+        INSERT INTO run_video_reward (player_id, run_id, viewing_id, ready_at, expires_at)
+        VALUES ($1, $2, $3, now() + $4::int * interval '1 second', now() + interval '15 minutes')
+        ON CONFLICT (player_id, run_id) DO UPDATE SET
+          viewing_id = EXCLUDED.viewing_id, ready_at = EXCLUDED.ready_at, expires_at = EXCLUDED.expires_at
+      `, [fresh.id, runId, viewingId, campaign.watchSeconds]);
+      return { viewingId, videoUrl: campaign.videoUrl };
+    });
+  }
+
+  claimRunVideo(player: Player, rawRunId: unknown, viewingId: unknown) {
+    return this.withLockedRunStart(player, rawRunId, async (em, fresh, _start, runId) => {
+      const base = await this.runVideoBase(em, fresh, runId);
+      const [receipt] = await em.query(`
+        SELECT viewing_id, multiplier, bonus_coins, now() BETWEEN ready_at AND expires_at AS claimable
+        FROM run_video_reward WHERE player_id = $1 AND run_id = $2
+      `, [fresh.id, runId]);
+      if (!receipt || receipt.viewing_id !== viewingId || (!receipt.multiplier && !receipt.claimable)) {
+        throw new HttpException({ ok: false, error: 'VIDEO_NOT_READY' }, HttpStatus.CONFLICT);
+      }
+      if (receipt.multiplier) {
+        return { multiplier: receipt.multiplier, bonus: receipt.bonus_coins, profile: this.toPublic(fresh) };
+      }
+      const roll = randomInt(100);
+      const multiplier = roll < 50 ? 2 : roll < 75 ? 3 : roll < 90 ? 4 : 5;
+      const bonus = base * (multiplier - 1);
+      if (fresh.coins + bonus > WALLET_COINS_MAX) {
+        throw new HttpException({ ok: false, error: 'WALLET_FULL' }, HttpStatus.CONFLICT);
+      }
+      await em.query(`
+        UPDATE run_video_reward SET multiplier = $3, bonus_coins = $4 WHERE player_id = $1 AND run_id = $2
+      `, [fresh.id, runId, multiplier, bonus]);
+      fresh.coins += bonus;
+      await em.getRepository(Player).save(fresh);
+      return { multiplier, bonus, profile: this.toPublic(fresh) };
     });
   }
 
