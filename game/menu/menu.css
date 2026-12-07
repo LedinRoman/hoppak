@@ -250,6 +250,7 @@ html[data-website-frame] body > .menu-backdrop {
   font-synthesis: weight;
 }
 #start-actions [data-screen="play"] {
+  --edge: 6px 6px 7px 6px;
   --play-height: 67px;
   block-size: var(--play-height);
   color: #fff2d6;
