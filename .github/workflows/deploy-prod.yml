@@ -60,7 +60,8 @@ jobs:
           [[ -z "$REPLACE_CURRENT_SHA" || "$REPLACE_CURRENT_SHA" =~ ^[a-f0-9]{7,12}$ ]]
           if [[ "$RELEASE_VERSION" == 0.93 || "$RELEASE_VERSION" == 0.94 ||
                 ( "$RELEASE_VERSION" == 0.95 && -z "$REPLACE_CURRENT_SHA" ) ||
-                "$RELEASE_VERSION" == 0.96 || "$RELEASE_VERSION" == 0.97 || "$RELEASE_VERSION" == 0.98 || "$DEPLOY_ROOMS" == true ]]; then
+                "$RELEASE_VERSION" == 0.96 || "$RELEASE_VERSION" == 0.97 ||
+                ( "$RELEASE_VERSION" == 0.98 && -z "$REPLACE_CURRENT_SHA" ) || "$DEPLOY_ROOMS" == true ]]; then
             [[ "$DEPLOY_PROFILE" == true && "$DEPLOY_ROOMS" == true ]]
           fi
           if [[ "$RESET_097_HEROES" == true ]]; then

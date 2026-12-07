@@ -3,6 +3,15 @@
 .shop-purchase-notice:empty,
 .shop-status:empty { display: none; }
 
+.shop-screen { --shop-money-size: 18px; }
+.shop-screen :is(.shop-price, .shop-pay, #shop-balance) {
+  --hoppak-ui-size: var(--shop-money-size);
+  --hoppak-ui-weight: 700;
+  font-size: var(--shop-money-size);
+  font-weight: var(--hoppak-ui-weight);
+  font-variant-numeric: tabular-nums;
+}
+
 .shop-scroll {
   --list-bottom-fade: #000 calc(100% - var(--footer-clearance)),
     transparent calc(100% - var(--footer-clearance) + 40px);
@@ -110,20 +119,20 @@
 }
 
 .shop-ad {
-  flex: 0 0 61px;
-  inline-size: 61px;
+  flex: 0 0 72px;
+  inline-size: 72px;
   block-size: var(--menu-control-compact);
   gap: 2px;
   padding-inline: 2px;
 }
 .shop-ad[hidden] { display: none; }
 .shop-ad img {
-  flex: 0 0 24px;
-  inline-size: 24px;
-  block-size: 20px;
+  flex: 0 0 28px;
+  inline-size: 28px;
+  block-size: 24px;
 }
 .shop-ad-quota {
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
@@ -135,9 +144,9 @@
   block-size: var(--menu-control-compact);
   gap: 4px;
   padding-inline: 8px;
-  font-size: 17px;
 }
 .shop-product-buttons .menu-button::before { inset-block: 3px; }
+.shop-product-buttons .shop-ad::before { inset-block: 1px; }
 .shop-screen .shop-coin {
   inline-size: 16px;
   block-size: 16px;
@@ -199,8 +208,10 @@
   filter: grayscale(1) brightness(.8);
 }
 
-@media (max-width: 350px) {
+@media (max-width: 365px) {
   .shop-product { column-gap: 8px; padding-inline: 8px; }
+  .shop-product .shop-art { grid-row: auto; }
+  .shop-product-actions { grid-column: 1 / -1; }
   .shop-product-copy p { font-size: 14px; }
   .shop-stock { font-size: 13px; }
 }
