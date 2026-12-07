@@ -204,6 +204,7 @@ export function createShopPanel(game, shell) {
     const response = await game.profile.claimShopAd(viewing.offer, viewing.requestId);
     if (request !== adRevision) return;
     adBusy = false;
+    applyQuota(response);
     if (response.ok && response.data?.claimed) {
       status.textContent = ui.text("daily.claimed");
       if (viewing.offer === "league-ticket") refreshOffer();

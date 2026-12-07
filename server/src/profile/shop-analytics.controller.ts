@@ -29,13 +29,15 @@ export class ShopAnalyticsController {
 
   private async quota(em: EntityManager, playerId: string) {
     const [today]: { day: string; reset_seconds: number; used: Record<string, number> }[] = await em.query(`
-      WITH today AS (SELECT (statement_timestamp() AT TIME ZONE 'Europe/Moscow')::date AS day)
+      WITH today AS (SELECT (now() AT TIME ZONE 'Europe/Moscow')::date AS day)
       SELECT day::text,
-        EXTRACT(EPOCH FROM ((day + 1)::timestamp AT TIME ZONE 'Europe/Moscow') - statement_timestamp())::int AS reset_seconds,
+        EXTRACT(EPOCH FROM ((day + 1)::timestamp AT TIME ZONE 'Europe/Moscow') - now())::int AS reset_seconds,
         COALESCE((
           SELECT jsonb_object_agg(offer, count) FROM (
             SELECT offer, count(*)::int AS count FROM shop_ad_view
-            WHERE player_id = $1 AND view_day = today.day AND started_at IS NOT NULL GROUP BY offer
+            WHERE player_id = $1 AND view_day BETWEEN today.day - 1 AND today.day
+              AND claimed_at >= (today.day::timestamp AT TIME ZONE 'Europe/Moscow')
+            GROUP BY offer
           ) AS views
         ), '{}'::jsonb) AS used
       FROM today
@@ -87,7 +89,8 @@ export class ShopAnalyticsController {
         FROM shop_ad_view WHERE player_id = $1 AND request_id = $2
       `, [player.id, requestId]);
       if (previous) {
-        const opened = previous.active === true && !previous.claimed_at && previous.offer === offer && previous.day === day;
+        const opened = previous.active === true && !previous.claimed_at &&
+          previous.offer === offer && previous.day === day && quota.remaining[offer] > 0;
         return { ok: true, opened, quota, requestId, videoUrl: previous.video_url, watchSeconds: previous.watch_seconds };
       }
       if (account.coins >= price || quota.remaining[offer] === 0 || grantTicket === null) return { ok: true, opened: false, quota };
@@ -98,7 +101,6 @@ export class ShopAnalyticsController {
         VALUES ($1, $2, $3, $4, statement_timestamp(), statement_timestamp() + $6::int * interval '1 second',
                 statement_timestamp() + interval '15 minutes', $5, $6)
       `, [player.id, requestId, day, offer, campaign.videoUrl, campaign.watchSeconds]);
-      quota.remaining[offer]--;
       return { ok: true, opened: true, quota, requestId, ...campaign };
     });
   }
@@ -117,10 +119,13 @@ export class ShopAnalyticsController {
         SELECT claimed_at, statement_timestamp() BETWEEN ready_at AND expires_at AS claimable
         FROM shop_ad_view WHERE player_id = $1 AND request_id = $2 AND offer = $3
       `, [player.id, requestId, offer]);
-      if (!viewing || (!viewing.claimed_at && !viewing.claimable)) return { ok: true, claimed: false };
+      const { quota } = await this.quota(em, player.id);
+      if (!viewing || (!viewing.claimed_at && (!viewing.claimable || quota.remaining[offer] === 0))) {
+        return { ok: true, claimed: false, quota };
+      }
       if (!viewing.claimed_at) {
         if (offer === 'league-ticket') {
-          if (!grantTicket) return { ok: true, claimed: false };
+          if (!grantTicket) return { ok: true, claimed: false, quota };
           await grantTicket();
         } else {
           const key = 'item:' + offer;
@@ -128,11 +133,12 @@ export class ShopAnalyticsController {
           await em.query('UPDATE player SET purchases = jsonb_set(purchases, ARRAY[$2::text], to_jsonb($3::int)) WHERE id = $1',
             [player.id, key, stock + 1]);
         }
-        await em.query('UPDATE shop_ad_view SET claimed_at = statement_timestamp() WHERE player_id = $1 AND request_id = $2',
+        await em.query('UPDATE shop_ad_view SET claimed_at = now() WHERE player_id = $1 AND request_id = $2',
           [player.id, requestId]);
+        quota.remaining[offer]--;
       }
       const accountAfter = await em.getRepository(Player).findOneOrFail({ where: { id: player.id }, relations: { tg: true, auth: true, stats: true } });
-      return { ok: true, claimed: true, profile: this.profiles.toPublic(accountAfter) };
+      return { ok: true, claimed: true, quota, profile: this.profiles.toPublic(accountAfter) };
     });
   }
 
