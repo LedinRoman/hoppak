@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "BANGGA NG KALASAG",
   "hero.knight.guard_time": "PROTEKSIYON {n} S",
   "hero.knight.ram_rise": "Sa pagbangga o pag-expire ng kalasag · +{n} m",
+  "hero.knight.guard_release": "Talunin ang kalaban sa pagdikit · +{n} m pag ubos ang kalasag",
   "hero.knight.ability": "BAGSAK",
   "hero.knight.description2": "MATAAS NA TALON SA PAGBANGGA",
   "hero.knight.destination": "KNIGHT",

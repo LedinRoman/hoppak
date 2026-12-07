@@ -1,4 +1,5 @@
 import { panelUI, stageArtUrl, textNode } from "./panel-ui.js";
+import { createRewardAdPlayer } from "./reward-ad-dialog.js";
 
 export function createShopPanel(game, shell) {
   const screen = document.getElementById("shop-screen");
@@ -8,6 +9,7 @@ export function createShopPanel(game, shell) {
   const scroll = screen.querySelector(".shop-scroll");
   const dialog = find("shop-purchase");
   const adDialog = find("shop-ad-dialog");
+  const adPlayer = createRewardAdPlayer(adDialog, { finish: claimAd, close: closeAd, error: failAd });
   const less = find("shop-quantity-less");
   const more = find("shop-quantity-more");
   const pay = find("shop-purchase-pay");
@@ -24,6 +26,8 @@ export function createShopPanel(game, shell) {
   let signature = "";
   let opener = null;
   let adProduct = "";
+  let adViewing = null;
+  let adAvailable = true;
   let quota = null;
   let adBusy = false;
   let adRevision = 0;
@@ -56,7 +60,7 @@ export function createShopPanel(game, shell) {
   function render() {
     const { coins, products } = state();
     const ready = shell.ready();
-    const next = JSON.stringify([coins, products, busy, ready, shell.language(), quota, adBusy]);
+    const next = JSON.stringify([coins, products, busy, ready, shell.language(), quota, adBusy, adAvailable]);
     if (signature === next) return;
     signature = next;
     ui.balance(find("shop-balance"), coins);
@@ -76,7 +80,7 @@ export function createShopPanel(game, shell) {
       action.toggleAttribute("data-unaffordable", unaffordable || Boolean(product.unavailable));
       action.firstElementChild.textContent = product.price ? ui.number(product.price) : "—";
       const ad = row.querySelector(".shop-ad");
-      ad.hidden = !ready || busy || !product.price || !unaffordable;
+      ad.hidden = !ready || busy || !adAvailable || product.unavailable || !product.price || !unaffordable;
       if (!ad.hidden) {
         const remaining = quota?.remaining[product.id];
         const count = (remaining == null ? "—" : ui.number(remaining)) + " / " + ui.number(quota?.limit ?? 3);
@@ -138,6 +142,7 @@ export function createShopPanel(game, shell) {
   function applyQuota(response) {
     if (response?.ok && response.data?.quota) {
       quota = response.data.quota;
+      adAvailable = response.data.available !== false;
       quotaRefreshAt = Date.now() + (quota.resetSeconds + 1) * 1000;
     } else {
       quotaRefreshAt = Date.now() + 10000;
@@ -165,7 +170,8 @@ export function createShopPanel(game, shell) {
       if (offerId !== "league-ticket") game.tap("shop:ad:items:" + offerId);
       status.textContent = "";
       adProduct = offerId;
-      adDialog.showModal();
+      adViewing = { offer: offerId, requestId: response.data.requestId };
+      adPlayer.open(response.data.videoUrl, response.data.watchSeconds);
     } else {
       status.textContent = ui.text("shop.ads_soon");
     }
@@ -187,10 +193,36 @@ export function createShopPanel(game, shell) {
     details();
     dialog.showModal();
   });
-  adDialog.addEventListener("close", () => {
+  async function claimAd() {
+    const viewing = adViewing;
+    if (!viewing) return;
+    adViewing = null;
+    const request = adRevision;
+    adBusy = true;
+    adDialog.close();
+    render();
+    const response = await game.profile.claimShopAd(viewing.offer, viewing.requestId);
+    if (request !== adRevision) return;
+    adBusy = false;
+    if (response.ok && response.data?.claimed) {
+      status.textContent = ui.text("daily.claimed");
+      if (viewing.offer === "league-ticket") refreshOffer();
+    } else {
+      status.textContent = ui.text("shop.ads_soon");
+    }
+    render();
+  }
+
+  function closeAd() {
+    adViewing = null;
     focusProduct(adProduct);
     adProduct = "";
-  });
+  }
+
+  function failAd() {
+    if (adDialog.open) adDialog.close();
+    status.textContent = ui.text("shop.ads_soon");
+  }
   find("shop-purchase-cancel").addEventListener("click", () => dialog.close());
   less.addEventListener("click", () => { quantity--; details(); });
   more.addEventListener("click", () => { quantity++; details(); });
@@ -236,6 +268,7 @@ export function createShopPanel(game, shell) {
     scroll.scrollTop = 0;
     offer = null;
     quota = null;
+    adAvailable = true;
     adBusy = false;
     render();
     void refreshQuota();

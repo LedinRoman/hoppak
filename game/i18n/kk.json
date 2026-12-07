@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "Қалқанмен соққы",
   "hero.knight.guard_time": "Қалқан {n} сек.",
   "hero.knight.ram_rise": "Соққы тигенде немесе қалқан өшкенде · +{n} м",
+  "hero.knight.guard_release": "Тиген жауды жеңеді · Қалқан біткенде +{n} м",
   "hero.knight.ability": "Слайд",
   "hero.knight.description2": "Соққыдан кейін биікке серпілу",
   "hero.knight.destination": "Серілер",

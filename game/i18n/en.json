@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "SHIELD RAM",
   "hero.knight.guard_time": "GUARD {n} S",
   "hero.knight.ram_rise": "Impact or shield expiry · +{n} m",
+  "hero.knight.guard_release": "Defeat foes on contact · +{n} m when the shield ends",
   "hero.knight.ability": "SLAM",
   "hero.knight.description2": "SUPER JUMP ON IMPACT",
   "hero.knight.destination": "KNIGHT",

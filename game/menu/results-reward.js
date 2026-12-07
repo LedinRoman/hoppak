@@ -1,4 +1,5 @@
 import { loadLottie, panelUI, stageArtUrl } from "./panel-ui.js";
+import { createRewardAdPlayer } from "./reward-ad-dialog.js";
 
 let assets;
 function loadReel() {
@@ -21,11 +22,10 @@ export function createResultsReward(screen, game, shell) {
   const button = section.querySelector("button");
   const status = section.querySelector(".reward-result");
   const coin = screen.querySelector("#results-earned + img");
-  const placeholder = document.querySelector("#results-video-dialog [data-video-placeholder]");
   const dialog = document.getElementById("results-video-dialog");
-  const video = dialog.querySelector("video");
-  const play = dialog.querySelector("[data-video-play]");
+  const player = createRewardAdPlayer(dialog, { finish: finishVideo, close: closeVideo, error: videoError });
   const ui = panelUI(shell);
+  const demoAllowed = location.pathname.startsWith("/stage/");
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
   let active;
 
@@ -34,7 +34,9 @@ export function createResultsReward(screen, game, shell) {
   }
 
   function enable() {
-    button.disabled = !active || active.busy || !(active.demo || (active.available && active.eligible));
+    const offering = active && (active.demo || (active.available && active.eligible));
+    section.hidden = !active?.world.runVideoReward && !active?.pending && !offering;
+    button.disabled = !offering || active.busy;
   }
 
   function settle(state, receipt) {
@@ -61,13 +63,6 @@ export function createResultsReward(screen, game, shell) {
     state.animation.playSegments([state.animation.firstFrame + state.animation.currentFrame, stop + 1], true);
   }
 
-  function stopVideo() {
-    video.pause();
-    video.removeAttribute("src");
-    video.load();
-    play.hidden = true;
-  }
-
   function failed(state, code) {
     if (active !== state) return;
     state.busy = false;
@@ -75,10 +70,6 @@ export function createResultsReward(screen, game, shell) {
     if (code === "VIDEO_UNAVAILABLE") state.available = false;
     setStatus(code === "RUN_REWARD_PENDING" ? "results.reward_pending" : "results.reward_error");
     enable();
-  }
-
-  function playVideo() {
-    return video.play().then(() => { play.hidden = true; }, () => { play.hidden = false; });
   }
 
   button.addEventListener("click", async () => {
@@ -89,9 +80,7 @@ export function createResultsReward(screen, game, shell) {
     enable();
     if (state.demo) {
       state.previewing = true;
-      placeholder.hidden = false;
-      video.hidden = true;
-      dialog.showModal();
+      player.open(null);
       return;
     }
     const response = await game.profile.runVideo(state.world.runId);
@@ -99,14 +88,10 @@ export function createResultsReward(screen, game, shell) {
     if (!response.ok) return failed(state, response.data?.error);
     if (response.data.multiplier) return reveal(state, response.data);
     state.viewingId = response.data.viewingId;
-    placeholder.hidden = true;
-    video.hidden = false;
-    video.src = response.data.videoUrl;
-    dialog.showModal();
-    void playVideo();
+    player.open(response.data.videoUrl, response.data.watchSeconds);
   });
 
-  video.addEventListener("ended", async () => {
+  async function finishVideo() {
     const state = active;
     const viewingId = state?.viewingId;
     if (!viewingId) return;
@@ -116,18 +101,17 @@ export function createResultsReward(screen, game, shell) {
     const response = await game.profile.runVideo(state.world.runId, viewingId);
     if (response.ok) reveal(state, response.data);
     else failed(state, response.data?.error);
-  });
+  }
 
-  video.addEventListener("error", () => {
+  function videoError() {
     const state = active;
     if (!state?.viewingId) return;
     state.viewingId = null;
     dialog.close();
     failed(state);
-  });
-  play.addEventListener("click", () => void playVideo());
-  dialog.addEventListener("close", () => {
-    stopVideo();
+  }
+
+  function closeVideo() {
     if (active?.previewing) {
       active.previewing = false;
       const roll = Math.random();
@@ -141,7 +125,7 @@ export function createResultsReward(screen, game, shell) {
       active.busy = false;
       enable();
     }
-  });
+  }
 
   return {
     open() {
@@ -149,7 +133,7 @@ export function createResultsReward(screen, game, shell) {
       if (!world) return;
       const state = active = { world, available: false, eligible: false, busy: false };
       button.hidden = false;
-      button.disabled = true;
+      enable();
       setStatus();
       reel.setAttribute("aria-label", ui.text("results.reward_multipliers"));
       reel.textContent = "×2–×5";
@@ -177,7 +161,7 @@ export function createResultsReward(screen, game, shell) {
       else void game.profile?.runVideoOffer?.().then(response => {
         if (active !== state) return;
         state.available = response.ok && response.data?.available === true;
-        state.demo = response.ok && response.data?.available === false;
+        state.demo = demoAllowed && response.ok && response.data?.available === false;
         enable();
       });
     },

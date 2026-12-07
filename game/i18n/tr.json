@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "Kalkan hücumu",
   "hero.knight.guard_time": "Kalkan {n} sn.",
   "hero.knight.ram_rise": "Çarpma veya kalkanın bitmesi · +{n} m",
+  "hero.knight.guard_release": "Temasla düşmanı yok et · Kalkan bitince +{n} m",
   "hero.knight.ability": "Slam",
   "hero.knight.description2": "Super Atlama Etkisi",
   "hero.knight.destination": "Şövalye",

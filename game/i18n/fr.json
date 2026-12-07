@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "Charge au bouclier",
   "hero.knight.guard_time": "Bouclier {n} s",
   "hero.knight.ram_rise": "Impact ou fin du bouclier · +{n} m",
+  "hero.knight.guard_release": "Élimine au contact · +{n} m à la fin du bouclier",
   "hero.knight.ability": "Slam",
   "hero.knight.description2": "Super saut sur impact",
   "hero.knight.destination": "Chevalier",

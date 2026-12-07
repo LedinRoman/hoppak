@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "Таран щитом",
   "hero.knight.guard_time": "Щит {n} с",
   "hero.knight.ram_rise": "Удар або згасання щита · +{n} м",
+  "hero.knight.guard_release": "Вбиває ворогів дотиком · +{n} м після щита",
   "hero.knight.ability": "Слмі",
   "hero.knight.description2": "Супер стрибок на вплив",
   "hero.knight.destination": "Лицар",

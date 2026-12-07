@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "シールド突進",
   "hero.knight.guard_time": "シールド {n} 秒",
   "hero.knight.ram_rise": "衝突時またはシールド終了時 · +{n} m",
+  "hero.knight.guard_release": "接触した敵を倒す · 盾が切れると +{n} m",
   "hero.knight.ability": "スラム",
   "hero.knight.description2": "スーパージャンプ 影響",
   "hero.knight.destination": "騎士",

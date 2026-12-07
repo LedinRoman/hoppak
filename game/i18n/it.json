@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "Carica con scudo",
   "hero.knight.guard_time": "Scudo {n} s",
   "hero.knight.ram_rise": "Impatto o fine dello scudo · +{n} m",
+  "hero.knight.guard_release": "Sconfigge i nemici al contatto · +{n} m a fine scudo",
   "hero.knight.ability": "Slam",
   "hero.knight.description2": "Super salto sull'impatto",
   "hero.knight.destination": "Cavaliere",

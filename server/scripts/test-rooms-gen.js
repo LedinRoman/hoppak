@@ -33,5 +33,24 @@ assert.strictEqual(peer.room.players.length, 2, 'two 0.6 clients share a room');
 const future = fails(() => rooms.join(sock(), newHost.room.code, 'ДАЛЬШЕ', 1, '0.7'));
 assert.strictEqual(future && future.code, 'GEN');
 
+const current = rooms.create(sock(), 'Host', 0, '1.0.10', 'host');
+const friendSocket = sock();
+const first = rooms.join(friendSocket, current.room.code, 'Friend', 1, '1.0.10', 'friend', current.room.instance, 'same-login');
+first.player.sessionId = 'same-login';
+assert.strictEqual(rooms.join(friendSocket, current.room.code, 'Friend', 1, '1.0.10', 'friend', current.room.instance, 'same-login').player, first.player);
+rooms.addBot(current.room, current.player);
+rooms.addBot(current.room, current.player);
+rooms.disconnected(friendSocket, { room:current.room, player:first.player });
+const newFriendSocket = sock();
+const returned = rooms.join(newFriendSocket, current.room.code, 'Friend', 1, '1.0.10', 'friend', current.room.instance, 'same-login');
+assert.strictEqual(returned.player, first.player, 'a returning player can reclaim their own seat in a full lobby');
+assert.strictEqual(returned.player.ws, newFriendSocket);
+assert.strictEqual(returned.room.players.length, 4);
+rooms.leave({ room:returned.room, player:returned.player });
+const invitedAgain = rooms.join(newFriendSocket, current.room.code, 'Friend', 1, '1.0.10', 'friend', current.room.instance, 'same-login');
+assert.notStrictEqual(invitedAgain.player.pid, first.player.pid, 'a player who explicitly left gets a fresh seat');
+assert.strictEqual(invitedAgain.room.players.length, 4);
+assert.strictEqual(fails(() => rooms.join(sock(), current.room.code, 'Friend', 1, '1.0.10', 'friend', 'bad-room', 'same-login')).code, 'NOT_FOUND');
+
 rooms.onModuleDestroy();
 console.log('ALL ROOM GENERATION TESTS PASS');

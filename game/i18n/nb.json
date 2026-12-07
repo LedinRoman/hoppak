@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "Skjoldstøt",
   "hero.knight.guard_time": "Skjold {n} s",
   "hero.knight.ram_rise": "Treff eller når skjoldet utløper · +{n} m",
+  "hero.knight.guard_release": "Beseirer fiender ved kontakt · +{n} m når skjoldet utløper",
   "hero.knight.ability": "Slam",
   "hero.knight.description2": "Super hop på innvirkning",
   "hero.knight.destination": "Ridder",

@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "Kilpirynnäkkö",
   "hero.knight.guard_time": "Kilpi {n} s",
   "hero.knight.ram_rise": "Osuma tai kilven päättyminen · +{n} m",
+  "hero.knight.guard_release": "Voittaa viholliset kosketuksesta · +{n} m suojan jälkeen",
   "hero.knight.ability": "Slamin",
   "hero.knight.description2": "Super hyppäämällä vaikutuksesta",
   "hero.knight.destination": "Ritari",

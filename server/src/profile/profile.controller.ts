@@ -211,11 +211,12 @@ export class ProfileController {
   async seenPing(
     @Req() req: Request,
     @Headers('authorization') auth?: string,
-    @Body() body?: { v?: string; p?: string; exit?: boolean },
+    @Body() body?: { v?: string; p?: string; exit?: boolean; windowId?: string; eventNo?: number },
   ) {
     const { bearer, cookie } = this.tokens(req, auth);
-    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
-    if (body && body.exit === true) await this.online?.exit(player.id);
+    const { player, viaCookie } = await this.profiles.playerFromRequest(bearer, cookie);
+    await this.profiles.noteSessionActivity(player.id, viaCookie ? cookie : bearer, body?.windowId, body?.eventNo, body?.exit !== true);
+    if (body?.exit === true) await this.online?.exit(player.id);
     else this.seen(player.id, body && body.v, body && body.p);
     return { ok: true };
   }
@@ -345,9 +346,12 @@ export class ProfileController {
   }
 
   @Post('auth/telegram')
-  async authTelegram(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { initData?: string; utm?: unknown }) {
-    const result = await this.profiles.authTelegram(accessToken(req, auth), body?.initData, body?.utm);
+  async authTelegram(@Req() req: Request, @Headers('authorization') auth?: string,
+    @Body() body?: { initData?: string; utm?: unknown; resumeOnly?: boolean; windowId?: string; eventNo?: number }) {
+    const result = await this.profiles.authTelegram(accessToken(req, auth), body?.initData, body?.utm, body?.resumeOnly === true);
     if (result.profile && result.profile.id) {
+      await this.profiles.noteSessionActivity(result.profile.id, result.token, body?.windowId, body?.eventNo, true)
+        .catch(() => console.error('Session activity write failed after sign-in'));
       await this.geo(result.profile.id, req);
       this.seen(result.profile.id);
     }

@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "ЩИТ-ТАРАН",
   "hero.knight.guard_time": "ЩИТ {n} С",
   "hero.knight.ram_rise": "Таран или конец щита · +{n} м",
+  "hero.knight.guard_release": "Убивает мобов касанием · +{n} м после щита",
   "hero.knight.ability": "ТАРАН",
   "hero.knight.description2": "УДАР · СУПЕРПРЫЖОК",
   "hero.knight.destination": "РЫЦАРЯ",

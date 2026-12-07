@@ -1397,8 +1397,10 @@ function stageAbilityIcon(hero: string) {
 function stageAbilitySprites(hero: string) {
   const keys: StageAbilityAtlas[] = hero === "mage" ? ["mageRune", "mageRuneBurst"]
     : hero === "knight" ? ["knightShield", "knightImpact"] : hero === "robot" ? ["robotMorph", "robotJump"] : [];
-  return [requestStageSprite(stageAbilityIcon(hero), "high"),
+  const sprites = [requestStageSprite(stageAbilityIcon(hero), "high"),
     ...keys.map(key => requestStageSprite(stageAbilityAtlases[key].src, "high"))];
+  if (hero === "knight") sprites.push(requestStageSprite(knightGuardAtlas, "high"));
+  return sprites;
 }
 // Render the baked Lottie frames at 30 fps through the same asset cache as the staged sprites.
 function drawAbilityAtlas(ctx: Ctx, key: StageAbilityAtlas, ticks: number, x: number, y: number,

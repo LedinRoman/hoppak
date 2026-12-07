@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "ढाल से धावा",
   "hero.knight.guard_time": "ढाल {n} सेकंड",
   "hero.knight.ram_rise": "टक्कर होने या ढाल का समय पूरा होने पर · +{n} मी",
+  "hero.knight.guard_release": "छूते ही दुश्मन हारते हैं · ढाल खत्म होने पर +{n} मी",
   "hero.knight.ability": "स्लाम",
   "hero.knight.description2": "प्रभाव पर सुपर कूद",
   "hero.knight.destination": "योद्धा",

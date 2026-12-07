@@ -321,6 +321,18 @@ export class RankedService {
     });
   }
 
+  withShopAdTicket<T>(id: string, operation: (em: EntityManager, grant: (() => Promise<void>) | null) => Promise<T>) {
+    return this.transact(async em => {
+      const time = await this.prepare(em);
+      const { member } = await this.member(em, id, time);
+      const eligible = time.ticketRefills && time.current === time.cycle && this.tickets(member, time.day) < RANKED_TICKETS;
+      const grant = eligible ? async () => {
+        await em.query('UPDATE ranked_player SET tickets_used = tickets_used - 1 WHERE player_id = $1', [id]);
+      } : null;
+      return operation(em, grant);
+    });
+  }
+
   registerUnlocked(id: string, purchases: Record<string, number>) {
     if (!this.enabled || Object.keys(REQUIRED_MAPS).some(key => !purchases[key])) return Promise.resolve();
     return this.transact(async em => {

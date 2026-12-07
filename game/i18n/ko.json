@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "방패 돌진",
   "hero.knight.guard_time": "방패 {n}초",
   "hero.knight.ram_rise": "충돌하거나 방패가 사라지면 · +{n}m",
+  "hero.knight.guard_release": "닿은 적 처치 · 방패가 끝나면 +{n} m",
   "hero.knight.ability": "슬라미",
   "hero.knight.description2": "슈퍼 점프 영향",
   "hero.knight.destination": "기사",

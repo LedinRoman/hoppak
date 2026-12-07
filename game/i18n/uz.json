@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "Qalqon bilan zarba",
   "hero.knight.guard_time": "Qalqon {n} soniya",
   "hero.knight.ram_rise": "To‘qnashuv yoki qalqon tugaganda · +{n} m",
+  "hero.knight.guard_release": "Tekkanda dushmanni yengadi · Qalqon tugaganda +{n} m",
   "hero.knight.ability": "Slam",
   "hero.knight.description2": "Zarbadan soʻng balandga sakrash",
   "hero.knight.destination": "Ritsar",

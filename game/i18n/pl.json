@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "Szarża z tarczą",
   "hero.knight.guard_time": "Tarcza {n} s",
   "hero.knight.ram_rise": "Trafienie lub koniec działania tarczy · +{n} m",
+  "hero.knight.guard_release": "Pokonuje wrogów dotykiem · +{n} m po wygaśnięciu tarczy",
   "hero.knight.ability": "Slam",
   "hero.knight.description2": "Super skok na wpływ",
   "hero.knight.destination": "Rycerz",

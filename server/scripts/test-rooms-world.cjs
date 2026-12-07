@@ -287,7 +287,7 @@ stay(149);
 assert.equal(botMatchPlatform.broken, true);
 stay(1);
 assert.equal(botMatchPlatform.broken, false);
-stay(349);
+stay(249);
 assert.equal(overload.robot.robotOverloadT, 1);
 assert.equal(overload.robot.abCharge, 0);
 stay(1);
@@ -336,8 +336,9 @@ function knightWorld(mode) {
 
 for (const mode of ['solo', 'squad']) {
   const { game, knight } = knightWorld(mode);
-  assert.equal(knight.knightGuardT, 200);
-  for (let tick = 0; tick < 199; tick++) {
+  assert.equal(knight.knightGuardT, 250);
+  assert.equal(knight.abNeed, 18 * 50);
+  for (let tick = 0; tick < 249; tick++) {
     knight.y = -840;
     knight.vy = 0;
     tickWorld(game, {});
@@ -362,8 +363,14 @@ const impactMob = addRobotTestMob(knightImpact.game, knight);
 knight.y = impactMob.y + 2;
 knight.vy = 2;
 tickWorld(knightImpact.game, {});
-assert.deepEqual([impactMob.alive, knight.knightGuardT, knight.kills], [false, 0, 1]);
-assert.equal(knight.abilityRise?.distance, 100 * PX_PER_M);
+assert.deepEqual([impactMob.alive, knight.knightGuardT, knight.kills, knight.abilityRise], [false, 249, 1, null]);
+const nextMob = addRobotTestMob(knightImpact.game, knight);
+knight.y = nextMob.y + 2;
+knight.vy = 2;
+tickWorld(knightImpact.game, {});
+assert.deepEqual([nextMob.alive, knight.knightGuardT, knight.kills, knight.abilityRise], [false, 248, 2, null]);
+const mage = createWorld(41, 'solo', 4, makeLook(4, 'base', 'none'), 'city', WORLD_GEN).players[0];
+assert.equal(mage.abNeed, 14 * 50);
 
 const late = robotWorld().game;
 late.platSeq = 45;

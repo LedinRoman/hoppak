@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "Sköldstöt",
   "hero.knight.guard_time": "Sköld {n} s",
   "hero.knight.ram_rise": "Träff eller när skölden upphör · +{n} m",
+  "hero.knight.guard_release": "Besegrar fiender vid kontakt · +{n} m när skölden tar slut",
   "hero.knight.ability": "Slam",
   "hero.knight.description2": "Super hoppa på påverkan",
   "hero.knight.destination": "Riddare",

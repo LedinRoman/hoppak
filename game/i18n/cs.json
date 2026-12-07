@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "Úder štítem",
   "hero.knight.guard_time": "Štít {n} s",
   "hero.knight.ram_rise": "Zásah nebo vypršení štítu · +{n} m",
+  "hero.knight.guard_release": "Poráží nepřátele dotykem · +{n} m po vypršení štítu",
   "hero.knight.ability": "Slam",
   "hero.knight.description2": "Super skok na dopad",
   "hero.knight.destination": "Rytíř",

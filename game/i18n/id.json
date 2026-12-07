@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "Terjangan perisai",
   "hero.knight.guard_time": "Perisai {n} dtk",
   "hero.knight.ram_rise": "Saat menabrak atau perisai habis · +{n} m",
+  "hero.knight.guard_release": "Kalahkan musuh dengan sentuhan · +{n} m saat perisai habis",
   "hero.knight.ability": "Slam",
   "hero.knight.description2": "Super melompat pada dampak",
   "hero.knight.destination": "Kesatria",

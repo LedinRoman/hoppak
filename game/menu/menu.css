@@ -201,6 +201,8 @@ html[data-website-frame] body > .menu-backdrop {
   --tone: grayscale(1) sepia(.32) hue-rotate(215deg) saturate(1.45) brightness(var(--lightness));
 }
 .menu-button {
+  --edge: 4px 4px 5px 4px;
+  --tone: grayscale(1) brightness(var(--lightness));
   --hover-skin: url("../ui/menu/btn_sec_hover.png");
   --pressed-skin: url("../ui/menu/btn_sec_pressed.png");
   position: relative;
@@ -222,8 +224,7 @@ html[data-website-frame] body > .menu-backdrop {
   text-align: start;
 }
 .menu-button::before,
-.menu-plaque::before,
-.menu-button--play::after {
+.menu-plaque::before {
   content: "";
   position: absolute;
   z-index: -1;
@@ -239,18 +240,6 @@ html[data-website-frame] body > .menu-backdrop {
   border-image: var(--skin) var(--slice) fill / var(--edge) stretch;
   filter: var(--tone);
 }
-.menu-button--play::after {
-  border-image: var(--skin) var(--slice) / var(--edge) stretch;
-}
-#start-actions [data-screen="play"]::before {
-  inset: 5px 5px 7px;
-  border: 0;
-  background: linear-gradient(180deg, #67404a, #402840 55%, #2a1c33);
-  filter: brightness(var(--lightness));
-}
-#start-actions [data-screen="play"]:enabled::after {
-  filter: drop-shadow(0 2px 6px #f4a94956);
-}
 .menu-button:not(.menu-button--wide) { block-size: var(--shortcut-height); }
 .menu-button--wide {
   grid-column: 1 / -1;
@@ -261,16 +250,16 @@ html[data-website-frame] body > .menu-backdrop {
   font-synthesis: weight;
 }
 #start-actions [data-screen="play"] {
-  --edge: 10px 10px 12px 10px;
   --play-height: 67px;
   block-size: var(--play-height);
   color: #fff2d6;
   font-size: clamp(20px, 5.4vw, 23px);
 }
-.menu-button--featured:enabled, a.menu-button--featured {
+.menu-button--play:where(:enabled, [href]):not(:where([aria-selected="false"], [aria-pressed="false"])) {
   --lightness: 1;
-  --tone: sepia(.17) hue-rotate(7deg) saturate(.72) brightness(var(--lightness));
+  --tone: brightness(var(--lightness));
 }
+.menu-button--compact { --edge: 3px 3px 4px 3px; }
 .menu-button--danger:enabled {
   --lightness: .91;
   --tone: grayscale(1) sepia(.62) hue-rotate(300deg) saturate(1.7) brightness(var(--lightness));
@@ -306,7 +295,6 @@ a.menu-button { text-decoration: none; }
   color: #b7aec5;
   cursor: not-allowed;
 }
-.menu-button--play:disabled::after { opacity: 0; }
 .menu-button span { white-space: nowrap; }
 @media (hover: hover) {
   .menu-button:is(:enabled, [href]):hover { --skin: var(--hover-skin); --lightness: 1.05; }

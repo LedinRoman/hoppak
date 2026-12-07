@@ -3,7 +3,7 @@ import { randomBytes, randomInt } from 'crypto';
 import type { WebSocket } from 'ws';
 import {
   STALE_MS, HERO_COUNT, MAPS, MAX_PLAYERS, NET_LW, Phase, PlayerInfo, RECONNECT_GRACE_MS, ROOM_IDLE_MS, SNAP_HZ, START_DELAY_MS, BREAK_RESTORE_MS, ROBOT_OVERLOAD_RESTORE_MS,
-  MOB_RESTORE_MS, PICKUP_RESTORE_MS, POSE_LIMITS, COIN_BOOST_WORLD_GEN, PULL_FIELD_WORLD_GEN, RESPAWN_WORLD_GEN, WORLD_GEN,
+  MOB_RESTORE_MS, PICKUP_RESTORE_MS, POSE_LIMITS, COIN_BOOST_WORLD_GEN, PULL_FIELD_WORLD_GEN, RESPAWN_WORLD_GEN, TUNED_PULL_WORLD_GEN, WORLD_GEN,
 } from './protocol';
 import { setAccountKick } from './session-kick';
 import { RANKED_CUT_MS, RANKED_DURATION_MS, RANKED_SEATS, RANKED_START_DELAY_MS, type RankedFinishEntry } from './ranked-rules';
@@ -215,11 +215,21 @@ export class RoomsService implements OnModuleDestroy {
     this.log.log(`room ${code} created by ${p.name}`);
     return { room: r, player: p };
   }
-  join(ws: WebSocket, code: unknown, name: unknown, kind: unknown, gen?: unknown, accountId?: string, instance?: unknown) {
+  join(ws: WebSocket, code: unknown, name: unknown, kind: unknown, gen?: unknown, accountId?: string, instance?: unknown, sessionId?: string) {
     const r = this.rooms.get(String(code ?? '').trim());
     if (!r || r.ranked || (instance != null && instance !== r.instance)) throw new RoomError('NOT_FOUND', 'Комната не найдена');
     if (RoomsService.cleanGen(gen) !== (r.gen || '')) throw new RoomError('GEN', 'Обнови страницу');
     if (r.phase === 'play') throw new RoomError('IN_GAME', 'Забег уже идёт');
+    const existing = r.players.find(player => player.ws === ws || (
+      !player.ws && !player.bot && !!accountId && player.accountId === accountId && player.sessionId === sessionId
+    ));
+    if (existing) {
+      if (!existing.ws) existing.ready = false;
+      existing.ws = ws;
+      existing.offSince = 0;
+      r.touched = Date.now();
+      return { room: r, player: existing };
+    }
     if (r.players.length >= MAX_PLAYERS) throw new RoomError('FULL', 'Комната заполнена');
     const p = this.addPlayer(r, ws, name, kind, accountId);
     this.log.log(`room ${r.code}: ${p.name} joined (${r.players.length}/${MAX_PLAYERS})`);
@@ -334,7 +344,7 @@ export class RoomsService implements OnModuleDestroy {
     r.phase = 'play';
     r.round++;
     r.seed = randomInt(1, 0x7fffffff);
-    if (r.gen === WORLD_GEN || r.gen === COIN_BOOST_WORLD_GEN || r.gen === PULL_FIELD_WORLD_GEN || r.gen === RESPAWN_WORLD_GEN) r.depleted = new Map();
+    if (r.gen === WORLD_GEN || r.gen === TUNED_PULL_WORLD_GEN || r.gen === COIN_BOOST_WORLD_GEN || r.gen === PULL_FIELD_WORLD_GEN || r.gen === RESPAWN_WORLD_GEN) r.depleted = new Map();
     for (const q of r.players) { q.dead = !!q.offSince; q.eliminatedAt = undefined; q.m = 0; q.st = null; q.fx = undefined; q.stDirty = false; q.suspicious = 0; }
     if (r.ranked) {
       if (r.players.some(p => p.bot)) {
@@ -407,7 +417,7 @@ export class RoomsService implements OnModuleDestroy {
     who.fx = r.depleted && a && Array.isArray(d.fx)
       ? d.fx.slice(0, POSE_LIMITS.length).map((value: unknown, i: number) => {
         const limit = POSE_LIMITS[i];
-        return Math.round(num(value, i < 11 ? 0 : -limit, limit) || 0);
+        return Math.round(num(value, i === 11 || i === 12 || i === 15 ? -limit : 0, limit) || 0);
       }) : undefined;
     who.stDirty = true;
     who.lastStAt = now;
@@ -513,7 +523,7 @@ export class RoomsService implements OnModuleDestroy {
     this.restoreWorldObjects(r);
     const s: any[] = [];
     for (const p of r.players) if (p.st && p.stDirty) {
-      s.push(p.fx?.length ? [p.pid, ...p.st, p.fx] : [p.pid, ...p.st]);
+      s.push([p.pid, ...p.st, p.fx ?? null, p.lastStAt || Date.now()]);
       p.stDirty = false;
     }
     if (!s.length) return;
@@ -568,6 +578,7 @@ export class RoomsService implements OnModuleDestroy {
           if (p.dead) continue;
           p.st = sample.state.map(value => Math.round(value * 100) / 100);
           p.fx = r.depleted ? sample.fx : undefined;
+          p.lastStAt = r.startAt + (ranked.simulated + 1) * RANKED_TICK_MS;
           p.stDirty = true;
           p.m = Math.floor(sample.state[6] / 8);
           if (!sample.alive) {

@@ -4,6 +4,9 @@ import type { Request } from 'express';
 import { bearerToken, cookieToken } from './auth';
 import { CONSUMABLE_KEYS, ITEM_PRICES, SINGLE_TICKET_COINS, sanitizeRunId } from './limits';
 import { ProfileService } from './profile.service';
+import { Player } from './player.entity';
+import { RankedService } from './ranked.service';
+import { rewardVideoCampaign } from './reward-video';
 
 const OFFERS = new Set([
   'item:start-boost', 'item:second-life', 'item:coolant',
@@ -16,7 +19,8 @@ SHOP_AD_PRICES.set('league-ticket', SINGLE_TICKET_COINS);
 
 @Controller('api/profile/shop')
 export class ShopAnalyticsController {
-  constructor(private readonly profiles: ProfileService, @Optional() private readonly db?: DataSource) {}
+  constructor(private readonly profiles: ProfileService, private readonly ranked: RankedService,
+    @Optional() private readonly db?: DataSource) {}
 
   private database() {
     if (!this.db?.isInitialized) throw new HttpException('PROFILE_UNAVAILABLE', HttpStatus.SERVICE_UNAVAILABLE);
@@ -31,7 +35,7 @@ export class ShopAnalyticsController {
         COALESCE((
           SELECT jsonb_object_agg(offer, count) FROM (
             SELECT offer, count(*)::int AS count FROM shop_ad_view
-            WHERE player_id = $1 AND view_day = today.day GROUP BY offer
+            WHERE player_id = $1 AND view_day = today.day AND started_at IS NOT NULL GROUP BY offer
           ) AS views
         ), '{}'::jsonb) AS used
       FROM today
@@ -45,8 +49,24 @@ export class ShopAnalyticsController {
   @Get('ad-quota')
   async adQuota(@Req() req: Request, @Headers('authorization') auth?: string) {
     const { player } = await this.profiles.playerFromRequest(bearerToken(auth), cookieToken(req.headers.cookie));
-    const state = await this.quota(this.database().manager, player.id);
-    return { ok: true, quota: state.quota };
+    const em = this.database().manager;
+    const [state, campaign] = await Promise.all([this.quota(em, player.id), rewardVideoCampaign(em, 'shop_video_reward')]);
+    return { ok: true, quota: state.quota, available: Boolean(campaign) };
+  }
+
+  private adTransaction<T>(playerId: string, offer: string,
+    operation: (em: EntityManager, account: {coins: number; purchases: Record<string, number>},
+      grantTicket?: (() => Promise<void>) | null) => Promise<T>) {
+    const run = async (em: EntityManager, grantTicket?: (() => Promise<void>) | null) => {
+      await em.query("SET LOCAL lock_timeout = '1000'");
+      // Match the wallet lock order, including the ranked advisory lock for tickets.
+      const [account] = await em.query(
+        'SELECT coins, purchases FROM player WHERE id = $1 AND merged_into IS NULL FOR NO KEY UPDATE', [playerId],
+      );
+      if (!account) throw new HttpException('UNAUTHORIZED', HttpStatus.UNAUTHORIZED);
+      return operation(em, account, grantTicket);
+    };
+    return offer === 'league-ticket' ? this.ranked.withShopAdTicket(playerId, run) : this.database().transaction(run);
   }
 
   @Post('ad-start')
@@ -59,23 +79,60 @@ export class ShopAnalyticsController {
     const requestId = sanitizeRunId(body.requestId);
     if (!price || !requestId) throw new HttpException('INVALID_AD_OFFER', HttpStatus.BAD_REQUEST);
 
-    return this.database().transaction(async em => {
-      await em.query("SET LOCAL lock_timeout = '1000'");
-      // Serialize starts for the same account, including requests from different devices.
-      const [account] = await em.query('SELECT coins FROM player WHERE id = $1 AND merged_into IS NULL FOR NO KEY UPDATE', [player.id]);
-      if (!account) throw new HttpException('UNAUTHORIZED', HttpStatus.UNAUTHORIZED);
+    return this.adTransaction(player.id, offer, async (em, account, grantTicket) => {
       const { day, quota } = await this.quota(em, player.id);
-      const [previous] = await em.query(
-        'SELECT offer, view_day::text AS day FROM shop_ad_view WHERE player_id = $1 AND request_id = $2',
-        [player.id, requestId],
-      );
-      if (previous) return { ok: true, opened: previous.offer === offer && previous.day === day, quota };
-      if (account.coins >= price || quota.remaining[offer] === 0) return { ok: true, opened: false, quota };
-
-      await em.query('INSERT INTO shop_ad_view (player_id, request_id, view_day, offer) VALUES ($1, $2, $3, $4)',
-        [player.id, requestId, day, offer]);
+      const [previous] = await em.query(`
+        SELECT offer, video_url, watch_seconds, claimed_at, view_day::text AS day,
+          expires_at > statement_timestamp() AS active
+        FROM shop_ad_view WHERE player_id = $1 AND request_id = $2
+      `, [player.id, requestId]);
+      if (previous) {
+        const opened = previous.active === true && !previous.claimed_at && previous.offer === offer && previous.day === day;
+        return { ok: true, opened, quota, requestId, videoUrl: previous.video_url, watchSeconds: previous.watch_seconds };
+      }
+      if (account.coins >= price || quota.remaining[offer] === 0 || grantTicket === null) return { ok: true, opened: false, quota };
+      const campaign = await rewardVideoCampaign(em, 'shop_video_reward');
+      if (!campaign) return { ok: true, opened: false, quota, available: false };
+      await em.query(`
+        INSERT INTO shop_ad_view (player_id, request_id, view_day, offer, started_at, ready_at, expires_at, video_url, watch_seconds)
+        VALUES ($1, $2, $3, $4, statement_timestamp(), statement_timestamp() + $6::int * interval '1 second',
+                statement_timestamp() + interval '15 minutes', $5, $6)
+      `, [player.id, requestId, day, offer, campaign.videoUrl, campaign.watchSeconds]);
       quota.remaining[offer]--;
-      return { ok: true, opened: true, quota };
+      return { ok: true, opened: true, quota, requestId, ...campaign };
+    });
+  }
+
+  @Post('ad-claim')
+  async adClaim(@Req() req: Request, @Headers('authorization') auth?: string,
+    @Body() body?: { owner?: unknown; offer?: unknown; requestId?: unknown }) {
+    const { player } = await this.profiles.playerFromRequest(bearerToken(auth), cookieToken(req.headers.cookie));
+    if (body?.owner !== player.id) throw new HttpException('PROFILE_CHANGED', HttpStatus.CONFLICT);
+    const offer = typeof body.offer === 'string' ? body.offer : '';
+    const requestId = sanitizeRunId(body.requestId);
+    if (!SHOP_AD_PRICES.has(offer) || !requestId) throw new HttpException('INVALID_AD_OFFER', HttpStatus.BAD_REQUEST);
+
+    return this.adTransaction(player.id, offer, async (em, account, grantTicket) => {
+      const [viewing] = await em.query(`
+        SELECT claimed_at, statement_timestamp() BETWEEN ready_at AND expires_at AS claimable
+        FROM shop_ad_view WHERE player_id = $1 AND request_id = $2 AND offer = $3
+      `, [player.id, requestId, offer]);
+      if (!viewing || (!viewing.claimed_at && !viewing.claimable)) return { ok: true, claimed: false };
+      if (!viewing.claimed_at) {
+        if (offer === 'league-ticket') {
+          if (!grantTicket) return { ok: true, claimed: false };
+          await grantTicket();
+        } else {
+          const key = 'item:' + offer;
+          const stock = Math.max(0, Math.floor(Number(account.purchases[key]) || 0));
+          await em.query('UPDATE player SET purchases = jsonb_set(purchases, ARRAY[$2::text], to_jsonb($3::int)) WHERE id = $1',
+            [player.id, key, stock + 1]);
+        }
+        await em.query('UPDATE shop_ad_view SET claimed_at = statement_timestamp() WHERE player_id = $1 AND request_id = $2',
+          [player.id, requestId]);
+      }
+      const accountAfter = await em.getRepository(Player).findOneOrFail({ where: { id: player.id }, relations: { tg: true, auth: true, stats: true } });
+      return { ok: true, claimed: true, profile: this.profiles.toPublic(accountAfter) };
     });
   }
 

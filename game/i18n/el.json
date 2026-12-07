@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "Έφοδος με ασπίδα",
   "hero.knight.guard_time": "Ασπίδα {n} δευτ.",
   "hero.knight.ram_rise": "Χτύπημα ή λήξη ασπίδας · +{n} μ.",
+  "hero.knight.guard_release": "Νικά εχθρούς με επαφή · +{n} μ. όταν λήξει η ασπίδα",
   "hero.knight.ability": "Σλάμ",
   "hero.knight.description2": "Super jump on impact: Σούπερ άλμα στο αντίκτυπο",
   "hero.knight.destination": "Ιππότης",

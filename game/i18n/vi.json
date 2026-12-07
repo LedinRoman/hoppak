@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "Lao khiên",
   "hero.knight.guard_time": "Khiên {n} giây",
   "hero.knight.ram_rise": "Va chạm hoặc khi khiên hết hiệu lực · +{n} m",
+  "hero.knight.guard_release": "Hạ địch khi chạm · +{n} m khi khiên hết",
   "hero.knight.ability": "Slam",
   "hero.knight.description2": "Super jump trên ảnh hưởng",
   "hero.knight.destination": "Hiệp sĩ",

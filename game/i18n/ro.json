@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "Șarjă cu scutul",
   "hero.knight.guard_time": "Scut {n} s",
   "hero.knight.ram_rise": "Impact sau expirarea scutului · +{n} m",
+  "hero.knight.guard_release": "Învinge inamicii la atingere · +{n} m la expirarea scutului",
   "hero.knight.ability": "Slamul",
   "hero.knight.description2": "Super-sump pe impact",
   "hero.knight.destination": "Cavaler",

@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "ঢালের ধাক্কা",
   "hero.knight.guard_time": "সুরক্ষা {n} সে.",
   "hero.knight.ram_rise": "ধাক্কা লাগলে বা ঢালের মেয়াদ ফুরালে · +{n} মি",
+  "hero.knight.guard_release": "ছুঁলেই শত্রু হারবে · ঢাল শেষ হলে +{n} মি",
   "hero.knight.ability": "ভূমিতে আঘাত",
   "hero.knight.description2": "ধাক্কা লাগলে মহালাফ",
   "hero.knight.destination": "যোদ্ধা",

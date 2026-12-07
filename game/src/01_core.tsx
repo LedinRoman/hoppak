@@ -109,7 +109,8 @@ var BALANCED_WORLD_GEN = "1.0.5";
 var RESPAWN_WORLD_GEN = "1.0.6";
 var PULL_FIELD_WORLD_GEN = "1.0.7";
 var COIN_BOOST_WORLD_GEN = "1.0.8";
-var WORLD_GEN = "1.0.9";
+var TUNED_PULL_WORLD_GEN = "1.0.9";
+var WORLD_GEN = "1.0.10";
 var INK = "#0c0818";
 
 var C: any = {
@@ -159,15 +160,16 @@ function buildVersionText() {
 }
 
 
-const ROBOT_OVERLOAD_SECONDS = 10, ROBOT_OVERLOAD_COOLDOWN = 20;
+const ROBOT_OVERLOAD_SECONDS = 8, ROBOT_OVERLOAD_COOLDOWN = 20;
 const ROBOT_OVERLOAD_MOVE = 1.2, ROBOT_OVERLOAD_LAUNCH = 1.2, ROBOT_OVERLOAD_HEIGHT = 2;
 const ROBOT_OVERLOAD_JUMP_RATE = 1.5;
 // Gravity is applied before displacement, lowering the simulated apex by about half a launch tick.
 const ROBOT_OVERLOAD_GRAVITY = ROBOT_OVERLOAD_LAUNCH ** 2 * JUMP_H /
   (ROBOT_OVERLOAD_HEIGHT * (JUMP_H + JUMP_V / 2) - ROBOT_OVERLOAD_LAUNCH * JUMP_V / 2);
 const ROBOT_OVERLOAD_PLATFORM_RESTORE = 3 / STEP;
-const MAGE_RUNE_M = 70, MAGE_RUNE_RADIUS = 84, MAGE_RUNE_COOLDOWN = 8;
-const KNIGHT_GUARD_SECONDS = 4, KNIGHT_RAM_M = 100, KNIGHT_GUARD_COOLDOWN = 10;
+const MAGE_RUNE_M = 70, MAGE_RUNE_RADIUS = 84, MAGE_RUNE_COOLDOWN = 14;
+const KNIGHT_GUARD_SECONDS = 5, KNIGHT_RAM_M = 100, KNIGHT_GUARD_COOLDOWN = 18;
+const STALL_SCROLL_SECONDS = 5;
 /* Heroes: look + ability. Each ability has its own TYPE (no repeats) and its own CHARGE:
    charge: time (ticks, 50/s) | coins (coins picked) | height (metres climbed) | kills (mobs stomped) */
 var CHARS: any[] = [
@@ -176,7 +178,7 @@ var CHARS: any[] = [
   { id: "ninja", get name() { return t('hero.ninja.name'); }, hood: "#26305a", price: 1250, ab: "wall", get abName() { return t('hero.ninja.ability'); }, get type() { return t('hero.ninja.type'); }, get abDesc() { return [t('hero.ninja.description1'), t('hero.ninja.description2')]; }, charge: "time", need: 400 },
   { id: "robot", get name() { return t('hero.robot.name'); }, hood: "#d8dce8", price: 2000, ab: "overload", get abName() { return t('hero.robot.overload'); }, get type() { return t('hero.robot.overload_type'); }, get abDesc() { return [t('hero.robot.overload_time', { n: ROBOT_OVERLOAD_SECONDS }), t('hero.robot.overload_platforms')]; }, charge: "time", need: ROBOT_OVERLOAD_COOLDOWN / STEP },
   { id: "mage", get name() { return t('hero.mage.name'); }, hood: "#7a3ac8", price: 2000, ab: "tele", get abName() { return t('hero.mage.rune'); }, get type() { return t('hero.mage.type'); }, get abDesc() { return [t('hero.mage.rune_rise', { n: MAGE_RUNE_M }), t('hero.mage.rune_burst')]; }, charge: "time", need: MAGE_RUNE_COOLDOWN / STEP },
-  { id: "knight", get name() { return t('hero.knight.name'); }, hood: "#c02a2a", price: 2000, ab: "pound", get abName() { return t('hero.knight.shield_ram'); }, get type() { return t('hero.knight.type'); }, get abDesc() { return [t('hero.knight.guard_time', { n: KNIGHT_GUARD_SECONDS }), t('hero.knight.ram_rise', { n: KNIGHT_RAM_M })]; }, charge: "time", need: KNIGHT_GUARD_COOLDOWN / STEP }
+  { id: "knight", get name() { return t('hero.knight.name'); }, hood: "#c02a2a", price: 2000, ab: "pound", get abName() { return t('hero.knight.shield_ram'); }, get type() { return t('hero.knight.type'); }, get abDesc() { return [t('hero.knight.guard_time', { n: KNIGHT_GUARD_SECONDS }), t('hero.knight.guard_release', { n: KNIGHT_RAM_M })]; }, charge: "time", need: KNIGHT_GUARD_COOLDOWN / STEP }
 ];
 /* Hero sprite sheets (made by /workspace/jumper/sprites_tool: make_sheet.py + unify.py).
    One row of 7 cells: idle, squash (landing), up, fall, ability, ko, blink. Facing RIGHT, hard alpha.
@@ -351,6 +353,10 @@ function pngToCanvas(b64: string) {
 var spriteDetailCache = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 const homeHeroArtCache = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 const knightPlayAtlas = "art64/heroes-staging/knight-play-pixel.png";
+const knightGuardAtlas = "art64/abilities-staging/knight-guard-frames.png";
+const knightGuardPoses = ["guard-activate", "guard-rise", "guard-fall", "guard-land", "guard-launch"];
+const knightGuardFallback = ["ab2", "up", "fall", "squash", "ab4"];
+let knightGuardSprite: HTMLCanvasElement | null = null;
 // Each row holds the same poses baked on a different native pixel grid.
 const knightPlayCells = [[36, 34], [54, 51], [72, 68], [90, 85], [126, 119]];
 const knightPlayRasters = new WeakMap<HTMLCanvasElement, HTMLCanvasElement[]>();
@@ -1383,6 +1389,11 @@ function drawTiny(ctx: Ctx, s: string, x: number, y: number, color: string, alig
 }
 
 function typeH(role: string) { return role === "S" ? 5 : 7 * (TYPE[role] || 1); }
+function menuLabel(label: string) {
+  const locale = gameLanguage();
+  return label === label.toLocaleUpperCase(locale)
+    ? label.charAt(0) + label.slice(1).toLocaleLowerCase(locale) : label;
+}
 function gameMeters(value: number) {
   if (!STAGING_UI_FONT) return t("unit.meters", { n: value });
   const locale = gameLanguage();
@@ -1753,13 +1764,13 @@ var UI_SLICE: any = {
   slot: { l: 3, r: 3, t: 3, b: 3 },
   name_row: { l: 3, r: 3, t: 3, b: 3 }
 };
-function drawNineSlice(ctx: Ctx, key: string, x: number, y: number, w: number, h: number, sl?: any) {
+function drawNineSlice(ctx: Ctx, source: string | HTMLImageElement | HTMLCanvasElement, x: number, y: number, w: number, h: number, sl?: any) {
   x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
-  var im = UI_IMGS[key];
-  if (!(im && im.complete && im.naturalWidth)) return false;
+  var im = typeof source === "string" ? UI_IMGS[source] : source;
+  var iw = im?.naturalWidth || im?.width, ih = im?.naturalHeight || im?.height;
+  if (im?.complete === false || !(iw > 0 && ih > 0)) return false;
   ctx.imageSmoothingEnabled = false;
   if ((ctx as any).webkitImageSmoothingEnabled !== undefined) (ctx as any).webkitImageSmoothingEnabled = false;
-  var iw = im.naturalWidth, ih = im.naturalHeight;
   if (w === iw && h === ih) { ctx.drawImage(im, x, y); return true; }
   sl = sl || { l: 4, r: 4, t: 4, b: 4 };
   var L = sl.l, R = sl.r, T = sl.t, B = sl.b;
@@ -1777,6 +1788,39 @@ function drawNineSlice(ctx: Ctx, key: string, x: number, y: number, w: number, h
   if (dh > 0 && R > 0) ctx.drawImage(im, iw - R, cy, R, 1, x + w - R, y + T, R, dh);
   if (dw > 0 && dh > 0) ctx.drawImage(im, cx, cy, 1, 1, x + L, y + T, dw, dh);
   return true;
+}
+
+const neutralButtonSkins = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
+
+function drawStageButtonFrame(ctx: Ctx, x: number, y: number, w: number, h: number, primary: boolean, pressed: boolean) {
+  const state = pressed ? "pressed" : "idle";
+  const { image } = requestStageSprite("ui/menu/btn_sec_" + state + ".png");
+  if (!image.complete || !image.naturalWidth) {
+    box(ctx, x, y, w, h, pressed ? "#191821" : "#24232a", primary ? "#eebd66" : "#9a98a8");
+    return;
+  }
+  let skin: HTMLImageElement | HTMLCanvasElement = image;
+  if (!primary) {
+    let neutral = neutralButtonSkins.get(image);
+    if (!neutral) {
+      neutral = document.createElement("canvas");
+      neutral.width = image.naturalWidth;
+      neutral.height = image.naturalHeight;
+      const g = neutral.getContext("2d", { willReadFrequently: true })!;
+      g.drawImage(image, 0, 0);
+      const pixels = g.getImageData(0, 0, neutral.width, neutral.height);
+      const colors = pixels.data;
+      const brightness = pressed ? .71 : .82;
+      for (let i = 0; i < colors.length; i += 4) {
+        const tone = brightness * (.2126 * colors[i] + .7152 * colors[i + 1] + .0722 * colors[i + 2]);
+        colors[i] = colors[i + 1] = colors[i + 2] = tone;
+      }
+      g.putImageData(pixels, 0, 0);
+      neutralButtonSkins.set(image, neutral);
+    }
+    skin = neutral;
+  }
+  drawNineSlice(ctx, skin, x, y, w, h, UI_SLICE.btn_sec);
 }
 
 /* v1.0: portraits are drawn on the DEVICE pixel grid with an integer scale (menus are 7.31 device px per
@@ -1942,21 +1986,26 @@ function drawJumperRaw(ctx: Ctx, x: number, y: number, lk: any, face: number, po
   if (!mt || !(mt.a > 0) || !(mt.d > 0) || mt.b || mt.c) { mt = null; x = Math.round(x); y = Math.round(y); }
   var flip = face < 0;
   const playing = fine === "play" && !detailPreview;
-  var spr = heroSprite(lk.id, playing) || heroSprite(lk.id);
+  const guardIndex = playing && lk.id === "knight" && alive && !locked ? knightGuardPoses.indexOf(pose) : -1;
+  if (guardIndex >= 0 && !knightGuardSprite) knightGuardSprite = spriteToCanvas(knightGuardAtlas);
+  const guard = guardIndex >= 0 ? knightGuardSprite : null;
+  var spr = guard || heroSprite(lk.id, playing) || heroSprite(lk.id);
   if (!spr) return;
   var pn = !alive ? "ko" : pose === "idle" || !pose ? (blink ? "blink" : "idle") : pose;
-  var PL = posesFor(lk.id);
+  if (guardIndex >= 0 && !guard) pn = knightGuardFallback[guardIndex];
+  var PL = guard ? knightGuardPoses : posesFor(lk.id);
   var fi = PL.indexOf(pn);
   if (fi < 0 && POSE_FALLBACK[pn]) fi = PL.indexOf(POSE_FALLBACK[pn]);
   if (fi < 0) fi = 0;
   var fw = (spr.naturalWidth || spr.width) / PL.length, fh = spr.naturalHeight || spr.height;
   var is64 = typeof HERO64 !== "undefined" && HERO64[lk.id];
   /* Native 64-px sheets are drawn at half size in world units, anchored at the feet. */
-  var dw = is64 ? fw * 0.5 * s : SPR_CW * s, dh = is64 ? fh * 0.5 * s : SPR_CH * s;
+  var dw = is64 ? (guard ? ART64.cell.w : fw) * 0.5 * s : SPR_CW * s;
+  var dh = is64 ? (guard ? ART64.cell.h : fh) * 0.5 * s : SPR_CH * s;
   var cx = x + 6 * s, by = y + 16 * s, ax = SPR_AX * s;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
-  const rasters = heroSpriteSource(lk.id, playing) === knightPlayAtlas ? knightPlayRasters.get(spr) || [spr] : null;
+  const rasters = !guard && heroSpriteSource(lk.id, playing) === knightPlayAtlas ? knightPlayRasters.get(spr) || [spr] : null;
   if (mt) {
     /* Keep gameplay size and snap the anchor and extent to device pixels. */
     var gpa = dw / fw;
@@ -1967,9 +2016,9 @@ function drawJumperRaw(ctx: Ctx, x: number, y: number, lk: any, face: number, po
       spr = fitted.sprite;
       fw = spr.width / PL.length;
       fh = spr.height;
-      dw = fw * fitted.scale;
-      dh = fh * fitted.scale;
-      ax = Math.round(ax * dw / worldWidth);
+      dw = Math.max(1, Math.round(worldWidth * mt.a));
+      dh = Math.max(1, Math.round(dh * mt.d));
+      ax = Math.round(ax * mt.a);
     } else {
       var k = Math.max(1, Math.round(mt.a * gpa));
       dw = fine === "play" ? Math.max(1, Math.round(dw * mt.a)) : fw * k;

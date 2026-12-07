@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "盾牌冲撞",
   "hero.knight.guard_time": "护盾 {n} 秒",
   "hero.knight.ram_rise": "碰撞或护盾结束时 · +{n} 米",
+  "hero.knight.guard_release": "接触即可击败敌人 · 护盾结束时上升 {n} 米",
   "hero.knight.ability": "斯拉姆",
   "hero.knight.description2": "超级跳在影响",
   "hero.knight.destination": "骑士",

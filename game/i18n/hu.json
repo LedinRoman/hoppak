@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "Pajzsroham",
   "hero.knight.guard_time": "Pajzs {n} mp",
   "hero.knight.ram_rise": "Találat vagy a pajzs lejárta · +{n} m",
+  "hero.knight.guard_release": "Érintésre legyőzi az ellenfelet · +{n} m a pajzs után",
   "hero.knight.ability": "Slam",
   "hero.knight.description2": "Super Jump a hatásról",
   "hero.knight.destination": "Lovag",

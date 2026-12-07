@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "یورش با سپر",
   "hero.knight.guard_time": "سپر {n} ثانیه",
   "hero.knight.ram_rise": "برخورد یا پایان سپر · +{n} متر",
+  "hero.knight.guard_release": "دشمن را با تماس شکست بده · +{n} متر پس از پایان سپر",
   "hero.knight.ability": "اسلام",
   "hero.knight.description2": "پرش فوق العاده در اثر",
   "hero.knight.destination": "شوالیه",

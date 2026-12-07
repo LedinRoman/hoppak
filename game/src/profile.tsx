@@ -280,7 +280,10 @@ var PROFILE: any = (function () {
     writeJson(key, others.concat(entries));
   }
   function getRunQueue(owner = profileId()): any[] { return ownerEntries(QUEUE_KEY, owner); }
-  function setRunQueue(q: any[], owner = profileId()) { saveOwnerEntries(QUEUE_KEY, owner, q.slice(-50)); }
+  function setRunQueue(q: any[], owner = profileId()) {
+    for (const dropped of q.slice(0, Math.max(0, q.length - 50))) clearRunStart(dropped.runId);
+    saveOwnerEntries(QUEUE_KEY, owner, q.slice(-50));
+  }
   function getPendingBuys(): any[] { return ownerEntries(BUYS_KEY, profileId()); }
   function setPendingBuys(b: any[]) { saveOwnerEntries(BUYS_KEY, profileId(), b); }
 
@@ -296,8 +299,7 @@ var PROFILE: any = (function () {
         entry.owner = to;
         if (from && key === QUEUE_KEY) {
           delete entry.started;
-          delete startDone[entry.runId];
-          delete startInflight[entry.runId];
+          clearRunStart(entry.runId);
         }
         changed = true;
       }
@@ -307,8 +309,7 @@ var PROFILE: any = (function () {
       if (owner !== from) continue;
       runOwners.set(run, to);
       if (from) {
-        delete startDone[run];
-        delete startInflight[run];
+        clearRunStart(run);
       }
     }
   }
@@ -408,9 +409,10 @@ var PROFILE: any = (function () {
     return telegramAuth(initData, token);
   }
 
-  function telegramAuth(initData: string, token: string) {
+  function telegramAuth(initData: string, token: string, resumeOnly = false) {
     var owner = P.profile && P.profile.id;
-    return req("POST", "/api/auth/telegram", { initData: initData, utm: registrationLanding.utm }, token).then(function (res: any) {
+    return req("POST", "/api/auth/telegram", { initData, utm: registrationLanding.utm,
+      resumeOnly, windowId: presenceWindow, eventNo: ++presenceEvent }, token).then(function (res: any) {
       if (!isLocked() && (res.status === 0 || (res.status >= 500 && res.data?.error !== "TELEGRAM_AUTH_UNAVAILABLE"))) {
         P.tgTried = false;
         retryProfile();
@@ -597,7 +599,7 @@ var PROFILE: any = (function () {
     if (P.retryTimer) { clearTimeout(P.retryTimer); P.retryTimer = 0; }
     var preserved = profile || P.profile || readJson(CACHE_KEY, null);
     if (preserved) applyProfile(preserved);
-    if (!wasLocked && P.api && P.api.sessionReplaced) P.api.sessionReplaced();
+    if (!wasLocked && !P.booting && P.api?.sessionReplaced) P.api.sessionReplaced();
   }
 
   P.serverSaysReplaced = function () {
@@ -627,12 +629,12 @@ var PROFILE: any = (function () {
     }).finally(function () { P.takingOver = false; });
   };
   /* Refresh remote credits and account state without overwriting an in-flight wallet update. */
-  P.recheck = function () {
+  P.recheck = function (foreground = false) {
     var nowMs = Date.now();
-    if (isLocked() || nowMs - (P.lastCheck || 0) < 3000) return;
+    if ((isLocked() && !foreground) || nowMs - (P.lastCheck || 0) < 3000) return;
     P.lastCheck = nowMs;
     return enqueue(function () {
-      if (isLocked()) return null;
+      if (isLocked()) return foreground && !P.takingOver ? bootstrapProfile(null) : null;
       if (!P.live) return bootstrapProfile(readWidgetAuthFromUrl());
       if (!hasVerifiedSession()) return refreshSharedSession();
       var owner = profileId();
@@ -648,6 +650,8 @@ var PROFILE: any = (function () {
      A replaced login returns a replacement error, so the first device also finds out here (banner through req). Hiding or closing the page
      sends an exit beacon (fetch keepalive); the next heartbeat makes the player online again. */
   var BEAT_MS = 25000;
+  const presenceWindow = makeRunId();
+  let presenceEvent = 0;
   function tgPlatform() {
     var platform = "";
     try { platform = String((window as any).Telegram?.WebApp?.platform || ""); } catch (_e) {}
@@ -662,7 +666,7 @@ var PROFILE: any = (function () {
     flushEncy();
     flushTutorialResolution();
     P.flushShopAdClicks();
-    req("POST", "/api/profile/seen", { v: buildClientVersion(), p: tgPlatform() }, getToken());
+    req("POST", "/api/profile/seen", { v: buildClientVersion(), p: tgPlatform(), windowId: presenceWindow, eventNo: ++presenceEvent }, getToken());
   };
   P.exit = function () {
     if (!P.live || isLocked() || !hasVerifiedSession()) return;
@@ -678,14 +682,14 @@ var PROFILE: any = (function () {
         method: "POST", keepalive: true, cache: "no-store",
         credentials: sameOrig ? "include" : "same-origin",
         headers: headers,
-        body: JSON.stringify({ exit: true }),
+        body: JSON.stringify({ exit: true, windowId: presenceWindow, eventNo: ++presenceEvent }),
       }).catch(function () {});
     } catch (_eX) {}
   };
   try {
     if (typeof document !== "undefined" && document.addEventListener) {
       document.addEventListener("visibilitychange", function () {
-        if (document.visibilityState === "visible") { P.recheck(); P.beat(); }
+        if (document.visibilityState === "visible") { P.recheck(true); P.beat(); }
         else P.exit();
       });
       window.addEventListener("pagehide", function () { P.exit(); });
@@ -743,9 +747,7 @@ var PROFILE: any = (function () {
     const runs = getRunQueue(owner);
     for (const run of runs) {
       if (run.progressResetAt === marker) continue;
-      delete runRefs[run.runId];
-      delete startDone[run.runId];
-      delete startInflight[run.runId];
+      clearRunStart(run.runId);
     }
     setRunQueue(runs.filter(run => run.progressResetAt === marker), owner);
     saveOwnerEntries(BUYS_KEY, owner, ownerEntries(BUYS_KEY, owner).filter(order => order.progressResetAt === marker));
@@ -1043,9 +1045,12 @@ var PROFILE: any = (function () {
     });
   }
 
-  var runRefs: any = {};
   var startInflight: any = {};
   var startDone: any = {};
+  function clearRunStart(id: string) {
+    delete startDone[id];
+    delete startInflight[id];
+  }
   const runClickIds = new Map<string, string>();
   const clickStorageKey = "hoppak_umberstats_click";
   let activeClickId = "";
@@ -1064,7 +1069,7 @@ var PROFILE: any = (function () {
       runId: id, map: map || "", hero: hero == null ? 0 : hero, progressResetAt: resetAt,
       umberstatsClickId: clickId,
     }, tok).then(function (res: any) {
-      if (res && res.ok && res.data && res.data.ok) startDone[id] = 1;
+      if (res?.ok && res.data?.ok && (runOwners.has(id) || getRunQueue().some(run => run.runId === id))) startDone[id] = 1;
       return res;
     });
   }
@@ -1100,7 +1105,8 @@ var PROFILE: any = (function () {
   }
   function worldOf(head: any) {
     if (!head) return null;
-    return head._wRef || runRefs[head.runId] || null;
+    const world = P.api?.world?.();
+    return world?.runId === head.runId ? world : null;
   }
   function markRun(head: any, code: string) {
     var w = worldOf(head);
@@ -1168,7 +1174,7 @@ var PROFILE: any = (function () {
         setRunQueue(dropped);
         if (P.profile) applyProfile(P.profile, worldOf(head), 0, "REJECTED");
         else markRun(head, "REJECTED");
-        if (head && head.runId) delete runRefs[head.runId];
+        clearRunStart(head.runId);
         return dropped.length ? flushRunsStep(tok, authRetried) : null;
       }
       if (isLocked() && (!res.ok || !res.data || !res.data.ok)) return null;
@@ -1194,7 +1200,7 @@ var PROFILE: any = (function () {
       if (res.data.levelRewards?.length && res.data.profile?.id) {
         levelNotices.push({ owner: res.data.profile.id, rewards: res.data.levelRewards });
       }
-      if (head && head.runId) delete runRefs[head.runId];
+      clearRunStart(head.runId);
       applyProfile(res.data.profile, done, res.data.awarded, res.data.limited || "");
       if (curQ.length) return flushRunsStep(tok, authRetried);
       return res.data;
@@ -1245,11 +1251,16 @@ var PROFILE: any = (function () {
       });
     }
     /* The signed callback can establish a fresh session after the old cookie was rotated. */
-    function recoverLockedSession() {
-      if (!widget) return flushAll(false);
-      return widgetAuth(getToken(), widget).then(function (auth: any) {
+    async function recoverLockedSession() {
+      if (widget) {
+        const auth = await widgetAuth(getToken(), widget);
         return auth ? afterAuth(auth) : null;
-      });
+      }
+      if (!readInitData() && !isPlainBrowser()) await waitTelegramSdk();
+      const initData = readInitData();
+      if (!initData) return flushAll(false);
+      const auth = await telegramAuth(initData, getToken(), true);
+      return auth ? afterAuth(auth) : null;
     }
     if (isLocked()) return recoverLockedSession();
     return ensureProfile(!!readInitData()).then(function (prof: any) {
@@ -1316,12 +1327,17 @@ var PROFILE: any = (function () {
         });
       });
     }
+    P.booting = true;
     return enqueue(function () {
       if (hasSession() && lsGet(LOCK_KEY)) {
         if (cachedOwner?.id) P.sessionKey = sessionKey();
         noteReplaced(getToken());
       }
       return bootstrapProfile(readWidgetAuthFromUrl());
+    }).finally(function () {
+      P.booting = false;
+      if (isLocked()) P.api?.sessionReplaced?.();
+      else if (P.live) P.beat();
     });
   };
 
@@ -1502,7 +1518,10 @@ var PROFILE: any = (function () {
     runOwners.delete(runId);
     runProgressMarkers.delete(runId);
     runClickIds.delete(runId);
-    if (owner === profileId() && resetAt !== progressMarker()) return Promise.resolve(null);
+    if (owner === profileId() && resetAt !== progressMarker()) {
+      clearRunStart(runId);
+      return Promise.resolve(null);
+    }
     var item: any = {
       runId: runId,
       owner: owner,
@@ -1526,11 +1545,7 @@ var PROFILE: any = (function () {
     var q = getRunQueue(owner);
     q.push(item);
     setRunQueue(q, owner);
-    /* Attach transient ref only on in-memory handoff for results screen coin roll-up */
-    return enqueue(function () {
-      if (worldRef) runRefs[item.runId] = worldRef;
-      return flushAll(true);
-    });
+    return enqueue(function () { return flushAll(true); });
   };
 
   P.buy = function (key: string, price: number) {
@@ -1676,6 +1691,14 @@ var PROFILE: any = (function () {
       shopAdRequests.delete(key);
     }
     return response;
+  };
+  P.claimShopAd = async function (offer: string, requestId: string) {
+    const owner = profileId();
+    const claim = () => profileFeature("/api/profile/shop/ad-claim", { owner, offer, requestId });
+    let result = await claim();
+    if (!result.ok && (!("status" in result) || !result.status) && owner === profileId()) result = await claim();
+    if (result.ok && result.data?.profile?.id === owner && owner === profileId()) applyProfile(result.data.profile);
+    return result;
   };
   P.runVideoOffer = function () { return profileFeature("/api/profile/run-video"); };
   P.runVideo = function (runId: string, viewingId?: string) {

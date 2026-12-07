@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "Schildramme",
   "hero.knight.guard_time": "Schild {n} Sek.",
   "hero.knight.ram_rise": "Treffer oder Schildablauf · +{n} m",
+  "hero.knight.guard_release": "Besiegt Gegner bei Kontakt · +{n} m nach dem Schild",
   "hero.knight.ability": "Slam",
   "hero.knight.description2": "Super Jump auf Impakt",
   "hero.knight.destination": "Ritter",

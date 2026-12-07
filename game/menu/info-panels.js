@@ -48,7 +48,6 @@ export function createProfilePanel(game, shell) {
     const auth = find("profile-auth");
     auth.hidden = !data.login && !data.logout;
     auth.classList.toggle("menu-button--play", data.login);
-    auth.classList.toggle("menu-button--featured", data.login);
     auth.dataset.screen = data.logout ? "profile-logout" : "profile-login";
     auth.firstElementChild.textContent = ui.text(data.logout ? "profile.logout" : "profile.telegram_sign_in");
     find("profile-login-note").hidden = !data.login;

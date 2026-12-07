@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "اندفاع بالدرع",
   "hero.knight.guard_time": "درع لمدة {n} ث",
   "hero.knight.ram_rise": "عند الاصطدام أو انتهاء الدرع · +{n} م",
+  "hero.knight.guard_release": "اهزم الأعداء باللمس · +{n} م عند انتهاء الدرع",
   "hero.knight.ability": "سلاطون",
   "hero.knight.description2": "قفز على تأثير",
   "hero.knight.destination": "الفارس",

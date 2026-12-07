@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "Rempuhan perisai",
   "hero.knight.guard_time": "Perisai {n} saat",
   "hero.knight.ram_rise": "Hentaman atau tamat tempoh perisai · +{n} m",
+  "hero.knight.guard_release": "Tewaskan musuh dengan sentuhan · +{n} m apabila perisai tamat",
   "hero.knight.ability": "Slam yang",
   "hero.knight.description2": "Super melompat pada kesan",
   "hero.knight.destination": "Kesatria",

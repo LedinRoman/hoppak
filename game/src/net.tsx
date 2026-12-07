@@ -3,6 +3,8 @@ function roomErrorText(code: string) {
     case "BUSY": return t('err.busy');
     case "NOT_FOUND": return t('err.not_found');
     case "IN_GAME": return t('err.in_game');
+    case "KICKED": return t('err.kicked');
+    case "GEN": return t('err.reload');
     case "FULL": return t('err.full');
     case "NOT_HOST": return t('err.not_host');
     case "BAD_PID": return t('err.bad_pid');
@@ -114,12 +116,14 @@ var NET: any = (function () {
     for (var i = 0; i < s.length && out.length < max; i++) if (FONT[s[i]] || s[i] === " ") out += s[i];
     return out.trim();
   }
-  function cleanNick(s: string) { return cleanText(s, 10); }
+  function cleanNick(s: string) {
+    return String(s || "").replace(/[^\p{L}\p{N} _-]/gu, "").trim().slice(0, 10);
+  }
   /* Default = the player's own nickname (Telegram first name / @username, else the guest HOP-xxxx), never the hero. */
   function defaultNick() {
     var s = "";
     try { if (N.api && N.api.accountName) s = cleanNick(N.api.accountName(false)); } catch (_e) {}
-    return s || CHARS[N.api ? N.api.save().char : 0].name.toUpperCase();
+    return s || CHARS[N.api ? N.api.save().char : 0].name;
   }
   function typedNick() { return cleanNick(nick()); }
   function shownNick() { return typedNick() || defaultNick(); }
@@ -299,7 +303,7 @@ var NET: any = (function () {
     } else if (ev === "hello") {
       if (N.helloTimer) { N.helloTimer.cancel(); N.helloTimer = 0; }
       if (d.v !== NET_PROTO) { rejectVersion(); return; }
-      N.roomGen = [WORLD_GEN, COIN_BOOST_WORLD_GEN, PULL_FIELD_WORLD_GEN, RESPAWN_WORLD_GEN, BALANCED_WORLD_GEN].includes(d.g) ? d.g : LEGACY_ROOM_GEN;
+      N.roomGen = [WORLD_GEN, TUNED_PULL_WORLD_GEN, COIN_BOOST_WORLD_GEN, PULL_FIELD_WORLD_GEN, RESPAWN_WORLD_GEN, BALANCED_WORLD_GEN].includes(d.g) ? d.g : LEGACY_ROOM_GEN;
       ping();
       var tok = N.token || load("hoppak.net.token");
       if (N.st === "reconnecting" && tok) send("resume", { token: tok });
@@ -319,6 +323,7 @@ var NET: any = (function () {
         if (d.map) preparePlayBackdrops(d.map);
         if (Array.isArray(d.players) && d.players.some((player: any) => CHARS[player.kind]?.id === "knight")) {
           requestStageSprite(knightPlayAtlas, "high");
+          requestStageSprite(knightGuardAtlas, "high");
         }
       }
       if (d.ranked) N.rankedSearching = false;
@@ -349,7 +354,19 @@ var NET: any = (function () {
         var a = d.s[i], pid = a[0];
         if (pid === N.you) continue;
         var b = N.buf[pid] || (N.buf[pid] = []);
-        b.push({ t: d.ts, x: a[1], y: a[2], vx: a[3], vy: a[4], f: a[5], a: a[6], m: a[7], ps: a[8], fx: a[9] });
+        const previous = b[b.length - 1];
+        const ts = Number.isFinite(a[10]) ? Math.min(d.ts, a[10]) : d.ts;
+        const t = Math.max(previous?.t || 0, ts);
+        const landAge = a[9]?.[PEER_LAND_AGE] || 0;
+        const previousAge = previous?.fx?.[PEER_LAND_AGE] || 0;
+        const landY = a[9]?.[PEER_LAND_Y];
+        const landAt = landAge > 0
+          ? previousAge && landAge >= previousAge && previous.landY === landY ? previous.landAt
+            : Math.max(previous ? Math.min(previous.t + 1, t) : 0, t - (landAge - 1) * STEP * 1000)
+          : undefined;
+        const sample = { t, x: a[1], y: a[2], vx: a[3], vy: a[4], f: a[5], a: a[6], m: a[7], ps: a[8], fx: a[9], landAt, landY };
+        if (previous?.t === t) b[b.length - 1] = sample;
+        else b.push(sample);
         if (b.length > 40) b.splice(0, b.length - 40);
       }
     } else if (ev === "ev") {
@@ -449,14 +466,14 @@ var NET: any = (function () {
     roomRequest("create", {}, function (room) { return room.instance && previous !== room.instance; }, done);
   };
   N.join = function (code: string, instance?: string, done?: RoomRequestDone) {
-    if (wasKicked(code)) {
+    if (!instance && wasKicked(code)) {
       N.err = t('err.kicked');
       if (done) done(null, "KICKED");
       else if (N.api) { N.api.goMenu(); N.api.say(N.err); }
       return;
     }
     roomRequest("join", { code: code, instance: instance }, function (room) {
-      return room.code === code && (!instance || room.instance === instance);
+      return room.code === code && (!instance || room.instance === instance) && room.phase !== "play";
     }, done);
   };
   N.leave = function () {
@@ -599,7 +616,7 @@ var NET: any = (function () {
     for (var k = 0; k < others.length; k++) {
       var o = others[k];
       var mineBot = !!(o.bot && hostSim);
-      var p: any = newPlayer(k + 1, o.kind, lookOf(o.kind), NET_XS[o.slot % 4], mineBot);
+      var p: any = newPlayer(k + 1, o.kind, lookOf(o.kind), NET_XS[o.slot % 4], mineBot, w.legacyBalance);
       p.bot = !!o.bot; p.remote = !mineBot; p.pid = o.pid; p.name = o.name; p.react = 1; p.bias = 0;
       p.botSlot = o.slot;
       w.players.push(p);
@@ -652,18 +669,25 @@ var NET: any = (function () {
       var start = b.t - (length - after) * 20;
       if (start > a.t - 20 && now >= start) return Math.max(0, length - (now - start) / 20);
     }
+    if (before && after && b.t > a.t && after <= before) {
+      return lerp(before, after, clamp((now - a.t) / (b.t - a.t), 0, 1));
+    }
     return Math.max(0, before - Math.max(0, now - a.t) / 20);
   }
   function peerCast(a: any, b: any, now: number, elapsedIndex: number, lengthIndex: number) {
     var sample = a;
     if (!a.fx?.[lengthIndex] && b?.fx?.[lengthIndex] && now >= b.t - (b.fx[elapsedIndex] || 0) * 20) sample = b;
     var duration = sample.fx?.[lengthIndex] || 0;
-    var tick = (sample.fx?.[elapsedIndex] || 0) + (now - sample.t) / 20;
+    const elapsed = sample.fx?.[elapsedIndex] || 0;
+    var tick = elapsed + (now - sample.t) / 20;
+    if (sample === a && duration && b?.fx?.[lengthIndex] === duration && b.fx[elapsedIndex] >= elapsed && b.t > a.t) {
+      tick = lerp(elapsed, b.fx[elapsedIndex], clamp((now - a.t) / (b.t - a.t), 0, 1));
+    }
     return { sample, tick: Math.max(0, tick), duration: tick < duration ? duration : 0 };
   }
-  function applyPeerPose(p: any, a: any, b: any, now: number) {
+  function applyPeerPose(w: any, p: any, a: any, b: any, now: number) {
     p.netPoseKnown = true;
-    p.abFx = peerTimer(a, b, now, 0, p.kind === 3 ? 8 : 16);
+    p.abFx = peerTimer(a, b, now, 0, 16);
     p.squash = peerTimer(a, b, now, 1, 7);
     p.iceT = peerTimer(a, b, now, 2, ICE_BOOST_T);
     p.dashT = peerTimer(a, b, now, 3, 14);
@@ -681,7 +705,24 @@ var NET: any = (function () {
     }
     var tele = peerCast(a, b, now, 7, 8);
     p.teleT = tele.tick; p.teleN = tele.duration;
-    p.teleFx = peerTimer(a, b, now, 9, 18);
+    const rise = peerTimer(a, b, now, PEER_RISE_T, 50);
+    const wasRising = !!p.abilityRise;
+    if (rise > 0 && (p.kind === 4 || p.kind === 5)) {
+      p.abilityRise = p.abilityRise || { kind: p.kind === 4 ? "rune" : "ram" };
+    } else p.abilityRise = null;
+    if (p.kind === 5 && (a.fx?.[PEER_GUARD_T] != null || b?.fx?.[PEER_GUARD_T] != null)) {
+      p.knightGuardT = peerTimer(a, b, now, PEER_GUARD_T, (p.legacyBalance ? 4 : KNIGHT_GUARD_SECONDS) / STEP);
+    }
+    const teleFx = peerTimer(a, b, now, 9, 18);
+    if (p.alive && p.kind === 4 && p.teleFx <= 0 && teleFx > 0) {
+      w.abilityShots.push({ kind: "mageRuneBurst", x: p.x + PW / 2, y: p.y + PH / 2,
+        duration: 40, linger: 0, tick: w.tick - Math.round(18 - teleFx) });
+    }
+    if (p.alive && p.kind === 5 && !wasRising && p.abilityRise) {
+      w.abilityShots.push({ kind: "knightImpact", x: p.x + PW / 2 + p.face * 5, y: p.y + PH * 0.65,
+        duration: 30, linger: 0, tick: w.tick - Math.round(50 - rise) });
+    }
+    p.teleFx = teleFx;
     p.ramFx = peerTimer(a, b, now, 10, 20);
   }
   function smoothAxis(a: number, b: number, va: number, vb: number, u: number, ticks: number) {
@@ -713,6 +754,16 @@ var NET: any = (function () {
         }
         vx = lerp(s0.vx, s1.vx, u);
         vy = lerp(s0.vy, s1.vy, u);
+        if (s1.landAt > s0.t && s1.landAt <= s1.t && s1.landY >= Math.max(s0.y, s1.y) - 1) {
+          // Preserve the frame at the platform when the direction changes between snapshots.
+          if (rt < s1.landAt) {
+            y = lerp(s0.y, s1.landY, (rt - s0.t) / (s1.landAt - s0.t));
+            vy = s0.vy;
+          } else {
+            y = lerp(s1.landY, s1.y, (rt - s1.landAt) / Math.max(1, s1.t - s1.landAt));
+            vy = s1.vy;
+          }
+        }
       }
     } else if (!s1) { /* extrapolate a little (max 100 ms) using velocity in px/tick (50 ticks/s) */
       var dt = Math.min(0.1, Math.max(0, (rt - s0.t) / 1000)) * 50;
@@ -723,7 +774,9 @@ var NET: any = (function () {
     p.maxH = Math.max(p.maxH, last.m);
     if (p.alive && !last.a) p.alive = false;
     applyFlags(w, p, s0.ps);
-    if (w.netObjects) applyPeerPose(p, s0, s1, rt);
+    const landedAt = s1?.landAt <= rt ? s1.landAt : s0.landAt;
+    if (landedAt <= rt) p.netLandAt = landedAt;
+    if (w.netObjects) applyPeerPose(w, p, s0, s1, rt);
     var cy = p.y - LH * 0.42; if (cy < p.camY) p.camY = cy;
   }
   /** Per frame, after the local ticks: send own state, place remote heroes, apply relayed events, end the round. */
@@ -733,7 +786,7 @@ var NET: any = (function () {
     if (tNow - N.pingT > 2000) ping();
     if (!w.netDead && !w.secondLifePending && tNow - N.lastSend >= NET_SEND_MS && w.tick > 0) {
       N.lastSend = tNow;
-      send("st", { x: Math.round(me0.x * 10) / 10, y: Math.round(me0.y * 10) / 10, vx: Math.round(me0.vx * 100) / 100, vy: Math.round(me0.vy * 100) / 100, f: me0.face, a: me0.alive ? 1 : 0, m: Math.round(me0.maxH), ps: flags(me0), tk: w.tick, fx: w.netObjects ? peerPosePacket(me0) : undefined });
+      send("st", { x: Math.round(me0.x * 10) / 10, y: Math.round(me0.y * 10) / 10, vx: Math.round(me0.vx * 100) / 100, vy: Math.round(me0.vy * 100) / 100, f: me0.face, a: me0.alive ? 1 : 0, m: Math.round(me0.maxH), ps: flags(me0), tk: w.tick, fx: w.netObjects ? peerPosePacket(me0, w.tick) : undefined });
     }
     if (!me0.alive && !w.netDead && !w.secondLifePending) {
       w.netDead = true;
@@ -746,7 +799,7 @@ var NET: any = (function () {
       for (var bpi = 0; bpi < w.players.length; bpi++) {
         var bp2 = w.players[bpi];
         if (!bp2.isBot || bp2.remote) continue;
-        rows.push({ b: bp2.pid, x: Math.round(bp2.x * 10) / 10, y: Math.round(bp2.y * 10) / 10, vx: Math.round(bp2.vx * 100) / 100, vy: Math.round(bp2.vy * 100) / 100, f: bp2.face, a: bp2.alive ? 1 : 0, m: Math.round(bp2.maxH), ps: flags(bp2), fx: w.netObjects ? peerPosePacket(bp2) : undefined });
+        rows.push({ b: bp2.pid, x: Math.round(bp2.x * 10) / 10, y: Math.round(bp2.y * 10) / 10, vx: Math.round(bp2.vx * 100) / 100, vy: Math.round(bp2.vy * 100) / 100, f: bp2.face, a: bp2.alive ? 1 : 0, m: Math.round(bp2.maxH), ps: flags(bp2), fx: w.netObjects ? peerPosePacket(bp2, w.tick) : undefined });
         if (!bp2.alive && !bp2.netDead) { bp2.netDead = true; send("ev", { e: "dead", b: bp2.pid, m: metersOf(bp2), why: bp2.why || "fall" }); }
       }
       if (rows.length) send("sb", { s: rows });
@@ -843,11 +896,12 @@ var NET: any = (function () {
     /* After death, follow the watched player: their camera, and the events above (coins, mobs, platforms). */
     if (!me0.alive && !w.secondLifePending) {
       var tgt = watchOf(w);
+      w.watchP = tgt;
+      w.watchName = tgt?.name || "";
+      w.watchBot = tgt && !w.netRanked && (tgt.bot || tgt.isBot) ? gameBotNumber(tgt) : null;
+      w.watchM = tgt ? metersOf(tgt) : 0;
       if (tgt) {
         w.cameraY = tgt.camY;
-        w.watchName = tgt.name || "";
-        w.watchBot = !w.netRanked && (tgt.bot || tgt.isBot) ? gameBotNumber(tgt) : null;
-        w.watchM = metersOf(tgt);
         generateUntil(w, w.cameraY - 80);
       }
     }
@@ -873,10 +927,48 @@ var NET: any = (function () {
     for (var i = 1; i < w.players.length; i++) if (w.players[i].pid === pid) return w.players[i];
     return null;
   }
-  /** Countdown / connection overlay on top of the play screen. */
+  function drawHudPill(ctx: Ctx, left: number, top: number, width: number, height: number, edge: string) {
+    const radius = height / 2;
+    const middleY = top + radius;
+    ctx.beginPath();
+    ctx.arc(left + radius, middleY, radius, Math.PI / 2, -Math.PI / 2);
+    ctx.arc(left + width - radius, middleY, radius, -Math.PI / 2, Math.PI / 2);
+    ctx.closePath();
+    ctx.fillStyle = "#151225db";
+    ctx.fill();
+    ctx.lineWidth = 0.6;
+    ctx.strokeStyle = edge;
+    ctx.stroke();
+  }
+
+  function drawPlayStatus(api: any, top: number, label: string, detail = "", warning = false) {
+    const ctx = api.ctx;
+    const height = detail ? 23 : 14;
+    const padding = 8;
+    ctx.save();
+    ctx.direction = gameDirection();
+    ctx.font = localeFont(8.5, true);
+    const width = clamp(Math.ceil(ctx.measureText(label).width) + padding * 2, 42, Math.min(132, LW - 46));
+    const x = (LW - width) / 2;
+    drawHudPill(ctx, x, top, width, height, warning ? "#ffaa958a" : "#b8bed79e");
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#f3ede3";
+    ctx.fillText(label, LW / 2, top + (detail ? 7.5 : height / 2), width - padding * 2);
+    if (detail) {
+      ctx.font = localeFont(7.5, true);
+      ctx.fillStyle = "#ffe0a2";
+      ctx.fillText(detail, LW / 2, top + 16.5, width - padding * 2);
+    }
+    ctx.restore();
+    return { x, y: top, w: width, h: height };
+  }
+
+  /** Draw the network HUD and return the bottom of any status below the main HUD. */
   N.overlay = function (api: any, w: any) {
     var ctx = api.ctx;
     const left = w.netAt - serverNow();
+    let statusBottom = 0;
     if (w.netRanked && w.tick > 0) {
       const time = serverNow(), end = w.netRanked.endsAt;
       const deadline = w.netRanked.nextCutAt ?? end;
@@ -884,10 +976,7 @@ var NET: any = (function () {
       const clock = Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0");
       const urgent = secs <= 10;
       const accent = urgent ? "#ffc0ad" : "#afdcd6";
-      const caption = t(deadline < end ? "league.next_cut" : "league.match_end");
-      const locale = gameLanguage();
-      const label = caption === caption.toLocaleUpperCase(locale)
-        ? caption.charAt(0) + caption.slice(1).toLocaleLowerCase(locale) : caption;
+      const label = menuLabel(t(deadline < end ? "league.next_cut" : "league.match_end"));
       const direction = gameDirection();
       const flow = direction === "rtl" ? -1 : 1;
       const radius = RANKED_TIMER_HEIGHT / 2;
@@ -901,16 +990,7 @@ var NET: any = (function () {
       ctx.font = localeFont(7.5, true);
       const labelWidth = Math.min(Math.ceil(ctx.measureText(label).width), api.rankedTimerMaxWidth() - fixedWidth);
       const width = fixedWidth + labelWidth;
-      const badgeLeft = (LW - width) / 2;
-      ctx.beginPath();
-      ctx.arc(badgeLeft + radius, middleY, radius, Math.PI / 2, -Math.PI / 2);
-      ctx.arc(badgeLeft + width - radius, middleY, radius, -Math.PI / 2, Math.PI / 2);
-      ctx.closePath();
-      ctx.fillStyle = "#151225db";
-      ctx.fill();
-      ctx.lineWidth = 0.6;
-      ctx.strokeStyle = urgent ? "#ffaa958a" : "#b8bed773";
-      ctx.stroke();
+      drawHudPill(ctx, (LW - width) / 2, clockY, width, RANKED_TIMER_HEIGHT, urgent ? "#ffaa958a" : "#b8bed773");
 
       const start = LW / 2 - flow * (width / 2 - padding);
       const iconX = start + flow * iconWidth / 2;
@@ -942,6 +1022,7 @@ var NET: any = (function () {
         const y = hudY(26);
         box(ctx, Math.round((LW - width) / 2), y, width, 11, C.navy, "#8a6172");
         drawTiny(ctx, text, LW / 2, y + 3, C.cream, "center", width - 8);
+        statusBottom = y + 11;
       }
     }
     const ready = !w.startBonusesPending && !w.startBonusesRetry;
@@ -969,24 +1050,35 @@ var NET: any = (function () {
       }
     }
     if (N.st === "reconnecting") {
+      const label = t('net.reconnecting');
+      if (stagingPlayArt) {
+        const badge = drawPlayStatus(api, hudY(26), menuLabel(label), "", true);
+        return badge.y + badge.h;
+      }
       box(ctx, LW / 2 - 60, 24, 120, 13, "#4a1020", C.red);
-      drawText(ctx, t('net.reconnecting'), LW / 2, 27, C.cream, 1, "center");
+      drawText(ctx, label, LW / 2, 27, C.cream, 1, "center");
     } else if (!w.players[0].alive && !w.secondLifePending && w.phase === "play") {
+      const name = String(w.watchName || "");
+      if (stagingPlayArt) {
+        const label = !name ? menuLabel(t('play.waiting')) : w.watchBot != null
+          ? t('play.watch_bot', { n: w.watchBot }) : t('play.watch_player', { name });
+        const badge = drawPlayStatus(api, hudY(w.netRanked ? 43 : 26), label, name ? gameMeters(w.watchM || 0) : "");
+        api.markBox?.("watch", badge.x, badge.y, badge.w, badge.h);
+        return badge.y + badge.h;
+      }
       const watchY = w.netRanked ? hudY(64) : 24;
-      var wn = w.watchName ? drawableChars(String(w.watchName)).slice(0, w.netRanked ? 12 : 10) : "";
+      const wn = drawableChars(name).slice(0, w.netRanked ? 12 : 10);
       if (wn) {
-        /* Who we watch and how high they are right now. */
         box(ctx, LW / 2 - 64, watchY, 128, 22, C.navy, C.cream);
-        if (N.api && N.api.markBox) N.api.markBox("watch", LW / 2 - 64, watchY, 128, 22);
-        const name = stagingPlayArt ? (w.watchBot != null ? t('play.watch_bot', { n: w.watchBot }) : t('play.watch_player', { name: wn }))
-          : t('play.spectating', { name: wn });
-        drawText(ctx, name, LW / 2, watchY + 3, C.cream, 1, "center", 122);
+        api.markBox?.("watch", LW / 2 - 64, watchY, 128, 22);
+        drawText(ctx, t('play.spectating', { name: wn }), LW / 2, watchY + 3, C.cream, 1, "center", 122);
         drawText(ctx, gameMeters(w.watchM || 0), LW / 2, watchY + 12, C.gold, 1, "center");
       } else {
         box(ctx, LW / 2 - 64, watchY, 128, 13, C.navy, C.cream);
         drawText(ctx, t('play.waiting'), LW / 2, watchY + 3, C.cream, 1, "center");
       }
     }
+    return statusBottom;
   };
 
   /* ---------- online screens (shell phase "net") ---------- */
@@ -1083,7 +1175,7 @@ var NET: any = (function () {
     if (api.markBox) api.markBox("room", x, y0, 152, 34);
     drawText(ctx, t('lobby.room'), LW / 2, y0 + 4, C.cream, 1, "center");
     drawText(ctx, R.code, LW / 2, y0 + 14, C.gold, 2, "center");
-    if (R.instance && R.players.length < 4 && R.phase === "lobby") api.btn("net:friends", x + 18, y0 + 35, 116, 14, "#1a1430", t('social.invite_friend'), C.cream);
+    if (R.instance && R.players.filter((player: any) => player.bot || player.on).length < 4 && R.phase === "lobby") api.btn("net:friends", x + 18, y0 + 35, 116, 14, "#1a1430", t('social.invite_friend'), C.cream);
     else drawText(ctx, t('lobby.share_code'), LW / 2, y0 + 38, "#9a8ab8", 1, "center");
     var sorted = R.players.slice().sort(function (a: any, b: any) { return a.slot - b.slot; });
     var row0 = y0 + 50;

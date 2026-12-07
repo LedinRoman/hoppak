@@ -33,7 +33,7 @@
  *   hello   { v, s, g }  current generator `g` when supported
  *   start   { round, seed, map, lw, at, g, players: PlayerInfo[], depleted? }
  *           `g` is the seeded terrain version. `depleted` lists any objects awaiting respawn.
- *   snap    { ts, s: [pid, x, y, vx, vy, f, a, m, ps, fx?][] }     20 Hz while phase = play
+ *   snap    { ts, s: [pid, x, y, vx, vy, f, a, m, ps, fx?, sampleAt?][] }     20 Hz while phase = play
  *   ev      { pid, e, ... }
  *   results { round, ranking: { pid, name, kind, m, place }[] }
  *           Ranked rows for humans also include points. The room assigns all four places.
@@ -45,7 +45,8 @@
  * A bot does not open a socket, so the generation check on join is unchanged.
  */
 export const PROTOCOL_VERSION = 1;
-export const WORLD_GEN = '1.0.9';
+export const WORLD_GEN = '1.0.10';
+export const TUNED_PULL_WORLD_GEN = '1.0.9';
 export const COIN_BOOST_WORLD_GEN = '1.0.8';
 export const PULL_FIELD_WORLD_GEN = '1.0.7';
 export const RESPAWN_WORLD_GEN = '1.0.6';
@@ -57,7 +58,7 @@ export const ROBOT_OVERLOAD_RESTORE_MS = 3000;
 export const MOB_RESTORE_MS = 11_000;
 export const PICKUP_RESTORE_MS = 5_000;
 /** Bounds for the optional visual timers and hook offsets in a player snapshot. */
-export const POSE_LIMITS = [16, 8, 100, 14, 22, 22, 8, 10, 10, 18, 24, 180, 400] as const;
+export const POSE_LIMITS = [16, 8, 100, 14, 22, 22, 8, 10, 10, 18, 24, 180, 400, 50, 10, 1e7, 250] as const;
 export const MAX_PLAYERS = 4;
 export const SNAP_HZ = 20;
 export const RECONNECT_GRACE_MS = 10_000;

@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "Embestida con escudo",
   "hero.knight.guard_time": "Escudo {n} s",
   "hero.knight.ram_rise": "Impacto o fin del escudo · +{n} m",
+  "hero.knight.guard_release": "Derrota enemigos al tocarlos · +{n} m al terminar el escudo",
   "hero.knight.ability": "El Slam",
   "hero.knight.description2": "Super salto en impacto",
   "hero.knight.destination": "Caballero",

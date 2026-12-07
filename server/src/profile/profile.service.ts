@@ -21,6 +21,7 @@ import { randomInt, randomUUID } from 'crypto';
 import { parseRunMode } from './run-mode';
 import { RANKED_TIERS } from '../ranked-rules';
 import { SocialService } from './social.service';
+import { rewardVideoCampaign } from './reward-video';
 import { registrationUtm } from './registration-utm';
 import { creditReferral, registrationReferrer } from './referral';
 import { dailyTasks, dailyRunEvents, dailyProgressForRun } from './daily-tasks';
@@ -524,22 +525,8 @@ export class ProfileService implements OnModuleInit {
     });
   }
 
-  private async runVideoCampaign(em: EntityManager) {
-    const [row] = await em.query("SELECT value FROM game_settings WHERE key = 'run_video_reward'");
-    const value = row?.value;
-    if (!value?.enabled || typeof value.videoUrl !== 'string' ||
-        !Number.isInteger(value.watchSeconds) || value.watchSeconds < 5 || value.watchSeconds > 120) return null;
-    try {
-      const url = new URL(value.videoUrl);
-      if (url.protocol === 'https:' && !url.username && !url.password) {
-        return { videoUrl: url.href, watchSeconds: value.watchSeconds as number };
-      }
-    } catch { /* The configured video is unavailable. */ }
-    return null;
-  }
-
   async runVideoAvailable() {
-    return { available: !!await this.runVideoCampaign(this.requireDb().manager) };
+    return { available: !!await rewardVideoCampaign(this.requireDb().manager, 'run_video_reward') };
   }
 
   private async runVideoBase(em: EntityManager, fresh: Player, runId: string) {
@@ -561,7 +548,7 @@ export class ProfileService implements OnModuleInit {
       if (receipt?.multiplier) {
         return { multiplier: receipt.multiplier, bonus: receipt.bonus_coins, profile: this.toPublic(fresh) };
       }
-      const campaign = await this.runVideoCampaign(em);
+      const campaign = await rewardVideoCampaign(em, 'run_video_reward');
       if (!campaign) throw new HttpException({ ok: false, error: 'VIDEO_UNAVAILABLE' }, HttpStatus.NOT_FOUND);
       const viewingId = randomUUID();
       await em.query(`
@@ -570,7 +557,9 @@ export class ProfileService implements OnModuleInit {
         ON CONFLICT (player_id, run_id) DO UPDATE SET
           viewing_id = EXCLUDED.viewing_id, ready_at = EXCLUDED.ready_at, expires_at = EXCLUDED.expires_at
       `, [fresh.id, runId, viewingId, campaign.watchSeconds]);
-      return { viewingId, videoUrl: campaign.videoUrl };
+      await em.query('INSERT INTO run_video_view (viewing_id, player_id, run_id) VALUES ($1, $2, $3)',
+        [viewingId, fresh.id, runId]);
+      return { viewingId, ...campaign };
     });
   }
 
@@ -1028,9 +1017,26 @@ export class ProfileService implements OnModuleInit {
     return botToken;
   }
 
-  async authTelegram(guestToken: string | null, initData: unknown, utm?: unknown): Promise<TelegramAuthResult> {
+  async noteSessionActivity(playerId: string, token: string | null, rawWindow: unknown, rawEvent: unknown, active: boolean) {
+    if (!token) return;
+    const windowId = sanitizeRunId(rawWindow) || 'legacy';
+    const eventNo = typeof rawEvent === 'number' && Number.isSafeInteger(rawEvent) && rawEvent > 0 ? rawEvent : Date.now();
+    await this.requireDb().manager.query(`
+      WITH expired AS (
+        DELETE FROM player_session_activity WHERE player_id = $1 AND (token_hash, window_id) <> ($2, $3)
+          AND updated_at < statement_timestamp() - interval '5 minutes'
+      )
+      INSERT INTO player_session_activity (player_id, token_hash, window_id, event_no, active)
+      SELECT player_id, $2, $3, $4, $5 FROM player_auth WHERE player_id = $1 AND $2 IN (token_hash, browser_token_hash)
+      ON CONFLICT (player_id, token_hash, window_id) DO UPDATE
+        SET event_no = EXCLUDED.event_no, active = EXCLUDED.active, updated_at = EXCLUDED.updated_at
+        WHERE player_session_activity.event_no < EXCLUDED.event_no
+    `, [playerId, hashToken(token), windowId, eventNo, active]);
+  }
+
+  async authTelegram(guestToken: string | null, initData: unknown, utm?: unknown, resumeOnly = false): Promise<TelegramAuthResult> {
     const verified = parseAndVerifyInitData(initData, this.requireBotToken());
-    return this.completeTelegramAuth(guestToken, verified, utm);
+    return this.completeTelegramAuth(guestToken, verified, utm, false, resumeOnly);
   }
 
   async authTelegramWidget(guestToken: string | null, body: unknown): Promise<TelegramAuthResult> {
@@ -1074,6 +1080,7 @@ export class ProfileService implements OnModuleInit {
     verified: VerifiedTelegramInitData,
     utm?: unknown,
     viaCookie = false,
+    resumeOnly = false,
   ): Promise<TelegramAuthResult> {
     const repo = this.requireDb();
     const { telegramId } = verified;
@@ -1115,6 +1122,16 @@ export class ProfileService implements OnModuleInit {
         if (guest && guest.id === existingByTg.id && guestToken && activeHash(existingByTg) === tokenHash) {
           await playerRepo.save(existingByTg);
           return { token: guestToken, profile: this.publicOf(existingByTg), linked: false, merged: false, login: 'existing' as const, playerId: existingByTg.id, replacedSession: null };
+        }
+        if (resumeOnly && activeHash(existingByTg)) {
+          const [activity] = await playerRepo.manager.query(`
+            SELECT EXISTS (SELECT FROM player_session_activity
+              WHERE player_id = $1 AND token_hash = $2 AND active
+                AND updated_at > statement_timestamp() - interval '60 seconds') AS active
+          `, [existingByTg.id, activeHash(existingByTg)]);
+          if (activity.active) {
+            throw new HttpException({ ok: false, error: 'DEVICE_REPLACED', profile: this.publicOf(existingByTg) }, HttpStatus.CONFLICT);
+          }
         }
         if (guest && guest.id !== existingByTg.id && !guest.telegramId && !guest.mergedInto) {
           const mergedCoins = this.applyMerge(existingByTg, guest);

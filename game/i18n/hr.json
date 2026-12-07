@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "Juriš štitom",
   "hero.knight.guard_time": "Štit {n} s",
   "hero.knight.ram_rise": "Udarac ili prestanak štita · +{n} m",
+  "hero.knight.guard_release": "Pobjeđuje neprijatelje dodirom · +{n} m po isteku štita",
   "hero.knight.ability": "Slam",
   "hero.knight.description2": "Super skok na utjecaj",
   "hero.knight.destination": "Vitez",

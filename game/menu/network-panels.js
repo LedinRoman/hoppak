@@ -139,7 +139,7 @@ export function createMatchPanel(game, shell) {
       copy.append(textNode("span", name), textNode("small", ui.text(player.bot || player.ready ? "net.ready" : player.on ? "net.wait" : "social.offline")));
       row.append(portrait(hero?.id || "pilot", 42), copy);
       if (host && !me && !playing) {
-        const remove = textNode("button", "×", "menu-button match-remove");
+        const remove = textNode("button", "×", "menu-button menu-button--compact menu-button--danger match-remove");
         remove.type = "button";
         remove.dataset.kick = String(player.pid);
         remove.setAttribute("aria-label", ui.text("social.remove") + " · " + name);
@@ -149,7 +149,7 @@ export function createMatchPanel(game, shell) {
     });
     playerList.replaceChildren(...rows);
     find("match-add-bot").hidden = !host || room.players.length >= 4 || playing;
-    find("match-friends").hidden = room.players.length >= 4 || playing;
+    find("match-friends").hidden = room.players.filter(player => player.bot || player.on).length >= 4 || playing;
     find("match-hero").disabled = !online || playing;
     renderMaps(room, maps, host, host && online && !playing);
     start.disabled = !online || playing || (host && (!hasOpponent || waiting));

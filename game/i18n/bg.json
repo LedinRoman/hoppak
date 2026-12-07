@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "Таран с щит",
   "hero.knight.guard_time": "Щит {n} сек.",
   "hero.knight.ram_rise": "Удар или изтичане на щита · +{n} м",
+  "hero.knight.guard_release": "Побеждава врагове при допир · +{n} м след щита",
   "hero.knight.ability": "Слам",
   "hero.knight.description2": "Супер скок върху въздействието",
   "hero.knight.destination": "Рицар",

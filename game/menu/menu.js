@@ -47,6 +47,12 @@ let pickerFrame = null;
 const gameArea = document.getElementById("wrap");
 const gameCanvas = document.getElementById("c");
 const pauseDialog = document.getElementById("pause-screen");
+const tutorialDialog = document.getElementById("tutorial-screen");
+const tutorialTitle = document.getElementById("tutorial-title");
+const tutorialBody = document.getElementById("tutorial-body");
+const tutorialPrimary = document.getElementById("tutorial-primary");
+const tutorialDismiss = document.getElementById("tutorial-dismiss");
+let tutorialLayout = "";
 const pauseResume = document.getElementById("pause-resume");
 const pauseHome = document.getElementById("pause-home");
 const pauseRotate = document.getElementById("pause-rotate");
@@ -461,6 +467,7 @@ function closeHeroPicker() {
 function goBack() {
   const dialog = document.querySelector("dialog[open]");
   if (dialog === pauseDialog) { resumePausedRun(); return true; }
+  if (dialog === tutorialDialog) { game.tap("tutorial:exit"); return true; }
   if (dialog) { dialog.close(); return true; }
   if (activePanel) {
     if (view === "notice") return false;
@@ -480,7 +487,7 @@ function goBack() {
 function syncTelegramBack() {
   const button = window.Telegram?.WebApp?.BackButton;
   if (!button) return;
-  const show = pauseDialog.open || (Boolean(activePanel) && view !== "notice" && view !== "league-search") || view === "heroes" || view === "camp" ||
+  const show = pauseDialog.open || tutorialDialog.open || (Boolean(activePanel) && view !== "notice" && view !== "league-search") || view === "heroes" || view === "camp" ||
     (view === "menu" && !playActions.hidden);
   if (show === backShown) return;
   backShown = show;
@@ -505,6 +512,33 @@ function syncPause() {
   pauseSound.checked = state.sound;
   if (!pauseDialog.open) {
     pauseDialog.showModal();
+    syncTelegramBack();
+  }
+}
+
+function syncTutorial() {
+  const prompt = view === "play" ? shell.tutorialPrompt() : null;
+  if (!prompt) {
+    if (tutorialDialog.open) {
+      tutorialDialog.close();
+      if (view === "play" && !pauseDialog.open) gameCanvas.focus({ preventScroll: true });
+      syncTelegramBack();
+    }
+    tutorialLayout = "";
+    return;
+  }
+  const next = prompt.title + "|" + locale;
+  if (next !== tutorialLayout) {
+    tutorialLayout = next;
+    tutorialDialog.dataset.tutorial = prompt.kind;
+    tutorialTitle.textContent = heroText(shell.text(prompt.title));
+    tutorialBody.textContent = shell.text(prompt.body);
+    tutorialPrimary.firstElementChild.textContent = heroText(shell.text(prompt.primary));
+    tutorialPrimary.dataset.tutorialAction = prompt.action;
+    tutorialDismiss.firstElementChild.textContent = heroText(shell.text(prompt.dismiss));
+  }
+  if (!tutorialDialog.open) {
+    tutorialDialog.showModal();
     syncTelegramBack();
   }
 }
@@ -734,6 +768,7 @@ function tick(time) {
   syncLocale();
   synchronizeView();
   syncPause();
+  syncTutorial();
   const preparing = shell.preparingRun();
   runPreparation.toggleAttribute("data-inline", view === "camp");
   if (runPreparation.hidden === preparing) runPreparation.hidden = !preparing;
@@ -905,6 +940,15 @@ if (shell && heroContext && pickerContext) {
   });
   document.getElementById("friends-add").addEventListener("click", resizeHeroStages);
   window.addEventListener("popstate", synchronizeView);
+  tutorialPrimary.addEventListener("click", () => {
+    game.audioUnlock();
+    game.tap(tutorialPrimary.dataset.tutorialAction);
+  });
+  tutorialDismiss.addEventListener("click", () => game.tap("tutorial:exit"));
+  tutorialDialog.addEventListener("cancel", event => {
+    event.preventDefault();
+    game.tap("tutorial:exit");
+  });
   bindHeroPreviewSwipe();
   heroRail.addEventListener("keydown", event => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;

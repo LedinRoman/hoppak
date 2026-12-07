@@ -123,7 +123,7 @@ export function rankedBots(seed: number, map: string, width: number, tier: numbe
   const spawn = [74, 22, 124, 48];
   const controls = new Map<number, { skill: number; after: number; steer: number }>();
   world.players = seats.map(seat => {
-    const bot = newPlayer(seat.pid, seat.kind, makeLook(seat.kind, 'base', 'none'), spawn[seat.slot], !!seat.bot);
+    const bot = newPlayer(seat.pid, seat.kind, makeLook(seat.kind, 'base', 'none'), spawn[seat.slot], !!seat.bot, world.legacyBalance);
     bot.remote = !seat.bot;
     if (seat.bot) {
       const skill = rankedBotSkill(tier, seat.rankedBotId ?? (seed ^ (seat.pid + 1)));
@@ -201,7 +201,7 @@ export function rankedBots(seed: number, map: string, width: number, tier: numbe
       tickWorld(world, inputs);
       return world.players.filter(p => !p.remote).map(p => ({
         pid: p.id, alive: p.alive, why: p.why,
-        fx: world.netObjects && p.alive ? peerPosePacket(p) : undefined,
+        fx: world.netObjects && p.alive ? peerPosePacket(p, world.tick) : undefined,
         state: [p.x, p.y, p.vx, p.vy, p.face, p.alive ? 1 : 0, p.maxH,
           (p.abFx > 0 ? 1 : 0) | (p.squash > 3 ? 2 : 0) | (p.domeT > 0 || p.robotOverloadT > 0 ? 4 : 0) |
           (p.shieldT > 0 ? 8 : 0) | (p.rocketT > 0 ? 16 : 0) | (p.wall ? 32 : 0) | (p.dashT > 0 ? 64 : 0) |

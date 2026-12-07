@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "Investida de escudo",
   "hero.knight.guard_time": "Escudo {n} s",
   "hero.knight.ram_rise": "Impacto ou fim do escudo · +{n} m",
+  "hero.knight.guard_release": "Derrota inimigos ao tocar · +{n} m quando o escudo acaba",
   "hero.knight.ability": "Slam",
   "hero.knight.description2": "Super salto em impacto",
   "hero.knight.destination": "Cavaleiro",

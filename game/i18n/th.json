@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "พุ่งชนด้วยโล่",
   "hero.knight.guard_time": "โล่ {n} วิ",
   "hero.knight.ram_rise": "เมื่อชนหรือโล่หมดเวลา · +{n} ม.",
+  "hero.knight.guard_release": "สัมผัสเพื่อกำจัดศัตรู · +{n} ม. เมื่อโล่หมด",
   "hero.knight.ability": "สลาม",
   "hero.knight.description2": "สกปรกสุดยอดในผลกระทบ",
   "hero.knight.destination": "อัศวิน",

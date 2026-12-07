@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "Јуриш штитом",
   "hero.knight.guard_time": "Штит {n} с",
   "hero.knight.ram_rise": "Ударац или истек штита · +{n} м",
+  "hero.knight.guard_release": "Побеђује противнике додиром · +{n} м по истеку штита",
   "hero.knight.ability": "слама",
   "hero.knight.description2": "Super skok na uticaj",
   "hero.knight.destination": "Витез",

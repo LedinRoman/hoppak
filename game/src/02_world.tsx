@@ -666,14 +666,16 @@ function botKinds(human: number) {
   for (var k = 0; k < CHARS.length && out.length < 3; k++) if (k !== human) out.push(k);
   return out;
 }
-function newPlayer(i: number, kind: number, look: any, x: number, isBot: boolean) {
+function newPlayer(i: number, kind: number, look: any, x: number, isBot: boolean, legacyBalance = false) {
+  const hero = CHARS[kind];
+  const abNeed = legacyBalance && kind === 4 ? 8 / STEP : legacyBalance && kind === 5 ? 10 / STEP : hero.need;
   return {
     id: i, kind: kind, name: CHARS[kind].name, look: look,
     x: x, y: -PH, vx: 0, vy: 0, prevY: -PH, alive: true, maxH: 0, isBot: isBot,
-    face: 1, squash: 0, iceT: 0, gravT: 0, camY: -LH + 70, place: 0, why: "",
+    face: 1, squash: 0, landTick: -Infinity, landY: 0, iceT: 0, gravT: 0, camY: -LH + 70, place: 0, why: "",
     bubbleLiftT: 0, bubbleJumpV: JUMP_V, bubblePopTick: -BUBBLE.popTicks, bubblePopX: 0, bubblePopY: 0,
     bias: [0, -14, 14, 6][i], react: [1, 3, 4, 5][i], tgt: null, botDir: 0,
-    abCharge: abChargeCap(CHARS[kind]), abFx: 0, hookT: 0, hookN: 0, hookFx: 0, hx0: 0, hy0: 0, htx: 0, hty: 0, hookPl: null, hookMob: null,
+    legacyBalance, abNeed, abCharge: abChargeCap(hero, abNeed), abFx: 0, hookT: 0, hookN: 0, hookFx: 0, hx0: 0, hy0: 0, htx: 0, hty: 0, hookPl: null, hookMob: null,
     teleT: 0, teleN: 0, knightGuardT: 0, abilityRise: null,
     robotOverloadT: 0, robotMorphAt: -Infinity, robotPoweredJump: false,
     domeT: 0, domeSave: false, kills: 0, shieldT: 0, magnetT: 0, rocketT: 0, invT: 0, freezeT: 0, grabT: 0, grabMob: null, dashT: 0, poundT: 0, wallT: 0, wall: 0, teleFx: 0, ramFx: 0, stallT: 0, stallH: 0
@@ -681,7 +683,12 @@ function newPlayer(i: number, kind: number, look: any, x: number, isBot: boolean
 }
 
 /* Optional render state after the position snapshot. Timers are in 20 ms simulation ticks. */
-function peerPosePacket(p: any) {
+const PEER_RISE_T = 13, PEER_LAND_AGE = 14, PEER_LAND_Y = 15, PEER_GUARD_T = 16;
+const PEER_LAND_WINDOW = 10;
+
+function peerPosePacket(p: any, tick: number) {
+  const landAge = tick - p.landTick;
+  const landing = landAge >= 0 && landAge < PEER_LAND_WINDOW;
   const hook = p.hookN > 0;
   const pose = [
     p.abFx, p.squash, p.iceT, p.dashT,
@@ -689,6 +696,8 @@ function peerPosePacket(p: any) {
     p.teleN ? p.teleT : 0, p.teleN, p.teleFx, p.ramFx,
     hook ? Math.round(wrapDx(p.htx - p.x)) : 0,
     hook ? Math.round(p.hty - p.y + (p.hookMob ? p.hookMob.h / 2 : 0)) : 0,
+    p.abilityRise ? p.abilityRise.duration - p.abilityRise.tick : 0,
+    landing ? landAge + 1 : 0, landing ? Math.round(p.landY) : 0, p.knightGuardT,
   ];
   while (pose.length && !pose[pose.length - 1]) pose.pop();
   return pose.length ? pose : undefined;
@@ -714,7 +723,8 @@ function stampRunMode(w: any) {
   w.runMode = classifyRunMode(w.players);
 }
 function createWorld(seed: number, mode: string, humanKind: number, humanLook: any, mapId?: string, generation = WORLD_GEN, online = false) {
-  const tunedPullFields = generation === WORLD_GEN;
+  const legacyBalance = generation !== WORLD_GEN;
+  const tunedPullFields = !legacyBalance || generation === TUNED_PULL_WORLD_GEN;
   const boostedCoins = tunedPullFields || generation === COIN_BOOST_WORLD_GEN;
   const pullFields = boostedCoins || generation === PULL_FIELD_WORLD_GEN;
   const modernWorld = pullFields || generation === RESPAWN_WORLD_GEN;
@@ -724,7 +734,7 @@ function createWorld(seed: number, mode: string, humanKind: number, humanLook: a
     platforms: [], monsters: [], bullets: [], coins: [], items: [], particles: [], abilityShots: [],
     nextY: -24, rowN: 1, platSeq: 0, coinSeq: 0, itemSeq: 0, netBreaks: {}, lastKind: "", lastMobRow: {}, lastWindY: null, lastPullY: null, cameraY: -LH + 70, tick: 0, shake: 0,
     reachFrom: [{ x: 8, w: LW - 16 }], reachGap: 24,
-    modernWorld, balancedCourse: modernWorld || generation === BALANCED_WORLD_GEN, pullFields, tunedPullFields,
+    legacyBalance, modernWorld, balancedCourse: modernWorld || generation === BALANCED_WORLD_GEN, pullFields, tunedPullFields,
     netObjects: online && modernWorld ? new Map<string, NetWorldObject>() : null,
     phase: "play", players: [], finishWait: 0, activeTicks: 0, runCoins: 0, bonusCoins: 0, paid: false, freezeMobT: 0, toast: "", toastT: 0, nextBonusM: 0, fallWarn: 0, liftWarn: 0, warnSfxT: 0
   };
@@ -757,11 +767,11 @@ function createWorld(seed: number, mode: string, humanKind: number, humanLook: a
     rememberSnakeTerrain(w, startRow, 0);
   }
   var xs = mode === "squad" ? [74, 22, 124, 48] : [Math.round(LW / 2) - 6];
-  w.players.push(newPlayer(0, humanKind, humanLook, xs[0], false));
+  w.players.push(newPlayer(0, humanKind, humanLook, xs[0], false, legacyBalance));
   if (mode === "squad") {
     var bk = botKinds(humanKind);
     for (var i = 1; i < 4; i++) {
-      var bp = newPlayer(i, bk[i - 1], makeLook(bk[i - 1], "base", "none"), xs[i], true);
+      var bp = newPlayer(i, bk[i - 1], makeLook(bk[i - 1], "base", "none"), xs[i], true, legacyBalance);
       bp.name = t('lobby.bot_number', { n: i }); /* label only: «БОТ 1..3» in game, results and spectator */
       w.players.push(bp);
     }
@@ -1073,6 +1083,8 @@ function popBubbleLift(w: any, p: any) {
 function landOn(w: any, p: any, pl: any) {
   p.y = pl.y - PH;
   p.baseY = pl.y;
+  p.landY = p.y;
+  p.landTick = w.tick;
   p.squash = 7;
   var overload = p.robotOverloadT > 0;
   p.robotPoweredJump = overload;
@@ -1330,14 +1342,14 @@ function mobEnv(mo: any) {
   return [mo.x, mo.y, mo.x + mo.w, mo.y + mo.h];
 }
 function abCharges(H: any) { return (H && H.charges > 1) ? (H.charges | 0) : 1; }
-function abChargeCap(H: any) { return H.need * abCharges(H); }
-function abReady(p: any) { return !p.knightGuardT && !p.abilityRise && !p.robotOverloadT && p.abCharge >= CHARS[p.kind].need; }
+function abChargeCap(H: any, need = H.need) { return need * abCharges(H); }
+function abReady(p: any) { return !p.knightGuardT && !p.abilityRise && !p.robotOverloadT && p.abCharge >= p.abNeed; }
 function addCharge(p: any, kind: string, n: number) {
   var H = CHARS[p.kind];
   if (H.ab === "wall" && p.wallT > 0) return;
   if (H.ab === "pound" && (p.knightGuardT || p.abilityRise)) return;
   if (p.robotOverloadT > 0) return;
-  if (H.charge === kind) p.abCharge = Math.min(abChargeCap(H), p.abCharge + n * (p.coolant ? 2 : 1));
+  if (H.charge === kind) p.abCharge = Math.min(abChargeCap(H, p.abNeed), p.abCharge + n * (p.coolant ? 2 : 1));
 }
 function abilityTargets(w: any, p: any, cam: number) {
   var top = cam + (p.isBot ? 0 : viewY0());
@@ -1462,7 +1474,7 @@ function useAbility(w: any, p: any) {
   else if (H.ab === "dash") { p.vy = Math.min(p.vy, -6.6); p.vx = clamp(p.vx + p.face * 1.6, -MAX_VX * 1.3, MAX_VX * 1.3); p.dashT = 14; p.grabT = 0; spawnParts(w, p.x + 6, p.y + PH, 12, "#7ad8ff", 2.4, 0.08, 2); }
   else if (H.ab === "dome" || H.ab === "shield") { giveBonus(w, p, "shield", true); }
   else if (H.ab === "overload") {
-    p.robotOverloadT = ROBOT_OVERLOAD_SECONDS / STEP;
+    p.robotOverloadT = (p.legacyBalance ? 10 : ROBOT_OVERLOAD_SECONDS) / STEP;
     p.robotMorphAt = w.tick;
     p.grabT = 0; p.grabMob = null;
     if (p.freezeT > 0) { p.freezeT = 0; shedPlayerFrost(w, p); }
@@ -1471,12 +1483,12 @@ function useAbility(w: any, p: any) {
     if (p.id === 0) hopSfx("bonus");
   }
   else if (H.ab === "pound") {
-    p.knightGuardT = KNIGHT_GUARD_SECONDS / STEP;
+    p.knightGuardT = (p.legacyBalance ? 4 : KNIGHT_GUARD_SECONDS) / STEP;
     p.grabT = 0; p.grabMob = null;
     spawnParts(w, p.x + PW / 2, p.y, 8, "#ffd788", 1.7, -0.04, 1);
     if (p.id === 0) hopSfx("shield");
   }
-  p.abCharge = Math.max(0, p.abCharge - H.need);
+  p.abCharge = Math.max(0, p.abCharge - p.abNeed);
   /* The robot makes a short cast pose while the shared shield effect appears. */
   p.abFx = H.ab === "dome" || H.ab === "shield" ? 8 : 16;
   if (p.id === 0) toast(w, H.abName + "!");
@@ -2029,8 +2041,9 @@ function tickWorld(w: any, inputs: any) {
       if (contact) {
         if (m2.kind === "monkey") monkeyContact = m2;
         if (p.knightGuardT > 0) {
-          p.knightGuardT = 0;
           killMob(w, m2, p, true, true);
+          if (!p.legacyBalance) continue;
+          p.knightGuardT = 0;
           beginAbilityRise(w, p, "ram");
           break;
         }
@@ -2085,6 +2098,7 @@ function tickWorld(w: any, inputs: any) {
   }
 
   var minCam = 1e9;
+  const stallTicks = (w.legacyBalance ? 7 : STALL_SCROLL_SECONDS) / STEP;
   for (i = 0; i < w.players.length; i++) {
     var cp = w.players[i];
     if (!cp.alive) continue;
@@ -2092,12 +2106,12 @@ function tickWorld(w: any, inputs: any) {
     if (cp.id === 0 && w.tick < w.secondLifeLaunch) continue;
     var target = cp.y - LH * 0.42;
     if (target < cp.camY) cp.camY = target;
-    /* Pressure to climb: after ~7s without a new max height, the bottom edge creeps up.
+    /* Pressure to climb: after the timeout without a new max height, the bottom edge creeps up.
        A climber resets stallT every jump. After ~15s idle the floor catches a camper. */
     if (!w.training && !cp.remote && w.tick > 80) {
       if (cp.maxH > (cp.stallH || 0) + 0.5) { cp.stallH = cp.maxH; cp.stallT = 0; }
       else cp.stallT = (cp.stallT || 0) + 1;
-      if (cp.stallT > 350) cp.camY -= 0.28;
+      if (cp.stallT > stallTicks) cp.camY -= 0.28;
     }
     if (cp.camY < minCam) minCam = cp.camY;
   }
@@ -2108,7 +2122,7 @@ function tickWorld(w: any, inputs: any) {
     var ep = w.players[i];
     if (!ep.alive || ep.remote) continue;
     if (ep.teleN > 0 || ep.abilityRise) continue;
-    if (ep.stallT > 350) w.liftWarn = 1;
+    if (ep.stallT > stallTicks) w.liftWarn = 1;
     /* Visible/audible warning just before falling off the bottom. */
     if (ep.vy >= 0 && ep.y + PH > ep.camY + LH - 28 && ep.y <= ep.camY + LH) {
       w.fallWarn = 1;

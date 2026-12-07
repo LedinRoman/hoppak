@@ -78,6 +78,7 @@
   "hero.knight.shield_ram": "Schildram",
   "hero.knight.guard_time": "Schild {n} s",
   "hero.knight.ram_rise": "Treffer of einde van schild · +{n} m",
+  "hero.knight.guard_release": "Verslaat vijanden bij aanraking · +{n} m na het schild",
   "hero.knight.ability": "Slam",
   "hero.knight.description2": "Super sprong op impact",
   "hero.knight.destination": "Ridder",

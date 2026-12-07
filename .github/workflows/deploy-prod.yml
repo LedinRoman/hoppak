@@ -60,7 +60,7 @@ jobs:
           [[ -z "$REPLACE_CURRENT_SHA" || "$REPLACE_CURRENT_SHA" =~ ^[a-f0-9]{7,12}$ ]]
           if [[ "$RELEASE_VERSION" == 0.93 || "$RELEASE_VERSION" == 0.94 ||
                 ( "$RELEASE_VERSION" == 0.95 && -z "$REPLACE_CURRENT_SHA" ) ||
-                "$RELEASE_VERSION" == 0.96 || "$RELEASE_VERSION" == 0.97 || "$DEPLOY_ROOMS" == true ]]; then
+                "$RELEASE_VERSION" == 0.96 || "$RELEASE_VERSION" == 0.97 || "$RELEASE_VERSION" == 0.98 || "$DEPLOY_ROOMS" == true ]]; then
             [[ "$DEPLOY_PROFILE" == true && "$DEPLOY_ROOMS" == true ]]
           fi
           if [[ "$RESET_097_HEROES" == true ]]; then
@@ -75,7 +75,7 @@ jobs:
           grep -Fq '<title>Хоппак — версии</title>' live-versions.html
           npm --prefix /tmp/esb install esbuild@0.25.0
           target=site
-          if [[ "$RELEASE_VERSION" == 0.97 ]]; then target=release; fi
+          if [[ "$RELEASE_VERSION" == 0.97 || "$RELEASE_VERSION" == 0.98 ]]; then target=release; fi
           HOP_SERVER="$PROD_ORIGIN" HOP_BUILD_LABEL="v$RELEASE_VERSION" HOP_BUILD_SHA="$RELEASE_SHA" bash game/build.sh "$target"
           grep -Fq "<title>Хоппак v${RELEASE_VERSION}</title>" game/site/index.html
           tar -czf "$RUNNER_TEMP/hoppak-prod-client.tgz" game/site game/versions/versions.html \
@@ -119,8 +119,16 @@ jobs:
               test "$code" = 401
             done
             if [[ "$RELEASE_VERSION" == 0.93 ]]; then node scripts/verify-stage-093.cjs --prod; fi
-            if [[ "$RELEASE_VERSION" == 0.94 || "$RELEASE_VERSION" == 0.95 || "$RELEASE_VERSION" == 0.96 || "$RELEASE_VERSION" == 0.97 ]]; then
+            if [[ "$RELEASE_VERSION" == 0.94 || "$RELEASE_VERSION" == 0.95 || "$RELEASE_VERSION" == 0.96 || "$RELEASE_VERSION" == 0.97 || "$RELEASE_VERSION" == 0.98 ]]; then
               curl -fsS -m 20 "$PROD_ORIGIN/api/profile/ranked/minimums" | jq -e '.ok and (.minimums | length == 6)'
+            fi
+            if [[ "$RELEASE_VERSION" == 0.98 ]]; then
+              for path in shop/ad-quota run-video; do
+                code=$(curl -sS -m 15 -o /dev/null -w '%{http_code}' "$PROD_ORIGIN/api/profile/$path")
+                test "$code" = 401
+              done
+              code=$(curl -sS -m 15 -o /dev/null -w '%{http_code}' -X POST "$PROD_ORIGIN/api/profile/shop/ad-claim")
+              test "$code" = 401
             fi
           fi
           ssh "${SSH_OPTS[@]}" "$DEPLOY_USER@$DEPLOY_HOST" "set -eu
