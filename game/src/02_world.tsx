@@ -668,7 +668,8 @@ function botKinds(human: number) {
 }
 function newPlayer(i: number, kind: number, look: any, x: number, isBot: boolean, legacyBalance = false) {
   const hero = CHARS[kind];
-  const abNeed = legacyBalance && kind === 4 ? 8 / STEP : legacyBalance && kind === 5 ? 10 / STEP : hero.need;
+  const abNeed = legacyBalance && (kind === 1 || kind === 5) ? 10 / STEP
+    : legacyBalance && kind === 4 ? 8 / STEP : hero.need;
   return {
     id: i, kind: kind, name: CHARS[kind].name, look: look,
     x: x, y: -PH, vx: 0, vy: 0, prevY: -PH, alive: true, maxH: 0, isBot: isBot,
