@@ -87,7 +87,7 @@
   min-block-size: 0;
   padding: 4px 2px 6px;
   scroll-padding-block: 6px;
-  mask-image: none;
+  --ceiling-mask: none;
 }
 .campaign-scroll {
   --list-bottom-fade: #000 calc(100% - var(--footer-clearance)),

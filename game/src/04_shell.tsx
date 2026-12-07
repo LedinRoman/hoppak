@@ -6041,7 +6041,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       language: gameLanguage,
       text: t,
       sessionBusy: function () { return !!PROFILE.takingOver; },
-      insets: function () { return { top: insetTopCss(), bottom: insetBottomUiCss() }; },
+      insets: function () { return { top: insetTopCss(), right: insetSideCss("right"), bottom: insetBottomUiCss() }; },
       pauseState: function () {
         if (phase !== "play" || !paused || world?.netRanked || sessionNote || bonusPicker || tutorialModal()) return null;
         return { countdown: resumeCd, rotate: landPause, sound: audioOn };

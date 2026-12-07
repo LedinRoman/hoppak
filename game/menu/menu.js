@@ -731,7 +731,7 @@ let friendViewport = null;
 let friendViewportTimer = 0;
 
 function resizeHeroStages() {
-  const { top, bottom } = shell.insets();
+  const { top, right, bottom } = shell.insets();
   const root = document.documentElement;
   const rootStyle = root.style;
   const visual = window.visualViewport;
@@ -756,6 +756,7 @@ function resizeHeroStages() {
   rootStyle.setProperty("--friend-view-y", (friendViewport ? visual?.offsetTop || 0 : 0) + "px");
   rootStyle.setProperty("--menu-viewport-height", (friendViewport?.height || height) + "px");
   rootStyle.setProperty("--menu-safe-top", Math.max(0, top) + "px");
+  rootStyle.setProperty("--menu-safe-right", Math.max(0, right) + "px");
   rootStyle.setProperty("--menu-safe-bottom", Math.max(0, bottom) + "px");
   if (height < previousHeight && document.activeElement?.id === "match-join-code") {
     const form = document.getElementById("match-join");

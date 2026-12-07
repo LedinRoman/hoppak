@@ -1898,8 +1898,8 @@ summary.guide-entry-row:active,
 .results-video-actions button { pointer-events: auto; }
 .ad-close {
   position: absolute;
-  top: max(12px, env(safe-area-inset-top));
-  right: max(12px, env(safe-area-inset-right));
+  top: calc(max(var(--menu-safe-top, 0px), env(safe-area-inset-top, 0px)) + 12px);
+  right: calc(max(var(--menu-safe-right, 0px), env(safe-area-inset-right, 0px)) + 12px);
   display: grid;
   place-items: center;
   width: 44px;
