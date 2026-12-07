@@ -35,8 +35,23 @@ export function createResultsReward(screen, game, shell) {
 
   function enable() {
     const offering = active && (active.demo || (active.available && active.eligible));
-    section.hidden = !active?.world.runVideoReward && !active?.pending && !offering;
+    const visible = active && (active.demo || (active.hasCoins && active.available !== false));
+    section.hidden = !active?.world.runVideoReward && !active?.pending && !visible;
     button.disabled = !offering || active.busy;
+  }
+
+  async function refreshOffer(state) {
+    state.checkOfferAt = Infinity;
+    const response = await game.profile.runVideoOffer();
+    if (active !== state) return;
+    if (response.ok) {
+      state.available = response.data?.available === true;
+      state.demo = demoAllowed && (!state.available || !state.world.runId);
+    } else {
+      state.demo = demoAllowed && !game.profile.live;
+      state.checkOfferAt = Date.now() + 4000;
+    }
+    enable();
   }
 
   function settle(state, receipt) {
@@ -67,7 +82,10 @@ export function createResultsReward(screen, game, shell) {
     if (active !== state) return;
     state.busy = false;
     state.maskedBalance = null;
-    if (code === "VIDEO_UNAVAILABLE") state.available = false;
+    if (code === "VIDEO_UNAVAILABLE") {
+      state.available = false;
+      state.demo = demoAllowed;
+    }
     setStatus(code === "RUN_REWARD_PENDING" ? "results.reward_pending" : "results.reward_error");
     enable();
   }
@@ -80,7 +98,7 @@ export function createResultsReward(screen, game, shell) {
     enable();
     if (state.demo) {
       state.previewing = true;
-      player.open(null);
+      player.open(null, 5);
       return;
     }
     const response = await game.profile.runVideo(state.world.runId);
@@ -93,6 +111,15 @@ export function createResultsReward(screen, game, shell) {
 
   async function finishVideo() {
     const state = active;
+    if (state?.previewing) {
+      state.previewing = false;
+      dialog.close();
+      const roll = Math.random();
+      const multiplier = roll < .50 ? 2 : roll < .75 ? 3 : roll < .90 ? 4 : 5;
+      const base = shell.result()?.earned || 24;
+      reveal(state, { multiplier, bonus: base * (multiplier - 1), demo: true });
+      return;
+    }
     const viewingId = state?.viewingId;
     if (!viewingId) return;
     state.viewingId = null;
@@ -112,15 +139,8 @@ export function createResultsReward(screen, game, shell) {
   }
 
   function closeVideo() {
-    if (active?.previewing) {
+    if (active?.previewing || active?.viewingId) {
       active.previewing = false;
-      const roll = Math.random();
-      const multiplier = roll < .50 ? 2 : roll < .75 ? 3 : roll < .90 ? 4 : 5;
-      const base = shell.result()?.earned || 24;
-      reveal(active, { multiplier, bonus: base * (multiplier - 1), demo: true });
-      return;
-    }
-    if (active?.viewingId) {
       active.viewingId = null;
       active.busy = false;
       enable();
@@ -131,7 +151,7 @@ export function createResultsReward(screen, game, shell) {
     open() {
       const world = game.getWorld();
       if (!world) return;
-      const state = active = { world, available: false, eligible: false, busy: false };
+      const state = active = { world, available: null, eligible: false, busy: false, checkOfferAt: Infinity };
       button.hidden = false;
       enable();
       setStatus();
@@ -158,12 +178,7 @@ export function createResultsReward(screen, game, shell) {
         });
       }).catch(() => {});
       if (world.runVideoReward) settle(state, world.runVideoReward);
-      else void game.profile?.runVideoOffer?.().then(response => {
-        if (active !== state) return;
-        state.available = response.ok && response.data?.available === true;
-        state.demo = demoAllowed && response.ok && response.data?.available === false;
-        enable();
-      });
+      else void refreshOffer(state);
     },
 
     close() {
@@ -175,7 +190,9 @@ export function createResultsReward(screen, game, shell) {
 
     display(run) {
       if (active) {
-        active.eligible = !!active.world.runId && run.earned > 0;
+        active.hasCoins = run.earned > 0;
+        active.eligible = Boolean(active.world.runId) && active.hasCoins;
+        if (Date.now() >= active.checkOfferAt && !active.busy) void refreshOffer(active);
         enable();
       }
       return {

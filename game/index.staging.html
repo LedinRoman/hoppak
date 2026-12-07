@@ -122,6 +122,15 @@
       <button class="menu-button menu-button--wide" id="tutorial-dismiss" type="button"><span></span></button>
     </div>
   </dialog>
+  <div class="invite-toast" id="menu-invite" hidden>
+    <div class="invite-toast-copy">
+      <span data-menu-text="menu.friendly_match">Дружеский матч</span>
+      <bdi id="menu-invite-sender"></bdi>
+    </div>
+    <button class="invite-toast-join" data-screen="invite:join" type="button" data-menu-text="social.join">Войти</button>
+    <button class="invite-toast-close" data-screen="invite:close" type="button" aria-label="Закрыть" data-menu-aria="common.close">×</button>
+  </div>
+  <span class="invite-announcement" id="menu-invite-copy" role="status"></span>
   <main class="start-screen menu-backdrop" id="start-screen" inert aria-busy="true">
     <header class="intro">
       <h1 class="wordmark"><img src="ui/menu/logo_x2.png" alt="Хоппак" width="272" height="60"></h1>
@@ -130,11 +139,6 @@
         <img class="hero-platform" src="menu/art/platform.png" alt="" width="96" height="17">
       </div>
     </header>
-    <div class="menu-invite menu-plaque" id="menu-invite" hidden>
-      <span id="menu-invite-copy"></span>
-      <button class="menu-button menu-button--play" data-screen="invite:join" type="button">Войти</button>
-      <button class="menu-button menu-button--compact" data-screen="invite:close" type="button" aria-label="Закрыть">×</button>
-    </div>
     <div class="menu-actions">
       <nav id="start-actions" class="start-actions" aria-label="Главное меню">
         <button class="menu-button menu-button--wide menu-button--play" type="button" data-screen="play" aria-controls="play-actions" aria-expanded="false"><span data-menu-text="menu.play_label">Играть</span></button>
@@ -304,9 +308,7 @@
       <video playsinline muted preload="metadata" hidden></video>
       <div class="results-video-actions">
         <button class="menu-button menu-button--wide menu-button--play" type="button" data-video-play hidden><span data-menu-text="results.reward_play">Воспроизвести</span></button>
-        <form method="dialog" class="ad-close-form">
-          <button class="menu-button menu-button--wide menu-button--compact ad-close" type="submit" aria-label="Закрыть" data-menu-aria="common.close" autofocus>×</button>
-        </form>
+        <button class="menu-button menu-button--wide menu-button--compact ad-close" type="button" data-video-close aria-label="Закрыть" data-menu-aria="common.close" autofocus>×</button>
       </div>
     </dialog>
   </section>
@@ -565,11 +567,19 @@
     <video playsinline muted preload="metadata" hidden></video>
     <div class="results-video-actions">
       <button class="menu-button menu-button--wide menu-button--play" type="button" data-video-play hidden><span data-menu-text="results.reward_play">Воспроизвести</span></button>
-      <form method="dialog" class="ad-close-form">
-        <button class="menu-button menu-button--wide menu-button--compact ad-close" type="submit" aria-label="Закрыть" data-menu-aria="common.close" autofocus>×</button>
-      </form>
+      <button class="menu-button menu-button--wide menu-button--compact ad-close" type="button" data-video-close aria-label="Закрыть" data-menu-aria="common.close" autofocus>×</button>
     </div>
   </dialog>
+  <template id="ad-exit-template">
+    <dialog class="menu-dialog ad-exit">
+      <h2 data-menu-text="reward_ad.exit_title">Закрыть рекламу?</h2>
+      <p data-menu-text="reward_ad.exit_note">Если закрыть рекламу сейчас, награда не засчитается.</p>
+      <div class="ad-exit-actions">
+        <button class="menu-button menu-button--wide menu-button--play" type="button" data-video-continue autofocus><span data-menu-text="reward_ad.keep_watching">Досмотреть</span></button>
+        <button class="menu-button menu-button--wide" type="button" data-video-leave><span data-menu-text="reward_ad.leave">Закрыть без награды</span></button>
+      </div>
+    </dialog>
+  </template>
   <section class="guide-screen menu-backdrop" id="guide-screen" aria-labelledby="guide-title" hidden>
     <h1 class="guide-title menu-plaque" id="guide-title" tabindex="-1" data-menu-text="ency.title">Справочник</h1>
     <div class="guide-scroll" data-menu-aria="ency.title" aria-label="Разделы справочника" role="region" tabindex="0">

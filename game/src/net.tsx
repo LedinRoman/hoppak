@@ -1059,24 +1059,12 @@ var NET: any = (function () {
       drawText(ctx, label, LW / 2, 27, C.cream, 1, "center");
     } else if (!w.players[0].alive && !w.secondLifePending && w.phase === "play") {
       const name = String(w.watchName || "");
-      if (stagingPlayArt) {
-        const label = !name ? menuLabel(t('play.waiting')) : w.watchBot != null
-          ? t('play.watch_bot', { n: w.watchBot }) : t('play.watch_player', { name });
-        const badge = drawPlayStatus(api, hudY(w.netRanked ? 43 : 26), label, name ? gameMeters(w.watchM || 0) : "");
-        api.markBox?.("watch", badge.x, badge.y, badge.w, badge.h);
-        return badge.y + badge.h;
-      }
-      const watchY = w.netRanked ? hudY(64) : 24;
-      const wn = drawableChars(name).slice(0, w.netRanked ? 12 : 10);
-      if (wn) {
-        box(ctx, LW / 2 - 64, watchY, 128, 22, C.navy, C.cream);
-        api.markBox?.("watch", LW / 2 - 64, watchY, 128, 22);
-        drawText(ctx, t('play.spectating', { name: wn }), LW / 2, watchY + 3, C.cream, 1, "center", 122);
-        drawText(ctx, gameMeters(w.watchM || 0), LW / 2, watchY + 12, C.gold, 1, "center");
-      } else {
-        box(ctx, LW / 2 - 64, watchY, 128, 13, C.navy, C.cream);
-        drawText(ctx, t('play.waiting'), LW / 2, watchY + 3, C.cream, 1, "center");
-      }
+      const label = !name ? menuLabel(t('play.waiting')) : w.watchBot != null
+        ? t('play.watch_bot', { n: w.watchBot }) : t('play.watch_player', { name });
+      const top = stagingPlayArt ? hudY(w.netRanked ? 43 : 26) : w.netRanked ? hudY(64) : 24;
+      const badge = drawPlayStatus(api, top, label, name ? gameMeters(w.watchM || 0) : "");
+      if (name) api.markBox?.("watch", badge.x, badge.y, badge.w, badge.h);
+      return badge.y + badge.h;
     }
     return statusBottom;
   };

@@ -69,10 +69,9 @@ const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const shell = game?.menuShell;
 const menuInvite = document.getElementById("menu-invite");
 const inviteCopy = document.getElementById("menu-invite-copy");
+const inviteSender = document.getElementById("menu-invite-sender");
 const inviteJoin = menuInvite.querySelector('[data-screen="invite:join"]');
 const inviteClose = menuInvite.querySelector('[data-screen="invite:close"]');
-const localizedMenu = document.querySelectorAll("[data-menu-text]");
-const localizedAria = document.querySelectorAll("[data-menu-aria]");
 const panels = shell ? new Map([
   ["items", createShopPanel(game, shell)],
   ["bonuses", createBonusesPanel(game, shell)],
@@ -90,6 +89,8 @@ const panels = shell ? new Map([
   ["results", createResultsPanel(game, shell)],
 ]) : new Map();
 const showLevelReward = shell ? createLevelRewardDialog(shell) : null;
+const localizedMenu = document.querySelectorAll("[data-menu-text]");
+const localizedAria = document.querySelectorAll("[data-menu-aria]");
 let activePanel = null;
 let nextPanelTick = 0;
 const panelBackActions = {
@@ -138,7 +139,7 @@ let heroPickerInMatch = false;
 let campaignState = "";
 let loadingCampaignMap = "";
 let backShown = false;
-let inviteName = "";
+let inviteId = "";
 let returnFocus = null;
 let pendingAction = false;
 let heldPointer = null;
@@ -568,22 +569,34 @@ function syncLocale() {
   heroRail.parentElement.setAttribute("aria-label", shell.text("menu.choose_hero"));
   heroRail.parentElement.querySelector('[data-screen="hero-prev"]').setAttribute("aria-label", shell.text("menu.previous_hero"));
   heroRail.parentElement.querySelector('[data-screen="hero-next"]').setAttribute("aria-label", shell.text("menu.next_hero"));
-  inviteJoin.textContent = heroText(shell.text("social.join"));
-  inviteClose.setAttribute("aria-label", heroText(shell.text("common.close")));
-  inviteName = "";
+  inviteId = "";
 }
 
 function syncInvite() {
   const invite = shell.invite();
-  const hidden = !invite;
-  if (menuInvite.hidden !== hidden) menuInvite.hidden = hidden;
-  if (!invite) return;
-  if (invite.name !== inviteName) {
-    inviteName = invite.name;
-    inviteCopy.textContent = shell.text("menu.invitation", { name: inviteName });
+  if (!invite) {
+    if (!menuInvite.hidden) {
+      if (view === "play" && menuInvite.contains(document.activeElement)) gameCanvas.focus({ preventScroll: true });
+      menuInvite.hidden = true;
+      inviteCopy.textContent = "";
+    }
+    inviteId = "";
+    return;
   }
+  if (invite.id !== inviteId) {
+    inviteId = invite.id;
+    inviteSender.textContent = invite.name;
+    inviteCopy.textContent = shell.text("menu.invitation", { name: invite.name });
+  }
+  const top = invite.hudBottom == null ? "" :
+    Math.round(gameCanvas.getBoundingClientRect().top + invite.hudBottom) + "px";
+  if (menuInvite.style.getPropertyValue("--invite-hud-bottom") !== top) {
+    menuInvite.style.setProperty("--invite-hud-bottom", top);
+  }
+  inviteJoin.hidden = !invite.canJoin;
   inviteJoin.disabled = invite.busy;
   inviteClose.disabled = invite.busy;
+  menuInvite.hidden = false;
 }
 
 function syncLeagueAvailability() {
@@ -773,6 +786,7 @@ function tick(time) {
   runPreparation.toggleAttribute("data-inline", view === "camp");
   if (runPreparation.hidden === preparing) runPreparation.hidden = !preparing;
   if (time >= nextPanelTick) {
+    syncInvite();
     activePanel?.tick?.();
     showLevelReward?.(view);
     nextPanelTick = time + 120;
@@ -780,7 +794,6 @@ function tick(time) {
   if (view === "menu") {
     if (heroViewport) drawJump(heroCanvas, heroContext, heroViewport);
     if (!playActions.hidden) syncLeagueAvailability();
-    syncInvite();
   }
   if (view === "camp" && campaignState !== campaignKey()) renderCampaign(true);
   if (view === "heroes") {
@@ -956,7 +969,7 @@ if (shell && heroContext && pickerContext) {
     const forward = (event.key === "ArrowRight") !== (document.documentElement.dir === "rtl");
     previewHero(previewHeroIndex + (forward ? 1 : -1))?.focus({ preventScroll: true });
   });
-  for (const section of [startScreen, campaignScreen, heroPicker, ...Array.from(panels.values(), panel => panel.screen)]) {
+  for (const section of [menuInvite, startScreen, campaignScreen, heroPicker, ...Array.from(panels.values(), panel => panel.screen)]) {
     section.addEventListener("pointerdown", press);
     section.addEventListener("click", act);
   }
@@ -965,6 +978,7 @@ if (shell && heroContext && pickerContext) {
   // The actual game receives keyboard input only while its screen is visible.
   for (const type of ["keydown", "keyup"]) {
     document.addEventListener(type, event => {
+      if (menuInvite.contains(event.target)) { event.stopPropagation(); return; }
       if (startScreen.hidden && campaignScreen.hidden && heroPicker.hidden && !activePanel && !document.querySelector("dialog[open]")) return;
       if (type === "keydown" && event.key === "Escape" && !pendingAction) {
         if (goBack()) event.preventDefault();

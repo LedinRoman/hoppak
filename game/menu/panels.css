@@ -1896,12 +1896,10 @@ summary.guide-entry-row:active,
 .ad-dialog [hidden] { display: none; }
 .results-video-actions { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
 .results-video-actions button { pointer-events: auto; }
-.ad-close-form {
+.ad-close {
   position: absolute;
   top: max(12px, env(safe-area-inset-top));
   right: max(12px, env(safe-area-inset-right));
-}
-.ad-close {
   display: grid;
   place-items: center;
   width: 44px;
@@ -1912,6 +1910,31 @@ summary.guide-entry-row:active,
 }
 .ad-close:focus-visible { outline: 2px solid #ffce83; outline-offset: 2px; }
 .results-video-actions .menu-button[hidden] { display: none; }
+.ad-exit {
+  box-sizing: border-box;
+  inline-size: min(calc(100% - 28px), 348px);
+  padding: 17px;
+  border-radius: 12px;
+  text-align: center;
+}
+.ad-exit h2 {
+  margin: 0;
+  color: #ffe0a2;
+  --hoppak-ui-size: 21px;
+}
+.ad-exit p {
+  margin: 8px 0 16px;
+  --hoppak-ui-size: 16px;
+}
+.ad-exit-actions { display: grid; gap: 8px; }
+.ad-exit-actions .menu-button {
+  --hoppak-ui-size: 16px;
+  --hoppak-ui-weight: 400;
+  block-size: auto;
+  min-block-size: 44px;
+  padding: 6px 10px 8px;
+  text-align: center;
+}
 
 .match-room-actions, .profile-actions {
   display: grid;

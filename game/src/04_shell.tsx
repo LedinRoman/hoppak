@@ -147,6 +147,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var inviteOwner = "", closedInvites = new Set<string>();
   var inviteNotice: { id: string; name: string; playUntil: number } | null = null;
   const inviteNoticeHeight = 25;
+  let netStatusBottom = 0;
   var socialPane = "friends", socialPage = 0, socialReturn = "menu";
   /* Tab/grid/portrait files live in game/ui/{tab,grid,portrait}. Replacing an icon is replacing that file. */
   var photoSlot: any = { url: "", cv: null, fail: false };
@@ -1390,7 +1391,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     if (id.indexOf("net:") === 0) { NET.tap(id, netApi); return; }
     if (id === "invite:close" && inviteNotice && !socialBusy) { dismissGameInvite(inviteNotice.id); return; }
-    if (id === "invite:join" && inviteNotice && !socialBusy && phase !== "play") { acceptGameInvite(inviteNotice.id); return; }
+    if (id === "invite:join" && inviteNotice && !socialBusy && phase !== "play" && !NET.rankedSearching) { acceptGameInvite(inviteNotice.id); return; }
     if (id.indexOf("friend:") === 0 && phase === "friends") { friendTap(id); return; }
     if (id.indexOf("board:") === 0 && phase === "leaderboard") { boardTap(id); return; }
     if (id.indexOf("league:") === 0 && phase === "league") { leagueTap(id); return; }
@@ -2299,12 +2300,13 @@ function startHoppak(canvas: HTMLCanvasElement): any {
 
   function dailyTitle(task: any) {
     if (gameLanguage() === "ru") return task.title_ru;
-    const parts = [t("daily." + task.objective), String(task.target) + (task.objective === "height" ? " m" : "")];
-    if (task.mob_id) parts.push(t("mob." + task.mob_id));
-    if (task.hero_id) parts.push(t("hero." + task.hero_id + ".name"));
-    if (task.map_id) parts.push(t("map." + task.map_id + ".name"));
-    if (task.booster_key) parts.push(t(task.booster_key.slice(5).replace(/-/g, "_") + ".title"));
-    if (task.scope === "run") parts.push(t("daily.run"));
+    const target = task.objective === "height" ? gameMeters(task.target) : task.target.toLocaleString(gameLanguage());
+    const parts = [menuLabel(t("daily." + task.objective)), target];
+    if (task.mob_id) parts.push(menuLabel(t("mob." + task.mob_id)));
+    if (task.hero_id) parts.push(menuLabel(t("hero." + task.hero_id + ".name")));
+    if (task.map_id) parts.push(menuLabel(t("map." + task.map_id + ".name")));
+    if (task.booster_key) parts.push(menuLabel(t(task.booster_key.slice(5).replace(/-/g, "_") + ".title")));
+    if (task.scope === "run") parts.push(menuLabel(t("daily.run")));
     return parts.join(" · ");
   }
 
@@ -2854,7 +2856,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     drawFlash();
   }
   function visibleInviteNotice() {
-    if (inviteOwner !== profileOwner() || showSet || showProf || tutorial || sessionNote || bonusPicker || phoneLand || NET.rankedSearching) return null;
+    if (stagingPlayArt || inviteOwner !== profileOwner() || showSet || showProf || tutorial || sessionNote || bonusPicker || phoneLand || NET.rankedSearching) return null;
     return inviteNotice;
   }
   function drawInviteNotice(invite: NonNullable<typeof inviteNotice>, y: number, playing = false, height = inviteNoticeHeight) {
@@ -4614,7 +4616,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var tgNm = String(tg.p.name || t('lobby.bot'));
       const isBot = tg.p.bot || tg.p.isBot;
       var label = !tg.p.alive ? t('play.eliminated') : isMe ? "▼" :
-        w.netRanked ? tgNm.slice(0, 12) :
+        w.netRanked || (watch === tg.p && !isBot) ? tgNm.slice(0, 12) :
         stagingPlayArt && isBot ? t('lobby.bot_named', { n: gameBotNumber(tg.p) }) :
         /^(?:БОТ|BOT) \d$/.test(tgNm) ? tgNm : tgNm.slice(0, 3);
       const peerName = !isMe && tg.p.alive;
@@ -5587,7 +5589,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     else if (phase === "font") drawFontSheet();
     else if (phase === "net") { hits = []; NET.draw(netApi); drawFlash(); }
     if (phase === "daily") drawFlash();
-    let netStatusBottom = 0;
+    netStatusBottom = 0;
     if (phase !== "play") drawWallet();
     else {
       drawPlay();
@@ -5600,7 +5602,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (invite && invite.playUntil > Date.now()) {
         const spectating = world && world.net && (NET.st === "reconnecting" || !world.players[0].alive);
         const top = spectating ? Math.max(hudY(25), 49) : hudY(25);
-        drawInviteNotice(invite, stagingPlayArt && netStatusBottom ? Math.max(top, netStatusBottom + 4) : top, true);
+        drawInviteNotice(invite, top, true);
       }
     }
     if (sessionNote) drawSessionNote();
@@ -6071,8 +6073,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         };
       },
       invite: function () {
-        const invite = visibleInviteNotice();
-        return invite ? { name: invite.name, busy: socialBusy } : null;
+        if (!inviteNotice || inviteOwner !== profileOwner() || sessionNote) return null;
+        const playing = phase === "play";
+        if (playing && inviteNotice.playUntil <= Date.now()) return null;
+        return {
+          id: inviteNotice.id, name: inviteNotice.name, busy: socialBusy,
+          canJoin: !playing && !NET.rankedSearching,
+          hudBottom: playing ? (Math.max(hudY(27), netStatusBottom) - viewTop()) * cssScale : null,
+        };
       },
       setBackHandler: function (handler: () => boolean) { menuBackHandler = handler; },
       heroes: function () {
