@@ -1242,7 +1242,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var intro = tutorial.lesson < 0, finished = tutorial.lesson === count;
     var modal = intro || finished || tutorial.retry;
     var title = intro ? t('settings.tutorial') : finished ? t('tutorial.ready') : t('tutorial.' + step + '.title');
-    var body = intro ? t('tutorial.intro') : finished ? t('tutorial.finish') : tutorial.retry ? t('tutorial.fallen') : t('tutorial.' + step + '.body');
+    const steeringLesson = save.oneFingerSteering === true && (step === "right" || step === "left");
+    var body = intro ? t('tutorial.intro') : finished ? t('tutorial.finish') : tutorial.retry ? t('tutorial.fallen') : t('tutorial.' + step + (steeringLesson ? '.drag' : '.body'));
     var controlTip = !modal && step === "ability"
       ? t(save.abilityGesture === "doubleTap" ? "tutorial.double_tap" : "tutorial.swipe") : "";
     if (!stagingPlayArt && controlTip) { body += " " + controlTip; controlTip = ""; }
@@ -1552,7 +1553,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var q = pointers[k];
       var pb = pauseBox();
       if (q.x >= pb.x && q.y >= pb.y && q.y < pb.y + pb.h) continue;
-      if (q.x < LW / 2) l = true; else r = true;
+      const direction = q.steerX === null ? (q.x < LW / 2 ? -1 : 1) : q.steerDirection;
+      if (direction < 0) l = true;
+      if (direction > 0) r = true;
     }
     held.left = l; held.right = r;
   }
@@ -1632,6 +1635,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     pointers[e.pointerId != null ? e.pointerId : 1] = {
       x: loc.x, y: loc.y, sx: loc.x, sy: loc.y,
       sxCss: e.clientX, syCss: e.clientY, t0: e.timeStamp || Date.now(),
+      steerX: save.oneFingerSteering === true && e.pointerType === "touch" ? e.clientX : null,
+      steerDirection: 0,
       gesture: e.pointerType === "touch" && !active.length
     };
     recomputeHold();
@@ -1680,6 +1685,17 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var p = pointers[pid];
     if (!p) return;
     p.x = loc.x; p.y = loc.y;
+    if (p.steerX !== null) {
+      const dx = e.clientX - p.steerX;
+      const direction = Math.sign(dx);
+      // Track the farthest point so a short drag back can reverse on either half.
+      if (Math.abs(dx) >= 6 || (direction !== 0 && direction === p.steerDirection)) {
+        p.steerDirection = direction;
+        p.steerX = e.clientX;
+        lastAbilityTap = null;
+        if (save.abilityGesture === "doubleTap") p.gesture = false;
+      }
+    }
     if (save.abilityGesture === "swipe") tryAbilitySwipe(p, e);
     else if (p.gesture && Math.hypot(e.clientX - p.sxCss, e.clientY - p.syCss) > AB_TAP_MOVE) {
       p.gesture = false;
@@ -6004,6 +6020,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       settings: function () {
         return { volumes: { music: audioOn ? musicVol : 0, effects: audioOn ? sfxVol : 0 }, display: { ...save.display },
           vibration: vibOn, gesture: save.abilityGesture, tilt: save.tiltSteering === true,
+          oneFingerSteering: save.oneFingerSteering === true,
           language: gameLanguage(), languages: languageOptions, showFps: save.showFps === true };
       },
       setFps: function (enabled: boolean) {
@@ -6042,6 +6059,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         setAudioOn(masterVol > 0);
         save.music = musicVol; save.sfxVol = sfxVol; save.vol = masterVol;
         save.audioOn = audioOn; save.musicOn = audioOn; save.sfx = audioOn;
+        writeSave(save);
+      },
+      setOneFingerSteering: function (enabled: boolean) {
+        if (phase !== "menu" || !showSet) return;
+        save.oneFingerSteering = enabled === true;
         writeSave(save);
       },
       setTilt: function (enabled: boolean) {

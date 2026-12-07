@@ -12,6 +12,7 @@ export function createSettingsPanel(game, shell) {
     displayOption: range.dataset.displayOption,
   }));
   const vibration = screen.querySelector("#settings-vibration");
+  const oneFinger = screen.querySelector("#settings-one-finger");
   const fps = screen.querySelector("#settings-fps");
   bindProgressReset(shell, ui);
   const language = screen.querySelector("#settings-language");
@@ -34,6 +35,7 @@ export function createSettingsPanel(game, shell) {
       range.style.setProperty("--range-fill", fill + "%");
     }
     vibration.checked = state.vibration;
+    oneFinger.checked = state.oneFingerSteering;
     fps.checked = state.showFps;
     language.value = state.language;
     for (const button of gestures) {
@@ -54,6 +56,7 @@ export function createSettingsPanel(game, shell) {
       });
     }
   }
+  oneFinger.addEventListener("change", () => { shell.setOneFingerSteering(oneFinger.checked); render(); });
   fps.addEventListener("change", () => { shell.setFps(fps.checked); render(); });
   vibration.addEventListener("change", () => { game.tap("vib"); render(); });
   language.addEventListener("change", async () => {
@@ -119,6 +122,7 @@ function bindTiltControl(shell, ui, control, status) {
   }
 
   const orientation = window.screen.orientation;
+  const gravitySign = window.Telegram?.WebApp?.platform === "ios" ? -1 : 1;
   let enabled = false;
   let acceleration = 0;
   let direction = 0;
@@ -139,7 +143,7 @@ function bindTiltControl(shell, ui, control, status) {
 
     const linear = event.acceleration?.[axis];
     const gravityComponent = gravity[axis] - (Number.isFinite(linear) ? linear : 0);
-    const screenTilt = gravityComponent * (rotated ? Math.sin(angle) : -Math.cos(angle));
+    const screenTilt = gravitySign * gravityComponent * (rotated ? Math.sin(angle) : -Math.cos(angle));
     acceleration = acceleration * .55 + screenTilt * .45;
     const threshold = direction === 0 ? 1.65 : 1.1;
     const next = Math.abs(acceleration) >= threshold ? Math.sign(acceleration) : 0;
