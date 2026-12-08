@@ -305,11 +305,11 @@ export class RoomsService implements OnModuleDestroy {
     this.begin(r);
   }
 
-  startRanked(entrants: RankedEntrant[], gen: string, id: string, tier: number, bots: RankedBot[], settle: NonNullable<Room['ranked']>['settle']) {
+  startRanked(entrants: RankedEntrant[], gen: string, id: string, tier: number, map: string, bots: RankedBot[], settle: NonNullable<Room['ranked']>['settle']) {
     if (entrants.length + bots.length !== RANKED_SEATS) throw new Error('Expected four ranked seats');
     const code = this.newCode();
     const r: Room = {
-      code, instance: randomBytes(8).toString('hex'), host: 0, phase: 'lobby', map: MAPS[randomInt(MAPS.length)],
+      code, instance: randomBytes(8).toString('hex'), host: 0, phase: 'lobby', map,
       lw: NET_LW, round: 0, seed: 0, startAt: 0, players: [], nextPid: 0, touched: Date.now(), snapTimer: null,
       broken: new Map(), gen, ranked: { id, tier, cutAt: 0, endsAt: 0, dead: [], simulated: 0, settle },
     };

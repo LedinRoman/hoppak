@@ -1,8 +1,8 @@
 import { HttpException, HttpStatus, Injectable, Optional } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { randomUUID } from 'crypto';
+import { randomInt, randomUUID } from 'crypto';
 import { DataSource, EntityManager } from 'typeorm';
-import { MAP_IDS, SINGLE_TICKET_COINS, sanitizeRunId } from './limits';
+import { MAP_GOAL, MAP_IDS, SINGLE_TICKET_COINS, sanitizeRunId, type Campaign } from './limits';
 import { displayName } from './display-name';
 import { awardLeagueBadges, readLeagueBadges } from './progression';
 import { pickRankedBots, type RankedBot, type RankedBotResult, rankedBotCount, rankedBotRoster } from '../ranked-bots';
@@ -33,7 +33,6 @@ type LeagueClock = {
 const REFILL_COINS = 500;
 const REFILL_TICKETS = 3;
 const SINGLE_TICKET_KEY = 'league-ticket';
-const REQUIRED_MAPS = Object.fromEntries(MAP_IDS.slice(1).map(map => [`map:${map}`, 1]));
 const STANDINGS_ORDER = 'rating DESC, cycle_wins DESC, cycle_places::float / NULLIF(cycle_matches, 0) NULLS LAST, member.player_id';
 
 function standings<T extends { rating: number }>(members: T[], bots: LeagueBot[], tier: number) {
@@ -229,8 +228,12 @@ export class RankedService {
   }
 
   private async member(em: EntityManager, id: string, { day, seed }: LeagueClock) {
-    const [account] = await em.query('SELECT purchases FROM player WHERE id = $1 AND merged_into IS NULL', [id]);
-    if (!account || Object.keys(REQUIRED_MAPS).some(key => !account.purchases[key])) {
+    const [account]: { purchases: Record<string, number> }[] = await em.query(
+      `SELECT p.purchases FROM player p JOIN player_stats stats ON stats.player_id = p.id
+       WHERE p.id = $1 AND p.merged_into IS NULL AND (stats.campaign #>> '{best,city}')::int >= $2`,
+      [id, MAP_GOAL.city],
+    );
+    if (!account) {
       rankedError('RANKED_CAMPAIGN', HttpStatus.FORBIDDEN);
     }
     const vacancies = await this.pruneInactive(em, id);
@@ -333,8 +336,10 @@ export class RankedService {
     });
   }
 
-  registerUnlocked(id: string, purchases: Record<string, number>) {
-    if (!this.enabled || Object.keys(REQUIRED_MAPS).some(key => !purchases[key])) return Promise.resolve();
+  registerAfterCity(id: string, previous: Campaign, current: Campaign) {
+    if (!this.enabled || (previous.best.city ?? 0) >= MAP_GOAL.city || (current.best.city ?? 0) < MAP_GOAL.city) {
+      return Promise.resolve();
+    }
     return this.transact(async em => {
       await this.member(em, id, await this.prepare(em));
     });
@@ -401,14 +406,19 @@ export class RankedService {
       const time = await this.prepare(em);
       if (time.cycle !== time.current || (expectedCycle !== undefined && expectedCycle !== time.cycle)) rankedError('RANKED_ROLLOVER');
       if (!ids.length || ids.length > RANKED_SEATS || new Set(ids).size !== ids.length) rankedError('RANKED_UNAVAILABLE');
+      // Keep campaign progress and ownership stable until the match reservation is committed.
+      await em.query('SELECT id FROM player WHERE id = ANY($1::uuid[]) ORDER BY id FOR NO KEY UPDATE', [ids]);
       let group: number | undefined;
+      let maps: ReadonlyArray<(typeof MAP_IDS)[number]> = MAP_IDS;
       for (const id of ids) {
-        const { member } = await this.member(em, id, time);
+        const { member, purchases } = await this.member(em, id, time);
         if (member.active_match) rankedError('RANKED_ACTIVE');
         if (!this.tickets(member, time.day)) rankedError('RANKED_NO_TICKETS');
         if (member.tier !== tier) rankedError('RANKED_ROLLOVER');
         group ??= member.group_no;
+        maps = maps.filter(map => map === 'city' || purchases[`map:${map}`]);
       }
+      const map = maps[randomInt(maps.length)];
       let bots: RankedBot[] = [];
       if (ids.length < RANKED_SEATS) {
         const needed = RANKED_SEATS - ids.length;
@@ -431,7 +441,7 @@ export class RankedService {
       await em.query(`UPDATE ranked_player SET active_match = $1,
         tickets_used = (CASE WHEN ticket_day = $2 THEN tickets_used ELSE 0 END) + 1, ticket_day = $2
         WHERE player_id = ANY($3::uuid[])`, [matchId, time.day, ids]);
-      return { id: matchId, bots };
+      return { id: matchId, bots, map };
     });
   }
 
@@ -446,14 +456,15 @@ export class RankedService {
     return this.transact(async em => {
       const time = await this.prepare(em);
       await this.syncBotGroups(em, time.seed, await this.pruneInactive(em));
-      // Backfill players who had already unlocked the last map or received maps outside the shop.
+      // Backfill players who cleared City before their first visit to leagues.
       const accounts: { id: string }[] = await em.query(`SELECT p.id FROM player p
+        JOIN player_stats stats ON stats.player_id = p.id
         LEFT JOIN player_presence presence ON presence.player_id = p.id
-        WHERE p.merged_into IS NULL AND p.purchases @> $1::jsonb
+        WHERE p.merged_into IS NULL AND (stats.campaign #>> '{best,city}')::int >= $1
           AND COALESCE(presence.last_seen_at, p.created_at) >= now() - interval '360 hours'
           AND NOT EXISTS (SELECT 1 FROM ranked_player r WHERE r.player_id = p.id)
           AND NOT EXISTS (SELECT 1 FROM player old JOIN ranked_player r ON r.player_id = old.id WHERE old.merged_into = p.id)
-        ORDER BY p.created_at, p.id LIMIT 1000`, [REQUIRED_MAPS]);
+        ORDER BY p.created_at, p.id LIMIT 1000`, [MAP_GOAL.city]);
       if (accounts.length) {
         const counts = await this.counts(em);
         const groups = accounts.map(() => this.takeGroup(counts, 0));
@@ -497,8 +508,10 @@ export class RankedService {
         'SELECT player_id, place, points FROM ranked_match_player WHERE match_id = $1', [matchId]);
       const byId = new Map(seats.map(seat => [seat.player_id, seat]));
       const places = [...entries, ...bots].map(entry => entry.place).sort((a, b) => a - b);
+      // Untracked bots still occupy places in the room but have no result to persist.
       const invalidPlaces = complete
-        ? places.some((place, index) => place !== index + 1 && place !== places[index - 1])
+        ? places.length === RANKED_SEATS &&
+          places.some((place, index) => place !== index + 1 && place !== places[index - 1])
         : new Set(places).size !== places.length;
       if (!match || (complete && (seats.length !== entries.length || match.bot_ids.length !== bots.length)) ||
         (!complete && bots.length) || new Set(bots.map(bot => bot.id)).size !== bots.length ||

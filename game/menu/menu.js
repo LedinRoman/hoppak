@@ -571,6 +571,7 @@ function syncLocale() {
   for (const navigation of [homeActions, playActions]) navigation.dir = document.documentElement.dir;
   homeActions.setAttribute("aria-label", shell.text("menu.home"));
   playActions.setAttribute("aria-label", shell.text("menu.play_modes"));
+  leagueLockNote.textContent = shell.leagueCityRequirement();
   campaignScroll.setAttribute("aria-label", shell.text("menu.campaign_maps"));
   heroRail.parentElement.setAttribute("aria-label", shell.text("menu.choose_hero"));
   heroRail.parentElement.querySelector('[data-screen="hero-prev"]').setAttribute("aria-label", shell.text("menu.previous_hero"));

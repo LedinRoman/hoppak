@@ -704,6 +704,10 @@ var MAPS: any[] = [
   { id: "aqua", get name() { return t('map.aqua.name'); }, price: 50, goal: 1200, difficultyRampM: 1200, special: "bubble", mobs: [["crab", 120], ["ray", 350], ["bob", 700], ["puffer", 1100], ["whirl", 1600]] },
   { id: "space", get name() { return t('map.space.name'); }, price: 60, goal: 1400, difficultyRampM: 1400, special: "grav", mobs: [["alien", 120], ["ufo", 400], ["comet", 800], ["hole", 1300]] }
 ];
+function leagueCityRequirement() {
+  return t("league.city_required", { n: mapInfo("city").goal });
+}
+
 /* mob kinds. b = behaviour; plat = stands on a platform; gap = min vertical gap (px) it needs */
 var MOBS: any = {
   blob: { b: "walk", w: 12, h: 8, gap: 0, plat: true, sp: 0.16, get name() { return t('mob.blob'); }, g: "m" },

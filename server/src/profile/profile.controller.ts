@@ -26,6 +26,11 @@ export class ProfileController {
     this.online?.ping(playerId, v ? String(v) : '', p ? String(p) : '');
   }
 
+  private registerCityLeague(player: Player, campaign: Player['campaign']) {
+    return this.rankedService?.registerAfterCity(player.id, player.campaign, campaign)
+      .catch(error => this.log.error('Could not register newly eligible player in ranked leagues', error));
+  }
+
   private async geo(playerId: string, req: Request) {
     const ip = clientAddress(req.headers['x-forwarded-for'], req.socket?.remoteAddress);
     await this.profiles.noteGeo(playerId, ip);
@@ -238,10 +243,6 @@ export class ProfileController {
     const { bearer, cookie } = this.tokens(req, auth);
     const { player } = await this.profiles.playerFromRequest(bearer, cookie);
     const result = await this.profiles.buy(player, body?.key, body?.quantity, body?.requestId, body?.progressResetAt);
-    if (typeof body?.key === 'string' && body.key.startsWith('map:')) {
-      await this.rankedService?.registerUnlocked(player.id, result.profile.purchases)
-        .catch(error => this.log.error('Could not register newly eligible player in ranked leagues', error));
-    }
     return { ok: true, ...result };
   }
 
@@ -254,6 +255,7 @@ export class ProfileController {
     const { bearer, cookie } = this.tokens(req, auth);
     const { player } = await this.profiles.playerFromRequest(bearer, cookie);
     const profile = await this.profiles.syncCampaign(player, body?.mapBest, body?.open, body?.campaignEpoch);
+    await this.registerCityLeague(player, profile.campaign);
     return { ok: true, profile };
   }
 
@@ -342,6 +344,7 @@ export class ProfileController {
       body?.cause, body?.mode, body?.activeMs, body?.dailyEvents, body?.dailyProgress, body?.matchId, body?.autoLevelRewards, body?.progressResetAt,
       body?.eliminatedAt,
     );
+    await this.registerCityLeague(player, result.profile.campaign);
     return { ok: true, ...result };
   }
 

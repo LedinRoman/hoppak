@@ -8,6 +8,7 @@ const WebSocket = require('ws');
 const { AppModule } = require('../dist/app.module');
 const { RoomsService } = require('../dist/rooms.service');
 const { RankedService } = require('../dist/profile/ranked.service');
+const { MAP_GOAL } = require('../dist/profile/limits');
 const { rankedBotRoster, rankedBotCount } = require('../dist/ranked-bots');
 const { RANKED_BOARD_PLACES, RANKED_CUT_MS, RANKED_GROUP_CAP, RANKED_MINIMUMS, RANKED_POINT_STEP, RANKED_START_DELAY_MS, RANKED_THRESHOLDS, rankedPoints } = require('../dist/ranked-rules');
 
@@ -31,8 +32,17 @@ const botPlaces = (match, playerPlace) => [1, 2, 3, 4].filter(place => place !==
 async function player(open = true) {
   const guest = await post('profile/guest');
   const account = { id: guest.profile.id, token: guest.token };
-  if (open) await pool.query('UPDATE player SET purchases = $2 WHERE id = $1', [account.id, unlocked]);
+  if (open) {
+    await pool.query('UPDATE player SET purchases = $2 WHERE id = $1', [account.id, unlocked]);
+    await cityRecord(account);
+  }
   return account;
+}
+
+function cityRecord(account, meters = MAP_GOAL.city) {
+  return pool.query(`INSERT INTO player_stats (player_id, campaign) VALUES ($1, $2)
+    ON CONFLICT (player_id) DO UPDATE SET campaign = EXCLUDED.campaign`,
+  [account.id, { best: { city: meters } }]);
 }
 
 function socket(account) {
@@ -94,12 +104,15 @@ function socket(account) {
   assert.ok(woodSizes.size > 1);
 
   const locked = await player(false);
+  await cityRecord(locked, MAP_GOAL.city - 1);
   const denied = await post('profile/ranked', locked, {}, 403);
   assert.equal(denied.error, 'RANKED_CAMPAIGN');
   const reference = await fetch(origin + '/api/profile/ranked/minimums');
   assert.equal(reference.status, 200);
   assert.deepEqual((await reference.json()).minimums, RANKED_THRESHOLDS);
-  const players = await Promise.all(Array.from({ length: 4 }, () => player()));
+  const players = await Promise.all([player(false), player(), player(), player()]);
+  const firstClear = await post('profile/campaign', players[0], { mapBest: { city: MAP_GOAL.city } });
+  assert.deepEqual(firstClear.profile.purchases, {});
   const initial = await Promise.all(players.map(status));
   for (const record of initial) {
     assert.deepEqual([record.tier, record.group, record.rating, record.tickets], ['wood', 1, 1000, 10]);
@@ -134,6 +147,7 @@ function socket(account) {
   const starts = await Promise.all(clients.map(client => client.wait('start')));
   const start = starts[0].at;
   assert.ok(starts.every(s => s.at === start));
+  assert.ok(starts.every(s => s.map === 'city'), 'a city-only player restricts the map for all four players');
   assert.ok(start - Date.now() > RANKED_START_DELAY_MS - 1000, 'the start packet schedules a countdown');
   assert.ok(starts.every(s => s.players.length === 4 && s.players.every(p => !p.bot) && s.ranked.endsAt - s.at === 120000));
   assert.ok(starts.every(s => s.ranked.nextCutAt - s.at === 2 * RANKED_CUT_MS));
@@ -196,6 +210,7 @@ function socket(account) {
   console.log('PASS ranked room, falls consume their scheduled cut, height cuts, and idempotent rating');
 
   const [a, b] = await Promise.all([player(), player()]);
+  await pool.query('UPDATE player SET purchases = $2 WHERE id = $1', [b.id, { 'map:jungle': 1 }]);
   const pair = [socket(a), socket(b)];
   await Promise.all(pair.map(client => client.wait('hello')));
   pair[0].join();
@@ -214,6 +229,7 @@ function socket(account) {
   const roster = rankedBotRoster(seed, 0, 1).slice(0, rankedBotCount(seed, 0, 1, 6));
   assert.ok(mixed[0].players.filter(p => p.bot).every(p => roster.some(bot => bot.name === p.name && bot.kind === p.kind)));
   const mixStart = await pair[0].wait('start');
+  assert.ok(['city', 'jungle'].includes(mixStart.map), 'bots do not expand the maps shared by the humans');
   const active = rooms.rooms.get(mixed[0].code);
   assert.ok(mixStart.at > Date.now());
   rooms.stepRanked(active, mixStart.at - 20);
@@ -244,7 +260,8 @@ function socket(account) {
   assert.equal((await status(a)).tickets, 10);
   console.log('PASS timed bot fill in ' + waited + ' ms, server-controlled bots, cancellations, daily limit and reset');
 
-  const imported = await player();
+  const imported = await player(false);
+  await cityRecord(imported);
   await ranks.maintain();
   assert.equal((await pool.query('SELECT group_no FROM ranked_player WHERE player_id = $1', [imported.id])).rows[0].group_no, 1);
   const addMembers = count => pool.query(`WITH generated AS (
@@ -255,11 +272,12 @@ function socket(account) {
   await addMembers(woodSize - 1);
   assert.equal((await status(a)).entries.filter(entry => entry.bot).length, 1);
   const campaignFinisher = await player(false);
-  const previousMaps = { ...unlocked };
-  delete previousMaps['map:space'];
-  await pool.query('UPDATE player SET coins = 300, purchases = $2 WHERE id = $1', [campaignFinisher.id, previousMaps]);
-  await pool.query('UPDATE player_stats SET campaign = $2 WHERE player_id = $1', [campaignFinisher.id, { best: { aqua: 2000 } }]);
-  await post('profile/buy', campaignFinisher, { key: 'map:space' });
+  const cityRun = { runId: 'ranked-first-city', map: 'city', hero: 0 };
+  await post('run/start', campaignFinisher, cityRun);
+  await pool.query("UPDATE run_start SET started_at = now() - interval '45 seconds' WHERE player_id = $1 AND run_id = $2",
+    [campaignFinisher.id, cityRun.runId]);
+  const cleared = await post('run/finish', campaignFinisher, { ...cityRun, height: MAP_GOAL.city, runCoins: 0 });
+  assert.equal(cleared.profile.campaign.best.city, MAP_GOAL.city);
   const assigned = await pool.query('SELECT group_no, rating FROM ranked_player WHERE player_id = $1', [campaignFinisher.id]);
   assert.deepEqual(assigned.rows, [{ group_no: 1, rating: 1000 }]);
   assert.ok((await status(a)).entries.every(entry => !entry.bot));

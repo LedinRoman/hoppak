@@ -1167,6 +1167,25 @@ summary.guide-entry-row:active,
 }
 .guide-entry-details p { margin: 0; }
 .guide-entry-details p + p { color: #cec1da; }
+.guide-mob-variants {
+  display: grid;
+  grid-template-columns: repeat(var(--guide-variant-count), minmax(0, 1fr));
+  gap: 6px;
+}
+.guide-mob-variants figure {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  margin: 0;
+  text-align: center;
+}
+.guide-mob-variants .guide-entry-art canvas {
+  inline-size: min(100%, 88px);
+}
+.guide-mob-variants figcaption {
+  color: #cec1da;
+  font-size: .84em;
+}
 
 /* Match */
 .match-screen[hidden],

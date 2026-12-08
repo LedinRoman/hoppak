@@ -7,6 +7,8 @@ const { WsAdapter } = require('@nestjs/platform-ws');
 const { Pool } = require('pg');
 const WebSocket = require('ws');
 const { AppModule } = require('../dist/app.module');
+const { RoomsService } = require('../dist/rooms.service');
+const { MAP_GOAL } = require('../dist/profile/limits');
 
 const url = new URL(process.env.DATABASE_URL);
 assert.equal(url.hostname, '127.0.0.1');
@@ -29,8 +31,8 @@ let app, socket;
   };
   const guest = await post('profile/guest', {});
   const id = guest.profile.id;
-  const maps = Object.fromEntries(['jungle', 'ice', 'lava', 'aqua', 'space'].map(map => ['map:' + map, 1]));
-  await db.query('UPDATE player SET purchases = $2, coins = 499 WHERE id = $1', [id, maps]);
+  await post('profile/campaign', { mapBest: { city: MAP_GOAL.city } }, guest.token);
+  await db.query('UPDATE player SET coins = 499 WHERE id = $1', [id]);
   const rank = () => post('profile/ranked', {}, guest.token).then(data => data.ranked);
   const day = (await db.query("SELECT to_char(now() AT TIME ZONE 'UTC','YYYY-MM-DD') AS day")).rows[0].day;
   const purchase = (status, requestedDay = day, coins = 500) =>
@@ -69,7 +71,16 @@ let app, socket;
   });
   const match = await start;
   assert.ok(match.at > Date.now());
+  assert.equal(match.map, 'city');
   send('leave');
+  const rooms = app.get(RoomsService);
+  const room = [...rooms.rooms.values()].find(entry => entry.players.some(player => player.accountId === id));
+  const runner = room.players.find(player => player.accountId === id);
+  for (let attempt = 0; attempt < 50 && !runner.dead; attempt++) await delay(20);
+  assert.equal(runner.dead, true);
+  // Settle from known bot results instead of waiting for the AI to finish a random course.
+  room.players.filter(player => player.bot).forEach((bot, index) => { bot.m = index + 1; bot.dead = true; });
+  rooms.stepRanked(room, match.at);
   let seat;
   for (let attempt = 0; attempt < 70 && !seat; attempt++) {
     seat = (await db.query(`SELECT place, points, map_id, exit_cause, active_duration_ms FROM ranked_match_player

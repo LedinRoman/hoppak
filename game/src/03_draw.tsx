@@ -904,6 +904,24 @@ function lightVolcanoMob(cv: HTMLCanvasElement) {
   g.putImageData(pixels, 0, 0);
   return out;
 }
+function cityBatOutline(sprite: HTMLCanvasElement) {
+  const outlined = document.createElement("canvas");
+  outlined.width = sprite.width;
+  outlined.height = sprite.height;
+  const ctx = outlined.getContext("2d");
+  if (!ctx) return sprite;
+  // The bat atlas frames are padded, so the mask stays within each frame.
+  ctx.drawImage(sprite, -1, 0);
+  ctx.drawImage(sprite, 1, 0);
+  ctx.drawImage(sprite, 0, -1);
+  ctx.drawImage(sprite, 0, 1);
+  ctx.globalCompositeOperation = "source-in";
+  ctx.fillStyle = "#302235";
+  ctx.fillRect(0, 0, outlined.width, outlined.height);
+  ctx.globalCompositeOperation = "source-over";
+  ctx.drawImage(sprite, 0, 0);
+  return outlined;
+}
 function mobSpriteCanvas(kind: string) {
   const m = MOB_SPRITES[kind];
   if (!m?.src) return null;
@@ -912,6 +930,7 @@ function mobSpriteCanvas(kind: string) {
     cv = spriteToCanvas(m.src);
     if (!cv && m.src.startsWith("art64/")) return null;
     if (cv && kind === "hole") holeDarkenCanvas(cv, HOLE_DARKEN);
+    if (cv && kind === "cityBat") cv = cityBatOutline(cv);
     mobSprCache[kind] = cv;
   }
   if (cv && m.lavaLight) {
@@ -926,8 +945,12 @@ function drawMobSprite(ctx: Ctx, kind: string, x: number, y: number, frame: numb
   var f = Math.max(0, Math.min(m.n - 1, frame | 0));
   var sc = m.scale != null ? m.scale : 1;
   var fw = m.fw, fh = m.fh, cols = m.cols || m.n;
-  var sx = f % cols * fw, sy = Math.floor(f / cols) * fh;
-  var dw = fw * sc, dh = fh * sc, dx = x + (m.ox || 0), dy = y + (m.oy || 0);
+  // Slime frames start with at least 10 empty rows. Sample inside that padding
+  // so a scaled draw cannot pick up the occupied bottom edge of the preceding row.
+  const topPadding = kind === "blob" ? 8 : 0;
+  var sx = f % cols * fw, sy = Math.floor(f / cols) * fh + topPadding;
+  const sourceHeight = fh - topPadding;
+  var dw = fw * sc, dh = sourceHeight * sc, dx = x + (m.ox || 0), dy = y + (m.oy || 0) + topPadding * sc;
   ctx.save();
   ctx.imageSmoothingEnabled = m.smooth === true;
   if (m.smooth) ctx.imageSmoothingQuality = "high";
@@ -938,14 +961,15 @@ function drawMobSprite(ctx: Ctx, kind: string, x: number, y: number, frame: numb
   if (flip) {
     ctx.translate(dx + dw, dy);
     ctx.scale(-1, 1);
-    ctx.drawImage(cv, sx, sy, fw, fh, 0, 0, dw, dh);
-  } else ctx.drawImage(cv, sx, sy, fw, fh, dx, dy, dw, dh);
+    ctx.drawImage(cv, sx, sy, fw, sourceHeight, 0, 0, dw, dh);
+  } else ctx.drawImage(cv, sx, sy, fw, sourceHeight, dx, dy, dw, dh);
   ctx.restore();
   return true;
 }
+const SLIME_VARIANT_FRAMES = 32;
 function blobFrame(m: any) {
   // Four rows per color, with crawl, alert, and stomp clips at 25 FPS.
-  const offset = (m.slimeVariant ?? 0) * 32;
+  const offset = (m.slimeVariant ?? 0) * SLIME_VARIANT_FRAMES;
   if (!m.alive) return offset + 24 + clamp(Math.floor((10 - m.squish) / 2), 0, 4);
   const frame = Math.floor((m.t || 0) / 2);
   return offset + (m.warnT > 0 || slimeAlert(m) ? 16 + frame % 8 : frame % 16);
@@ -954,6 +978,15 @@ function batFrame(m: any) {
   /* fl=floor(t/6)%3: 0 fly1, 1 base, 2 fly2; hit on death. Hitbox 14×10 unchanged. */
   if (!m.alive) return 3;
   return Math.floor((m.t || 0) / 6) % 3;
+}
+function drawBatSprite(ctx: Ctx, mob: any, x: number, y: number, map: string, step: number) {
+  const flip = mob.vx < 0;
+  if (map === "city") {
+    const phase = Math.floor((mob.t || 0) * step / 0.125) % 4;
+    const frame = mob.alive ? (phase === 3 ? 1 : phase) : 3;
+    if (drawMobSprite(ctx, "cityBat", x, y, frame, flip)) return true;
+  }
+  return drawMobSprite(ctx, "bat", x, y, batFrame(mob), flip);
 }
 function ufoFrame(m: any) {
   /* idle2 swaps hull lights instead of the old t/8 blink; shoot while shootT<18; hit on death.
@@ -1137,7 +1170,7 @@ function visiblePullHazard(monsters: any[], top: number, bottom: number, player:
   }
   return closest;
 }
-function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean) {
+function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean, step = STEP) {
   var map = mapInfo(mapId || "city").id;
   var pal = MOBPAL[m.kind] || MOBPAL.blob;
   if (m.kind === "bob" && map === "aqua") pal = ["#ff6ec8", "#b83088", "#ffc8ec"];
@@ -1161,7 +1194,7 @@ function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean
       if (drawn) return;
     }
     if (m.kind === "blob" && drawMobSprite(ctx, "blob", x, y, blobFrame(m), (m.vx || 0) < 0)) return;
-    if (m.kind === "bat" && drawMobSprite(ctx, "bat", x, y, batFrame(m), (m.vx || 0) < 0)) return;
+    if (m.kind === "bat" && drawBatSprite(ctx, m, x, y, map, step)) return;
     if (m.kind === "ufo" && drawMobSprite(ctx, "ufo", x, y, ufoFrame(m), (m.vx || 0) < 0)) return;
     if (m.kind === "hole" && drawMobSprite(ctx, "hole", x, y, pullSpriteFrame("hole", t, 8), false)) return;
     if (m.kind === "trash" && drawTrashDeath(ctx, m, cam)) return;
@@ -1191,7 +1224,7 @@ function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean
     return;
   }
   if (m.kind === "blob" && drawMobSprite(ctx, "blob", x, y, blobFrame(m), (m.vx || 0) < 0)) return;
-  if (m.kind === "bat" && drawMobSprite(ctx, "bat", x, y, batFrame(m), (m.vx || 0) < 0)) return;
+  if (m.kind === "bat" && drawBatSprite(ctx, m, x, y, map, step)) return;
   if (m.kind === "ufo" && drawMobSprite(ctx, "ufo", x, y, ufoFrame(m), (m.vx || 0) < 0)) return;
   if (m.kind === "hole" && drawMobSprite(ctx, "hole", x, y, pullSpriteFrame("hole", t, 8), false)) return;
   if (m.kind === "trash" && drawMobSprite(ctx, "trash", x, y, m.trashVariant ?? 0, false)) return;
@@ -1468,7 +1501,7 @@ function stageTutorialArt() {
   void Promise.all(tutorialArt).then(() => { tutorialArtReady = true; }, () => {});
   return tutorialArt;
 }
-function stageMobArt(kind: "blob" | "trash" | "hole" | "whirl", palette: Promise<void>) {
+function stageMobArt(kind: "blob" | "cityBat" | "trash" | "hole" | "whirl", palette: Promise<void>) {
   const image = requestStageSprite(MOB_SPRITES[kind].src, "high");
   return Promise.all([image.ready, palette]).then(() => {
     const canvas = mobSpriteCanvas(kind);
@@ -1484,7 +1517,7 @@ function stageGameArt(palette: Promise<void>) {
     const backdrop = preparePlayBackdrops(map.id).panorama;
     assets.push(backdrop.ready.then(() => { if (!backdrop.drawable) throw Error("Map art failed to decode"); }));
   }
-  for (const kind of ["blob", "trash", "hole", "whirl"] as const) assets.push(stageMobArt(kind, palette));
+  for (const kind of ["blob", "cityBat", "trash", "hole", "whirl"] as const) assets.push(stageMobArt(kind, palette));
   for (const [kind, { id }] of CHARS.entries()) {
     assets.push(stageHeroArt(kind, false), ...stageAbilityArt(id, palette));
     if (heroSpriteSource(id, false) !== heroSpriteSource(id, true)) assets.push(stageHeroArt(kind, true));

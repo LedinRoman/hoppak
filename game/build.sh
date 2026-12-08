@@ -106,6 +106,7 @@ space = {
 parts.append("Object.assign(MOB_SPRITES, " + json.dumps(space, separators=(",", ":")) + ");")
 city_sprites = {
     "blob": ("slime", dict(fw=64, fh=40, n=160, cols=8, ox=-10, oy=-12, scale=0.5)),
+    "cityBat": ("city-bat", dict(fw=64, fh=40, n=4, cols=4, ox=-9, oy=-5, scale=0.5)),
     "trash": ("trash", dict(fw=256, fh=256, n=2, cols=1, ox=-4, oy=-12, scale=0.125, smooth=True)),
 }
 for kind, (name, sprite) in city_sprites.items():

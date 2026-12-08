@@ -598,9 +598,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function mapOpen(i: number) { return i === 0 || !!save.owned["map:" + MAPS[i].id]; }
   function mapBest(i: number) { return save.mapBest[MAPS[i].id] || 0; }
   function mapGoalMet(i: number) { return i > 0 && mapOpen(i - 1) && mapBest(i - 1) >= MAPS[i - 1].goal; }
-  function campaignComplete() {
-    return MAPS.every(function (_map: any, i: number) { return mapOpen(i); });
-  }
+  function canOpenLeagues() { return mapGoalMet(1); }
   /* Campaign goal markers and results progress are solo-only. */
   function showRunGoal() { return mode !== "squad" && !(world && world.net); }
   function openMaps() { var o: string[] = []; for (var i = 0; i < MAPS.length; i++) if (mapOpen(i)) o.push(MAPS[i].id); return o; }
@@ -1474,11 +1472,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (!dailyBusy && task && !task.claimed && task.progress >= task.target) refreshDaily({ day: task.day, id: task.id });
       return;
     }
-    if (id === "tab:leagues") {
-      if (campaignComplete()) openLeague();
-      else say(t('league.campaign_required'));
-      return;
-    }
+    if (id === "tab:leagues") { openLeague(); return; }
     if (id === "prof:progression" || id === "results:progression") { openCareer(); return; }
     if (phase === "progression" && id.startsWith("progression:")) { careerTap(id); return; }
     if (id === "prof:leaderboard") { openLeaderboard(); return; }
@@ -1534,7 +1528,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (id === "back") {
       if (phase === "items" && shopFromLeague) {
         shopFromLeague = false;
-        if (campaignComplete()) { openLeague(); return; }
+        if (canOpenLeagues()) { openLeague(); return; }
       }
       if (phase === "ency" && encyCard >= 0) { encyCard = -1; return; }
       showSet = false; campCard = -1; encyCard = -1; phase = "menu"; return;
@@ -2451,7 +2445,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     phase = "items";
   }
   function openLeague() {
-    if (!campaignComplete()) { say(t('league.campaign_required')); return; }
+    if (!canOpenLeagues()) { say(leagueCityRequirement()); return; }
     showProf = showSet = false;
     phase = "league";
     NET.err = "";
@@ -2505,7 +2499,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         if (phase === "league") bonusPicker = null;
         leagueRefreshAt = Date.now() + 3000;
       } else {
-        leagueError = res.data?.error === "RANKED_CAMPAIGN" ? t("league.campaign_required") : t("league.unavailable");
+        leagueError = res.data?.error === "RANKED_CAMPAIGN" ? leagueCityRequirement() : t("league.unavailable");
       }
       if (refresh && phase === "league") loadLeague();
     });
@@ -3124,7 +3118,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     drawGridCell("daily", gx2, gy2, gw, gridH, "grid_quests", t('daily.title'));
     var tabs = [
       { id: "tab:shop", key: "shop", label: t('shop.title'), lock: false },
-      { id: "tab:leagues", key: "leagues", label: t('menu.leagues'), lock: !campaignComplete() },
+      { id: "tab:leagues", key: "leagues", label: t('menu.leagues'), lock: !canOpenLeagues() },
       { id: "tab:home", key: "home", label: t('menu.home'), lock: false },
       { id: "tab:friends", key: "friends", label: t('menu.friends'), lock: false },
       { id: "set", key: "settings", label: t('menu.options'), lock: false }
@@ -3621,6 +3615,22 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     return out;
   }
+  function encyAppearanceText(appearance: { name: string; h: number }) {
+    return t("ency.appears", { name: appearance.name, n: appearance.h.toLocaleString(gameLanguage()) });
+  }
+  function encyMobVariants(kind: string): EncyMobVariant[] | undefined {
+    if (kind === "blob") {
+      return Array.from({ length: SLIME_VARIANT_COUNT }, (_, i) => ({ frame: i * SLIME_VARIANT_FRAMES }));
+    }
+    if (kind === "trash") {
+      return Array.from({ length: MOB_SPRITES.trash?.n || 0 }, (_, frame) => ({ frame }));
+    }
+    if (kind === "bat") {
+      return encyAppearances(kind).map(appearance => ({
+        frame: ENCY_MOB_FRAME.bat, map: appearance.id, caption: encyAppearanceText(appearance),
+      }));
+    }
+  }
   function encyItems(section = encyTab) {
     var prof = typeof PROFILE !== "undefined" && PROFILE && PROFILE.confirmedProfile();
     var owned = (prof && prof.purchases) || {};
@@ -3738,17 +3748,23 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function encyItemArt(it: any) {
     if (it.type === "hero") return encyHeroCanvas(it.i, 1, !it.open);
     if (it.type === "bonus") return encyBonusCanvas(it.B.id);
-    return encyMobCanvas(it.kind, 1, !it.open);
+    return encyMobCanvas(it.kind, !it.open);
   }
-  function encyMobCanvas(kind: string, _scale: number, locked: boolean) {
+  type EncyMobVariant = { frame: number; map?: string; caption?: string };
+  function encyMobSprite(kind: string, map = "city") {
+    return kind === "bat" && map === "city" && MOB_SPRITES.cityBat ? "cityBat" : kind;
+  }
+  function encyMobCanvas(kind: string, locked: boolean, variant?: EncyMobVariant) {
     /* The legacy grid uses the 64-pixel art scale, including for high-resolution mobs. */
-    var key = "m:" + kind + ":art" + (locked ? ":L" : ":O");
+    const art = encyMobSprite(kind, variant?.map);
+    const sheet = MOB_SPRITES[art];
+    if (!sheet) return null;
+    const chosenFrame = variant?.frame ?? ENCY_MOB_FRAME[kind] ?? 0;
+    const fi = chosenFrame < (sheet.n || 1) ? chosenFrame : 0;
+    const key = "m:" + art + ":" + fi + (locked ? ":L" : ":O");
     if (encyArtCache[key]) return encyArtCache[key];
-    var sheet = MOB_SPRITES[kind];
-    var cv = mobSpriteCanvas(kind);
-    if (!cv || !sheet) return null;
-    var fi = ENCY_MOB_FRAME[kind] != null ? ENCY_MOB_FRAME[kind] : 0;
-    if (fi > (sheet.n || 1) - 1) fi = 0;
+    const cv = mobSpriteCanvas(art);
+    if (!cv) return null;
     var fw = sheet.fw, fh = sheet.fh, cols = sheet.cols || sheet.n || 1;
     var out = document.createElement("canvas");
     const scale = !stagingPlayArt && sheet.smooth ? sheet.scale * 2 : 1;
@@ -4032,7 +4048,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     } else if (it.type === "mob") {
       body = hudLines(encyDesc("mob", it.kind), "S", 152 - pad * 2);
       var apps = encyAppearances(it.kind);
-      for (bi = 0; bi < apps.length; bi++) extra.push(t('ency.appears', { name: apps[bi].name, n: apps[bi].h }));
+      for (bi = 0; bi < apps.length; bi++) extra.push(encyAppearanceText(apps[bi]));
     } else if (it.type === "bonus") {
       body = hudLines(t('ency.bonus.' + it.B.id + '_effect', { n: BIGCOIN }), "S", 152 - pad * 2);
       if (it.B.t) extra.push(t('ency.bonus.duration', { n: (it.B.t * STEP).toLocaleString(gameLanguage()) }));
@@ -4539,7 +4555,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         if (mo.deathFxAt) mo = { ...mo, alive: true };
         var mw = (MOBS[mo.kind] && MOBS[mo.kind].w) || 12;
         withWrapX(mo.x, mw, function (xx: number) {
-          var ox = mo.x; mo.x = xx; drawMob(ctx, mo, cam, w.map, w.freezeMobT > 0); mo.x = ox;
+          var ox = mo.x; mo.x = xx; drawMob(ctx, mo, cam, w.map, w.freezeMobT > 0, w.step); mo.x = ox;
         });
       }
     }, w.map);
@@ -6082,7 +6098,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         if (running && initialProfileReady && !sessionNote) NET.tryResume(netApi);
         offerTutorial();
       },
-      canOpenLeagues: campaignComplete,
+      canOpenLeagues,
+      leagueCityRequirement,
       league: function () {
         const now = Date.now();
         const searching = NET.rankedSearching;
@@ -6265,12 +6282,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         } finally { buyingItem = ""; }
       },
       ticket: async function () {
-        if (!campaignComplete() || !PROFILE.live) return null;
+        if (!canOpenLeagues() || !PROFILE.live) return null;
         const result = await PROFILE.ranked();
         return result?.ok ? result.data?.ranked?.ticketOffer || null : null;
       },
       buyTicket: async function (offer: { day: string; coins: number }) {
-        if (phase !== "items" || !campaignComplete() || save.coins < offer.coins) return false;
+        if (phase !== "items" || !canOpenLeagues() || save.coins < offer.coins) return false;
         const result = await PROFILE.refillRanked(offer.day, offer.coins, true);
         return Boolean(result?.ok);
       },
@@ -6300,7 +6317,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         const state = PROFILE.getState();
         const profile = state.profile;
         const linked = telegramLinked();
-        const leagueUnlocked = state.verified && campaignComplete();
+        const leagueUnlocked = state.verified && canOpenLeagues();
         if (leagueUnlocked && (leagueOwner !== profileOwner() || Date.now() >= leagueRefreshAt)) loadLeague();
         const league = leagueUnlocked && leagueOwner === profileOwner() ? leagueData : null;
         const avatarTier = profile?.avatar?.startsWith("league:") ? profile.avatar.slice(7) : "";
@@ -6336,14 +6353,17 @@ function startHoppak(canvas: HTMLCanvasElement): any {
           const note = entry.type === "bonus" ? t("ency.bonus." + id + "_effect", { n: BIGCOIN })
             : encyDesc(entry.type, id);
           const cooldown = entry.type === "hero" && entry.open ? heroCooldownText(CHARS[entry.i]) : "";
-          return { id, title: encyItemName(entry), open: entry.open, notes: [note], cooldown };
+          const variants = entry.type === "mob" ? encyMobVariants(id) : undefined;
+          const habitats = entry.type === "mob" && !variants?.some(variant => variant.caption)
+            ? encyAppearances(id).map(encyAppearanceText) : [];
+          return { id, title: encyItemName(entry), open: entry.open, notes: [note, ...habitats], cooldown, variants };
         });
       },
-      guideIcon: async function (section: string, id: string) {
+      guideIcon: async function (section: string, id: string, variant?: EncyMobVariant) {
         if (section === "bonuses") return encyBonusCanvas(id);
-        const source = MOB_SPRITES[id]?.src;
+        const source = MOB_SPRITES[encyMobSprite(id, variant?.map)]?.src;
         if (source?.startsWith("art64/")) await requestStageSprite(source).ready;
-        return encyMobCanvas(id, 1, false);
+        return encyMobCanvas(id, false, variant);
       },
       refreshResultTasks,
       result: function () {

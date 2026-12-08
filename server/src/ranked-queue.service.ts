@@ -121,7 +121,7 @@ export class RankedQueue implements OnModuleDestroy {
             }
             const matchId = id;
             for (const entry of selected) this.rooms.send(entry.ws, 'ranked_queue', { waiting: true, seats: RANKED_SEATS });
-            this.rooms.startRanked(selected, first.gen, id, tier, reservation.bots,
+            this.rooms.startRanked(selected, first.gen, id, tier, reservation.map, reservation.bots,
               (entries, complete, bots) => this.settle(matchId, entries, complete, bots));
             for (const entry of selected) this.waiting.delete(entry.id);
           } catch (error) {

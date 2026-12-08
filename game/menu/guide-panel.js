@@ -1,4 +1,4 @@
-import { createHeroCooldownLine, panelUI } from "./panel-ui.js";
+import { createHeroCooldownLine, panelUI, textNode } from "./panel-ui.js";
 
 export function createGuidePanel(game, shell) {
   const screen = document.getElementById("guide-screen");
@@ -15,8 +15,8 @@ export function createGuidePanel(game, shell) {
   let leagueView = "";
   const placeholder = "menu/art/menu-icons/tasks@2x.png";
 
-  function showSprite(target, section, id) {
-    shell.guideIcon(section, id).then(source => {
+  function showSprite(target, section, id, variant) {
+    shell.guideIcon(section, id, variant).then(source => {
       if (!source) return;
       const art = document.createElement("canvas");
       art.width = source.width;
@@ -24,6 +24,22 @@ export function createGuidePanel(game, shell) {
       art.getContext("2d").drawImage(source, 0, 0);
       target.replaceChildren(art);
     }).catch(() => { /* Keep the fallback icon when art is unavailable. */ });
+  }
+
+  function mobVariants(entry, section) {
+    const variants = document.createElement("div");
+    variants.className = "guide-mob-variants";
+    variants.style.setProperty("--guide-variant-count", entry.variants.length);
+    for (const variant of entry.variants) {
+      const figure = document.createElement("figure");
+      const art = textNode("span", "", "guide-entry-art");
+      art.setAttribute("aria-hidden", "true");
+      figure.append(art);
+      showSprite(art, section, entry.id, variant);
+      if (variant.caption) figure.append(textNode("figcaption", ui.sentence(variant.caption)));
+      variants.append(figure);
+    }
+    return variants;
   }
 
   function makeCard(entry, section) {
@@ -68,6 +84,14 @@ export function createGuidePanel(game, shell) {
         content.append(paragraph);
       }
       if (entry.cooldown) content.append(createHeroCooldownLine(entry.cooldown, shell.text("hero.cooldown_label")));
+      if (entry.variants?.length) {
+        const showVariants = () => {
+          if (!card.open) return;
+          content.append(mobVariants(entry, section));
+          card.removeEventListener("toggle", showVariants);
+        };
+        card.addEventListener("toggle", showVariants);
+      }
       card.append(content);
     }
     return card;

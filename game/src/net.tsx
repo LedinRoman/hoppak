@@ -15,7 +15,7 @@ function roomErrorText(code: string) {
     case "INTERNAL": return t('err.internal');
     case "NO_SESSION": return t('err.room_closed');
     case "RANKED_SIGN_IN": return t('league.sign_in');
-    case "RANKED_CAMPAIGN": return t('league.campaign_required');
+    case "RANKED_CAMPAIGN": return leagueCityRequirement();
     case "RANKED_NO_TICKETS": return t('league.no_tickets');
     case "RANKED_ACTIVE": return t('league.active');
     case "RANKED_ROLLOVER": return t('league.rollover');
