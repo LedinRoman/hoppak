@@ -104,6 +104,10 @@ space = {
     for kind, (fw, fh, ox, oy) in space_frames.items()
 }
 parts.append("Object.assign(MOB_SPRITES, " + json.dumps(space, separators=(",", ":")) + ");")
+slime_sheet = art_dir / "mobs-staging" / "slime.png"
+slime = dict(src=slime_sheet.as_posix() if staging_art else png_uri(slime_sheet),
+             fw=64, fh=40, n=160, cols=8, ox=-10, oy=-12, scale=0.5)
+parts.append("MOB_SPRITES.blob = " + json.dumps(slime, separators=(",", ":")) + ";")
 if staging_art:
     # Each 10 × 10 atlas is a four-second loop sampled at 25 FPS, one frame per two game ticks.
     hazard_scale = 0.575
@@ -198,7 +202,7 @@ PYHTML
     cp -R staging/backgrounds site/
     mkdir -p site/i18n site/art64
     cp i18n/*.json site/i18n/
-    cp -R art64/heroes-staging art64/hazards-staging site/art64/
+    cp -R art64/heroes-staging art64/hazards-staging art64/mobs-staging site/art64/
     mkdir -p site/art64/abilities-staging
     cp art64/abilities-staging/*.png site/art64/abilities-staging/
     cp art64/platforms-staging/normal_city.png site/menu/art/platform.png
@@ -215,7 +219,7 @@ if asset_marker in html:
     assets = {}
     for folder in ("menu/art/menu-backgrounds", "menu/art/map-previews/panoramas",
                    "menu/art/shop", "menu/art/profile", "menu/art/hero-selection", "menu/art/leagues", "backgrounds", "art64/heroes-staging",
-                   "art64/hazards-staging", "art64/abilities-staging", "i18n"):
+                   "art64/hazards-staging", "art64/mobs-staging", "art64/abilities-staging", "i18n"):
         for path in sorted((site / folder).iterdir()):
             if path.suffix not in (".png", ".webp", ".json", ".js") or path.name == "locales.json":
                 continue

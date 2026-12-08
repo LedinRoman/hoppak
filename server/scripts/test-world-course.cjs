@@ -4,6 +4,7 @@ const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { compileFunction } = require('node:vm');
 const { MAPS, NET_LW, WORLD_GEN, STAGE_MOTION_GEN, SHARED_DIFFICULTY_GEN, STAGE_SHARED_DIFFICULTY_GEN,
+  MAP_DIFFICULTY_GEN, STAGE_MAP_DIFFICULTY_GEN,
   COIN_BOOST_WORLD_GEN, PULL_FIELD_WORLD_GEN, BALANCED_WORLD_GEN, LEGACY_RANKED_GEN } = require('../dist/protocol');
 
 const source = readFileSync(join(__dirname, '../dist/ranked-sim.js'), 'utf8');
@@ -18,7 +19,7 @@ const {
 const world = (seed, map, gen = WORLD_GEN) => createWorld(seed, 'solo', 0, makeLook(0, 'base', 'none'), map, gen);
 for (const [index, map] of MAPS.entries()) {
   const rampM = 400 + index * 200;
-  for (const gen of [WORLD_GEN, STAGE_MOTION_GEN]) {
+  for (const gen of [WORLD_GEN, STAGE_MOTION_GEN, MAP_DIFFICULTY_GEN, STAGE_MAP_DIFFICULTY_GEN]) {
     assert.equal(world(42, map, gen).difficultyRampM, rampM, `${map}/${gen}`);
   }
   for (const gen of [SHARED_DIFFICULTY_GEN, STAGE_SHARED_DIFFICULTY_GEN]) {
@@ -27,6 +28,10 @@ for (const [index, map] of MAPS.entries()) {
   assert.ok(difficulty(rampM - 1, rampM) < 0.28);
   assert.equal(difficulty(rampM, rampM), 0.28);
   assert.ok(difficulty(rampM + 1, rampM) > 0.28);
+}
+
+for (const gen of [MAP_DIFFICULTY_GEN, STAGE_MAP_DIFFICULTY_GEN]) {
+  assert.equal(world(42, 'city', gen).standardPlatformSprings, false, `${gen} keeps the old spring layout`);
 }
 
 const near = (a, b, gap) => edgeGap(a.x, a.w, b.x, b.w) <= horizReachPx(gap) + 0.01;
@@ -45,10 +50,11 @@ function layout(w) {
   };
 }
 
+const seeds = [1, 7, 42, 448, 2024, 31337, 555555, 999991];
 let rows = 0, homes = 0, bypasses = 0;
 for (const map of MAPS) {
   let foundBypass = false;
-  for (const seed of [1, 7, 42, 448, 2024, 31337, 555555, 999991]) {
+  for (const seed of seeds) {
     const w = world(seed, map);
     while (w.nextY > -6000 * PX_PER_M) {
       const from = w.reachFrom, gap = w.reachGap;
@@ -92,6 +98,34 @@ for (const map of MAPS) {
     }
   }
   assert.ok(foundBypass, map + ' has occasional breakable routes');
+}
+
+for (const gen of [WORLD_GEN, STAGE_MOTION_GEN]) {
+  const slimeCounts = [0, 0, 0, 0, 0];
+  for (const map of MAPS) {
+    const springTypes = new Set();
+    for (const seed of seeds) {
+      const w = world(seed, map, gen);
+      while (w.nextY > -3000 * PX_PER_M) {
+        const { plats, mob } = rowOf(w);
+        for (const p of plats.filter(p => p.spring)) {
+          assert.ok(['normal', 'break', 'move'].includes(p.type), `${map}/${seed}/${gen}: spring on ${p.type}`);
+          springTypes.add(p.type);
+        }
+        if (mob?.kind === 'blob') {
+          assert.equal(map, 'city');
+          assert.ok(Number.isInteger(mob.slimeVariant) && mob.slimeVariant >= 0 && mob.slimeVariant < slimeCounts.length);
+          slimeCounts[mob.slimeVariant]++;
+        }
+      }
+    }
+    assert.deepEqual([...springTypes].sort(), ['break', 'move', 'normal'], `${map}/${gen} spawns all allowed springs`);
+  }
+  const slimeTotal = slimeCounts.reduce((a, b) => a + b);
+  for (const count of slimeCounts) {
+    assert.ok(Math.abs(count / slimeTotal - 0.2) < 0.06, `${gen} slime variants: ${slimeCounts}`);
+  }
+  console.log(`PASS ${gen} spring types on all maps; slime variants: ${slimeCounts}`);
 }
 
 // Beyond the highest unlock, equal RNG inputs give equal terrain at very different heights.

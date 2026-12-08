@@ -12,7 +12,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   const useWebsiteFrame = stagingPlayArt && isWebsite;
   const stagePauseDialog = document.getElementById("pause-screen") as HTMLDialogElement | null;
   const stageTutorialDialog = document.getElementById("tutorial-screen") as HTMLDialogElement | null;
-  const reducedTutorialMotion = stageTutorialDialog && window.matchMedia("(prefers-reduced-motion: reduce)");
   let menuBackHandler: (() => boolean) | null = null;
   let menuResultsHandler: (() => void) | null = null;
   var phase = "menu"; /* menu | shop | items | camp | ency | lobby | play | results | font */
@@ -26,7 +25,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   let visualStartup = Promise.resolve();
   let bootLoading = stagingPlayArt && !!document.getElementById("game-loading");
   var playAfterProfile = false;
-  var tutorial: { lesson: number; retry: boolean; used: boolean; stompAt: number; cueUntil: number; target: ReturnType<typeof setUpTutorialLesson> } | null = null;
+  var tutorial: { lesson: number; retry: boolean; used: boolean; stompAt: number; target: ReturnType<typeof setUpTutorialLesson> } | null = null;
   var save = loadSave();
   save.display = {
     brightness: Number.isFinite(save.display?.brightness) ? clamp(save.display.brightness, 50, 150) : 90,
@@ -1063,13 +1062,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     return true;
   }
   function runCoinsCollected(w: any) { return (w.runCoins || 0) + (w.bonusCoins || 0); }
-  function prepareRunStart(map: string, start: () => void, languageReady: Promise<void> | null = null) {
+  function prepareRunStart(map: string, start: () => void, training = false) {
     cancelRunPreparation?.();
     if (!stagingPlayArt) { start(); return; }
     preparePlayBackdrops(map);
-    if (gameArtReady && !languageReady) { start(); return; }
-    const assets = [...stageGameArt(visualStartup)];
-    if (languageReady) assets.push(languageReady);
+    if (training ? tutorialArtReady : gameArtReady) { start(); return; }
+    const assets = training ? stageTutorialArt() : stageGameArt(visualStartup);
     const previous = phase;
     const finish = () => {
       if (cancelRunPreparation !== cancel) return;
@@ -1219,35 +1217,38 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (!stagingPlayArt) offerTutorial();
   }
 
-  function showTutorialLesson(lesson: number, advanced = false) {
+  function showTutorialLesson(lesson: number) {
     prepareRunStart("city", () => {
       mode = "solo";
       startRun(325, "city", undefined, undefined, true);
       var step = TUTORIAL_STEPS[lesson];
-      tutorial = { lesson, retry: false, used: false, stompAt: 0, cueUntil: advanced ? ui + 24 : 0,
+      tutorial = { lesson, retry: false, used: false, stompAt: 0,
         target: setUpTutorialLesson(world, step) };
       if (step) world.players[0].vy = JUMP_V * world.jumpScale;
-    }, lesson < 0 ? languageLoad : null);
+    }, true);
   }
-  function offerTutorial() {
-    if (bootLoading || !initialProfileReady || !running || phase !== "menu" || showSet || showProf ||
+  function shouldOfferTutorial() {
+    if (!initialProfileReady || !running || phase !== "menu" || showSet || showProf ||
         sessionNote || NET.st === "reconnecting" || NET.room) return false;
     var pending = typeof PROFILE !== "undefined" ? PROFILE.tutorialPending() : null;
-    if (!(pending ?? (tutorialFirstVisit && save.best === 0 && !Object.keys(save.owned).length))) return false;
+    return pending ?? (tutorialFirstVisit && save.best === 0 && !Object.keys(save.owned).length);
+  }
+  function offerTutorial() {
+    if (bootLoading || !shouldOfferTutorial()) return false;
     storageSet(tutorialKey, "pending");
     tutorialFirstVisit = false;
-    showTutorialLesson(-1);
+    showTutorialLesson(0);
     return true;
   }
   function tutorialModal() {
-    return tutorial && (tutorial.retry || tutorial.lesson < 0 || tutorial.lesson >= TUTORIAL_STEPS.length);
+    return tutorial && (tutorial.retry || tutorial.lesson >= TUTORIAL_STEPS.length);
   }
   function tutorialAction(id: string) {
     if (id === "tutorial:open" && phase === "menu" && showSet) {
       showSet = false;
-      showTutorialLesson(-1);
-    } else if (tutorial && id === "tutorial:next" && tutorialModal()) {
-      showTutorialLesson(tutorial.retry ? tutorial.lesson : 0);
+      showTutorialLesson(0);
+    } else if (tutorial?.retry && id === "tutorial:next") {
+      showTutorialLesson(tutorial.lesson);
     } else if (tutorial && (id === "tutorial:exit" || id === "tutorial:play")) {
       storageSet(tutorialKey, tutorial.lesson === TUTORIAL_STEPS.length ? "completed" : "skipped");
       if (typeof PROFILE !== "undefined") PROFILE.resolveTutorial();
@@ -1266,17 +1267,17 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       step === "stomp" ? tutorial.stompAt > 0 && world.tick - tutorial.stompAt >= 24 :
       step === "ability" ? tutorial.used && p.dashT === 0 :
       p.baseY === target.y;
-    if (done) showTutorialLesson(tutorial.lesson + 1, true);
+    if (done) showTutorialLesson(tutorial.lesson + 1);
   }
   function drawTutorial() {
     if (!tutorial || paused) return;
     var count = TUTORIAL_STEPS.length, step = TUTORIAL_STEPS[tutorial.lesson];
-    var intro = tutorial.lesson < 0, finished = tutorial.lesson === count;
-    var modal = intro || finished || tutorial.retry;
+    var finished = tutorial.lesson === count;
+    var modal = finished || tutorial.retry;
     if (modal && stageTutorialDialog) { hits = []; return; }
-    var title = intro ? t('settings.tutorial') : finished ? t('tutorial.ready') : t('tutorial.' + step + '.title');
+    var title = finished ? t('tutorial.ready') : t('tutorial.' + step + '.title');
     const steeringLesson = save.oneFingerSteering === true && (step === "right" || step === "left");
-    var body = intro ? t('tutorial.intro') : finished ? t('tutorial.finish') : tutorial.retry ? t('tutorial.fallen') : t('tutorial.' + step + (steeringLesson ? '.drag' : '.body'));
+    var body = finished ? t('tutorial.finish') : tutorial.retry ? t('tutorial.fallen') : t('tutorial.' + step + (steeringLesson ? '.drag' : '.body'));
     var controlTip = !modal && step === "ability"
       ? t(save.abilityGesture === "doubleTap" ? "tutorial.double_tap" : "tutorial.swipe") : "";
     if (!stagingPlayArt && controlTip) { body += " " + controlTip; controlTip = ""; }
@@ -1292,19 +1293,18 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     box(ctx, x, y, 152, h, stagingPlayArt ? "#211831" : C.navy, stagingPlayArt ? "#816c94" : C.gold);
     var align = gameDirection() === "rtl" ? "right" : "left";
     const rtl = align === "right";
-    if (!intro && !finished) {
+    if (!finished) {
       drawTiny(ctx, (tutorial.lesson + 1) + " / " + count, rtl ? x + 8 : x + 144, y + 6, C.gold, rtl ? "left" : "right");
     }
     if (stagingPlayArt && !modal) {
       for (let i = 0; i < count; i++) {
         const segment = rtl ? x + 132 - i * 15 : x + 8 + i * 15;
-        const pulse = i === tutorial.lesson - 1 && !reducedTutorialMotion?.matches && ui < tutorial.cueUntil;
-        const color = pulse ? "#dbffeb" : i < tutorial.lesson ? "#a7d9bf" : i === tutorial.lesson ? "#ffcf75" : "#5b486a";
-        rect(ctx, segment, y + (pulse ? 7 : 8), 12, pulse ? 4 : 2, color);
+        const color = i < tutorial.lesson ? "#8aac9a" : i === tutorial.lesson ? "#c8ad86" : "#5b486a";
+        rect(ctx, segment, y + 8, 12, 2, color);
       }
     }
     var textX = align === "right" ? x + 144 : x + 8;
-    drawText(ctx, title, textX, y + (intro || finished ? 9 : 15), TYPECOL.accent, TYPE.M, align, 136);
+    drawText(ctx, title, textX, y + (finished ? 9 : 15), TYPECOL.accent, TYPE.M, align, 136);
     lines.forEach(function (line, i) {
       drawText(ctx, line, textX, y + 26 + i * lineHeight, TYPECOL.primary, TYPE.M, align, 136);
     });
@@ -1318,21 +1318,21 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (modal) {
       var buttons = y + h - 23;
       btn(finished ? "tutorial:play" : "tutorial:next", x + 6, buttons, 68, 17, C.mint,
-        finished ? t('menu.play_label') : tutorial.retry ? t('tutorial.retry') : t('tutorial.start'), TYPECOL.ink);
+        finished ? t('menu.play_label') : t('tutorial.retry'), TYPECOL.ink);
       btn("tutorial:exit", x + 78, buttons, 68, 17, C.navy, finished ? t('common.menu') : t('tutorial.skip'));
     } else {
       var target = tutorial.target;
       if (target && !tutorial.stompAt) {
         var markerY = Math.round(target.y - world.cameraY - VIEW_SHIFT) - 9;
         if (markerY > y + h + 2 && markerY < viewY1() - 12) {
-          const pulse = stagingPlayArt && !reducedTutorialMotion?.matches ? (1 + Math.sin(ui / 8)) / 2 : 1;
-          const arrowY = markerY - Math.round(pulse * 2);
+          const arrowY = markerY - 1;
           ctx.save();
           if (stagingPlayArt && (step === "right" || step === "left")) {
             const platform = target.target;
-            ctx.globalAlpha = 0.65 + pulse * 0.35;
-            rect(ctx, platform.x + 1, markerY + 14, platform.w - 2, 2, "#ffd68b");
+            ctx.globalAlpha = 0.32;
+            rect(ctx, platform.x + 1, markerY + 14, platform.w - 2, 1, "#e2c098");
           }
+          ctx.globalAlpha = 0.72;
           rect(ctx, target.x - 4, arrowY, 9, 2, C.gold);
           rect(ctx, target.x - 2, arrowY + 2, 5, 2, C.gold);
           rect(ctx, target.x, arrowY + 4, 1, 2, C.gold);
@@ -5975,12 +5975,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   canvas.addEventListener("touchend", audioUnlock, { passive: true });
   if (ptrRoot !== canvas) ptrRoot.addEventListener("touchstart", noScroll, { passive: false });
   var configOrigin = typeof PROFILE !== "undefined" && PROFILE && PROFILE.apiOrigin();
-  if (configOrigin) {
-    visualStartup = loadVisualContrast(configOrigin);
-    visualStartup.then(function () {
-      if (running && !driving) raf = requestAnimationFrame(frame);
-    });
-  } else raf = requestAnimationFrame(frame);
+  if (configOrigin) visualStartup = loadVisualContrast(configOrigin);
+  raf = requestAnimationFrame(frame);
 
   if (isWebsite && configOrigin && !supportsGameLanguage(storedGameLanguage)) {
     const initialLanguageChange = languageChange;
@@ -6058,21 +6054,24 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       },
       tutorialPrompt: function () {
         if (!tutorial || !tutorialModal() || paused || sessionNote) return null;
-        const intro = tutorial.lesson < 0;
         const finished = tutorial.lesson === TUTORIAL_STEPS.length;
         const step = TUTORIAL_STEPS[tutorial.lesson];
         return {
-          kind: intro ? "intro" : finished ? "finished" : "retry",
-          title: intro ? "settings.tutorial" : finished ? "tutorial.ready" : "tutorial." + step + ".title",
-          body: intro ? "tutorial.intro" : finished ? "tutorial.finish" : "tutorial.fallen",
-          primary: intro ? "tutorial.start" : finished ? "menu.play_label" : "tutorial.retry",
+          kind: finished ? "finished" : "retry",
+          title: finished ? "tutorial.ready" : "tutorial." + step + ".title",
+          body: finished ? "tutorial.finish" : "tutorial.fallen",
+          primary: finished ? "menu.play_label" : "tutorial.retry",
           dismiss: finished ? "common.menu" : "tutorial.skip",
           action: finished ? "tutorial:play" : "tutorial:next",
         };
       },
       ready: function () { return initialProfileReady; },
-      bootAssets: function () {
-        return [...stageGameArt(visualStartup), profileStartup.then(() => languageLoad)];
+      startupTutorial: function () {
+        if (tutorialFirstVisit) stageTutorialArt();
+        return profileStartup.then(shouldOfferTutorial);
+      },
+      bootAssets: function (training = false) {
+        return [...(training ? stageTutorialArt() : stageGameArt(visualStartup)), profileStartup.then(() => languageLoad)];
       },
       bootReady: function () {
         if (!bootLoading) return;

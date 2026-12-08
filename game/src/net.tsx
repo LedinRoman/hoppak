@@ -303,7 +303,8 @@ var NET: any = (function () {
     } else if (ev === "hello") {
       if (N.helloTimer) { N.helloTimer.cancel(); N.helloTimer = 0; }
       if (d.v !== NET_PROTO) { rejectVersion(); return; }
-      N.roomGen = [STAGE_MOTION_GEN, WORLD_GEN, STAGE_SHARED_DIFFICULTY_GEN, SHARED_DIFFICULTY_GEN, TUNED_PULL_WORLD_GEN,
+      N.roomGen = [STAGE_MOTION_GEN, WORLD_GEN, STAGE_MAP_DIFFICULTY_GEN, MAP_DIFFICULTY_GEN,
+        STAGE_SHARED_DIFFICULTY_GEN, SHARED_DIFFICULTY_GEN, TUNED_PULL_WORLD_GEN,
         COIN_BOOST_WORLD_GEN, PULL_FIELD_WORLD_GEN, RESPAWN_WORLD_GEN, BALANCED_WORLD_GEN].includes(d.g) ? d.g : LEGACY_ROOM_GEN;
       ping();
       var tok = N.token || load("hoppak.net.token");

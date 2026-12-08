@@ -69,6 +69,7 @@ const loaderPercent = document.getElementById("game-loading-percent");
 const loaderBar = document.getElementById("game-loading-progress");
 const loaderRetry = document.getElementById("game-loading-retry");
 let bootLoading = loader ? { done: 0, total: 1 } : null;
+let backgroundLoading = null;
 const game = window.__hoppak;
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const shell = game?.menuShell;
@@ -634,9 +635,18 @@ function loadMenuArt(path) {
   return waitForImage(image);
 }
 
+function visibleLoading() {
+  return bootLoading || (view === "play" ? null : backgroundLoading);
+}
+
 function renderLoading() {
   if (!loader) return false;
-  const progress = bootLoading;
+  const progress = visibleLoading();
+  if (startScreen.inert !== Boolean(progress)) {
+    startScreen.inert = Boolean(progress);
+    startScreen.toggleAttribute("aria-busy", Boolean(progress));
+  }
+  if (loaderRetry) loaderRetry.hidden = !progress?.retry;
   if (loader.hasAttribute("data-active") !== Boolean(progress)) {
     loader.toggleAttribute("data-active", Boolean(progress));
     loader.setAttribute("aria-hidden", String(!progress));
@@ -652,37 +662,54 @@ function renderLoading() {
   return true;
 }
 
-async function prepareMenu() {
-  const assets = [...(shell.bootAssets?.() || [shell.menuArt?.() || Promise.resolve()]),
+function fullMenuArt() {
+  const assets = [...shell.bootAssets(),
     ...[...startScreen.querySelectorAll("img")].map(waitForImage),
     loadMenuArt("ui/menu/btn_sec_idle.png")];
   for (const id of knownMaps) {
     assets.push(loadMenuArt("menu/art/menu-backgrounds/" + id + ".webp"), waitForImage(campaignImage(id, "high")));
   }
-  if (document.fonts) assets.push(document.fonts.load('17px "Schueler SuperHyperXP Plus"').catch(() => {}));
+  return assets;
+}
+
+async function preloadMenuArt(assets, background = false) {
   const progress = { done: 0, total: assets.length };
-  if (loader) bootLoading = progress;
+  if (loader) {
+    if (background) backgroundLoading = progress;
+    else bootLoading = progress;
+  }
   const advance = () => { progress.done++; };
-  const showRetry = () => { if (loaderRetry) loaderRetry.hidden = false; };
+  const showRetry = () => { progress.retry = true; };
   const timer = window.setTimeout(showRetry, 15000);
   const results = await Promise.allSettled(assets.map(asset => asset.then(advance)));
   window.clearTimeout(timer);
   if (loaderRetry && results.some(result => result.status === "rejected")) {
     showRetry();
-    return;
+    return false;
   }
-  if (loaderRetry) loaderRetry.hidden = true;
+  return true;
+}
+
+async function prepareMenu() {
+  const training = await shell.startupTutorial();
+  const assets = training ? shell.bootAssets(true) : fullMenuArt();
+  if (document.fonts) assets.push(document.fonts.load('17px "Schueler SuperHyperXP Plus"').catch(() => {}));
+  if (!await preloadMenuArt(assets)) return;
   window.requestAnimationFrame(() => {
+    shell.bootReady();
     syncLocale();
     synchronizeView();
     resizeHeroStages();
     if (view === "menu" && heroViewport) drawJump(heroCanvas, heroContext, heroViewport);
     bootLoading = null;
-    startScreen.inert = false;
-    startScreen.removeAttribute("aria-busy");
     renderLoading();
-    shell.bootReady?.();
-    if (typeof requestIdleCallback === "function") requestIdleCallback(warmMenuAssets, { timeout: 500 });
+    if (training) {
+      window.requestAnimationFrame(async () => {
+        if (!await preloadMenuArt(fullMenuArt(), true)) return;
+        backgroundLoading = null;
+        warmMenuAssets();
+      });
+    } else if (typeof requestIdleCallback === "function") requestIdleCallback(warmMenuAssets, { timeout: 500 });
     else window.setTimeout(warmMenuAssets, 80);
   });
 }
@@ -1060,7 +1087,7 @@ if (shell && heroContext && pickerContext) {
   for (const type of ["keydown", "keyup"]) {
     document.addEventListener(type, event => {
       if (menuInvite.contains(event.target)) { event.stopPropagation(); return; }
-      if (bootLoading) {
+      if (visibleLoading()) {
         event.stopPropagation();
         return;
       }

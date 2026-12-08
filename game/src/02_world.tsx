@@ -4,6 +4,7 @@
    The visual aura (drawMagnetCloud) is a pose cloud, not derived from this value. */
 var MAGNET_RADIUS = 119;
 var DIFFICULTY_CAP_M = 2000;
+const SLIME_VARIANT_COUNT = 5;
 var MOB_HOME_MIN_WIDTH = 56;
 /* Leave a landing strip at each end when a mob spawns, including clearance for the slime. */
 var MOB_HOME_PAD = PW + 4 + 3;
@@ -438,6 +439,10 @@ function spawnMob(w: any, row: any[], y: number, gap: number, m: number, d: numb
       home: home, homePad: homePad, minX: home.x + homePad, maxX: home.x + home.w - M2.w - homePad, vx: vx,
       jT: randInt(r, 30, 100), shootT: randInt(r, 50, 150), dir: kind === "trash" || r() >= 0.5 ? 1 : -1, t: randInt(r, 0, 100)
     });
+    if (kind === "blob") {
+      const appearanceRng = mulberry32(w.seed ^ Math.imul(home.row, 0x9e3779b9));
+      standing.slimeVariant = randInt(appearanceRng, 0, SLIME_VARIANT_COUNT - 1);
+    }
     addWorldMob(w, standing);
     return standing;
   }
@@ -589,10 +594,11 @@ function genRow(w: any) {
         }
       }
     }
-    if (r() < lerp(0.09, 0.045, d)) {
-      var cand = row.filter(function (p: any) { return p.type === "normal" || p.type === "ice" || p.type === "grav"; });
-      if (cand.length) cand[Math.floor(r() * cand.length)].spring = true;
-    }
+  }
+  if ((!isMove || w.standardPlatformSprings) && r() < lerp(0.09, 0.045, d)) {
+    const allowed = w.standardPlatformSprings ? ["normal", "break", "move"] : ["normal", "ice", "grav"];
+    const candidates = row.filter(p => allowed.includes(p.type));
+    if (candidates.length) candidates[Math.floor(r() * candidates.length)].spring = true;
   }
   w.lastKind = isMove ? "move" : "static";
   for (var j = 0; j < row.length; j++) w.platforms.push(stampPlat(w, row[j]));
@@ -726,8 +732,9 @@ function stampRunMode(w: any) {
   w.runMode = classifyRunMode(w.players);
 }
 function createWorld(seed: number, mode: string, humanKind: number, humanLook: any, mapId?: string, generation = WORLD_GEN, online = false) {
-  const stageMotion = generation === STAGE_MOTION_GEN || generation === STAGE_SHARED_DIFFICULTY_GEN;
-  const mapDifficulty = generation === WORLD_GEN || generation === STAGE_MOTION_GEN;
+  const stageMotion = [STAGE_MOTION_GEN, STAGE_MAP_DIFFICULTY_GEN, STAGE_SHARED_DIFFICULTY_GEN].includes(generation);
+  const standardPlatformSprings = generation === WORLD_GEN || generation === STAGE_MOTION_GEN;
+  const mapDifficulty = standardPlatformSprings || generation === MAP_DIFFICULTY_GEN || generation === STAGE_MAP_DIFFICULTY_GEN;
   const step = stageMotion ? STEP / STAGE_RUN_TEMPO : STEP;
   const legacyBalance = !mapDifficulty && !stageMotion && generation !== SHARED_DIFFICULTY_GEN;
   const tunedPullFields = !legacyBalance || generation === TUNED_PULL_WORLD_GEN;
@@ -737,7 +744,7 @@ function createWorld(seed: number, mode: string, humanKind: number, humanLook: a
   const map = mapInfo(mapId || "city");
   var w: any = {
     seed: seed >>> 0, rng: mulberry32(seed >>> 0), coinRng: mulberry32(seed ^ 0x8428ac37), mode: mode, map: map.id,
-    difficultyRampM: mapDifficulty ? map.difficultyRampM : 600,
+    difficultyRampM: mapDifficulty ? map.difficultyRampM : 600, standardPlatformSprings,
     coinBoostRng: boostedCoins ? mulberry32(seed ^ 0x2bacb8d5) : null,
     platforms: [], monsters: [], bullets: [], coins: [], items: [], particles: [], abilityShots: [],
     nextY: -24, rowN: 1, platSeq: 0, coinSeq: 0, itemSeq: 0, netBreaks: {}, lastKind: "", lastMobRow: {}, lastWindY: null, lastPullY: null, cameraY: -LH + 70, tick: 0, shake: 0,

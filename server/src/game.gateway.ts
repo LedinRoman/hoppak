@@ -4,7 +4,7 @@ import {
 } from '@nestjs/websockets';
 import type { WebSocket } from 'ws';
 import type { IncomingMessage } from 'node:http';
-import { ACTIVE_WORLD_GEN, BALANCED_WORLD_GEN, COIN_BOOST_WORLD_GEN, LEGACY_RANKED_GEN, MAX_MSGS_PER_SEC,
+import { ACTIVE_WORLD_GEN, BALANCED_WORLD_GEN, COIN_BOOST_WORLD_GEN, LEGACY_RANKED_GEN, MAP_DIFFICULTY_GEN, MAX_MSGS_PER_SEC,
   PROTOCOL_VERSION, PULL_FIELD_WORLD_GEN, RESPAWN_WORLD_GEN, SHARED_DIFFICULTY_GEN, TUNED_PULL_WORLD_GEN,
   WORLD_GEN, isStageMotionGen } from './protocol';
 import { RoomError, RoomsService, Sess, stats } from './rooms.service';
@@ -193,7 +193,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     if (!identity || !this.ranked) { this.rooms.send(ws, 'err', { code: 'RANKED_SIGN_IN' }); return; }
     const gen = RoomsService.cleanGen(d?.g);
     const compatibleStage = isStageMotionGen(gen) && isStageMotionGen(ACTIVE_WORLD_GEN);
-    if (!compatibleStage && ![WORLD_GEN, SHARED_DIFFICULTY_GEN, TUNED_PULL_WORLD_GEN, COIN_BOOST_WORLD_GEN,
+    if (!compatibleStage && ![WORLD_GEN, MAP_DIFFICULTY_GEN, SHARED_DIFFICULTY_GEN, TUNED_PULL_WORLD_GEN, COIN_BOOST_WORLD_GEN,
       PULL_FIELD_WORLD_GEN, RESPAWN_WORLD_GEN, BALANCED_WORLD_GEN, LEGACY_RANKED_GEN].includes(gen)) {
       this.rooms.send(ws, 'err', { code: 'GEN' }); return;
     }
