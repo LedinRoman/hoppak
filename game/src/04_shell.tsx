@@ -400,6 +400,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function smoothLocalSolo(run: any) {
     return save.smoothMotion !== false && !run.net && run.mode === "solo";
   }
+  function applyCanvasTransform() {
+    ctx.setTransform(pScale, 0, 0, pScaleY, FIELD_OX, FIELD_OY);
+    ctx.imageSmoothingEnabled = false;
+  }
   function resize() {
     var vs = viewSize();
     var cssW = Math.max(1, vs.w), cssH = Math.max(1, vs.h);
@@ -423,7 +427,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       lw = LW;
       if (phase === "play") lh = LH;
     }
-    var sx: number, sy: number, cssWpx: number, cssHpx: number;
+    var pxW: number, pxH: number, cssWpx: number, cssHpx: number;
     if (isWide) {
       if (cinemaOn) {
         var maxW = Math.max(160, cssW);
@@ -435,9 +439,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         pScale = Math.max(1, Math.min(Math.floor((availW * dpr) / lw), Math.floor((availH * dpr) / lh)));
         cssScale = pScale / dpr;
       }
-      sx = sy = pScale;
-      canvas.width = Math.max(1, Math.round(lw * pScale));
-      canvas.height = Math.max(1, Math.round(lh * pScale));
+      pxW = Math.max(1, Math.round(lw * pScale));
+      pxH = Math.max(1, Math.round(lh * pScale));
       cssWpx = lw * cssScale;
       cssHpx = lh * cssScale;
       canvas.style.position = "";
@@ -500,17 +503,13 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var nativePixels = androidNetPlay();
       // Cap the backing canvas separately from the CSS size and safe-area layout.
       var rasterDpr = androidLocalPlay() ? Math.min(dpr, androidPlayScale / cssScale) : dpr;
-      var pxW = Math.max(1, Math.round(nativePixels ? worldW : cssWpx * rasterDpr));
-      var pxH = Math.max(1, Math.round(nativePixels ? worldH : cssHpx * rasterDpr));
-      canvas.width = pxW;
-      canvas.height = pxH;
+      pxW = Math.max(1, Math.round(nativePixels ? worldW : cssWpx * rasterDpr));
+      pxH = Math.max(1, Math.round(nativePixels ? worldH : cssHpx * rasterDpr));
       pScale = pxW / worldW;
       pScaleY = pxH / Math.max(1e-6, worldH);
-      sx = pScale;
-      sy = pScaleY;
       /* Snap the field origin to a device pixel so the clip has no 1 px sliver. */
-      FIELD_OX = Math.round(VIEW_PAD * sx);
-      FIELD_OY = Math.round((-VIEW_CROP + VIEW_TOPPAD) * sy);
+      FIELD_OX = Math.round(VIEW_PAD * pScale);
+      FIELD_OY = Math.round((-VIEW_CROP + VIEW_TOPPAD) * pScaleY);
       PHONE_INT = false;
       DEV_W = pxW; DEV_H = pxH;
       canvas.style.position = "absolute";
@@ -520,7 +519,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       canvas.style.boxShadow = "none";
       canvas.style.borderRadius = "0px";
     }
-    if (isWide) { VIEW_PAD = 0; VIEW_TOPPAD = 0; VIEW_CROP = 0; VIEW_BOT = 0; FIELD_OX = 0; FIELD_OY = 0; PHONE_INT = false; DEV_W = canvas.width; DEV_H = canvas.height; }
+    // Assigning either dimension, even its current value, clears the canvas and its transform.
+    if (canvas.width !== pxW) canvas.width = pxW;
+    if (canvas.height !== pxH) canvas.height = pxH;
+    if (isWide) { VIEW_PAD = 0; VIEW_TOPPAD = 0; VIEW_CROP = 0; VIEW_BOT = 0; FIELD_OX = 0; FIELD_OY = 0; PHONE_INT = false; DEV_W = pxW; DEV_H = pxH; }
     lastFill = fieldLocked && phase === "play" && !isWide;
     netLW = netFixedLW();
     LW = lw; LH = lh; SCALE = cssScale;
@@ -538,8 +540,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       hintEl.style.display = (isWide && !cinemaOn && (cssH - LH * cssScale) >= 34) ? "block" : "none";
     }
     ensureCinemaBtn();
-    ctx.setTransform(sx, 0, 0, sy, FIELD_OX, FIELD_OY);
-    ctx.imageSmoothingEnabled = false;
+    applyCanvasTransform();
     (ctx as any).webkitImageSmoothingEnabled = false;
     syncBackdrop(menuMap());
     if (wrap && cinemaOn && isWide) {
@@ -5583,7 +5584,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     } else acc = 0;
     if (phase === "play" && world?.phase === "results") enterResults();
     if (phase === "play" && world && !tutorial) noteEncyEncounters();
-    ctx.imageSmoothingEnabled = false;
+    // A WebView can reset the canvas context without changing the viewport.
+    applyCanvasTransform();
     hits = [];
     screenLay = [];
     languagePickerBounds = null;
@@ -5958,6 +5960,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   ptrRoot.addEventListener("pointercancel", onPtrUp);
   ptrRoot.addEventListener("wheel", onListWheel, { passive: false } as any);
   canvas.addEventListener("contextmenu", onCtx);
+  canvas.addEventListener("contextrestored", resize);
   window.addEventListener("keydown", onKD);
   window.addEventListener("keyup", onKU);
   document.addEventListener("visibilitychange", onVis);
@@ -6014,6 +6017,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       ptrRoot.removeEventListener("wheel", onListWheel);
       if (ptrRoot !== canvas) ptrRoot.removeEventListener("touchstart", noScroll);
       canvas.removeEventListener("contextmenu", onCtx);
+      canvas.removeEventListener("contextrestored", resize);
       window.removeEventListener("keydown", onKD);
       window.removeEventListener("keyup", onKU);
       document.removeEventListener("visibilitychange", onVis);
