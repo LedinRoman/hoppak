@@ -67,6 +67,7 @@ const loader = document.getElementById("game-loading");
 const loaderLabel = document.getElementById("game-loading-label");
 const loaderPercent = document.getElementById("game-loading-percent");
 const loaderBar = document.getElementById("game-loading-progress");
+const loaderRetry = document.getElementById("game-loading-retry");
 let bootLoading = loader ? { done: 0, total: 1 } : null;
 const game = window.__hoppak;
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -635,13 +636,13 @@ function loadMenuArt(path) {
 
 function renderLoading() {
   if (!loader) return false;
-  const progress = bootLoading || shell.loadingProgress?.();
+  const progress = bootLoading;
   if (loader.hasAttribute("data-active") !== Boolean(progress)) {
     loader.toggleAttribute("data-active", Boolean(progress));
     loader.setAttribute("aria-hidden", String(!progress));
   }
   if (!progress) return false;
-  const label = shell.text(bootLoading ? "menu.loading_game" : "menu.loading_map");
+  const label = shell.text("menu.loading_game");
   if (loaderLabel.textContent !== label) loaderLabel.textContent = label;
   const percent = Math.floor(progress.done * 100 / progress.total);
   if (loaderBar.value !== percent) {
@@ -652,20 +653,25 @@ function renderLoading() {
 }
 
 async function prepareMenu() {
-  const assets = [shell.menuArt?.() || Promise.resolve(),
+  const assets = [...(shell.bootAssets?.() || [shell.menuArt?.() || Promise.resolve()]),
     ...[...startScreen.querySelectorAll("img")].map(waitForImage),
-    loadMenuArt("menu/art/menu-backgrounds/" + lastPlayedMap + ".webp"),
     loadMenuArt("ui/menu/btn_sec_idle.png")];
-  if (document.fonts) assets.push(document.fonts.load('17px "Schueler SuperHyperXP Plus"'));
+  for (const id of knownMaps) {
+    assets.push(loadMenuArt("menu/art/menu-backgrounds/" + id + ".webp"), waitForImage(campaignImage(id, "high")));
+  }
+  if (document.fonts) assets.push(document.fonts.load('17px "Schueler SuperHyperXP Plus"').catch(() => {}));
   const progress = { done: 0, total: assets.length };
   if (loader) bootLoading = progress;
   const advance = () => { progress.done++; };
-  let timer = 0;
-  await Promise.race([
-    Promise.all(assets.map(asset => asset.then(advance, advance))),
-    new Promise(resolve => { timer = window.setTimeout(resolve, 12000); }),
-  ]);
+  const showRetry = () => { if (loaderRetry) loaderRetry.hidden = false; };
+  const timer = window.setTimeout(showRetry, 15000);
+  const results = await Promise.allSettled(assets.map(asset => asset.then(advance)));
   window.clearTimeout(timer);
+  if (loaderRetry && results.some(result => result.status === "rejected")) {
+    showRetry();
+    return;
+  }
+  if (loaderRetry) loaderRetry.hidden = true;
   window.requestAnimationFrame(() => {
     syncLocale();
     synchronizeView();
@@ -675,6 +681,7 @@ async function prepareMenu() {
     startScreen.inert = false;
     startScreen.removeAttribute("aria-busy");
     renderLoading();
+    shell.bootReady?.();
     if (typeof requestIdleCallback === "function") requestIdleCallback(warmMenuAssets, { timeout: 500 });
     else window.setTimeout(warmMenuAssets, 80);
   });
@@ -852,7 +859,7 @@ function tick(time) {
   if (!loading) {
     syncPause();
     syncTutorial();
-  } else if (tutorialDialog.open && shell.preparingRun()) tutorialDialog.close();
+  }
   if (time >= nextPanelTick) {
     syncInvite();
     activePanel?.tick?.();
@@ -976,6 +983,7 @@ if (shell && heroContext && pickerContext) {
   for (const map of shell.maps()) knownMaps.add(map.id);
   lastPlayedMap = readLastPlayedMap();
   document.documentElement.dataset.menuMap = lastPlayedMap;
+  loaderRetry?.addEventListener("click", () => window.location.reload());
   shell.setBackHandler(goBack);
   shell.setResultsHandler(() => {
     // Open the results panel in the simulation frame that ended the run.
@@ -1052,8 +1060,7 @@ if (shell && heroContext && pickerContext) {
   for (const type of ["keydown", "keyup"]) {
     document.addEventListener(type, event => {
       if (menuInvite.contains(event.target)) { event.stopPropagation(); return; }
-      if (bootLoading || shell.loadingProgress?.()) {
-        if (!bootLoading && type === "keydown" && event.key === "Escape" && shell.preparingRun()) shell.cancelRunPreparation();
+      if (bootLoading) {
         event.stopPropagation();
         return;
       }

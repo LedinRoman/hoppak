@@ -69,6 +69,8 @@ function drawPeaks(ctx: Ctx, baseY: number, seed: number, col: string, capCol: s
   }
 }
 const stagingPlayArt = typeof HOP_STAGING !== "undefined" && HOP_STAGING;
+const androidStageArt = stagingPlayArt && (/\bAndroid\b/i.test(navigator.userAgent) ||
+  (window as any).Telegram?.WebApp?.platform === "android");
 const playBackdropCeiling = 2000;
 const playBackdropEaseRange = 350;
 const playBackdropScreenHeights = 1.64;
@@ -86,8 +88,10 @@ type PlayBackdropSet = {
   panorama: PlayBackdropLayer;
   ready: Promise<void>;
 };
-let playBackdrops: PlayBackdropSet | null = null;
+const playBackdrops = new Map<string, PlayBackdropSet>();
 let stageSprites: Promise<void> | null = null;
+let gameArt: Promise<void>[] | null = null;
+let gameArtReady = false;
 
 function loadPlayBackdrop(file: string, priority: "low" | "high"): PlayBackdropLayer {
   const image = new Image();
@@ -107,19 +111,20 @@ function loadPlayBackdrop(file: string, priority: "low" | "high"): PlayBackdropL
 }
 
 function playBackdropFile(map: string) {
-  return map + (map === "city" || map === "jungle" ? "-ascent-sunny" : "-ascent");
+  return map + (map === "city" || map === "jungle" ? "-ascent-sunny" : "-ascent") + (androidStageArt ? "-android" : "");
 }
 
 function preparePlayBackdrops(skin: string, warm = false) {
   const map = mapInfo(skin).id;
-  if (playBackdrops?.map === map) {
-    if (!warm) playBackdrops.panorama.image.fetchPriority = "high";
-    return playBackdrops;
+  const cached = playBackdrops.get(map);
+  if (cached) {
+    if (!warm) cached.panorama.image.fetchPriority = "high";
+    return cached;
   }
 
   const panorama = loadPlayBackdrop(playBackdropFile(map), warm ? "low" : "high");
   const set = { map, panorama, ready: panorama.ready };
-  playBackdrops = set;
+  playBackdrops.set(map, set);
   return set;
 }
 function warmStageSprites() {
@@ -163,7 +168,7 @@ function playBackdropProgress(cameraMeters: number) {
 }
 
 function drawPlayBackdrop(ctx: Ctx, map: string, cameraMeters: number) {
-  const { panorama } = playBackdrops?.map === map ? playBackdrops : preparePlayBackdrops(map);
+  const { panorama } = playBackdrops.get(map) || preparePlayBackdrops(map);
   if (!panorama.drawable) return null;
 
   const left = Math.floor(viewX0()) - 1;
@@ -1389,8 +1394,6 @@ const stageAbilityAtlases = {
     androidSrc: "art64/abilities-staging/robot-overload-jump-android.png", frames: 48, anchorY: 320 / 404 },
 };
 type StageAbilityAtlas = keyof typeof stageAbilityAtlases;
-const androidAbilityArt = stagingPlayArt && (/\bAndroid\b/i.test(navigator.userAgent) ||
-  (window as any).Telegram?.WebApp?.platform === "android");
 const tintedRobotAtlases = new WeakMap<HTMLImageElement, {
   contrast: number; canvas: HTMLCanvasElement | null; ready: Promise<void>;
 }>();
@@ -1441,41 +1444,55 @@ function prepareRobotAtlas(sprite: StageSprite) {
 
 function stageAbilityAsset(key: StageAbilityAtlas, priority: "low" | "auto" | "high" = "auto"): StageSprite {
   const atlas = stageAbilityAtlases[key];
-  return requestStageSprite(androidAbilityArt && "androidSrc" in atlas ? atlas.androidSrc : atlas.src, priority);
+  return requestStageSprite(androidStageArt && "androidSrc" in atlas ? atlas.androidSrc : atlas.src, priority);
 }
 function stageAbilityIcon(hero: string) {
   return "art64/abilities-staging/" + hero + "-icon.png";
 }
-function stageAbilityArt(hero: string, priority: "low" | "high") {
+function stageAbilityArt(hero: string, palette: Promise<void>) {
   const keys: StageAbilityAtlas[] = hero === "mage" ? ["mageRune", "mageRuneBurst"]
     : hero === "knight" ? ["knightShield", "knightImpact"] : hero === "robot" ? ["robotMorph", "robotJump"] : [];
-  const assets = [requestStageSprite(stageAbilityIcon(hero), priority).ready];
+  const ready = (sprite: StageSprite) => sprite.ready.then(() => {
+    if (!sprite.decoded) throw Error("Ability art failed to decode");
+  });
+  const assets = [ready(requestStageSprite(stageAbilityIcon(hero), "high"))];
   for (const key of keys) {
-    const sprite = stageAbilityAsset(key, priority);
-    assets.push(hero === "robot" ? prepareRobotAtlas(sprite).ready : sprite.ready);
+    const sprite = stageAbilityAsset(key, "high");
+    const decoded = ready(sprite);
+    assets.push(hero === "robot" ? Promise.all([decoded, palette]).then(() => prepareRobotAtlas(sprite).ready) : decoded);
   }
-  if (hero === "knight") assets.push(requestStageSprite(knightGuardAtlas, priority).ready);
+  if (hero === "knight") assets.push(ready(requestStageSprite(knightGuardAtlas, "high")));
   return assets;
 }
-function stageHeroArt(kind: number, playing: boolean, priority: "low" | "high" = "high") {
+function stageHeroArt(kind: number, playing: boolean) {
   const hero = (CHARS[kind] || CHARS[0]).id;
   const src = heroSpriteSource(hero, playing);
-  const image = src?.startsWith("art64/") ? requestStageSprite(src, priority).ready : Promise.resolve();
-  return image.then(() => { heroSprite(hero, playing); });
+  const image = src?.startsWith("art64/") ? requestStageSprite(src, "high").ready : Promise.resolve();
+  return image.then(() => { if (!heroSprite(hero, playing)) throw Error("Hero art failed to decode"); });
 }
-function stageRunArt(map: string, kinds: number[], priority: "low" | "high" = "high") {
-  const assets = [preparePlayBackdrops(map, priority === "low").ready, warmStageSprites()];
-  const hazard = map === "space" ? "hole" : map === "aqua" ? "whirl" : null;
-  if (hazard) assets.push(requestStageSprite(MOB_SPRITES[hazard].src, priority).ready.then(() => {
-    const canvas = mobSpriteCanvas(hazard);
-    const contrast = VISUAL_CONTRAST.mobs + 2 + (hazard === "whirl" ? OCEAN_MOB_CONTRAST_BONUS : 0);
-    if (canvas) cmBake({ brightness: 1 }, contrast, canvas);
-  }));
-  for (const kind of new Set(kinds)) {
-    const hero = (CHARS[kind] || CHARS[0]).id;
-    assets.push(stageHeroArt(kind, true, priority), ...stageAbilityArt(hero, priority));
+function stageGameArt(palette: Promise<void>) {
+  if (gameArt) return gameArt;
+  const assets = [warmStageSprites(), palette];
+  for (const map of MAPS) {
+    const backdrop = preparePlayBackdrops(map.id).panorama;
+    assets.push(backdrop.ready.then(() => { if (!backdrop.drawable) throw Error("Map art failed to decode"); }));
   }
-  return assets;
+  for (const hazard of ["hole", "whirl"] as const) {
+    const image = requestStageSprite(MOB_SPRITES[hazard].src, "high");
+    assets.push(Promise.all([image.ready, palette]).then(() => {
+      const canvas = mobSpriteCanvas(hazard);
+      if (!canvas) throw Error("Hazard art failed to decode");
+      const contrast = VISUAL_CONTRAST.mobs + 2 + (hazard === "whirl" ? OCEAN_MOB_CONTRAST_BONUS : 0);
+      cmBake({ brightness: 1 }, contrast, canvas);
+    }));
+  }
+  for (const [kind, { id }] of CHARS.entries()) {
+    assets.push(stageHeroArt(kind, false), ...stageAbilityArt(id, palette));
+    if (heroSpriteSource(id, false) !== heroSpriteSource(id, true)) assets.push(stageHeroArt(kind, true));
+  }
+  gameArt = assets;
+  void Promise.all(assets).then(() => { gameArtReady = true; }, () => {});
+  return gameArt;
 }
 // Render the baked Lottie frames at 30 fps through the same asset cache as the staged sprites.
 function drawAbilityAtlas(ctx: Ctx, key: StageAbilityAtlas, ticks: number, x: number, y: number,

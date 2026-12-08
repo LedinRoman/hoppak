@@ -23,6 +23,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     (!tutorialState && storageGet("hoppak_save") == null && storageGet("hoppak_char") == null);
   var initialProfileReady = typeof PROFILE === "undefined" || !PROFILE.apiOrigin();
   let profileStartup = Promise.resolve();
+  let visualStartup = Promise.resolve();
+  let bootLoading = stagingPlayArt && !!document.getElementById("game-loading");
   var playAfterProfile = false;
   var tutorial: { lesson: number; retry: boolean; used: boolean; stompAt: number; cueUntil: number; target: ReturnType<typeof setUpTutorialLesson> } | null = null;
   var save = loadSave();
@@ -49,7 +51,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   type RunBonuses = Record<string, boolean>;
   var bonusPicker: { selection: RunBonuses; label: string; map: string; accept: (selection: RunBonuses) => void } | null = null;
   let cancelRunPreparation: (() => void) | null = null;
-  let runArtLoading: { done: number; total: number; cancel: () => void } | null = null;
   var abHintRun = false;
   var abTap = false;
   var lastAbilityTap: any = null;
@@ -1062,35 +1063,26 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     return true;
   }
   function runCoinsCollected(w: any) { return (w.runCoins || 0) + (w.bonusCoins || 0); }
-  function watchRunArt(assets: Promise<unknown>[], waitMs: number, ready?: () => void) {
-    runArtLoading?.cancel();
-    const progress = { done: 0, total: assets.length, cancel };
-    runArtLoading = progress;
-    const timer = window.setTimeout(finish, waitMs);
-    function cancel() {
-      window.clearTimeout(timer);
-      if (runArtLoading === progress) runArtLoading = null;
-    }
-    function finish() {
-      if (runArtLoading !== progress) return;
-      cancel();
-      ready?.();
-    }
-    const advance = () => { progress.done++; };
-    Promise.all(assets.map(asset => asset.then(advance, advance))).then(finish);
-    return cancel;
-  }
-  function prepareRunStart(map: string, start: () => void, languageReady: Promise<void> | null = null, kinds = [save.char]) {
+  function prepareRunStart(map: string, start: () => void, languageReady: Promise<void> | null = null) {
     cancelRunPreparation?.();
     if (!stagingPlayArt) { start(); return; }
-    const assets = stageRunArt(map, kinds);
+    preparePlayBackdrops(map);
+    if (gameArtReady && !languageReady) { start(); return; }
+    const assets = [...stageGameArt(visualStartup)];
     if (languageReady) assets.push(languageReady);
     const previous = phase;
-    const cancel = watchRunArt(assets, 10000, () => {
-      cancelRunPreparation = null;
+    const finish = () => {
+      if (cancelRunPreparation !== cancel) return;
+      cancel();
       if (running && !sessionNote && phase === previous) start();
-    });
-    cancelRunPreparation = () => { cancel(); cancelRunPreparation = null; };
+    };
+    const timer = window.setTimeout(finish, 10000);
+    function cancel() {
+      window.clearTimeout(timer);
+      cancelRunPreparation = null;
+    }
+    cancelRunPreparation = cancel;
+    void Promise.allSettled(assets).then(finish);
   }
   function startSquad(seed?: number, bonuses?: RunBonuses) {
     /* Bot-only run. Online rooms will call a net start later; keep this off the lobby draw path. */
@@ -1098,7 +1090,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     prepareRunStart(map, () => {
       mode = "squad";
       startRun(seed != null ? seed : (((Date.now() + ((room && room.round) || 0) * 40503) >>> 0)), map, bonuses);
-    }, null, [save.char, ...botKinds(save.char)]);
+    });
   }
   function startNet(info: any, bonuses?: RunBonuses) { /* net: synchronized online run, seed + map come from the server */
     if (sessionNote) return;
@@ -1106,18 +1098,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     bonusPicker = null;
     if (info.ranked && currentLeagueTheme()) leagueData.activeMatch = true;
     startRun(info.seed, info.map, bonuses, info);
-    if (stagingPlayArt) {
-      const assets = stageRunArt(info.map, [save.char, ...info.players.map((player: any) => player.kind)]);
-      const countdown = info.at - NET.serverNow();
-      // Asset preparation may cover the countdown, while the online round retains its server clock.
-      if (countdown > 0) watchRunArt(assets, countdown);
-      else void Promise.allSettled(assets);
-    }
   }
   function startRun(seed?: number, mapId?: string, bonuses?: RunBonuses, netInfo?: any, training = false) {
     if (sessionNote) return;
     cancelRunPreparation?.();
-    runArtLoading?.cancel();
     cancelPendingStartingBonuses(world);
     androidPlayLateFrames = 0;
     soloRender.tick = -1;
@@ -1226,7 +1210,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   function goMenu() {
     cancelRunPreparation?.();
-    runArtLoading?.cancel();
     NET.cancelRanked();
     /* Same payout as a finished run: map record, profile best, and the usual coins. No second pay once world.paid. */
     if (phase === "play" && world && !cancelPendingStartingBonuses(world) && !world.netRanked) payout();
@@ -1244,10 +1227,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       tutorial = { lesson, retry: false, used: false, stompAt: 0, cueUntil: advanced ? ui + 24 : 0,
         target: setUpTutorialLesson(world, step) };
       if (step) world.players[0].vy = JUMP_V * world.jumpScale;
-    }, lesson < 0 ? languageLoad : null, [0]);
+    }, lesson < 0 ? languageLoad : null);
   }
   function offerTutorial() {
-    if (!initialProfileReady || !running || phase !== "menu" || showSet || showProf ||
+    if (bootLoading || !initialProfileReady || !running || phase !== "menu" || showSet || showProf ||
         sessionNote || NET.st === "reconnecting" || NET.room) return false;
     var pending = typeof PROFILE !== "undefined" ? PROFILE.tutorialPending() : null;
     if (!(pending ?? (tutorialFirstVisit && save.best === 0 && !Object.keys(save.owned).length))) return false;
@@ -5801,7 +5784,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   if (typeof PROFILE !== "undefined" && PROFILE) {
     var profileReady = function () {
       initialProfileReady = true;
-      if (running && !sessionNote) NET.tryResume(netApi);
+      if (running && !sessionNote && !bootLoading) NET.tryResume(netApi);
       if (!offerTutorial() && playAfterProfile && running && phase === "menu" && !showSet && !showProf && !NET.room) activate("start");
       playAfterProfile = false;
       if (running && showProf) updateRunStats();
@@ -5993,7 +5976,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   if (ptrRoot !== canvas) ptrRoot.addEventListener("touchstart", noScroll, { passive: false });
   var configOrigin = typeof PROFILE !== "undefined" && PROFILE && PROFILE.apiOrigin();
   if (configOrigin) {
-    loadVisualContrast(configOrigin).then(function () {
+    visualStartup = loadVisualContrast(configOrigin);
+    visualStartup.then(function () {
       if (running && !driving) raf = requestAnimationFrame(frame);
     });
   } else raf = requestAnimationFrame(frame);
@@ -6087,11 +6071,15 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         };
       },
       ready: function () { return initialProfileReady; },
-      menuArt: async function () {
-        await profileStartup;
-        await Promise.all([stageHeroArt(save.char, false), languageLoad]);
+      bootAssets: function () {
+        return [...stageGameArt(visualStartup), profileStartup.then(() => languageLoad)];
       },
-      loadingProgress: function () { return runArtLoading; },
+      bootReady: function () {
+        if (!bootLoading) return;
+        bootLoading = false;
+        if (running && initialProfileReady && !sessionNote) NET.tryResume(netApi);
+        offerTutorial();
+      },
       canOpenLeagues: campaignComplete,
       league: function () {
         const now = Date.now();
@@ -6176,7 +6164,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       warmRun: function (map?: string) {
         const connection = (navigator as any).connection;
         if (!stagingPlayArt || connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType || "")) return;
-        void Promise.allSettled(stageRunArt(map || save.bg, [save.char], "low"));
+        preparePlayBackdrops(map || save.bg, true);
       },
       warmCanvasArt: warmUiImages,
       preparingRun: function () { return cancelRunPreparation !== null; },

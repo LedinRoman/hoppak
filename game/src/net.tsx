@@ -319,9 +319,7 @@ var NET: any = (function () {
     } else if (ev === "room") {
       var wasRecon = N.st === "reconnecting";
       N.room = d; N.you = d.you; N.token = d.token; store("hoppak.net.token", d.token); N.st = "online";
-      if (stagingPlayArt && N.api?.phase() !== "play" && d.map && Array.isArray(d.players)) {
-        void Promise.allSettled(stageRunArt(d.map, d.players.map((player: any) => player.kind), "low"));
-      }
+      if (stagingPlayArt && N.api?.phase() !== "play" && d.map) preparePlayBackdrops(d.map, true);
       if (d.ranked) N.rankedSearching = false;
       sessionFor(d.code);
       if (wasRecon) { stopReconnect(); N.linkTry = 0; var f = N.onOpen; N.onOpen = null; if (f) f(true); }

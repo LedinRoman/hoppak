@@ -156,7 +156,7 @@ html[data-website-frame] body > .menu-backdrop {
 }
 #menu-hero,
 .hero-picker:not([data-locked]) #picker-hero {
-  filter: saturate(1.18) brightness(1.06) contrast(1.06);
+  filter: saturate(1.18) brightness(1.06) contrast(1.06) brightness(.93);
 }
 .hero-platform {
   position: absolute;

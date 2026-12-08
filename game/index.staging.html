@@ -152,6 +152,8 @@
     #game-loading-progress::-webkit-progress-bar { background: #1e1730; }
     #game-loading-progress::-webkit-progress-value { background: linear-gradient(#ffe9a1, #f5c262 55%, #df8d44); }
     #game-loading-progress::-moz-progress-bar { background: linear-gradient(#ffe9a1, #f5c262 55%, #df8d44); }
+    #game-loading-retry { inline-size: 100%; margin-block-start: 16px; }
+    #game-loading-retry[hidden] { display: none; }
     @media (prefers-reduced-motion: reduce) { #game-loading { transition: none; } }
   </style>
   <link rel="stylesheet" href="menu/menu.css">
@@ -169,6 +171,7 @@
           <span id="game-loading-percent" aria-hidden="true" dir="ltr">0%</span>
         </div>
         <progress id="game-loading-progress" max="100" value="0"></progress>
+        <button id="game-loading-retry" class="menu-button menu-button--wide" type="button" data-menu-text="common.retry" hidden>Retry</button>
       </div>
     </div>
   </section>
