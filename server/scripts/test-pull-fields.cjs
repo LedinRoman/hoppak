@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { compileFunction } = require('node:vm');
-const { NET_LW, WORLD_GEN, COIN_BOOST_WORLD_GEN, RESPAWN_WORLD_GEN } = require('../dist/protocol');
+const { NET_LW, WORLD_GEN, SHARED_DIFFICULTY_GEN, COIN_BOOST_WORLD_GEN, RESPAWN_WORLD_GEN } = require('../dist/protocol');
 
 const source = readFileSync(join(__dirname, '../dist/ranked-sim.js'), 'utf8');
 const { createWorld, makeLook, genRow, tickWorld, pullRadius, PW, PH, PX_PER_M, isPerm, wrapDx } =
@@ -78,7 +78,7 @@ assert.ok(previous.w.netObjects, 'previous online worlds still synchronize objec
 const totals = { hole: 0, whirl: 0 };
 for (const map of ['city', 'space', 'aqua']) {
   for (const seed of [1, 42, 2024, 31337]) {
-    const w = createWorld(seed, 'solo', 0, makeLook(0, 'base', 'none'), map);
+    const w = createWorld(seed, 'solo', 0, makeLook(0, 'base', 'none'), map, SHARED_DIFFICULTY_GEN);
     const old = createWorld(seed, 'solo', 0, makeLook(0, 'base', 'none'), map, COIN_BOOST_WORLD_GEN);
     let lastCenter = Infinity;
     while (w.nextY > -4500 * PX_PER_M) {

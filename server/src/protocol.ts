@@ -45,13 +45,19 @@
  * A bot does not open a socket, so the generation check on join is unchanged.
  */
 export const PROTOCOL_VERSION = 1;
-export const WORLD_GEN = '1.0.10';
-export const STAGE_MOTION_GEN = '1.0.11-stage';
+export const SHARED_DIFFICULTY_GEN = '1.0.10';
+export const STAGE_SHARED_DIFFICULTY_GEN = '1.0.11-stage';
+export const WORLD_GEN = '1.0.12';
+export const STAGE_MOTION_GEN = '1.0.13-stage';
 export const ACTIVE_WORLD_GEN = process.env.HOP_STAGE_MOTION === '1' ? STAGE_MOTION_GEN : WORLD_GEN;
 export const WORLD_TICK_MS = 20;
 
+export function isStageMotionGen(gen: string) {
+  return gen === STAGE_MOTION_GEN || gen === STAGE_SHARED_DIFFICULTY_GEN;
+}
+
 export function worldTickMs(gen: string) {
-  return gen === STAGE_MOTION_GEN ? WORLD_TICK_MS / 1.25 : WORLD_TICK_MS;
+  return isStageMotionGen(gen) ? WORLD_TICK_MS / 1.25 : WORLD_TICK_MS;
 }
 export const TUNED_PULL_WORLD_GEN = '1.0.9';
 export const COIN_BOOST_WORLD_GEN = '1.0.8';

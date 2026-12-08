@@ -110,8 +110,10 @@ var RESPAWN_WORLD_GEN = "1.0.6";
 var PULL_FIELD_WORLD_GEN = "1.0.7";
 var COIN_BOOST_WORLD_GEN = "1.0.8";
 var TUNED_PULL_WORLD_GEN = "1.0.9";
-var WORLD_GEN = "1.0.10";
-const STAGE_MOTION_GEN = "1.0.11-stage";
+const SHARED_DIFFICULTY_GEN = "1.0.10";
+const STAGE_SHARED_DIFFICULTY_GEN = "1.0.11-stage";
+var WORLD_GEN = "1.0.12";
+const STAGE_MOTION_GEN = "1.0.13-stage";
 const STAGE_RUN_TEMPO = 1.25;
 const STAGE_JUMP_HEIGHT = 1.10;
 declare const HOP_STAGE_MOTION: boolean;
@@ -693,12 +695,12 @@ var BUBBLE = {
 // Keep the retired hazard's roll so the course still matches existing multiplayer seeds.
 const CITY_MOB_SCHEDULE = [["blob", 120], ["trash", 400], ["bat", 800], ["hole", 1500], ["ufo", 2200]];
 var MAPS: any[] = [
-  { id: "city", get name() { return t('map.city.name'); }, price: 0, goal: 2000, special: "", mobs: CITY_MOB_SCHEDULE.filter(([kind]) => kind !== "hole") },
-  { id: "jungle", get name() { return t('map.jungle.name'); }, price: 80, goal: 2000, special: "bounce", mobs: [["frog", 120], ["parrot", 300], ["snake", 550], ["bat", 900], ["monkey", 1400]] },
-  { id: "ice", get name() { return t('map.ice.name'); }, price: 100, goal: 2000, special: "ice", mobs: [["penguin", 120], ["owl", 400], ["frost", 750], ["wind", 1200]] },
-  { id: "lava", get name() { return t('map.lava.name'); }, price: 120, goal: 2000, special: "lava", mobs: [["armadillo", 120], ["salamander", 380], ["ashray", 700], ["cinderspirit", 1100]] },
-  { id: "aqua", get name() { return t('map.aqua.name'); }, price: 140, goal: 2000, special: "bubble", mobs: [["crab", 120], ["ray", 350], ["bob", 700], ["puffer", 1100], ["whirl", 1600]] },
-  { id: "space", get name() { return t('map.space.name'); }, price: 160, goal: 0, special: "grav", mobs: [["alien", 120], ["ufo", 400], ["comet", 800], ["hole", 1300]] }
+  { id: "city", get name() { return t('map.city.name'); }, price: 0, goal: 2000, difficultyRampM: 400, special: "", mobs: CITY_MOB_SCHEDULE.filter(([kind]) => kind !== "hole") },
+  { id: "jungle", get name() { return t('map.jungle.name'); }, price: 80, goal: 2000, difficultyRampM: 600, special: "bounce", mobs: [["frog", 120], ["parrot", 300], ["snake", 550], ["bat", 900], ["monkey", 1400]] },
+  { id: "ice", get name() { return t('map.ice.name'); }, price: 100, goal: 2000, difficultyRampM: 800, special: "ice", mobs: [["penguin", 120], ["owl", 400], ["frost", 750], ["wind", 1200]] },
+  { id: "lava", get name() { return t('map.lava.name'); }, price: 120, goal: 2000, difficultyRampM: 1000, special: "lava", mobs: [["armadillo", 120], ["salamander", 380], ["ashray", 700], ["cinderspirit", 1100]] },
+  { id: "aqua", get name() { return t('map.aqua.name'); }, price: 140, goal: 2000, difficultyRampM: 1200, special: "bubble", mobs: [["crab", 120], ["ray", 350], ["bob", 700], ["puffer", 1100], ["whirl", 1600]] },
+  { id: "space", get name() { return t('map.space.name'); }, price: 160, goal: 0, difficultyRampM: 1400, special: "grav", mobs: [["alien", 120], ["ufo", 400], ["comet", 800], ["hole", 1300]] }
 ];
 /* mob kinds. b = behaviour; plat = stands on a platform; gap = min vertical gap (px) it needs */
 var MOBS: any = {
@@ -801,10 +803,10 @@ function band(v: number, a: number, b: number, c: number, d: number) {
   if (v <= c) return 1;
   return (d - v) / (d - c);
 }
-function difficulty(m: number) {
+function difficulty(m: number, rampM: number) {
   if (m <= 0) return 0;
-  if (m < 600) return (0.28 * m) / 600;
-  return 0.28 + 0.72 * (1 - Math.exp(-(m - 600) / 1800));
+  if (m < rampM) return (0.28 * m) / rampM;
+  return 0.28 + 0.72 * (1 - Math.exp(-(m - rampM) / 1800));
 }
 function mapInfo(id: string) {
   for (var i = 0; i < MAPS.length; i++) if (MAPS[i].id === id) return MAPS[i];

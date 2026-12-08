@@ -3,18 +3,32 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { compileFunction } = require('node:vm');
-const { MAPS, NET_LW, WORLD_GEN, COIN_BOOST_WORLD_GEN, PULL_FIELD_WORLD_GEN, BALANCED_WORLD_GEN, LEGACY_RANKED_GEN } = require('../dist/protocol');
+const { MAPS, NET_LW, WORLD_GEN, STAGE_MOTION_GEN, SHARED_DIFFICULTY_GEN, STAGE_SHARED_DIFFICULTY_GEN,
+  COIN_BOOST_WORLD_GEN, PULL_FIELD_WORLD_GEN, BALANCED_WORLD_GEN, LEGACY_RANKED_GEN } = require('../dist/protocol');
 
 const source = readFileSync(join(__dirname, '../dist/ranked-sim.js'), 'utf8');
 const {
-  createWorld, makeLook, genRow, mkPlat, horizReachPx, edgeGap, mobBox, isStableType, PX_PER_M, PW, X_SEP,
+  createWorld, difficulty, makeLook, genRow, mkPlat, horizReachPx, edgeGap, mobBox, isStableType, PX_PER_M, PW, X_SEP,
 } = compileFunction(source + `
   LW = ${NET_LW};
   if (WORLD_GEN !== '${WORLD_GEN}') throw Error('Client and server generator IDs differ');
-  return { createWorld, makeLook, genRow, mkPlat, horizReachPx, edgeGap, mobBox, isStableType, PX_PER_M, PW, X_SEP };
+  return { createWorld, difficulty, makeLook, genRow, mkPlat, horizReachPx, edgeGap, mobBox, isStableType, PX_PER_M, PW, X_SEP };
 `, ['exports'])({});
 
 const world = (seed, map, gen = WORLD_GEN) => createWorld(seed, 'solo', 0, makeLook(0, 'base', 'none'), map, gen);
+for (const [index, map] of MAPS.entries()) {
+  const rampM = 400 + index * 200;
+  for (const gen of [WORLD_GEN, STAGE_MOTION_GEN]) {
+    assert.equal(world(42, map, gen).difficultyRampM, rampM, `${map}/${gen}`);
+  }
+  for (const gen of [SHARED_DIFFICULTY_GEN, STAGE_SHARED_DIFFICULTY_GEN]) {
+    assert.equal(world(42, map, gen).difficultyRampM, 600, `${map}/${gen}`);
+  }
+  assert.ok(difficulty(rampM - 1, rampM) < 0.28);
+  assert.equal(difficulty(rampM, rampM), 0.28);
+  assert.ok(difficulty(rampM + 1, rampM) > 0.28);
+}
+
 const near = (a, b, gap) => edgeGap(a.x, a.w, b.x, b.w) <= horizReachPx(gap) + 0.01;
 function rowOf(w) {
   const first = w.platforms.length;

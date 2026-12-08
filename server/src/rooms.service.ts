@@ -4,7 +4,8 @@ import type { WebSocket } from 'ws';
 import {
   STALE_MS, HERO_COUNT, MAPS, MAX_PLAYERS, NET_LW, Phase, PlayerInfo, RECONNECT_GRACE_MS, ROOM_IDLE_MS, SNAP_HZ, START_DELAY_MS, BREAK_RESTORE_MS, ROBOT_OVERLOAD_RESTORE_MS,
   ACTIVE_WORLD_GEN, MOB_RESTORE_MS, PEER_GUARD_T, PICKUP_RESTORE_MS, POSE_LIMITS, COIN_BOOST_WORLD_GEN, PULL_FIELD_WORLD_GEN,
-  RESPAWN_WORLD_GEN, STAGE_MOTION_GEN, TUNED_PULL_WORLD_GEN, WORLD_GEN, WORLD_TICK_MS, worldTickMs,
+  RESPAWN_WORLD_GEN, SHARED_DIFFICULTY_GEN, STAGE_MOTION_GEN, STAGE_SHARED_DIFFICULTY_GEN,
+  TUNED_PULL_WORLD_GEN, WORLD_GEN, WORLD_TICK_MS, isStageMotionGen, worldTickMs,
 } from './protocol';
 import { setAccountKick } from './session-kick';
 import { RANKED_CUT_MS, RANKED_DURATION_MS, RANKED_SEATS, RANKED_START_DELAY_MS, type RankedFinishEntry } from './ranked-rules';
@@ -204,7 +205,7 @@ export class RoomsService implements OnModuleDestroy {
   /* ---------- lobby ---------- */
   create(ws: WebSocket, name: unknown, kind: unknown, gen?: unknown, accountId?: string) {
     const generation = RoomsService.cleanGen(gen);
-    if (generation === STAGE_MOTION_GEN && ACTIVE_WORLD_GEN !== STAGE_MOTION_GEN) throw new RoomError('GEN', 'Обнови страницу');
+    if (isStageMotionGen(generation) && !isStageMotionGen(ACTIVE_WORLD_GEN)) throw new RoomError('GEN', 'Обнови страницу');
     const code = this.newCode();
     const r: Room = {
       code, instance: randomBytes(8).toString('hex'), host: 0, phase: 'lobby', map: 'city', lw: NET_LW, round: 0, seed: 0, startAt: 0, players: [], nextPid: 0,
@@ -345,7 +346,8 @@ export class RoomsService implements OnModuleDestroy {
     r.phase = 'play';
     r.round++;
     r.seed = randomInt(1, 0x7fffffff);
-    if ([STAGE_MOTION_GEN, WORLD_GEN, TUNED_PULL_WORLD_GEN, COIN_BOOST_WORLD_GEN, PULL_FIELD_WORLD_GEN, RESPAWN_WORLD_GEN].includes(r.gen)) {
+    if ([STAGE_MOTION_GEN, WORLD_GEN, STAGE_SHARED_DIFFICULTY_GEN, SHARED_DIFFICULTY_GEN, TUNED_PULL_WORLD_GEN,
+      COIN_BOOST_WORLD_GEN, PULL_FIELD_WORLD_GEN, RESPAWN_WORLD_GEN].includes(r.gen)) {
       r.depleted = new Map();
     }
     for (const q of r.players) { q.dead = !!q.offSince; q.eliminatedAt = undefined; q.m = 0; q.st = null; q.fx = undefined; q.stDirty = false; q.suspicious = 0; }

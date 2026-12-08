@@ -520,7 +520,8 @@ function placeCoinCluster(w: any, y: number, gap: number, rng: () => number) {
 }
 function genRow(w: any) {
   var r = w.rng, y = w.nextY, m = -y / PX_PER_M;
-  var d = difficulty(w.balancedCourse ? Math.min(m, DIFFICULTY_CAP_M) : m);
+  const rampM = w.difficultyRampM;
+  var d = difficulty(w.balancedCourse ? Math.min(m, DIFFICULTY_CAP_M) : m, rampM);
   var from = w.reachFrom;
   var spec = mapInfo(w.map).special;
   var row: any[] = [];
@@ -543,10 +544,10 @@ function genRow(w: any) {
       var u1 = (m - 160) / 140;
       n = r() < lerp(0.20, 0.07, u1) ? 3 : (r() < lerp(0.12, 0.46, u1) ? 1 : 2);
     }
-    else if (m < 600) n = r() < 0.07 ? 3 : (r() < 0.50 ? 1 : 2);
+    else if (m < rampM) n = r() < 0.07 ? 3 : (r() < 0.50 ? 1 : 2);
     else {
       n = r() < lerp(0.56, 0.11, (d - 0.28) / 0.72) ? 2 : 1;
-      if (n === 2 && m < 900 && r() < 0.05) n = 3;
+      if (n === 2 && m < rampM + 300 && r() < 0.05) n = 3;
     }
     if (spec === "ice" && m < 260 && n === 1) n = 2;
     var dW = clamp(d + 0.08 * h059, 0, 1);
@@ -725,15 +726,18 @@ function stampRunMode(w: any) {
   w.runMode = classifyRunMode(w.players);
 }
 function createWorld(seed: number, mode: string, humanKind: number, humanLook: any, mapId?: string, generation = WORLD_GEN, online = false) {
-  const stageMotion = generation === STAGE_MOTION_GEN;
+  const stageMotion = generation === STAGE_MOTION_GEN || generation === STAGE_SHARED_DIFFICULTY_GEN;
+  const mapDifficulty = generation === WORLD_GEN || generation === STAGE_MOTION_GEN;
   const step = stageMotion ? STEP / STAGE_RUN_TEMPO : STEP;
-  const legacyBalance = generation !== WORLD_GEN && !stageMotion;
+  const legacyBalance = !mapDifficulty && !stageMotion && generation !== SHARED_DIFFICULTY_GEN;
   const tunedPullFields = !legacyBalance || generation === TUNED_PULL_WORLD_GEN;
   const boostedCoins = tunedPullFields || generation === COIN_BOOST_WORLD_GEN;
   const pullFields = boostedCoins || generation === PULL_FIELD_WORLD_GEN;
   const modernWorld = pullFields || generation === RESPAWN_WORLD_GEN;
+  const map = mapInfo(mapId || "city");
   var w: any = {
-    seed: seed >>> 0, rng: mulberry32(seed >>> 0), coinRng: mulberry32(seed ^ 0x8428ac37), mode: mode, map: mapInfo(mapId || "city").id,
+    seed: seed >>> 0, rng: mulberry32(seed >>> 0), coinRng: mulberry32(seed ^ 0x8428ac37), mode: mode, map: map.id,
+    difficultyRampM: mapDifficulty ? map.difficultyRampM : 600,
     coinBoostRng: boostedCoins ? mulberry32(seed ^ 0x2bacb8d5) : null,
     platforms: [], monsters: [], bullets: [], coins: [], items: [], particles: [], abilityShots: [],
     nextY: -24, rowN: 1, platSeq: 0, coinSeq: 0, itemSeq: 0, netBreaks: {}, lastKind: "", lastMobRow: {}, lastWindY: null, lastPullY: null, cameraY: -LH + 70, tick: 0, shake: 0,
