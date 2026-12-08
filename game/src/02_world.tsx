@@ -1521,7 +1521,11 @@ function giveBonus(w: any, p: any, kind: string, fromAbility = false) {
   if (B.id === "bigcoin") w.bonusCoins += BIGCOIN;
   else if (B.id === "shield") { p.shieldT = B.t; p.shieldFromAbility = fromAbility; }
   else if (B.id === "magnet") p.magnetT = Math.max(p.magnetT, B.t);
-  else if (B.id === "rocket") { p.rocketT = B.t; p.grabT = 0; p.poundT = 0; p.invT = Math.max(p.invT, B.t + 40); }
+  else if (B.id === "rocket") {
+    p.rocketT = B.t;
+    p.grabT = 0;
+    p.poundT = 0;
+  }
   toast(w, B.id === "bigcoin" ? t('pickup.treasure', { n: BIGCOIN }) : t('pickup.collected', { name: B.name }));
   if (p.id === 0) { w.shake = 3; hopSfx(B.id === "shield" ? "shield" : "bonus"); }
   return true;
@@ -1999,7 +2003,9 @@ function tickWorld(w: any, inputs: any) {
       ? ROBOT_OVERLOAD_JUMP_RATE : 1;
     if (p.dashT > 0 && w.tick % 2 === 0) spawnParts(w, p.x + 6 - p.face * 4, p.y + PH, 2, w.tick % 4 ? "#7ad8ff" : "#d8f8ff", 1.2, 0.08, 2);
     if (p.rocketT > 0) {
-      p.rocketT--;
+      if (--p.rocketT === 0) {
+        p.invT = Math.max(p.invT, Math.ceil(ROCKET_EXIT_GRACE_SECONDS / w.step));
+      }
       p.vy = -8.2;
       if (w.tick % 2 === 0) spawnParts(w, p.x + 6, p.y + PH + 2, 2, w.tick % 4 ? "#ffd046" : "#ff7830", 1.2, 0.1, 2);
     } else if (p.bubbleLiftT > 0) p.vy = -BUBBLE_LIFT_SPEED;

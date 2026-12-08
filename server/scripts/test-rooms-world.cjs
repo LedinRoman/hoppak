@@ -421,6 +421,49 @@ assert.deepEqual([nextMob.alive, knight.knightGuardT, knight.kills, knight.abili
 const mage = createWorld(41, 'solo', 4, makeLook(4, 'base', 'none'), 'city', WORLD_GEN).players[0];
 assert.equal(mage.abNeed, 14 * 50);
 
+for (const gen of [WORLD_GEN, STAGE_MOTION_GEN]) {
+  for (const kind of [4, 0]) {
+    const game = createWorld(41, 'solo', kind, makeLook(kind, 'base', 'none'), 'city', gen);
+    const player = game.players[0];
+    Object.assign(game, { platforms: [], monsters: [], coins: [], items: [] });
+    game.nextY = -Infinity;
+    player.y = -500;
+    if (kind === 4) {
+      assert.equal(useAbility(game, player), true);
+      for (let tick = 0; tick < 10; tick++) tickWorld(game, {});
+      assert.equal(player.abilityRise?.kind, 'rune');
+    }
+    const rocket = { kind: 'rocket', x: player.x + PW / 2, y: player.y + PH / 2, taken: false };
+    addPickup(game, 'item', rocket);
+    tickWorld(game, {});
+    assert.equal(rocket.taken, true);
+    assert.equal(player.rocketT, 85);
+    const rise = player.abilityRise;
+    if (rise) {
+      for (let tick = rise.tick; tick < rise.duration; tick++) tickWorld(game, {});
+      assert.equal(player.abilityRise, null);
+    }
+    for (let tick = player.rocketT; tick > 1; tick--) tickWorld(game, {});
+    assert.equal(player.rocketT, 1);
+    hurt(game, player, 'mob:bat', null);
+    assert.equal(player.alive, true, 'protected during the last rocket tick');
+    game.bullets.push({ kind: 'shot', x: player.x + PW / 2, y: player.y - 8.2 + PH / 2, vy: 0, life: 2 });
+    tickWorld(game, {});
+    assert.equal(player.rocketT, 0);
+    assert.equal(player.alive, true, 'a hit at rocket expiry does not kill the player');
+    const graceTicks = Math.ceil(0.3 / game.step);
+    assert.equal(player.invT, graceTicks);
+    for (let tick = 1; tick < graceTicks; tick++) {
+      tickWorld(game, {});
+      hurt(game, player, 'shot', null);
+      assert.equal(player.alive, true, 'protected for the whole exit grace period');
+    }
+    tickWorld(game, {});
+    hurt(game, player, 'mob:bat', null);
+    assert.equal(player.alive, false, 'normal damage resumes after the grace period');
+  }
+}
+
 const late = robotWorld().game;
 late.platSeq = 45;
 applyPlatformEvent(late, 45, 'brk', 'overload');

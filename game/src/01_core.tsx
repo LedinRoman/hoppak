@@ -663,6 +663,7 @@ function fx64Sheet(key: string) {
   fx64Cache[key] = (m && m.src) ? (pngToCanvas(m.src) || null) : null;
   return fx64Cache[key];
 }
+const ROCKET_EXIT_GRACE_SECONDS = 0.3;
 var BONUSES: any[] = [
   { id: "bigcoin", wt: 25 },
   { id: "shield", get name() { return t('pickup.shield'); }, wt: 22, t: 500 },
