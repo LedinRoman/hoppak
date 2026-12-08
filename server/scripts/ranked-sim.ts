@@ -14,9 +14,11 @@ function rankedHazards(world: any, bot: any) {
 function rankedThreat(world: any, bot: any, hazards: any[], steer: number, skill: number) {
   const { contactWidth, contactHeight } = heroHitboxes(bot);
   const contactOffsetX = (PW - contactWidth) / 2;
-  const gravity = bot.gravT > 0 ? GRAVITY * 0.72 : GRAVITY;
+  const gravity = GRAVITY * world.jumpScale * (bot.gravT > 0 ? 0.72 : 1);
+  const steeringStep = world.step / STEP;
+  const airFriction = AIR_FRIC ** steeringStep;
   const cap = bot.iceT > 0 ? MAX_VX * ICE_SPEED_MUL : MAX_VX;
-  const acceleration = bot.iceT > 0 ? ICE_ACCEL_MUL : 1;
+  const acceleration = (bot.iceT > 0 ? ICE_ACCEL_MUL : 1) * steeringStep;
   const ahead = Math.round(5 + skill * 11);
   const collisionBoxes = hazards.filter(mob => Math.abs(mob.y - bot.y) < 135)
     .map(mob => ({ mob, box: mobBox(mob) }));
@@ -27,10 +29,10 @@ function rankedThreat(world: any, bot: any, hazards: any[], steer: number, skill
   const desired = steer * cap;
   for (let tick = 1; tick <= ahead; tick++) {
     const accel = (desired * vx < 0 ? TURN_ACCEL : ACCEL) * acceleration;
-    vx = steer ? vx + clamp(desired - vx, -accel, accel) : vx * AIR_FRIC;
+    vx = steer ? vx + clamp(desired - vx, -accel, accel) : vx * airFriction;
     x = mod(x + vx + PW / 2, LW) - PW / 2;
     const previousFeet = y + PH;
-    vy = bot.bubbleLiftT > tick ? -BUBBLE_LIFT_SPEED : Math.min(vy + gravity, 6.5);
+    vy = bot.bubbleLiftT > tick ? -BUBBLE_LIFT_SPEED : Math.min(vy + gravity, 6.5 * world.jumpScale);
     y += vy;
     const feet = y + PH;
     for (const { mob, box } of collisionBoxes) {
@@ -58,7 +60,7 @@ function rankedThreat(world: any, bot: any, hazards: any[], steer: number, skill
 
 function rankedSteering(world: any, bot: any, hazards: any[], skill: number) {
   const feet = bot.y + PH;
-  const gravity = bot.gravT > 0 ? GRAVITY * 0.72 : GRAVITY;
+  const gravity = GRAVITY * world.jumpScale * (bot.gravT > 0 ? 0.72 : 1);
   const velocity = bot.vy + gravity / 2;
   const speed = bot.iceT > 0 ? MAX_VX * ICE_SPEED_MUL : MAX_VX;
   const centre = bot.x + PW / 2;
@@ -77,7 +79,7 @@ function rankedSteering(world: any, bot: any, hazards: any[], skill: number) {
     const x = platform.type === "move" ? 2 + Math.min(sweep, edge * 2 - sweep) : platform.x;
     const dx = wrapDx(x + platform.w / 2 + bot.bias - centre);
     const toward = bot.vx * Math.sign(dx);
-    const acceleration = toward < 0 ? TURN_ACCEL : ACCEL;
+    const acceleration = (toward < 0 ? TURN_ACCEL : ACCEL) * world.step / STEP;
     const accelerateFor = clamp((speed - toward) / acceleration, 0, ticks);
     const reach = toward * accelerateFor + acceleration * accelerateFor * (accelerateFor + 1) / 2 +
       speed * (ticks - accelerateFor);
@@ -123,7 +125,7 @@ export function rankedBots(seed: number, map: string, width: number, tier: numbe
   const spawn = [74, 22, 124, 48];
   const controls = new Map<number, { skill: number; after: number; steer: number }>();
   world.players = seats.map(seat => {
-    const bot = newPlayer(seat.pid, seat.kind, makeLook(seat.kind, 'base', 'none'), spawn[seat.slot], !!seat.bot, world.legacyBalance);
+    const bot = newPlayer(seat.pid, seat.kind, makeLook(seat.kind, 'base', 'none'), spawn[seat.slot], !!seat.bot, world.legacyBalance, world.step);
     bot.remote = !seat.bot;
     if (seat.bot) {
       const skill = rankedBotSkill(tier, seat.rankedBotId ?? (seed ^ (seat.pid + 1)));

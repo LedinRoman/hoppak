@@ -46,6 +46,13 @@
  */
 export const PROTOCOL_VERSION = 1;
 export const WORLD_GEN = '1.0.10';
+export const STAGE_MOTION_GEN = '1.0.11-stage';
+export const ACTIVE_WORLD_GEN = process.env.HOP_STAGE_MOTION === '1' ? STAGE_MOTION_GEN : WORLD_GEN;
+export const WORLD_TICK_MS = 20;
+
+export function worldTickMs(gen: string) {
+  return gen === STAGE_MOTION_GEN ? WORLD_TICK_MS / 1.25 : WORLD_TICK_MS;
+}
 export const TUNED_PULL_WORLD_GEN = '1.0.9';
 export const COIN_BOOST_WORLD_GEN = '1.0.8';
 export const PULL_FIELD_WORLD_GEN = '1.0.7';
@@ -57,6 +64,7 @@ export const BREAK_RESTORE_MS = 2500;
 export const ROBOT_OVERLOAD_RESTORE_MS = 3000;
 export const MOB_RESTORE_MS = 11_000;
 export const PICKUP_RESTORE_MS = 5_000;
+export const PEER_GUARD_T = 16;
 /** Bounds for the optional visual timers and hook offsets in a player snapshot. */
 export const POSE_LIMITS = [16, 8, 100, 14, 22, 22, 8, 10, 10, 18, 24, 180, 400, 50, 10, 1e7, 250] as const;
 export const MAX_PLAYERS = 4;

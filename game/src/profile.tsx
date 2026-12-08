@@ -1535,7 +1535,7 @@ var PROFILE: any = (function () {
       map: (meta && meta.map) || "",
       ver: (meta && meta.ver) || "",
       cause: (meta && meta.cause) || "",
-      activeMs: worldRef && Number.isFinite(worldRef.activeTicks) ? Math.round(worldRef.activeTicks * STEP * 1000) : undefined,
+      activeMs: worldRef && Number.isFinite(worldRef.activeTicks) ? Math.round(worldRef.activeTicks * (worldRef.step ?? STEP) * 1000) : undefined,
       eliminatedAt: worldRef?.eliminatedAt,
       dailyEvents: worldRef && worldRef.dailyEvents,
       matchId: worldRef?.netRanked?.id,

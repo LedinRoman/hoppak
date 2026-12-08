@@ -1,7 +1,7 @@
 /* Run after npm --prefix server run build. */
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { NET_LW } = require('../dist/protocol');
+const { NET_LW, STAGE_MOTION_GEN, WORLD_GEN } = require('../dist/protocol');
 const { RANKED_CUT_MS, RANKED_DURATION_MS } = require('../dist/ranked-rules');
 const { RoomsService } = require('../dist/rooms.service');
 
@@ -79,6 +79,23 @@ test('the last surviving bot can climb from third to first before the deadline',
     [bot.pid, 1380, 1], [leader.pid, 1200, 2], [second.pid, 1110, 3], [fourth.pid, 830, 4],
   ]);
   assert.equal(settlements[0].humans[0].durationMs, 105_000);
+});
+
+test('staging bots use the faster gameplay clock inside the same match deadline', t => {
+  for (const [generation, ticks, lastSampleMs] of [[WORLD_GEN, 2, 40], [STAGE_MOTION_GEN, 3, 48]]) {
+    const { rooms, room } = makeMatch(t);
+    room.gen = generation;
+    const bot = room.players[2];
+    room.ranked.sim = {
+      step: () => [{ pid: bot.pid, alive: true, state: [50, -800, 0, 0, 1, 1, 800, 0] }],
+      takePlatformBreaks: () => [],
+      takeWorldEvents: () => [],
+    };
+    rooms.stepRanked(room, room.startAt + 48);
+    assert.equal(room.ranked.simulated, ticks);
+    assert.equal(bot.lastStAt, room.startAt + lastSampleMs);
+    assert.equal(room.ranked.endsAt, room.startAt + RANKED_DURATION_MS);
+  }
 });
 
 test('the 1:00 and 1:30 cutoffs still eliminate the lowest active runner', t => {

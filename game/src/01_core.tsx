@@ -25,7 +25,7 @@ function reviveScreenCenterY() { return (viewTop() + viewY1()) / 2; }
 /* Bottom crop cap: with the hero top on the camera line (LH*0.42) a normal bounce lands at most JUMP_H below the apex
    feet; keep that plus 12 px visible without any look-down. Past it the rest is cropped from the top (max TOP_CROP_MAX),
    then narrow side strips. 346 -> bottom <= 91, top <= 80 world px. */
-function viewBotMax(lh: number) { return Math.max(0, Math.floor(lh - (lh * 0.42 + PH + JUMP_H + 12))); }
+function viewBotMax(lh: number, jumpScale = 1) { return Math.max(0, Math.floor(lh - (lh * 0.42 + PH + JUMP_H * jumpScale + 12))); }
 var TOP_CROP_MAX = 80;
 function dimView(ctx: Ctx, col: string) {
   ctx.save();
@@ -111,6 +111,11 @@ var PULL_FIELD_WORLD_GEN = "1.0.7";
 var COIN_BOOST_WORLD_GEN = "1.0.8";
 var TUNED_PULL_WORLD_GEN = "1.0.9";
 var WORLD_GEN = "1.0.10";
+const STAGE_MOTION_GEN = "1.0.11-stage";
+const STAGE_RUN_TEMPO = 1.25;
+const STAGE_JUMP_HEIGHT = 1.10;
+declare const HOP_STAGE_MOTION: boolean;
+const LOCAL_WORLD_GEN = typeof HOP_STAGE_MOTION !== "undefined" && HOP_STAGE_MOTION ? STAGE_MOTION_GEN : WORLD_GEN;
 var INK = "#0c0818";
 
 var C: any = {

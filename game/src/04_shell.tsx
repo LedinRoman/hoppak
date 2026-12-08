@@ -470,7 +470,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
           if (visH >= lh) { VIEW_CROP = -(visH - lh); VIEW_BOT = 0; break; }
           VIEW_CROP = 0;
           VIEW_BOT = Math.max(0, lh - visH);
-          var botMax = viewBotMax(lh);
+          var botMax = viewBotMax(lh, world?.jumpScale);
           if (VIEW_BOT <= botMax) break;
           VIEW_CROP = Math.min(TOP_CROP_MAX, VIEW_BOT - botMax);
           VIEW_BOT = botMax;
@@ -1114,7 +1114,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     phase = "play"; fieldLocked = false; resize();
     var s = seed != null ? seed : ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
     world = createWorld(s, mode, training ? 0 : save.char, training ? makeLook(0, "base", "none") : lookNow(),
-      mapId || (mode === "squad" ? lobbyMap : save.bg), netInfo ? netInfo.g || "" : WORLD_GEN, !!netInfo);
+      mapId || (mode === "squad" ? lobbyMap : save.bg), netInfo ? netInfo.g || "" : LOCAL_WORLD_GEN, !!netInfo);
     world.training = training;
     if (stagingPlayArt) preparePlayBackdrops(world.map);
     if (netInfo) NET.attachWorld(world, netInfo);
@@ -1231,7 +1231,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var step = TUTORIAL_STEPS[lesson];
       tutorial = { lesson, retry: false, used: false, stompAt: 0, cueUntil: advanced ? ui + 24 : 0,
         target: setUpTutorialLesson(world, step) };
-      if (step) world.players[0].vy = JUMP_V;
+      if (step) world.players[0].vy = JUMP_V * world.jumpScale;
     }, lesson < 0 ? languageLoad : null);
   }
   function offerTutorial() {
@@ -4333,11 +4333,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     return null;
   }
-  function animPose(p: any, now: number) {
+  function animPose(p: any, now: number, tempo = 1) {
     var raw = poseOf(p);
     var id = p.look && p.look.id;
     if (!animSt || !(typeof HERO64 !== "undefined" && HERO64[id])) return raw;
-    const landAge = p.remote && p.netLandAt <= now ? now - p.netLandAt : Infinity;
+    const landAge = p.remote && p.netLandAt <= now ? (now - p.netLandAt) * tempo : Infinity;
     const contact = landAge < ANIM_SQ + ANIM_CR ? landAge < ANIM_SQ ? "squash" : "crouch" : "";
     var sub = abSub(p, landAge);
     /* A phased ability supplies its own active/recovery poses. */
@@ -4349,7 +4349,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       animSt.set(p, a);
       return a.pose;
     }
-    var dt = now - a.t, vy = p.vy || 0;
+    var dt = (now - a.t) * tempo, vy = p.vy || 0;
     var landed = (p.squash || 0) > a.sq && (p.squash || 0) >= 4;
     a.sq = p.squash || 0;
     var air = vy < -1.2 ? "up" : vy > 0.9 ? "fstart" : "apex";
@@ -4469,7 +4469,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     const smoothSolo = smoothLocalSolo(w) && !paused && !simHold &&
       !flight && !reviving && me0?.alive && soloRender.tick === w.tick &&
       Math.abs(me0.y - soloRender.y) <= PH * 2 && Math.abs(w.cameraY - soloRender.cameraY) <= PH * 2;
-    var blend = (flight || smoothSolo) && !paused && !simHold ? clamp(acc / STEP, 0, 1) : 1;
+    var blend = (flight || smoothSolo) && !paused && !simHold ? clamp(acc / w.step, 0, 1) : 1;
     if (reviving) VIEW_SHIFT = Math.min(VIEW_BOT, w.secondLifeViewShift);
     else if (VIEW_BOT > 0 && me0) {
       /* Look-down: keep the hero's feet >= 20 px above the visible bottom; snap down at once, ease back up 2 px/frame. */
@@ -4587,7 +4587,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         continue;
       }
       var blink = (w.tick + p.id * 41) % 170 < 6;
-      var pose = p.alive ? animPose(p, (p.remote && w.peerRenderTime) || w.tick * STEP * 1000) : "fall";
+      const peerTime = p.remote && w.peerRenderTime;
+      var pose = p.alive ? animPose(p, peerTime || w.tick * STEP * 1000, peerTime ? STEP / w.step : 1) : "fall";
       if (inFlight) pose = flight.tick < START_BOOST_FLIGHT_TICKS ? "up" : "squash";
       if (p.alive && p.bubbleLiftT > 0 && p.squash <= 3) pose = "idle";
       var drawHeroAt = function (xx: number) {
@@ -5147,8 +5148,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     rect(ctx, x + 2, cy - 2, width - 4, 4, "#24283d");
     let activeRatio: number | null = null;
     if (active && !rs.state) {
-      if (me.robotOverloadT > 0) activeRatio = me.robotOverloadT * STEP / (me.legacyBalance ? 10 : ROBOT_OVERLOAD_SECONDS);
-      else if (me.knightGuardT > 0) activeRatio = me.knightGuardT * STEP / (me.legacyBalance ? 4 : KNIGHT_GUARD_SECONDS);
+      if (me.robotOverloadT > 0) activeRatio = me.robotOverloadT * world.step / (me.legacyBalance ? 10 : ROBOT_OVERLOAD_SECONDS);
+      else if (me.knightGuardT > 0) activeRatio = me.knightGuardT * world.step / (me.legacyBalance ? 4 : KNIGHT_GUARD_SECONDS);
       else if (me.abilityRise?.kind === "ram") activeRatio = 0;
     }
     const fillRatio = activeRatio ?? (refusal > 0 || active || (ready && charges === 1) ? 1 : progress);
@@ -5563,7 +5564,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var steps = 0;
       if (world.net && NET.waiting && NET.waiting(world)) acc = 0;
       const smoothSolo = smoothLocalSolo(world);
-      while (acc + 1e-9 >= STEP && steps < 5) {
+      const simStep = world.step;
+      while (acc + 1e-9 >= simStep && steps < 5) {
         if (smoothSolo) {
           const local = world.players[0];
           soloRender.tick = world.tick + 1;
@@ -5572,7 +5574,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
           soloRender.cameraY = world.cameraY;
         }
         tickWorld(world, collectInputs());
-        acc -= STEP;
+        acc -= simStep;
         steps++;
         if (tutorial) {
           var previous = tutorial;

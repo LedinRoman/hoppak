@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { compileFunction } = require('node:vm');
 const { RoomsService } = require('../dist/rooms.service');
-const { WORLD_GEN, BALANCED_WORLD_GEN, NET_LW, MOB_RESTORE_MS, PICKUP_RESTORE_MS } = require('../dist/protocol');
+const { WORLD_GEN, STAGE_MOTION_GEN, BALANCED_WORLD_GEN, HERO_COUNT, MAPS, NET_LW,
+  MOB_RESTORE_MS, PICKUP_RESTORE_MS, worldTickMs } = require('../dist/protocol');
 
 const source = readFileSync(require.resolve('../dist/ranked-sim'), 'utf8');
 const { createWorld, generateUntil, makeLook, mkPlat, stampPlat, spawnMob, addPickup, overlapsCoin, applyNetWorldObject, syncNetWorldObjects,
@@ -180,6 +181,54 @@ function riseToApex(game, robot, dir) {
   }
   return y - apex;
 }
+function stageMotionFixture(map, kind, gen) {
+  const game = createWorld(42, 'solo', kind, makeLook(kind, 'base', 'none'), map, gen);
+  const player = game.players[0];
+  const platform = mkPlat(0, 0, NET_LW, 'normal', -1);
+  game.platforms = [platform];
+  game.monsters.length = 0;
+  game.coins.length = 0;
+  game.items.length = 0;
+  landOn(game, player, platform);
+  return { game, player };
+}
+
+function measureBounce(map, kind, gen) {
+  const { game, player } = stageMotionFixture(map, kind, gen);
+  assert.equal(game.step * 1000, worldTickMs(gen), 'client and room clocks agree');
+  const height = riseToApex(game, player, 0);
+  while (player.landTick === 0 && game.tick < 80) tickWorld(game, {});
+  assert.ok(player.landTick > 0, 'the next bounce lands on the same platform');
+  return { height, duration: player.landTick * game.step };
+}
+
+for (const map of MAPS) {
+  for (let kind = 0; kind < HERO_COUNT; kind++) {
+    const base = measureBounce(map, kind, WORLD_GEN);
+    const stage = measureBounce(map, kind, STAGE_MOTION_GEN);
+    assert.ok(Math.abs(stage.height / base.height - 1.10) < 1e-9, map + ' hero ' + kind + ' jumps 10% higher');
+    assert.ok(Math.abs(base.duration / stage.duration - 1.25) < 1e-9, map + ' hero ' + kind + ' bounces 25% faster');
+  }
+}
+
+function measureReversal(gen) {
+  const { game, player } = stageMotionFixture('city', 0, gen);
+  player.vx = MAX_VX;
+  while (player.vx > 0) tickWorld(game, { 0: { dir: -1 } });
+  return game.tick * game.step;
+}
+assert.ok(Math.abs(measureReversal(WORLD_GEN) - measureReversal(STAGE_MOTION_GEN)) < 1e-9);
+
+const trialPirate = stageMotionFixture('city', 1, STAGE_MOTION_GEN);
+assert.equal(trialPirate.player.abNeed * trialPirate.game.step, 8);
+const trialRobot = stageMotionFixture('city', 3, STAGE_MOTION_GEN);
+assert.equal(useAbility(trialRobot.game, trialRobot.player), true);
+assert.equal(trialRobot.player.robotOverloadT * trialRobot.game.step, 8);
+const trialKnight = stageMotionFixture('city', 5, STAGE_MOTION_GEN);
+assert.equal(useAbility(trialKnight.game, trialKnight.player), true);
+assert.ok(Math.abs(trialKnight.player.knightGuardT * trialKnight.game.step - 5) < trialKnight.game.step);
+console.log('PASS stage jump height and tempo for all heroes and maps, steering and ability timing');
+
 function platformJumpHeight(overload) {
   const { game, robot } = robotWorld();
   if (overload) assert.equal(useAbility(game, robot), true);

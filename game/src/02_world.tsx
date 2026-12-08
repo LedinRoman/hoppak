@@ -666,10 +666,11 @@ function botKinds(human: number) {
   for (var k = 0; k < CHARS.length && out.length < 3; k++) if (k !== human) out.push(k);
   return out;
 }
-function newPlayer(i: number, kind: number, look: any, x: number, isBot: boolean, legacyBalance = false) {
+function newPlayer(i: number, kind: number, look: any, x: number, isBot: boolean, legacyBalance = false, step = STEP) {
   const hero = CHARS[kind];
-  const abNeed = legacyBalance && (kind === 1 || kind === 5) ? 10 / STEP
+  const baseCharge = legacyBalance && (kind === 1 || kind === 5) ? 10 / STEP
     : legacyBalance && kind === 4 ? 8 / STEP : hero.need;
+  const abNeed = hero.charge === "time" ? Math.round(baseCharge * STEP / step) : baseCharge;
   return {
     id: i, kind: kind, name: CHARS[kind].name, look: look,
     x: x, y: -PH, vx: 0, vy: 0, prevY: -PH, alive: true, maxH: 0, isBot: isBot,
@@ -683,7 +684,7 @@ function newPlayer(i: number, kind: number, look: any, x: number, isBot: boolean
   };
 }
 
-/* Optional render state after the position snapshot. Timers are in 20 ms simulation ticks. */
+/* Optional render state after the position snapshot. Timers use the room's simulation ticks. */
 const PEER_RISE_T = 13, PEER_LAND_AGE = 14, PEER_LAND_Y = 15, PEER_GUARD_T = 16;
 const PEER_LAND_WINDOW = 10;
 
@@ -724,7 +725,9 @@ function stampRunMode(w: any) {
   w.runMode = classifyRunMode(w.players);
 }
 function createWorld(seed: number, mode: string, humanKind: number, humanLook: any, mapId?: string, generation = WORLD_GEN, online = false) {
-  const legacyBalance = generation !== WORLD_GEN;
+  const stageMotion = generation === STAGE_MOTION_GEN;
+  const step = stageMotion ? STEP / STAGE_RUN_TEMPO : STEP;
+  const legacyBalance = generation !== WORLD_GEN && !stageMotion;
   const tunedPullFields = !legacyBalance || generation === TUNED_PULL_WORLD_GEN;
   const boostedCoins = tunedPullFields || generation === COIN_BOOST_WORLD_GEN;
   const pullFields = boostedCoins || generation === PULL_FIELD_WORLD_GEN;
@@ -736,6 +739,7 @@ function createWorld(seed: number, mode: string, humanKind: number, humanLook: a
     nextY: -24, rowN: 1, platSeq: 0, coinSeq: 0, itemSeq: 0, netBreaks: {}, lastKind: "", lastMobRow: {}, lastWindY: null, lastPullY: null, cameraY: -LH + 70, tick: 0, shake: 0,
     reachFrom: [{ x: 8, w: LW - 16 }], reachGap: 24,
     legacyBalance, modernWorld, balancedCourse: modernWorld || generation === BALANCED_WORLD_GEN, pullFields, tunedPullFields,
+    step, jumpScale: stageMotion ? STAGE_JUMP_HEIGHT : 1,
     netObjects: online && modernWorld ? new Map<string, NetWorldObject>() : null,
     phase: "play", players: [], finishWait: 0, activeTicks: 0, runCoins: 0, bonusCoins: 0, paid: false, freezeMobT: 0, toast: "", toastT: 0, nextBonusM: 0, fallWarn: 0, liftWarn: 0, warnSfxT: 0
   };
@@ -768,11 +772,11 @@ function createWorld(seed: number, mode: string, humanKind: number, humanLook: a
     rememberSnakeTerrain(w, startRow, 0);
   }
   var xs = mode === "squad" ? [74, 22, 124, 48] : [Math.round(LW / 2) - 6];
-  w.players.push(newPlayer(0, humanKind, humanLook, xs[0], false, legacyBalance));
+  w.players.push(newPlayer(0, humanKind, humanLook, xs[0], false, legacyBalance, step));
   if (mode === "squad") {
     var bk = botKinds(humanKind);
     for (var i = 1; i < 4; i++) {
-      var bp = newPlayer(i, bk[i - 1], makeLook(bk[i - 1], "base", "none"), xs[i], true, legacyBalance);
+      var bp = newPlayer(i, bk[i - 1], makeLook(bk[i - 1], "base", "none"), xs[i], true, legacyBalance, step);
       bp.name = t('lobby.bot_number', { n: i }); /* label only: «БОТ 1..3» in game, results and spectator */
       w.players.push(bp);
     }
@@ -838,7 +842,7 @@ function stepStartBoost(w: any, p: any) {
   }
   if (flight.tick >= START_BOOST_FLIGHT_TICKS + START_BOOST_LAND_TICKS) {
     p.startBoostFlight = null;
-    p.vy = JUMP_V;
+    p.vy = JUMP_V * w.jumpScale;
   }
 }
 
@@ -890,7 +894,7 @@ function botDir(p: any, w: any) {
     var pl = w.platforms[i];
     if (pl.broken) continue;
     var base = p.baseY != null ? p.baseY : p.y + PH;
-    if (pl.y >= base - 2 || pl.y < base - JUMP_H + 5) continue;
+    if (pl.y >= base - 2 || pl.y < base - JUMP_H * w.jumpScale + 5) continue;
     if (p.vy > 0 && pl.y < p.y + PH - 2) continue;
     var mid = pl.x + pl.w / 2 + (pl.type === "move" ? pl.vx * 12 : 0);
     var dx = wrapDx(mid - cx);
@@ -972,7 +976,7 @@ function revivePlayer(w: any, p: any) {
   p.y = p.prevY = feet - PH;
   p.baseY = feet;
   p.vx = 0;
-  p.vy = JUMP_V;
+  p.vy = JUMP_V * w.jumpScale;
   p.iceT = p.gravT = p.freezeT = p.teleN = p.hookN = p.dashT = p.poundT = p.ramFx = p.hookFx = p.teleFx = p.abFx = 0;
   p.knightGuardT = 0;
   p.robotOverloadT = 0;
@@ -1039,7 +1043,7 @@ function hurt(w: any, p: any, why: string, mo: any, shotMob?: string) {
     if (mo && mo.b !== "pull") killMob(w, mo, p, true, p.shieldFromAbility);
     if (why === "hole" || why === "whirl") {
       if (p.bubbleLiftT > 0) popBubbleLift(w, p);
-      p.vy = JUMP_V * 1.1;
+      p.vy = JUMP_V * 1.1 * w.jumpScale;
     }
     return;
   }
@@ -1142,6 +1146,7 @@ function landOn(w: any, p: any, pl: any) {
     if (p.id === 0) w.shake = 7;
     spawnParts(w, p.x + 6, pl.y, 14, "#ffd046", 3, 0.1, 2);
   }
+  if (!p.bubbleLiftT) p.vy *= w.jumpScale;
   if (overload) {
     p.vy *= ROBOT_OVERLOAD_LAUNCH;
     pl.overloadBreak = pl.broken = true;
@@ -1282,7 +1287,7 @@ function killMob(w: any, mo: any, p: any, noBounce?: boolean, abilityKill = fals
   if (!noBounce) {
     p.y = mo.y - PH;
     p.robotPoweredJump = p.robotOverloadT > 0;
-    p.vy = p.robotPoweredJump ? JUMP_V * ROBOT_OVERLOAD_LAUNCH : STOMP_V;
+    p.vy = (p.robotPoweredJump ? JUMP_V * ROBOT_OVERLOAD_LAUNCH : STOMP_V) * w.jumpScale;
     if (p.robotPoweredJump) p.squash = 7;
   }
   p.kills++;
@@ -1472,10 +1477,10 @@ function useAbility(w: any, p: any) {
     const shots = targets.map((mo, i) => throwShuriken(w, p, mo, i % 3));
     if (w.netObjects && !p.isBot && shots.length) (w.netShurikens ||= []).push(...shots);
   }
-  else if (H.ab === "dash") { p.vy = Math.min(p.vy, -6.6); p.vx = clamp(p.vx + p.face * 1.6, -MAX_VX * 1.3, MAX_VX * 1.3); p.dashT = 14; p.grabT = 0; spawnParts(w, p.x + 6, p.y + PH, 12, "#7ad8ff", 2.4, 0.08, 2); }
+  else if (H.ab === "dash") { p.vy = Math.min(p.vy, -6.6 * w.jumpScale); p.vx = clamp(p.vx + p.face * 1.6, -MAX_VX * 1.3, MAX_VX * 1.3); p.dashT = 14; p.grabT = 0; spawnParts(w, p.x + 6, p.y + PH, 12, "#7ad8ff", 2.4, 0.08, 2); }
   else if (H.ab === "dome" || H.ab === "shield") { giveBonus(w, p, "shield", true); }
   else if (H.ab === "overload") {
-    p.robotOverloadT = (p.legacyBalance ? 10 : ROBOT_OVERLOAD_SECONDS) / STEP;
+    p.robotOverloadT = Math.round((p.legacyBalance ? 10 : ROBOT_OVERLOAD_SECONDS) / w.step);
     p.robotMorphAt = w.tick;
     p.grabT = 0; p.grabMob = null;
     if (p.freezeT > 0) { p.freezeT = 0; shedPlayerFrost(w, p); }
@@ -1484,7 +1489,7 @@ function useAbility(w: any, p: any) {
     if (p.id === 0) hopSfx("bonus");
   }
   else if (H.ab === "pound") {
-    p.knightGuardT = (p.legacyBalance ? 4 : KNIGHT_GUARD_SECONDS) / STEP;
+    p.knightGuardT = Math.round((p.legacyBalance ? 4 : KNIGHT_GUARD_SECONDS) / w.step);
     p.grabT = 0; p.grabMob = null;
     spawnParts(w, p.x + PW / 2, p.y, 8, "#ffd788", 1.7, -0.04, 1);
     if (p.id === 0) hopSfx("shield");
@@ -1848,10 +1853,13 @@ function tickWorld(w: any, inputs: any) {
   }
   for (i = 0; i < w.items.length; i++) w.items[i].t = (w.items[i].t || 0) + 1;
 
+  const steeringStep = w.step / STEP;
+  const airFriction = AIR_FRIC ** steeringStep;
+  const gravity = GRAVITY * w.jumpScale;
   for (var pi = 0; pi < w.players.length; pi++) {
     var p = w.players[pi];
     if (p.remote) continue; /* net: remote heroes are placed by NET.frame */
-    if (!p.alive) { if (p.y < p.camY + LH + 60) { p.vy = Math.min(p.vy + GRAVITY, 5); p.y += p.vy; } continue; }
+    if (!p.alive) { if (p.y < p.camY + LH + 60) { p.vy = Math.min(p.vy + gravity, 5); p.y += p.vy; } continue; }
     p.pullShrink = 0;
     if (p.startBoostFlight) { stepStartBoost(w, p); continue; }
     if (p.id === 0 && w.tick < w.secondLifeLaunch) continue;
@@ -1877,7 +1885,7 @@ function tickWorld(w: any, inputs: any) {
     var wallKick = p.wall && (inp.ab || (inp.dir || 0) === -p.wall || (inp.ax && Math.sign(inp.ax) === -p.wall && Math.abs(inp.ax) > 0.3));
     if (wallKick) {
       var wsd = p.wall;
-      p.vy = JUMP_V * 0.97 * NINJA_WALL_KICK_MUL;
+      p.vy = JUMP_V * 0.97 * NINJA_WALL_KICK_MUL * w.jumpScale;
       p.vx = -wsd * 2.6; p.face = -wsd; p.wall = 0; p.squash = 4; p.x += -wsd * 2;
       spawnParts(w, wsd < 0 ? 1 : LW - 1, p.y + 10, 6, "#d8f0ff", 1.6, 0.05, 1);
     } else if (inp.ab && useAbility(w, p) && p.id === 0 && w.tick - w.secondLifeAt < SECOND_LIFE_ANIM) {
@@ -1936,14 +1944,14 @@ function tickWorld(w: any, inputs: any) {
         target = dir * cap;
       }
       var want = target - p.vx;
-      var acc = (target * p.vx < 0) ? TURN_ACCEL : ACCEL;
+      var acc = (target * p.vx < 0 ? TURN_ACCEL : ACCEL) * steeringStep;
       if (p.iceT > 0) acc *= ICE_ACCEL_MUL;
       if (p.robotOverloadT > 0) acc *= ROBOT_OVERLOAD_MOVE;
       if (Math.abs(want) <= acc) p.vx = target;
       else p.vx += (want < 0 ? -1 : 1) * acc;
       p.vx = clamp(p.vx, -cap, cap);
     } else {
-      p.vx *= AIR_FRIC;
+      p.vx *= airFriction;
       if (Math.abs(p.vx) < 0.04) p.vx = 0;
     }
     // Apply the launch boost after steering so the usual speed cap does not cut it off.
@@ -1985,7 +1993,8 @@ function tickWorld(w: any, inputs: any) {
       }
     }
     if (!p.alive) continue;
-    var grav = GRAVITY * (p.gravT > 0 ? 0.72 : 1) * (p.robotPoweredJump ? ROBOT_OVERLOAD_GRAVITY : 1);
+    var grav = gravity * (p.gravT > 0 ? 0.72 : 1) * (p.robotPoweredJump ? ROBOT_OVERLOAD_GRAVITY : 1);
+    const fallLimit = 6.5 * w.jumpScale;
     const jumpStep = p.robotPoweredJump && p.rocketT <= 0 && p.bubbleLiftT <= 0 && p.poundT <= 0
       ? ROBOT_OVERLOAD_JUMP_RATE : 1;
     if (p.dashT > 0 && w.tick % 2 === 0) spawnParts(w, p.x + 6 - p.face * 4, p.y + PH, 2, w.tick % 4 ? "#7ad8ff" : "#d8f8ff", 1.2, 0.08, 2);
@@ -1995,11 +2004,11 @@ function tickWorld(w: any, inputs: any) {
       if (w.tick % 2 === 0) spawnParts(w, p.x + 6, p.y + PH + 2, 2, w.tick % 4 ? "#ffd046" : "#ff7830", 1.2, 0.1, 2);
     } else if (p.bubbleLiftT > 0) p.vy = -BUBBLE_LIFT_SPEED;
     else if (p.poundT > 0) p.vy = Math.max(p.vy, 7.5);
-    else p.vy = Math.min(p.vy + grav * jumpStep, 6.5);
+    else p.vy = Math.min(p.vy + grav * jumpStep, fallLimit);
     p.x += p.vx * jumpStep;
     p.y += p.vy * jumpStep;
     // Preserve the apex of the original gravity-before-displacement integration at a larger step.
-    if (jumpStep > 1 && p.vy < 6.5) p.y -= grav * jumpStep * (jumpStep - 1) / 2;
+    if (jumpStep > 1 && p.vy < fallLimit) p.y -= grav * jumpStep * (jumpStep - 1) / 2;
     if (p.wallT > 0) {
       /* no wrap-around while the ninja ability is on: stick to the screen edge and slide */
       if (p.x <= 0 && p.vx <= 0) { p.x = 0; if (p.wall !== -1) { p.wall = -1; p.face = -1; } }
@@ -2013,7 +2022,7 @@ function tickWorld(w: any, inputs: any) {
     if (p.squash > 0) p.squash--;
     if (p.bubbleLiftT > 0 && --p.bubbleLiftT === 0) {
       popBubbleLift(w, p);
-      p.vy = p.bubbleJumpV;
+      p.vy = p.bubbleJumpV * w.jumpScale;
       if (p.bubbleJumpV < JUMP_V) p.ramFx = 20;
       if (p.id === 0) hopSfx("jump");
     }
@@ -2052,7 +2061,7 @@ function tickWorld(w: any, inputs: any) {
           p.poundT = 0;
           killMob(w, m2, p, true, true);
           p.y = bb[1] - PH;
-          p.vy = KNIGHT_RAM_V;
+          p.vy = KNIGHT_RAM_V * w.jumpScale;
           p.ramFx = 20;
           break;
         }
@@ -2099,7 +2108,7 @@ function tickWorld(w: any, inputs: any) {
   }
 
   var minCam = 1e9;
-  const stallTicks = (w.legacyBalance ? 7 : STALL_SCROLL_SECONDS) / STEP;
+  const stallTicks = (w.legacyBalance ? 7 : STALL_SCROLL_SECONDS) / w.step;
   for (i = 0; i < w.players.length; i++) {
     var cp = w.players[i];
     if (!cp.alive) continue;

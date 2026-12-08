@@ -169,6 +169,9 @@ if [ "${1:-}" = "site" ] || [ "$MODERN_SITE" = 1 ]; then
     HTML_SRC="index.staging.html"
     SITE_FLAGS="--minify --charset=utf8"
   fi
+  if [ "${1:-}" = "staging" ]; then
+    DEFS="${DEFS} --define:HOP_STAGE_MOTION=true"
+  fi
   $ESB /tmp/hoppak.game.ts --loader:.ts=ts --format=iife --target=es2017 \
     ${DEFS} ${BUILD_DEFS} ${SITE_FLAGS} \
     --outfile=site/hoppak.js --log-level=warning

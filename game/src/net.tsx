@@ -303,7 +303,7 @@ var NET: any = (function () {
     } else if (ev === "hello") {
       if (N.helloTimer) { N.helloTimer.cancel(); N.helloTimer = 0; }
       if (d.v !== NET_PROTO) { rejectVersion(); return; }
-      N.roomGen = [WORLD_GEN, TUNED_PULL_WORLD_GEN, COIN_BOOST_WORLD_GEN, PULL_FIELD_WORLD_GEN, RESPAWN_WORLD_GEN, BALANCED_WORLD_GEN].includes(d.g) ? d.g : LEGACY_ROOM_GEN;
+      N.roomGen = [STAGE_MOTION_GEN, WORLD_GEN, TUNED_PULL_WORLD_GEN, COIN_BOOST_WORLD_GEN, PULL_FIELD_WORLD_GEN, RESPAWN_WORLD_GEN, BALANCED_WORLD_GEN].includes(d.g) ? d.g : LEGACY_ROOM_GEN;
       ping();
       var tok = N.token || load("hoppak.net.token");
       if (N.st === "reconnecting" && tok) send("resume", { token: tok });
@@ -350,6 +350,7 @@ var NET: any = (function () {
       if (N.api) N.api.startNet(d, bonuses);
     } else if (ev === "snap") {
       N.stats.snaps++;
+      const tickMs = (N.api?.world()?.step ?? STEP) * 1000;
       for (var i = 0; i < d.s.length; i++) {
         var a = d.s[i], pid = a[0];
         if (pid === N.you) continue;
@@ -362,7 +363,7 @@ var NET: any = (function () {
         const landY = a[9]?.[PEER_LAND_Y];
         const landAt = landAge > 0
           ? previousAge && landAge >= previousAge && previous.landY === landY ? previous.landAt
-            : Math.max(previous ? Math.min(previous.t + 1, t) : 0, t - (landAge - 1) * STEP * 1000)
+            : Math.max(previous ? Math.min(previous.t + 1, t) : 0, t - (landAge - 1) * tickMs)
           : undefined;
         const sample = { t, x: a[1], y: a[2], vx: a[3], vy: a[4], f: a[5], a: a[6], m: a[7], ps: a[8], fx: a[9], landAt, landY };
         if (previous?.t === t) b[b.length - 1] = sample;
@@ -616,7 +617,7 @@ var NET: any = (function () {
     for (var k = 0; k < others.length; k++) {
       var o = others[k];
       var mineBot = !!(o.bot && hostSim);
-      var p: any = newPlayer(k + 1, o.kind, lookOf(o.kind), NET_XS[o.slot % 4], mineBot, w.legacyBalance);
+      var p: any = newPlayer(k + 1, o.kind, lookOf(o.kind), NET_XS[o.slot % 4], mineBot, w.legacyBalance, w.step);
       p.bot = !!o.bot; p.remote = !mineBot; p.pid = o.pid; p.name = o.name; p.react = 1; p.bias = 0;
       p.botSlot = o.slot;
       w.players.push(p);
@@ -663,23 +664,23 @@ var NET: any = (function () {
     var d = b - a; if (d > LW / 2) d -= LW; if (d < -LW / 2) d += LW;
     var x = a + d * t; if (x < -PW) x += LW; if (x > LW) x -= LW; return x;
   }
-  function peerTimer(a: any, b: any, now: number, index: number, length: number) {
+  function peerTimer(a: any, b: any, now: number, tickMs: number, index: number, length: number) {
     var before = a.fx?.[index] || 0, after = b?.fx?.[index] || 0;
     if (after > before) {
-      var start = b.t - (length - after) * 20;
-      if (start > a.t - 20 && now >= start) return Math.max(0, length - (now - start) / 20);
+      var start = b.t - (length - after) * tickMs;
+      if (start > a.t - tickMs && now >= start) return Math.max(0, length - (now - start) / tickMs);
     }
     if (before && after && b.t > a.t && after <= before) {
       return lerp(before, after, clamp((now - a.t) / (b.t - a.t), 0, 1));
     }
-    return Math.max(0, before - Math.max(0, now - a.t) / 20);
+    return Math.max(0, before - Math.max(0, now - a.t) / tickMs);
   }
-  function peerCast(a: any, b: any, now: number, elapsedIndex: number, lengthIndex: number) {
+  function peerCast(a: any, b: any, now: number, tickMs: number, elapsedIndex: number, lengthIndex: number) {
     var sample = a;
-    if (!a.fx?.[lengthIndex] && b?.fx?.[lengthIndex] && now >= b.t - (b.fx[elapsedIndex] || 0) * 20) sample = b;
+    if (!a.fx?.[lengthIndex] && b?.fx?.[lengthIndex] && now >= b.t - (b.fx[elapsedIndex] || 0) * tickMs) sample = b;
     var duration = sample.fx?.[lengthIndex] || 0;
     const elapsed = sample.fx?.[elapsedIndex] || 0;
-    var tick = elapsed + (now - sample.t) / 20;
+    var tick = elapsed + (now - sample.t) / tickMs;
     if (sample === a && duration && b?.fx?.[lengthIndex] === duration && b.fx[elapsedIndex] >= elapsed && b.t > a.t) {
       tick = lerp(elapsed, b.fx[elapsedIndex], clamp((now - a.t) / (b.t - a.t), 0, 1));
     }
@@ -687,13 +688,14 @@ var NET: any = (function () {
   }
   function applyPeerPose(w: any, p: any, a: any, b: any, now: number) {
     p.netPoseKnown = true;
-    p.abFx = peerTimer(a, b, now, 0, 16);
-    p.squash = peerTimer(a, b, now, 1, 7);
-    p.iceT = peerTimer(a, b, now, 2, ICE_BOOST_T);
-    p.dashT = peerTimer(a, b, now, 3, 14);
-    var hook = peerCast(a, b, now, 4, 5);
+    const tickMs = w.step * 1000;
+    p.abFx = peerTimer(a, b, now, tickMs, 0, 16);
+    p.squash = peerTimer(a, b, now, tickMs, 1, 7);
+    p.iceT = peerTimer(a, b, now, tickMs, 2, ICE_BOOST_T);
+    p.dashT = peerTimer(a, b, now, tickMs, 3, 14);
+    var hook = peerCast(a, b, now, tickMs, 4, 5);
     p.hookT = hook.tick; p.hookN = hook.duration;
-    p.hookFx = peerTimer(a, b, now, 6, 5);
+    p.hookFx = peerTimer(a, b, now, tickMs, 6, 5);
     if (p.hookN > 0) {
       p.htx = hook.sample.x + (hook.sample.fx[11] || 0);
       p.hty = hook.sample.y + (hook.sample.fx[12] || 0);
@@ -703,17 +705,17 @@ var NET: any = (function () {
         p.hty = lerp(p.hty, b.y + (b.fx[12] || 0), blend);
       }
     }
-    var tele = peerCast(a, b, now, 7, 8);
+    var tele = peerCast(a, b, now, tickMs, 7, 8);
     p.teleT = tele.tick; p.teleN = tele.duration;
-    const rise = peerTimer(a, b, now, PEER_RISE_T, 50);
+    const rise = peerTimer(a, b, now, tickMs, PEER_RISE_T, 50);
     const wasRising = !!p.abilityRise;
     if (rise > 0 && (p.kind === 4 || p.kind === 5)) {
       p.abilityRise = p.abilityRise || { kind: p.kind === 4 ? "rune" : "ram" };
     } else p.abilityRise = null;
     if (p.kind === 5 && (a.fx?.[PEER_GUARD_T] != null || b?.fx?.[PEER_GUARD_T] != null)) {
-      p.knightGuardT = peerTimer(a, b, now, PEER_GUARD_T, (p.legacyBalance ? 4 : KNIGHT_GUARD_SECONDS) / STEP);
+      p.knightGuardT = peerTimer(a, b, now, tickMs, PEER_GUARD_T, Math.round((p.legacyBalance ? 4 : KNIGHT_GUARD_SECONDS) / w.step));
     }
-    const teleFx = peerTimer(a, b, now, 9, 18);
+    const teleFx = peerTimer(a, b, now, tickMs, 9, 18);
     if (p.alive && p.kind === 4 && p.teleFx <= 0 && teleFx > 0) {
       w.abilityShots.push({ kind: "mageRuneBurst", x: p.x + PW / 2, y: p.y + PH / 2,
         duration: 40, linger: 0, tick: w.tick - Math.round(18 - teleFx) });
@@ -723,7 +725,7 @@ var NET: any = (function () {
         duration: 30, linger: 0, tick: w.tick - Math.round(50 - rise) });
     }
     p.teleFx = teleFx;
-    p.ramFx = peerTimer(a, b, now, 10, 20);
+    p.ramFx = peerTimer(a, b, now, tickMs, 10, 20);
   }
   function smoothAxis(a: number, b: number, va: number, vb: number, u: number, ticks: number) {
     var weight = u * u * (3 - 2 * u), tangent = ticks * u * (1 - u);
@@ -732,12 +734,13 @@ var NET: any = (function () {
   }
   function interp(w: any, p: any, b: any[], rt: number) {
     if (!b || !b.length) return;
+    const tickMs = w.step * 1000;
     var s0 = b[0], s1: any = null;
     for (var i = 0; i < b.length; i++) { if (b[i].t <= rt) s0 = b[i]; else { s1 = b[i]; break; } }
     var x, y, vx = s0.vx, vy = s0.vy;
     if (s1 && s1.t > s0.t && s0.t <= rt) {
       var u = (rt - s0.t) / (s1.t - s0.t);
-      var span = (s1.t - s0.t) / 20;
+      var span = (s1.t - s0.t) / tickMs;
       var dy = Math.abs(s1.y - s0.y);
       var teleport = p.kind === 4 && s1.fx?.[9] > (s0.fx?.[9] || 0) && dy > 100;
       if (w.netObjects && (teleport || dy > 40 + span * 25)) {
@@ -765,8 +768,8 @@ var NET: any = (function () {
           }
         }
       }
-    } else if (!s1) { /* extrapolate a little (max 100 ms) using velocity in px/tick (50 ticks/s) */
-      var dt = Math.min(0.1, Math.max(0, (rt - s0.t) / 1000)) * 50;
+    } else if (!s1) { /* extrapolate a little (max 100 ms) using velocity in px/tick */
+      var dt = Math.min(100, Math.max(0, rt - s0.t)) / tickMs;
       x = lerpX(s0.x, s0.x + s0.vx * dt, 1); y = s0.y + s0.vy * dt;
     } else { x = s0.x; y = s0.y; }
     var last = b[b.length - 1];
@@ -783,6 +786,7 @@ var NET: any = (function () {
   N.frame = function (w: any) {
     if (!w || !w.net) return;
     var tNow = now(), me0 = w.players[0];
+    const tickMs = w.step * 1000;
     if (tNow - N.pingT > 2000) ping();
     if (!w.netDead && !w.secondLifePending && tNow - N.lastSend >= NET_SEND_MS && w.tick > 0) {
       N.lastSend = tNow;
@@ -865,12 +869,12 @@ var NET: any = (function () {
     while (N.events.length) {
       var e = N.events.shift(), rp = byPid(w, e.pid);
       if (e.e === "shuriken" && w.netObjects && rp?.kind === 2) {
-        var remaining = Math.round((e.ts - rt) / 20);
+        var remaining = Math.round((e.ts - rt) / tickMs);
         for (const [x, y, dx, dy, duration, delay] of e.shots) {
           if (remaining + delay + duration >= 0) w.abilityShots.push({ x, y, dx, dy, duration, linger: 5, tick: w.tick + remaining + delay });
         }
       } else if (e.e === "mob") {
-        if (w.netObjects) applyNetWorldObject(w, e, !!e.restore, e.fxAt ? Math.max(0, Math.round((e.fxAt - rt) / 20)) : 0);
+        if (w.netObjects) applyNetWorldObject(w, e, !!e.restore, e.fxAt ? Math.max(0, Math.round((e.fxAt - rt) / tickMs)) : 0);
         else applyMobEvent(w, e.id);
       } else if (e.e === "dead" && rp) {
         if (rp.alive) { rp.alive = false; rp.why = e.why || "fall"; spawnParts(w, rp.x + 6, rp.y + 8, 10, rp.look.hood, 2.6, 0.1); }

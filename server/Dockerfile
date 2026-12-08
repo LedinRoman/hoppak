@@ -18,7 +18,8 @@ RUN npm run build && npm prune --omit=dev
 
 FROM node:22-bookworm-slim AS profile
 WORKDIR /app
-ENV NODE_ENV=production PORT=8787
+ARG HOP_STAGE_MOTION=0
+ENV NODE_ENV=production PORT=8787 HOP_STAGE_MOTION=$HOP_STAGE_MOTION
 COPY --from=server /app/package.json ./
 COPY --from=server /app/node_modules ./node_modules
 COPY --from=server /app/dist ./dist
