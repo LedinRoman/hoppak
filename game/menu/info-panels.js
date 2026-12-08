@@ -136,10 +136,16 @@ export function createResultsPanel(game, shell) {
   let signature = "";
 
   function updateScrollPrompt() {
-    screen.toggleAttribute("data-more-results", scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop > 2);
+    let lastSection = scroll.lastElementChild;
+    while (lastSection?.hidden) lastSection = lastSection.previousElementSibling;
+    const moreContent = lastSection && scroll.scrollHeight > scroll.clientHeight &&
+      lastSection.getBoundingClientRect().bottom > scroll.getBoundingClientRect().bottom + 1;
+    screen.toggleAttribute("data-more-results", Boolean(moreContent));
   }
   scroll.addEventListener("scroll", updateScrollPrompt, { passive: true });
-  new ResizeObserver(updateScrollPrompt).observe(scroll);
+  const scrollObserver = new ResizeObserver(updateScrollPrompt);
+  scrollObserver.observe(scroll);
+  for (const section of scroll.children) scrollObserver.observe(section);
 
   function render() {
     const run = shell.result();
