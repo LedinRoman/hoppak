@@ -542,7 +542,7 @@
   "tutorial.swipe": "Când abilitatea este gata, glisează în sus sau apasă Spațiu.",
   "tutorial.double_tap": "Când abilitatea este gata, atinge de două ori sau apasă Spațiu.",
   "tutorial.ready": "Gata de săritură",
-  "tutorial.finish": "Înălțimea indicată sus este scorul tău. Atinge 2000 m în Oraș pentru a deschide drumul către următoarea hartă. Ghidul prezintă eroii și platformele.",
+  "tutorial.finish_goal": "Înălțimea indicată sus este scorul tău. Atinge {n} m în Oraș pentru a deschide drumul către următoarea hartă. Ghidul prezintă eroii și platformele.",
   "tutorial.intro": "Urcă cât mai sus. Eroul sare automat când aterizează pe o platformă. Tu îl dirijezi la stânga și la dreapta.",
   "tutorial.retry": "Încearcă din nou",
   "menu.friendly_match": "Meci amical",

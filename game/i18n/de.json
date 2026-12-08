@@ -539,7 +539,7 @@
   "tutorial.swipe": "Wenn deine Fähigkeit bereit ist, wisch nach oben oder drück die Leertaste.",
   "tutorial.double_tap": "Wenn deine Fähigkeit bereit ist, tipp zweimal oder drück die Leertaste.",
   "tutorial.ready": "Bereit zum Springen",
-  "tutorial.finish": "Die Höhe oben ist dein Ergebnis. Erreiche 2000 m in der Stadt, um den Weg zur nächsten Karte zu öffnen. Im Handbuch findest du die Helden und Plattformen.",
+  "tutorial.finish_goal": "Die Höhe oben ist dein Ergebnis. Erreiche {n} m in der Stadt, um den Weg zur nächsten Karte zu öffnen. Im Handbuch findest du die Helden und Plattformen.",
   "tutorial.intro": "Klettere so hoch wie möglich. Dein Held springt von selbst, wenn er auf einer Plattform landet. Du steuerst nach links und rechts.",
   "tutorial.retry": "Erneut versuchen",
   "menu.friendly_match": "Freundschaftsspiel",

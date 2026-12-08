@@ -542,7 +542,7 @@
   "tutorial.swipe": "Kad je sposobnost spremna, povuci prst prema gore ili pritisni razmaknicu.",
   "tutorial.double_tap": "Kad je sposobnost spremna, dodirni dvaput ili pritisni razmaknicu.",
   "tutorial.ready": "Spreman za skok",
-  "tutorial.finish": "Visina na vrhu zaslona tvoj je rezultat. Dosegni 2000 m u Gradu da otvoriš put do sljedeće karte. Pogledaj vodič za junake i platforme.",
+  "tutorial.finish_goal": "Visina na vrhu zaslona tvoj je rezultat. Dosegni {n} m u Gradu da otvoriš put do sljedeće karte. Pogledaj vodič za junake i platforme.",
   "tutorial.intro": "Popni se što više možeš. Junak se automatski odbije kad sleti na platformu. Ti ga usmjeravaš lijevo i desno.",
   "tutorial.retry": "Pokušaj ponovno",
   "menu.friendly_match": "Prijateljska utakmica",

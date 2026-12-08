@@ -85,14 +85,14 @@ export const MAP_IDS = ['city', 'jungle', 'ice', 'lava', 'aqua', 'space'] as con
 
 export type Campaign = { best: Record<string, number> };
 
-/** Metres on the previous map before the next one can be bought. Matches MAPS.goal. */
+/** Campaign targets, matching MAPS.goal. The previous map's target gates each purchase. */
 export const MAP_GOAL: Record<string, number> = {
-  city: 500,
-  jungle: 700,
-  ice: 900,
-  lava: 1100,
-  aqua: 1300,
-  space: 0,
+  city: 400,
+  jungle: 600,
+  ice: 800,
+  lava: 1000,
+  aqua: 1200,
+  space: 1400,
 };
 
 /**

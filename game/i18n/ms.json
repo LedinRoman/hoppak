@@ -536,7 +536,7 @@
   "tutorial.swipe": "Apabila kebolehan sudah sedia, leret ke atas atau tekan kekunci Ruang.",
   "tutorial.double_tap": "Apabila kebolehan sudah sedia, ketik dua kali atau tekan kekunci Ruang.",
   "tutorial.ready": "Sedia untuk melompat",
-  "tutorial.finish": "Ketinggian di atas ialah skor kamu. Capai 2000 m di Bandar untuk membuka laluan ke peta seterusnya. Rujuk panduan untuk maklumat wira dan pelantar.",
+  "tutorial.finish_goal": "Ketinggian di atas ialah skor kamu. Capai {n} m di Bandar untuk membuka laluan ke peta seterusnya. Rujuk panduan untuk maklumat wira dan pelantar.",
   "tutorial.intro": "Naik setinggi mungkin. Wira melantun sendiri apabila mendarat di pelantar. Kawal pergerakan ke kiri dan kanan.",
   "tutorial.retry": "Cuba lagi",
   "menu.friendly_match": "Perlawanan persahabatan",

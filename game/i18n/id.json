@@ -536,7 +536,7 @@
   "tutorial.swipe": "Saat kemampuanmu siap, usap ke atas atau tekan Spasi.",
   "tutorial.double_tap": "Saat kemampuanmu siap, ketuk dua kali atau tekan Spasi.",
   "tutorial.ready": "Siap melompat",
-  "tutorial.finish": "Ketinggian di atas adalah skormu. Capai 2000 m di Kota untuk membuka jalan ke peta berikutnya. Lihat Panduan untuk informasi pahlawan dan platform.",
+  "tutorial.finish_goal": "Ketinggian di atas adalah skormu. Capai {n} m di Kota untuk membuka jalan ke peta berikutnya. Lihat Panduan untuk informasi pahlawan dan platform.",
   "tutorial.intro": "Naik setinggi mungkin. Pahlawan otomatis memantul saat mendarat di platform. Kamu mengarahkannya ke kiri dan kanan.",
   "tutorial.retry": "Coba lagi",
   "menu.friendly_match": "Laga persahabatan",

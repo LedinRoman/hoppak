@@ -539,7 +539,7 @@
   "tutorial.swipe": "Når evnen din er klar, sveip opp eller trykk på mellomrom.",
   "tutorial.double_tap": "Når evnen din er klar, trykk to ganger eller trykk på mellomrom.",
   "tutorial.ready": "Klar til å hoppe",
-  "tutorial.finish": "Høyden øverst er poengsummen din. Nå 2000 m i Byen for å åpne veien til neste kart. Se veiledningen for helter og plattformer.",
+  "tutorial.finish_goal": "Høyden øverst er poengsummen din. Nå {n} m i Byen for å åpne veien til neste kart. Se veiledningen for helter og plattformer.",
   "tutorial.intro": "Klatre så høyt som mulig. Helten spretter automatisk når du lander på en plattform. Du styrer til venstre og høyre.",
   "tutorial.retry": "Prøv igjen",
   "menu.friendly_match": "Vennskapskamp",

@@ -545,7 +545,7 @@
   "tutorial.swipe": "Až bude schopnost připravena, přejeď nahoru nebo stiskni mezerník.",
   "tutorial.double_tap": "Až bude schopnost připravena, dvakrát klepni nebo stiskni mezerník.",
   "tutorial.ready": "Připraven ke skoku",
-  "tutorial.finish": "Výška nahoře je tvůj výsledek. Dosáhni 2000 m ve Městě, abys otevřel cestu k další mapě. Hrdiny a plošiny najdeš v příručce.",
+  "tutorial.finish_goal": "Výška nahoře je tvůj výsledek. Dosáhni {n} m ve Městě, abys otevřel cestu k další mapě. Hrdiny a plošiny najdeš v příručce.",
   "tutorial.intro": "Vyšplhej co nejvýš. Hrdina se při přistání na plošině odrazí sám. Ty řídíš pohyb doleva a doprava.",
   "tutorial.retry": "Zkusit znovu",
   "menu.friendly_match": "Přátelský zápas",

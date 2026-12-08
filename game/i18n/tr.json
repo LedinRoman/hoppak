@@ -539,7 +539,7 @@
   "tutorial.swipe": "Yeteneğin hazır olduğunda yukarı kaydır veya Boşluk tuşuna bas.",
   "tutorial.double_tap": "Yeteneğin hazır olduğunda iki kez dokun veya Boşluk tuşuna bas.",
   "tutorial.ready": "Zıplamaya hazırsın",
-  "tutorial.finish": "Üstteki yükseklik tur puanındır. Sonraki haritayı açmak için Şehir'de 2000 m'ye ulaş. Kahramanlar ve platformlar için Rehber'e bak.",
+  "tutorial.finish_goal": "Üstteki yükseklik tur puanındır. Sonraki haritayı açmak için Şehir'de {n} m'ye ulaş. Kahramanlar ve platformlar için Rehber'e bak.",
   "tutorial.intro": "Olabildiğince yükseğe çık. Kahramanın platforma indiğinde kendiliğinden sıçrar. Sen sağa ve sola yön ver.",
   "tutorial.retry": "Tekrar dene",
   "menu.friendly_match": "Dostluk maçı",

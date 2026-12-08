@@ -1199,11 +1199,11 @@ async function testMapPurchase() {
     players.get(id).coins = 100;
     players.get(id).purchases = Object.assign({}, players.get(id).purchases, { 'map:lava': 1 });
     const kept = await req(base, 'POST', '/api/profile/campaign', {
-      mapBest: { city: 100 },
+      mapBest: { city: 399 },
       open: { 'map:jungle': 1, 'map:space': 1 },
     }, tok);
     assert.strictEqual(kept.status, 201, JSON.stringify(kept.data));
-    assert.strictEqual(kept.data.profile.campaign.best.city, 100);
+    assert.strictEqual(kept.data.profile.campaign.best.city, 399);
     assert.strictEqual(kept.data.profile.purchases['map:lava'], 1, 'an old DB open stays');
     assert.ok(!kept.data.profile.purchases['map:jungle']);
     assert.ok(!kept.data.profile.purchases['map:space']);
@@ -1212,13 +1212,14 @@ async function testMapPurchase() {
     const early = await req(base, 'POST', '/api/profile/buy', { key: 'map:jungle' }, tok);
     assert.strictEqual(early.status, 400);
     assert.strictEqual(early.data.error, 'GOAL_LOCKED');
+    assert.strictEqual(early.data.need, 400);
     assert.strictEqual(early.data.profile ? early.data.profile.coins : 100, 100);
     const afterEarly = await req(base, 'GET', '/api/profile', undefined, tok);
     assert.ok(!afterEarly.data.profile.purchases['map:jungle']);
     assert.strictEqual(afterEarly.data.profile.coins, 100);
 
-    const ready = await req(base, 'POST', '/api/profile/campaign', { mapBest: { city: 500 }, open: { 'map:jungle': 1 } }, tok);
-    assert.strictEqual(ready.data.profile.campaign.best.city, 500);
+    const ready = await req(base, 'POST', '/api/profile/campaign', { mapBest: { city: 400 }, open: { 'map:jungle': 1 } }, tok);
+    assert.strictEqual(ready.data.profile.campaign.best.city, 400);
     assert.ok(!ready.data.profile.purchases['map:jungle']);
     players.get(id).coins = 10;
     const poor = await req(base, 'POST', '/api/profile/buy', { key: 'map:jungle' }, tok);
@@ -1230,7 +1231,7 @@ async function testMapPurchase() {
     assert.ok(!stillPoor.data.profile.purchases['map:jungle']);
 
     players.get(id).coins = 100;
-    await req(base, 'POST', '/api/profile/campaign', { mapBest: { jungle: 700 } }, tok);
+    await req(base, 'POST', '/api/profile/campaign', { mapBest: { jungle: 600 } }, tok);
     const [a, b] = await Promise.all([
       req(base, 'POST', '/api/profile/buy', { key: 'map:ice' }, tok),
       req(base, 'POST', '/api/profile/buy', { key: 'map:ice' }, tok),

@@ -607,7 +607,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function campaignComplete() {
     return MAPS.every(function (_map: any, i: number) { return mapOpen(i); });
   }
-  /* Campaign 2000 m line and results goal are solo-only. Co-op (online or bots) must not show it. */
+  /* Campaign goal markers and results progress are solo-only. */
   function showRunGoal() { return mode !== "squad" && !(world && world.net); }
   function openMaps() { var o: string[] = []; for (var i = 0; i < MAPS.length; i++) if (mapOpen(i)) o.push(MAPS[i].id); return o; }
   function heroOwned(i: number) { return CHARS[i].price === 0 || !!save.owned["char:" + i]; }
@@ -1243,6 +1243,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function tutorialModal() {
     return tutorial && (tutorial.retry || tutorial.lesson >= TUTORIAL_STEPS.length);
   }
+  function tutorialFinishText() {
+    return t('tutorial.finish_goal', { n: mapInfo("city").goal.toLocaleString(gameLanguage()) });
+  }
   function tutorialAction(id: string) {
     if (id === "tutorial:open" && phase === "menu" && showSet) {
       showSet = false;
@@ -1277,7 +1280,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (modal && stageTutorialDialog) { hits = []; return; }
     var title = finished ? t('tutorial.ready') : t('tutorial.' + step + '.title');
     const steeringLesson = save.oneFingerSteering === true && (step === "right" || step === "left");
-    var body = finished ? t('tutorial.finish') : tutorial.retry ? t('tutorial.fallen') : t('tutorial.' + step + (steeringLesson ? '.drag' : '.body'));
+    var body = finished ? tutorialFinishText() : tutorial.retry ? t('tutorial.fallen') : t('tutorial.' + step + (steeringLesson ? '.drag' : '.body'));
     var controlTip = !modal && step === "ability"
       ? t(save.abilityGesture === "doubleTap" ? "tutorial.double_tap" : "tutorial.swipe") : "";
     if (!stagingPlayArt && controlTip) { body += " " + controlTip; controlTip = ""; }
@@ -1339,7 +1342,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
           ctx.restore();
         }
       }
-      btn("tutorial:exit", x + 99, Math.floor(viewY1() - 24), 53, 17, C.navy, t('tutorial.exit'));
     }
   }
 
@@ -5466,7 +5468,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     hits = [];
     dimView(ctx, "#120c28");
     drawText(ctx, t('debug.font'), LW / 2, 6, TYPECOL.accent, TYPE.L, "center");
-    var words = [CHARS[2].name, t('common.menu'), CHARS[3].abName, t('shop.charge') + '40%', t('shop.buy', { n: 80 }), t('campaign.reach'), t('menu.play'), t('results.again'), t('lobby.with_bots'), t('score.goal', { n: 2000 })];
+    var words = [CHARS[2].name, t('common.menu'), CHARS[3].abName, t('shop.charge') + '40%', t('shop.buy', { n: 80 }), t('campaign.reach'), t('menu.play'), t('results.again'), t('lobby.with_bots'), t('score.goal', { n: MAPS[0].goal })];
     for (var i = 0; i < words.length; i++) drawText(ctx, words[i], 6, 28 + i * 12, TYPECOL.primary, TYPE.M, "left");
     var keys = Object.keys(FONT), x = 6, y = 28 + words.length * 12 + 8;
     for (var k = 0; k < keys.length; k++) {
@@ -6064,7 +6066,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         return {
           kind: finished ? "finished" : "retry",
           title: finished ? "tutorial.ready" : "tutorial." + step + ".title",
-          body: finished ? "tutorial.finish" : "tutorial.fallen",
+          body: finished ? tutorialFinishText() : t("tutorial.fallen"),
           primary: finished ? "menu.play_label" : "tutorial.retry",
           dismiss: finished ? "common.menu" : "tutorial.skip",
           action: finished ? "tutorial:play" : "tutorial:next",

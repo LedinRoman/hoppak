@@ -539,7 +539,7 @@
   "tutorial.swipe": "Veeg omhoog of druk op Spatie zodra je vaardigheid klaar is.",
   "tutorial.double_tap": "Tik twee keer of druk op Spatie zodra je vaardigheid klaar is.",
   "tutorial.ready": "Klaar om te springen",
-  "tutorial.finish": "De hoogte bovenaan is je score. Bereik 2000 m in de Stad om de weg naar de volgende kaart vrij te maken. Bekijk de helden en platforms in de gids.",
+  "tutorial.finish_goal": "De hoogte bovenaan is je score. Bereik {n} m in de Stad om de weg naar de volgende kaart vrij te maken. Bekijk de helden en platforms in de gids.",
   "tutorial.intro": "Klim zo hoog mogelijk. Je held veert vanzelf op bij de landing op een platform. Jij stuurt naar links en rechts.",
   "tutorial.retry": "Opnieuw proberen",
   "menu.friendly_match": "Vriendschappelijke wedstrijd",

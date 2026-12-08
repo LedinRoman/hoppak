@@ -3,22 +3,32 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { compileFunction } = require('node:vm');
+const { MAP_GOAL, mapPurchaseBlock } = require('../dist/profile/limits');
 const { MAPS, NET_LW, WORLD_GEN, STAGE_MOTION_GEN, SHARED_DIFFICULTY_GEN, STAGE_SHARED_DIFFICULTY_GEN,
   MAP_DIFFICULTY_GEN, STAGE_MAP_DIFFICULTY_GEN,
   COIN_BOOST_WORLD_GEN, PULL_FIELD_WORLD_GEN, BALANCED_WORLD_GEN, LEGACY_RANKED_GEN } = require('../dist/protocol');
 
 const source = readFileSync(join(__dirname, '../dist/ranked-sim.js'), 'utf8');
 const {
-  createWorld, difficulty, makeLook, genRow, mkPlat, horizReachPx, edgeGap, mobBox, isStableType, PX_PER_M, PW, X_SEP,
+  createWorld, difficulty, makeLook, genRow, mkPlat, horizReachPx, edgeGap, mobBox, isStableType, mapInfo, PX_PER_M, PW, X_SEP,
 } = compileFunction(source + `
   LW = ${NET_LW};
   if (WORLD_GEN !== '${WORLD_GEN}') throw Error('Client and server generator IDs differ');
-  return { createWorld, difficulty, makeLook, genRow, mkPlat, horizReachPx, edgeGap, mobBox, isStableType, PX_PER_M, PW, X_SEP };
+  return { createWorld, difficulty, makeLook, genRow, mkPlat, horizReachPx, edgeGap, mobBox, isStableType, mapInfo, PX_PER_M, PW, X_SEP };
 `, ['exports'])({});
 
 const world = (seed, map, gen = WORLD_GEN) => createWorld(seed, 'solo', 0, makeLook(0, 'base', 'none'), map, gen);
 for (const [index, map] of MAPS.entries()) {
   const rampM = 400 + index * 200;
+  assert.equal(mapInfo(map).goal, rampM, `${map} client campaign goal`);
+  assert.equal(MAP_GOAL[map], rampM, `${map} server campaign goal`);
+  if (index + 1 < MAPS.length) {
+    const next = 'map:' + MAPS[index + 1];
+    assert.deepEqual(mapPurchaseBlock(next, { best: { [map]: rampM - 1 } }), {
+      error: 'GOAL_LOCKED', map, need: rampM, have: rampM - 1,
+    });
+    assert.equal(mapPurchaseBlock(next, { best: { [map]: rampM } }), null);
+  }
   for (const gen of [WORLD_GEN, STAGE_MOTION_GEN, MAP_DIFFICULTY_GEN, STAGE_MAP_DIFFICULTY_GEN]) {
     assert.equal(world(42, map, gen).difficultyRampM, rampM, `${map}/${gen}`);
   }

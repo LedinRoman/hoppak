@@ -536,7 +536,7 @@
   "tutorial.swipe": "Khi kỹ năng sẵn sàng, vuốt lên hoặc nhấn phím Cách.",
   "tutorial.double_tap": "Khi kỹ năng sẵn sàng, chạm hai lần hoặc nhấn phím Cách.",
   "tutorial.ready": "Sẵn sàng nhảy",
-  "tutorial.finish": "Độ cao ở trên là điểm của bạn. Đạt 2000 m trong Thành phố để mở đường tới bản đồ tiếp theo. Xem Hướng dẫn để biết về nhân vật và các bục.",
+  "tutorial.finish_goal": "Độ cao ở trên là điểm của bạn. Đạt {n} m trong Thành phố để mở đường tới bản đồ tiếp theo. Xem Hướng dẫn để biết về nhân vật và các bục.",
   "tutorial.intro": "Leo càng cao càng tốt. Nhân vật tự bật lên khi đáp xuống bục. Bạn điều khiển sang trái và phải.",
   "tutorial.retry": "Thử lại",
   "menu.friendly_match": "Trận giao hữu",

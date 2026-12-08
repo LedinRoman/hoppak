@@ -539,7 +539,7 @@
   "tutorial.swipe": "Kun kykysi on valmis, pyyhkäise ylös tai paina välilyöntiä.",
   "tutorial.double_tap": "Kun kykysi on valmis, napauta kahdesti tai paina välilyöntiä.",
   "tutorial.ready": "Valmis hyppäämään",
-  "tutorial.finish": "Yläreunan korkeus on tuloksesi. Saavuta Kaupungissa 2000 m avataksesi reitin seuraavaan karttaan. Oppaasta löydät tietoa sankareista ja tasoista.",
+  "tutorial.finish_goal": "Yläreunan korkeus on tuloksesi. Saavuta Kaupungissa {n} m avataksesi reitin seuraavaan karttaan. Oppaasta löydät tietoa sankareista ja tasoista.",
   "tutorial.intro": "Kiipeä mahdollisimman korkealle. Sankari ponnahtaa automaattisesti laskeutuessaan tasolle. Ohjaat häntä vasemmalle ja oikealle.",
   "tutorial.retry": "Yritä uudelleen",
   "menu.friendly_match": "Ystävyysottelu",

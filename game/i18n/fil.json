@@ -541,7 +541,7 @@
   "tutorial.swipe": "Kapag handa na ang kakayahan, mag-swipe pataas ↑ o pindutin ang Space.",
   "tutorial.double_tap": "Kapag handa na ang kakayahan, i-tap nang dalawang beses o pindutin ang Space.",
   "tutorial.ready": "Handa nang tumalon",
-  "tutorial.finish": "Ang taas sa itaas ang iskor ng takbo mo. Abutin ang 2,000 m sa Lungsod para makalapit sa pagbukas ng susunod na mapa. Tingnan ang Gabay para sa mga bayani, halimaw at plataporma.",
+  "tutorial.finish_goal": "Ang taas sa itaas ang iskor ng takbo mo. Abutin ang {n} m sa Lungsod para makalapit sa pagbukas ng susunod na mapa. Tingnan ang Gabay para sa mga bayani, halimaw at plataporma.",
   "tutorial.intro": "Umakyat nang pinakamataas na kaya mo. Kusang tumatalbog ang bayani pagkalapag sa plataporma. Ikaw ang magdidirekta pakaliwa at pakanan.",
   "tutorial.retry": "Subukan ulit",
   "menu.heroes_title": "Mga Bayani",

@@ -539,7 +539,7 @@
   "tutorial.swipe": "Qobiliyat tayyor bo‘lganda yuqoriga sur yoki bo‘sh joy tugmasini bos.",
   "tutorial.double_tap": "Qobiliyat tayyor bo‘lganda ikki marta tegiz yoki bo‘sh joy tugmasini bos.",
   "tutorial.ready": "Sakrashga tayyorsan",
-  "tutorial.finish": "Yuqoridagi balandlik sening natijang. Keyingi xaritaga yo‘l ochish uchun Shaharda 2000 metrga chiq. Qahramonlar va platformalar haqida qo‘llanmadan o‘qi.",
+  "tutorial.finish_goal": "Yuqoridagi balandlik sening natijang. Keyingi xaritaga yo‘l ochish uchun Shaharda {n} metrga chiq. Qahramonlar va platformalar haqida qo‘llanmadan o‘qi.",
   "tutorial.intro": "Iloji boricha balandga chiq. Qahramon platformaga qo‘nganda avtomatik sakraydi. Sen uni chapga va o‘ngga yo‘naltirasan.",
   "tutorial.retry": "Qayta urinish",
   "menu.friendly_match": "Do‘stona o‘yin",

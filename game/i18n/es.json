@@ -542,7 +542,7 @@
   "tutorial.swipe": "Cuando tu habilidad esté lista, desliza hacia arriba o pulsa Espacio.",
   "tutorial.double_tap": "Cuando tu habilidad esté lista, toca dos veces o pulsa Espacio.",
   "tutorial.ready": "¡Todo listo para saltar!",
-  "tutorial.finish": "La altura que aparece arriba es tu puntuación. Llega a 2000 m en la Ciudad para abrir el camino al siguiente mapa. Consulta la Guía para conocer los héroes y las plataformas.",
+  "tutorial.finish_goal": "La altura que aparece arriba es tu puntuación. Llega a {n} m en la Ciudad para abrir el camino al siguiente mapa. Consulta la Guía para conocer los héroes y las plataformas.",
   "tutorial.intro": "Sube lo más alto que puedas. Tu héroe rebota automáticamente al aterrizar en una plataforma. Tú diriges el movimiento a izquierda o derecha.",
   "tutorial.retry": "Reintentar",
   "menu.friendly_match": "Partida amistosa",

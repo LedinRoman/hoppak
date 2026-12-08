@@ -539,7 +539,7 @@
   "tutorial.swipe": "När din förmåga är redo, svep uppåt eller tryck på mellanslag.",
   "tutorial.double_tap": "När din förmåga är redo, tryck två gånger eller tryck på mellanslag.",
   "tutorial.ready": "Redo att hoppa",
-  "tutorial.finish": "Höjden högst upp är ditt resultat. Nå 2000 m i Staden för att öppna vägen till nästa karta. Läs om hjältar och plattformar i guiden.",
+  "tutorial.finish_goal": "Höjden högst upp är ditt resultat. Nå {n} m i Staden för att öppna vägen till nästa karta. Läs om hjältar och plattformar i guiden.",
   "tutorial.intro": "Klättra så högt du kan. Din hjälte studsar automatiskt när du landar på en plattform. Du styr åt vänster och höger.",
   "tutorial.retry": "Försök igen",
   "menu.friendly_match": "Vänskapsmatch",

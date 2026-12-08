@@ -542,7 +542,7 @@
   "tutorial.swipe": "Quand ta capacité est prête, glisse vers le haut ou appuie sur Espace.",
   "tutorial.double_tap": "Quand ta capacité est prête, touche l’écran deux fois ou appuie sur Espace.",
   "tutorial.ready": "Prêt à bondir",
-  "tutorial.finish": "La hauteur en haut de l’écran est ton score. Atteins 2000 m dans la Ville pour ouvrir la voie à la prochaine carte. Découvre les héros et les plateformes dans le guide.",
+  "tutorial.finish_goal": "La hauteur en haut de l’écran est ton score. Atteins {n} m dans la Ville pour ouvrir la voie à la prochaine carte. Découvre les héros et les plateformes dans le guide.",
   "tutorial.intro": "Monte le plus haut possible. Ton héros rebondit automatiquement en atterrissant sur une plateforme. Tu le diriges à gauche et à droite.",
   "tutorial.retry": "Réessayer",
   "menu.friendly_match": "Match amical",

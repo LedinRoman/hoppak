@@ -542,7 +542,7 @@
   "tutorial.swipe": "Quando l’abilità è pronta, scorri verso l’alto o premi Spazio.",
   "tutorial.double_tap": "Quando l’abilità è pronta, tocca due volte o premi Spazio.",
   "tutorial.ready": "Pronto a saltare",
-  "tutorial.finish": "L’altezza in alto è il tuo punteggio. Raggiungi 2000 m in Città per aprire la strada alla prossima mappa. Consulta la guida per eroi e piattaforme.",
+  "tutorial.finish_goal": "L’altezza in alto è il tuo punteggio. Raggiungi {n} m in Città per aprire la strada alla prossima mappa. Consulta la guida per eroi e piattaforme.",
   "tutorial.intro": "Sali il più in alto possibile. L’eroe rimbalza automaticamente quando atterra su una piattaforma. Tu lo guidi a sinistra e a destra.",
   "tutorial.retry": "Riprova",
   "menu.friendly_match": "Partita amichevole",

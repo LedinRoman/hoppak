@@ -540,7 +540,7 @@
   "tutorial.swipe": "When your ability is ready, swipe up ↑ or press Space.",
   "tutorial.double_tap": "When your ability is ready, double tap or press Space.",
   "tutorial.ready": "Ready to jump",
-  "tutorial.finish": "The height at the top is your run score. Reach 2,000 m in the City to work toward opening the next map. Check the Guide for heroes, monsters and platforms.",
+  "tutorial.finish_goal": "The height at the top is your run score. Reach {n} m in the City to work toward opening the next map. Check the Guide for heroes, monsters and platforms.",
   "tutorial.intro": "Climb as high as you can. Your hero bounces automatically when landing on a platform. You steer left and right.",
   "tutorial.retry": "Retry",
   "menu.heroes_title": "Heroes",

@@ -542,7 +542,7 @@
   "tutorial.swipe": "Quando a habilidade estiver pronta, deslize para cima ou pressione Espaço.",
   "tutorial.double_tap": "Quando a habilidade estiver pronta, dê dois toques ou pressione Espaço.",
   "tutorial.ready": "Tudo pronto para pular",
-  "tutorial.finish": "A altura na parte de cima é a sua pontuação. Chegue a 2000 m na Cidade para abrir caminho até o próximo mapa. Veja os heróis e as plataformas no Guia.",
+  "tutorial.finish_goal": "A altura na parte de cima é a sua pontuação. Chegue a {n} m na Cidade para abrir caminho até o próximo mapa. Veja os heróis e as plataformas no Guia.",
   "tutorial.intro": "Suba o mais alto possível. Seu herói quica sozinho ao pousar em uma plataforma. Controle o movimento para a esquerda e a direita.",
   "tutorial.retry": "Tentar de novo",
   "menu.friendly_match": "Partida amistosa",

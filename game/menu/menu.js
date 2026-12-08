@@ -539,7 +539,7 @@ function syncTutorial() {
     tutorialLayout = next;
     tutorialDialog.dataset.tutorial = prompt.kind;
     tutorialTitle.textContent = heroText(shell.text(prompt.title));
-    tutorialBody.textContent = shell.text(prompt.body);
+    tutorialBody.textContent = prompt.body;
     tutorialPrimary.firstElementChild.textContent = heroText(shell.text(prompt.primary));
     tutorialPrimary.dataset.tutorialAction = prompt.action;
     tutorialDismiss.firstElementChild.textContent = heroText(shell.text(prompt.dismiss));
