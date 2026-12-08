@@ -14,6 +14,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   const stageTutorialDialog = document.getElementById("tutorial-screen") as HTMLDialogElement | null;
   const reducedTutorialMotion = stageTutorialDialog && window.matchMedia("(prefers-reduced-motion: reduce)");
   let menuBackHandler: (() => boolean) | null = null;
+  let menuResultsHandler: (() => void) | null = null;
   var phase = "menu"; /* menu | shop | items | camp | ency | lobby | play | results | font */
   var world: any = null;
   var tutorialKey = "hoppak_tutorial_v1";
@@ -1191,6 +1192,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         cause
       });
     }
+  }
+  function enterResults() {
+    payout();
+    phase = "results";
+    menuResultsHandler?.();
   }
   var sessionNote = false;
   function onSessionReplaced() {
@@ -5574,9 +5580,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         }
       }
       if (world.net && NET.frame) NET.frame(world);
-      if (world.phase === "results") { payout(); phase = "results"; }
     } else acc = 0;
-    if (phase === "play" && world && world.netRanked && world.phase === "results") { payout(); phase = "results"; }
+    if (phase === "play" && world?.phase === "results") enterResults();
     if (phase === "play" && world && !tutorial) noteEncyEncounters();
     ctx.imageSmoothingEnabled = false;
     hits = [];
@@ -5593,7 +5598,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     else if (phase === "camp") drawCamp();
     else if (phase === "ency") drawEncy();
     else if (phase === "lobby") drawLobby();
-    else if (phase === "results") drawResults();
+    else if (phase === "results") {
+      if (!menuResultsHandler || world.training) drawResults();
+      else if (phoneLand) drawBg(ctx, world.cameraY, ui, world.map);
+    }
     else if (phase === "font") drawFontSheet();
     else if (phase === "net") { hits = []; NET.draw(netApi); drawFlash(); }
     if (phase === "daily") drawFlash();
@@ -6091,6 +6099,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         };
       },
       setBackHandler: function (handler: () => boolean) { menuBackHandler = handler; },
+      setResultsHandler: function (handler: () => void) { menuResultsHandler = handler; },
       heroes: function () {
         return heroShopOrder.map(index => {
           const hero = CHARS[index];
@@ -6378,7 +6387,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     ability: function () { abTap = true; },
     setHero: function (k: number) { save.char = k; },
     addCoins: function (n: number) { save.coins += n; writeSave(save); },
-    forceResults: function () { if (world) { finish(world); payout(); phase = "results"; } },
+    forceResults: function () { if (world) { finish(world); enterResults(); } },
     setVolume: function (v: number) { setMasterVol(v); save.vol = masterVol; save.music = masterVol; save.sfxVol = masterVol; writeSave(save); },
     audioProbe: function () { return readAudioProbe(); },
     menuLayout: function () { return menuLay; },
@@ -6444,7 +6453,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var was = paused; paused = false;
       for (var i = 0; i < n && world.phase === "play"; i++) tickWorld(world, collectInputs());
       paused = was;
-      if (world.phase === "results") { payout(); phase = "results"; }
+      if (world.phase === "results") enterResults();
       return { phase: world.phase, tick: world.tick, players: world.players.map(function (p: any) { return { name: p.name, alive: p.alive, m: metersOf(p), why: p.why }; }) };
     },
     advanceTime: function (seconds: number, hz: number) {

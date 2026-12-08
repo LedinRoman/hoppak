@@ -910,6 +910,11 @@ if (shell && heroContext && pickerContext) {
   lastPlayedMap = readLastPlayedMap();
   document.documentElement.dataset.menuMap = lastPlayedMap;
   shell.setBackHandler(goBack);
+  shell.setResultsHandler(() => {
+    // Open the results panel in the simulation frame that ended the run.
+    syncPause();
+    synchronizeView();
+  });
   pauseResume.addEventListener("click", resumePausedRun);
   pauseDialog.addEventListener("cancel", event => {
     event.preventDefault();
