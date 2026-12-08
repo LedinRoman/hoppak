@@ -557,6 +557,7 @@
   "menu.coins_label": "{n} কয়েন",
   "menu.hero_locked": "লক করা নায়ক · {n} কয়েন",
   "menu.hero_select": "{name} বাছুন",
+  "menu.loading_game": "গেম লোড হচ্ছে…",
   "menu.loading_map": "মানচিত্র লোড হচ্ছে…",
   "menu.open_failed": "এই অংশ খুলতে পারেনি। আবার চেষ্টা করুন।",
   "menu.invitation": "{name} আপনাকে বন্ধুত্বপূর্ণ ম্যাচে আমন্ত্রণ জানাচ্ছে",

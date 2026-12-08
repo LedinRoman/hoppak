@@ -562,6 +562,7 @@
   "menu.coins_label": "{n} монет",
   "menu.hero_locked": "Закрытый герой за {n} монет",
   "menu.hero_select": "Выбрать героя «{name}»",
+  "menu.loading_game": "Загружаем игру…",
   "menu.loading_map": "Загружаем карту…",
   "menu.open_failed": "Не удалось открыть раздел. Попробуй ещё раз.",
   "menu.invitation": "{name} приглашает в дружеский матч",

@@ -583,6 +583,7 @@
   "menu.coins_label": "سکه‌ها: {n}",
   "menu.hero_locked": "بی دسترس · سکه‌ها: {n}",
   "menu.hero_select": "قهرمان را انتخاب کن · {name}",
+  "menu.loading_game": "در حال بارگیری بازی…",
   "menu.loading_map": "در حال بارگیری نقشه…",
   "menu.open_failed": "اشتباه. تلاش دوباره",
   "menu.coming_hood": "به‌زودی · 1",

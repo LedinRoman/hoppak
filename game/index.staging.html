@@ -31,6 +31,9 @@
         language = localStorage.getItem("hoppak.language");
       } catch {}
       document.documentElement.dataset.menuMap = map;
+      const loadingBackdrop = "menu/art/menu-backgrounds/city.webp";
+      document.documentElement.style.setProperty("--loading-backdrop", 'url("' + (assets[loadingBackdrop] || loadingBackdrop) + '")');
+      document.documentElement.dataset.loaderLanguage = /^ru(?:-|$)/i.test(language || navigator.language) ? "ru" : "en";
       function preload(path, priority) {
         const link = document.createElement("link");
         link.rel = "preload";
@@ -95,6 +98,61 @@
       touch-action: none;
       outline: none;
     }
+    #game-loading {
+      position: fixed;
+      z-index: 95;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+      background: radial-gradient(ellipse at 50% 43%, #33245030, #120e23bc 68%, #100d21ed),
+        linear-gradient(#19132b7a, #160f2b96 58%, #140e22c9),
+        #1b1632 var(--loading-backdrop, none) center 49% / cover no-repeat;
+      color: #f2e9f5;
+      --hoppak-ui-size: 17px;
+      transition: opacity 180ms ease, visibility 180ms;
+    }
+    #game-loading:not([data-active]) { opacity: 0; visibility: hidden; pointer-events: none; }
+    .game-loading-content {
+      inline-size: min(272px, calc(100vw - 64px));
+      display: grid;
+      justify-items: center;
+      gap: 32px;
+      transform: translateY(-18px);
+    }
+    .game-loading-logo {
+      display: block;
+      inline-size: 100%;
+      block-size: auto;
+      image-rendering: pixelated;
+      filter: drop-shadow(0 5px 0 #160e25b0);
+    }
+    .game-loading-status { inline-size: min(232px, 100%); }
+    .game-loading-copy {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      margin-block-end: 9px;
+      text-shadow: 0 2px 2px #130b24;
+    }
+    #game-loading-percent { color: #ffe5a0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    #game-loading-progress {
+      box-sizing: border-box;
+      display: block;
+      inline-size: 100%;
+      block-size: 13px;
+      padding: 2px;
+      border: 1px solid #b7966f;
+      background: #1e1730;
+      box-shadow: 0 2px 0 #120d1f;
+      appearance: none;
+      -webkit-appearance: none;
+    }
+    #game-loading-progress::-webkit-progress-bar { background: #1e1730; }
+    #game-loading-progress::-webkit-progress-value { background: linear-gradient(#ffe9a1, #f5c262 55%, #df8d44); }
+    #game-loading-progress::-moz-progress-bar { background: linear-gradient(#ffe9a1, #f5c262 55%, #df8d44); }
+    @media (prefers-reduced-motion: reduce) { #game-loading { transition: none; } }
   </style>
   <link rel="stylesheet" href="menu/menu.css">
   <link rel="stylesheet" href="menu/campaign.css">
@@ -102,6 +160,23 @@
   <link rel="stylesheet" href="menu/panels.css">
 </head>
 <body>
+  <section id="game-loading" data-active>
+    <div class="game-loading-content">
+      <img class="game-loading-logo" src="ui/menu/logo_x2.png" width="272" height="60" alt="Хоппак" fetchpriority="high">
+      <div class="game-loading-status">
+        <div class="game-loading-copy">
+          <label id="game-loading-label" for="game-loading-progress">Loading game…</label>
+          <span id="game-loading-percent" aria-hidden="true" dir="ltr">0%</span>
+        </div>
+        <progress id="game-loading-progress" max="100" value="0"></progress>
+      </div>
+    </div>
+  </section>
+  <script>
+    if (document.documentElement.dataset.loaderLanguage === "ru") {
+      document.getElementById("game-loading-label").textContent = "Загружаем игру…";
+    }
+  </script>
   <div id="wrap" inert aria-hidden="true"><canvas id="c" tabindex="0"></canvas><div id="desk-hint"></div></div>
   <dialog class="pause-menu menu-dialog" id="pause-screen" aria-labelledby="pause-title">
     <h1 class="menu-plaque pause-title" id="pause-title" data-menu-text="play.pause">Пауза</h1>
@@ -834,7 +909,6 @@
     <button class="menu-button menu-button--wide menu-button--play" type="button"><span data-menu-text="social.accept">Принять</span></button>
   </dialog>
   <output id="fps-counter" aria-live="off" hidden>— FPS</output>
-  <p id="run-preparation" role="status" data-menu-text="menu.loading_map" hidden>Загружаем карту…</p>
   <script defer src="tg-boot.js"></script>
   <script defer fetchpriority="high" src="hoppak.js"></script>
   <script defer src="menu/menu.js"></script>

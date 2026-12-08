@@ -583,6 +583,7 @@
   "menu.coins_label": "Kolikot: {n}",
   "menu.hero_locked": "Ei käytettävissä · Kolikot: {n}",
   "menu.hero_select": "Valitse sankari · {name}",
+  "menu.loading_game": "Ladataan peliä…",
   "menu.loading_map": "Ladataan karttaa…",
   "menu.open_failed": "Virheitä. Yritä uudelleen",
   "menu.coming_hood": "Tulossa pian · 1",

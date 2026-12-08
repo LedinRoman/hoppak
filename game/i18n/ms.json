@@ -580,6 +580,7 @@
   "menu.coins_label": "Syiling: {n}",
   "menu.hero_locked": "Tidak boleh · Syiling: {n}",
   "menu.hero_select": "Pilih wira · {name}",
+  "menu.loading_game": "Memuatkan permainan…",
   "menu.loading_map": "Memuatkan peta…",
   "menu.open_failed": "Kesilapan. Cuba lagi",
   "menu.coming_hood": "Akan datang · 1",

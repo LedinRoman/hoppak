@@ -333,28 +333,6 @@ a.menu-button { text-decoration: none; }
 }
 
 #menu-error { margin: 12px 0 0; color: #ffcbaf; }
-#run-preparation {
-  position: fixed;
-  z-index: 20;
-  inset: auto 12px calc(88px + var(--menu-safe-bottom, env(safe-area-inset-bottom)));
-  inline-size: fit-content;
-  max-inline-size: calc(100% - 24px);
-  margin: 0 auto;
-  padding: 8px 14px;
-  color: #ffe0a2;
-  background: #211633;
-  border: 1px solid #806c97;
-  box-shadow: 0 3px 4px #100a2059;
-  text-align: center;
-  pointer-events: none;
-}
-#run-preparation[data-inline] {
-  inline-size: 1px;
-  block-size: 1px;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
 @media (max-width: 460px) {
   .start-screen { block-size: var(--menu-viewport-height); }
 }

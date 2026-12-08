@@ -583,6 +583,7 @@
   "menu.coins_label": "Монети: {n}",
   "menu.hero_locked": "недостъпни · Монети: {n}",
   "menu.hero_select": "Избери герой · {name}",
+  "menu.loading_game": "Зареждаме играта…",
   "menu.loading_map": "Зареждаме картата…",
   "menu.open_failed": "грешка. Опитай пак",
   "menu.coming_hood": "Скоро · 1",

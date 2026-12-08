@@ -580,6 +580,7 @@
   "menu.coins_label": "金币: {n}",
   "menu.hero_locked": "不适用 · 金币: {n}",
   "menu.hero_select": "选择英雄 · {name}",
+  "menu.loading_game": "正在加载游戏…",
   "menu.loading_map": "正在加载地图…",
   "menu.open_failed": "错误. 重试",
   "menu.coming_hood": "即将推出 · 1",

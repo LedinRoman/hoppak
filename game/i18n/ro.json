@@ -586,6 +586,7 @@
   "menu.coins_label": "Monede: {n}",
   "menu.hero_locked": "Inadecvată · Monede: {n}",
   "menu.hero_select": "Alege un erou · {name}",
+  "menu.loading_game": "Se încarcă jocul…",
   "menu.loading_map": "Se încarcă harta…",
   "menu.open_failed": "Erori. Încearcă din nou",
   "menu.coming_hood": "În curând · 1",

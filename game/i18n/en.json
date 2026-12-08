@@ -556,6 +556,7 @@
   "menu.coins_label": "{n} coins",
   "menu.hero_locked": "Locked hero for {n} coins",
   "menu.hero_select": "Select {name}",
+  "menu.loading_game": "Loading game…",
   "menu.loading_map": "Loading map…",
   "menu.open_failed": "Could not open this section. Try again.",
   "menu.invitation": "{name} invites you to a friendly match",

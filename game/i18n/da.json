@@ -583,6 +583,7 @@
   "menu.coins_label": "Mønter: {n}",
   "menu.hero_locked": "Utilgængelig · Mønter: {n}",
   "menu.hero_select": "Vælg en helt · {name}",
+  "menu.loading_game": "Indlæser spillet…",
   "menu.loading_map": "Indlæser banen…",
   "menu.open_failed": "fejl. Prøv igen",
   "menu.coming_hood": "Kommer snart · 1",

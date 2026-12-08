@@ -580,6 +580,7 @@
   "menu.coins_label": "コイン: {n}",
   "menu.hero_locked": "無用 · コイン: {n}",
   "menu.hero_select": "ヒーローを選ぶ · {name}",
+  "menu.loading_game": "ゲームを読み込み中…",
   "menu.loading_map": "マップを読み込み中…",
   "menu.open_failed": "エラー. 再試行",
   "menu.coming_hood": "近日登場 · 1",

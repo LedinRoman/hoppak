@@ -319,12 +319,8 @@ var NET: any = (function () {
     } else if (ev === "room") {
       var wasRecon = N.st === "reconnecting";
       N.room = d; N.you = d.you; N.token = d.token; store("hoppak.net.token", d.token); N.st = "online";
-      if (stagingPlayArt && N.api?.phase() !== "play") {
-        if (d.map) preparePlayBackdrops(d.map);
-        if (Array.isArray(d.players) && d.players.some((player: any) => CHARS[player.kind]?.id === "knight")) {
-          requestStageSprite(knightPlayAtlas, "high");
-          requestStageSprite(knightGuardAtlas, "high");
-        }
+      if (stagingPlayArt && N.api?.phase() !== "play" && d.map && Array.isArray(d.players)) {
+        void Promise.allSettled(stageRunArt(d.map, d.players.map((player: any) => player.kind), "low"));
       }
       if (d.ranked) N.rankedSearching = false;
       sessionFor(d.code);

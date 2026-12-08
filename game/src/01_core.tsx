@@ -371,7 +371,7 @@ var PIRATE_HOOK_ART: any = {
   ab2: { hand: [50, 23], cut: [50, 21] },
   ab3: { hand: [47, 21], cut: [49, 19] }
 };
-type StageSprite = { image: HTMLImageElement; ready: Promise<void> };
+type StageSprite = { image: HTMLImageElement; decoded: boolean; ready: Promise<void> };
 const stageSpritesByUrl = new Map<string, StageSprite>();
 
 function stageArtUrl(path: string) {
@@ -384,10 +384,13 @@ function requestStageSprite(src: string, priority: "low" | "auto" | "high" = "au
     const image = new Image();
     image.fetchPriority = priority;
     image.decoding = "async";
-    const ready = new Promise<void>(resolve => {
-      image.onload = image.onerror = () => resolve();
+    const entry = { image, decoded: false, ready: Promise.resolve() };
+    entry.ready = new Promise<void>(resolve => {
+      const decoded = () => { entry.decoded = image.naturalWidth > 0; resolve(); };
+      image.onload = () => { void (image.decode?.() || Promise.resolve()).then(decoded, decoded); };
+      image.onerror = decoded;
     });
-    asset = { image, ready };
+    asset = entry;
     stageSpritesByUrl.set(src, asset);
     image.src = stageArtUrl(src);
   } else if (priority === "high") asset.image.fetchPriority = priority;
@@ -396,8 +399,8 @@ function requestStageSprite(src: string, priority: "low" | "auto" | "high" = "au
 
 function spriteToCanvas(src: string) {
   if (!src.startsWith("art64/")) return pngToCanvas(src);
-  const { image } = requestStageSprite(src);
-  if (!image.complete || !image.naturalWidth) return null;
+  const { image, decoded } = requestStageSprite(src);
+  if (!decoded) return null;
   const canvas = document.createElement("canvas");
   canvas.width = image.naturalWidth;
   canvas.height = image.naturalHeight;
@@ -1550,6 +1553,14 @@ function cmColor(pct: number, css: string, brightness: number): string {
   CM_COLOR[key] = out;
   return out;
 }
+function cmTintPixels(data: Uint8ClampedArray, pct: number, brightness: number, colors: Record<number, number[]>) {
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] === 0) continue;
+    const key = (data[i] << 16) | (data[i + 1] << 8) | data[i + 2];
+    const rgb = colors[key] || (colors[key] = cmPx(pct, data[i], data[i + 1], data[i + 2], brightness));
+    data[i] = rgb[0]; data[i + 1] = rgb[1]; data[i + 2] = rgb[2];
+  }
+}
 function cmBake(st: any, pct: number, src: any): any {
   if (!CM_BAKE || !src || src === st.canvas) return null;
   var w = src.naturalWidth || src.width, h = src.naturalHeight || src.height;
@@ -1568,15 +1579,9 @@ function cmBake(st: any, pct: number, src: any): any {
     var g = cv.getContext("2d", { willReadFrequently: true });
     g.imageSmoothingEnabled = false;
     g.drawImage(src, 0, 0);
-    var id = g.getImageData(0, 0, w, h), d = id.data, lut: any = {}, i: number, k: number, t: any;
-    for (i = 0; i < d.length; i += 4) {
-      if (d[i + 3] === 0) continue;
-      k = (d[i] << 16) | (d[i + 1] << 8) | d[i + 2];
-      t = lut[k];
-      if (!t) { t = cmPx(pct, d[i], d[i + 1], d[i + 2], brightness); lut[k] = t; }
-      d[i] = t[0]; d[i + 1] = t[1]; d[i + 2] = t[2];
-    }
-    g.putImageData(id, 0, 0);
+    const pixels = g.getImageData(0, 0, w, h);
+    cmTintPixels(pixels.data, pct, brightness, {});
+    g.putImageData(pixels, 0, 0);
     m[key] = { w: w, h: h, cv: cv };
     return cv;
   } catch (_e) {

@@ -63,7 +63,11 @@ const heroContext = heroCanvas.getContext("2d");
 const heroStage = heroCanvas.parentElement;
 const heroFrameHeight = 204;
 const errorNotice = document.getElementById("menu-error");
-const runPreparation = document.getElementById("run-preparation");
+const loader = document.getElementById("game-loading");
+const loaderLabel = document.getElementById("game-loading-label");
+const loaderPercent = document.getElementById("game-loading-percent");
+const loaderBar = document.getElementById("game-loading-progress");
+let bootLoading = loader ? { done: 0, total: 1 } : null;
 const game = window.__hoppak;
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const shell = game?.menuShell;
@@ -611,6 +615,69 @@ function warmMenuAssets() {
   panels.get("items")?.warm();
   campaignImage("city", "low");
   if (lastPlayedMap !== "city") campaignImage(lastPlayedMap, "low");
+  shell.warmRun(lastPlayedMap);
+}
+
+function waitForImage(image) {
+  if (typeof image.decode === "function") return image.decode();
+  if (image.complete) return Promise.resolve();
+  return new Promise(resolve => {
+    image.addEventListener("load", resolve, { once: true });
+    image.addEventListener("error", resolve, { once: true });
+  });
+}
+
+function loadMenuArt(path) {
+  const image = new Image();
+  image.src = stageArtUrl(path);
+  return waitForImage(image);
+}
+
+function renderLoading() {
+  if (!loader) return false;
+  const progress = bootLoading || shell.loadingProgress?.();
+  if (loader.hasAttribute("data-active") !== Boolean(progress)) {
+    loader.toggleAttribute("data-active", Boolean(progress));
+    loader.setAttribute("aria-hidden", String(!progress));
+  }
+  if (!progress) return false;
+  const label = shell.text(bootLoading ? "menu.loading_game" : "menu.loading_map");
+  if (loaderLabel.textContent !== label) loaderLabel.textContent = label;
+  const percent = Math.floor(progress.done * 100 / progress.total);
+  if (loaderBar.value !== percent) {
+    loaderBar.value = percent;
+    loaderPercent.textContent = percent + "%";
+  }
+  return true;
+}
+
+async function prepareMenu() {
+  const assets = [shell.menuArt?.() || Promise.resolve(),
+    ...[...startScreen.querySelectorAll("img")].map(waitForImage),
+    loadMenuArt("menu/art/menu-backgrounds/" + lastPlayedMap + ".webp"),
+    loadMenuArt("ui/menu/btn_sec_idle.png")];
+  if (document.fonts) assets.push(document.fonts.load('17px "Schueler SuperHyperXP Plus"'));
+  const progress = { done: 0, total: assets.length };
+  if (loader) bootLoading = progress;
+  const advance = () => { progress.done++; };
+  let timer = 0;
+  await Promise.race([
+    Promise.all(assets.map(asset => asset.then(advance, advance))),
+    new Promise(resolve => { timer = window.setTimeout(resolve, 12000); }),
+  ]);
+  window.clearTimeout(timer);
+  window.requestAnimationFrame(() => {
+    syncLocale();
+    synchronizeView();
+    resizeHeroStages();
+    if (view === "menu" && heroViewport) drawJump(heroCanvas, heroContext, heroViewport);
+    bootLoading = null;
+    startScreen.inert = false;
+    startScreen.removeAttribute("aria-busy");
+    renderLoading();
+    if (typeof requestIdleCallback === "function") requestIdleCallback(warmMenuAssets, { timeout: 500 });
+    else window.setTimeout(warmMenuAssets, 80);
+  });
 }
 
 function showPlayActions(open, moveFocus) {
@@ -781,15 +848,15 @@ function drawJump(canvas, context, viewport, index, frame) {
 function tick(time) {
   syncLocale();
   synchronizeView();
-  syncPause();
-  syncTutorial();
-  const preparing = shell.preparingRun();
-  runPreparation.toggleAttribute("data-inline", view === "camp");
-  if (runPreparation.hidden === preparing) runPreparation.hidden = !preparing;
+  const loading = renderLoading();
+  if (!loading) {
+    syncPause();
+    syncTutorial();
+  } else if (tutorialDialog.open && shell.preparingRun()) tutorialDialog.close();
   if (time >= nextPanelTick) {
     syncInvite();
     activePanel?.tick?.();
-    showLevelReward?.(view);
+    if (!loading) showLevelReward?.(view);
     nextPanelTick = time + 120;
   }
   if (view === "menu") {
@@ -985,6 +1052,11 @@ if (shell && heroContext && pickerContext) {
   for (const type of ["keydown", "keyup"]) {
     document.addEventListener(type, event => {
       if (menuInvite.contains(event.target)) { event.stopPropagation(); return; }
+      if (bootLoading || shell.loadingProgress?.()) {
+        if (!bootLoading && type === "keydown" && event.key === "Escape" && shell.preparingRun()) shell.cancelRunPreparation();
+        event.stopPropagation();
+        return;
+      }
       if (startScreen.hidden && campaignScreen.hidden && heroPicker.hidden && !activePanel && !document.querySelector("dialog[open]")) return;
       if (type === "keydown" && event.key === "Escape" && !pendingAction) {
         if (goBack()) event.preventDefault();
@@ -992,11 +1064,6 @@ if (shell && heroContext && pickerContext) {
       event.stopPropagation();
     });
   }
-  startScreen.inert = false;
-  startScreen.removeAttribute("aria-busy");
   window.requestAnimationFrame(tick);
-  window.requestAnimationFrame(() => {
-    if (typeof requestIdleCallback === "function") requestIdleCallback(warmMenuAssets, { timeout: 500 });
-    else window.setTimeout(warmMenuAssets, 80);
-  });
+  void prepareMenu();
 }

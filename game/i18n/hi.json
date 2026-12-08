@@ -583,6 +583,7 @@
   "menu.coins_label": "सिक्के: {n}",
   "menu.hero_locked": "असफल · सिक्के: {n}",
   "menu.hero_select": "हीरो चुनें · {name}",
+  "menu.loading_game": "गेम लोड हो रहा है…",
   "menu.loading_map": "मैप लोड हो रहा है…",
   "menu.open_failed": "गलती. फिर कोशिश करें",
   "menu.coming_hood": "जल्द आ रहा है · 1",

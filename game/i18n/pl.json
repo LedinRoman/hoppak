@@ -589,6 +589,7 @@
   "menu.coins_label": "Monety: {n}",
   "menu.hero_locked": "Nieodpowiedzialny · Monety: {n}",
   "menu.hero_select": "Wybierz bohatera · {name}",
+  "menu.loading_game": "Wczytywanie gry…",
   "menu.loading_map": "Wczytywanie mapy…",
   "menu.open_failed": "błąd. Spróbuj ponownie",
   "menu.coming_hood": "Wkrótce · 1",

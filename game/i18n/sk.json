@@ -589,6 +589,7 @@
   "menu.coins_label": "Mince: {n}",
   "menu.hero_locked": "nedostatočné · Mince: {n}",
   "menu.hero_select": "Vyber hrdinu · {name}",
+  "menu.loading_game": "Načítava sa hra…",
   "menu.loading_map": "Načítavame mapu…",
   "menu.open_failed": "Chyba. Skúsiť znova",
   "menu.coming_hood": "Už čoskoro · 1",

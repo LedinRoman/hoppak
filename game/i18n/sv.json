@@ -583,6 +583,7 @@
   "menu.coins_label": "Mynt: {n}",
   "menu.hero_locked": "Otillgängliga · Mynt: {n}",
   "menu.hero_select": "Välj hjälte · {name}",
+  "menu.loading_game": "Laddar spelet…",
   "menu.loading_map": "Laddar banan…",
   "menu.open_failed": "felet. Försök igen",
   "menu.coming_hood": "Kommer snart · 1",

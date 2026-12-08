@@ -84,12 +84,10 @@ type PlayBackdropLayer = { image: HTMLImageElement; drawable: boolean; ready: Pr
 type PlayBackdropSet = {
   map: string;
   panorama: PlayBackdropLayer;
-  settled: boolean;
   ready: Promise<void>;
 };
 let playBackdrops: PlayBackdropSet | null = null;
 let stageSprites: Promise<void> | null = null;
-let stageSpritesReady = false;
 
 function loadPlayBackdrop(file: string, priority: "low" | "high"): PlayBackdropLayer {
   const image = new Image();
@@ -120,8 +118,7 @@ function preparePlayBackdrops(skin: string, warm = false) {
   }
 
   const panorama = loadPlayBackdrop(playBackdropFile(map), warm ? "low" : "high");
-  const ready = panorama.ready.then(() => { set.settled = true; });
-  const set = { map, panorama, settled: false, ready };
+  const set = { map, panorama, ready: panorama.ready };
   playBackdrops = set;
   return set;
 }
@@ -149,7 +146,6 @@ function warmStageSprites() {
       const stopAt = performance.now() + 6;
       do { jobs[next++](); } while (next < jobs.length && performance.now() < stopAt);
       if (next === jobs.length) {
-        stageSpritesReady = true;
         resolve();
       } else if (typeof requestIdleCallback === "function") requestIdleCallback(decodeBatch, { timeout: 100 });
       else window.setTimeout(decodeBatch, 12);
@@ -1387,20 +1383,99 @@ const stageAbilityAtlases = {
   mageRuneBurst: { src: "art64/abilities-staging/mage-fireball-burst.png", frames: 24, anchorY: 0.5 },
   knightShield: { src: "art64/abilities-staging/knight-shield.png", frames: 24, anchorY: 0.5 },
   knightImpact: { src: "art64/abilities-staging/knight-impact.png", frames: 18, anchorY: 0.5 },
-  robotMorph: { src: "art64/abilities-staging/robot-overload-transform.png", frames: 55, anchorY: 320 / 404 },
-  robotJump: { src: "art64/abilities-staging/robot-overload-jump.png", frames: 48, anchorY: 320 / 404 },
+  robotMorph: { src: "art64/abilities-staging/robot-overload-transform.png",
+    androidSrc: "art64/abilities-staging/robot-overload-transform-android.png", frames: 55, anchorY: 320 / 404 },
+  robotJump: { src: "art64/abilities-staging/robot-overload-jump.png",
+    androidSrc: "art64/abilities-staging/robot-overload-jump-android.png", frames: 48, anchorY: 320 / 404 },
 };
 type StageAbilityAtlas = keyof typeof stageAbilityAtlases;
+const androidAbilityArt = stagingPlayArt && (/\bAndroid\b/i.test(navigator.userAgent) ||
+  (window as any).Telegram?.WebApp?.platform === "android");
+const tintedRobotAtlases = new WeakMap<HTMLImageElement, {
+  contrast: number; canvas: HTMLCanvasElement | null; ready: Promise<void>;
+}>();
+
+function prepareRobotAtlas(sprite: StageSprite) {
+  const contrast = VISUAL_CONTRAST.hero + 2;
+  const cached = tintedRobotAtlases.get(sprite.image);
+  if (cached?.contrast === contrast) return cached;
+  const result = { contrast, canvas: null as HTMLCanvasElement | null, ready: Promise.resolve() };
+  result.ready = sprite.ready.then(() => new Promise<void>(resolve => {
+    const image = sprite.image;
+    if (!image.naturalWidth) { resolve(); return; }
+    const canvas = document.createElement("canvas");
+    const width = canvas.width = image.naturalWidth, height = canvas.height = image.naturalHeight;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) { resolve(); return; }
+    const colors: Record<number, number[]> = {};
+    const rowsPerSlice = Math.max(1, Math.floor(32768 / width));
+    let row = 0;
+    function schedule() {
+      if (typeof requestIdleCallback === "function") requestIdleCallback(paint, { timeout: 80 });
+      else window.setTimeout(paint, 12);
+    }
+    function paint(deadline?: IdleDeadline) {
+      if (tintedRobotAtlases.get(image) !== result) { resolve(); return; }
+      try {
+        if (row === 0) context!.drawImage(image, 0, 0);
+        const stopAt = performance.now() + Math.min(deadline?.timeRemaining() ?? 4, 4);
+        do {
+          const count = Math.min(rowsPerSlice, height - row);
+          const pixels = context!.getImageData(0, row, width, count);
+          cmTintPixels(pixels.data, contrast, 0.93, colors);
+          context!.putImageData(pixels, 0, row);
+          row += count;
+        } while (row < height && performance.now() < stopAt);
+        if (row < height) { schedule(); return; }
+        result.canvas = canvas;
+      } catch (_error) {
+        // The decoded original remains drawable if canvas readback is unavailable.
+      }
+      resolve();
+    }
+    schedule();
+  }));
+  tintedRobotAtlases.set(sprite.image, result);
+  return result;
+}
+
+function stageAbilityAsset(key: StageAbilityAtlas, priority: "low" | "auto" | "high" = "auto"): StageSprite {
+  const atlas = stageAbilityAtlases[key];
+  return requestStageSprite(androidAbilityArt && "androidSrc" in atlas ? atlas.androidSrc : atlas.src, priority);
+}
 function stageAbilityIcon(hero: string) {
   return "art64/abilities-staging/" + hero + "-icon.png";
 }
-function stageAbilitySprites(hero: string) {
+function stageAbilityArt(hero: string, priority: "low" | "high") {
   const keys: StageAbilityAtlas[] = hero === "mage" ? ["mageRune", "mageRuneBurst"]
     : hero === "knight" ? ["knightShield", "knightImpact"] : hero === "robot" ? ["robotMorph", "robotJump"] : [];
-  const sprites = [requestStageSprite(stageAbilityIcon(hero), "high"),
-    ...keys.map(key => requestStageSprite(stageAbilityAtlases[key].src, "high"))];
-  if (hero === "knight") sprites.push(requestStageSprite(knightGuardAtlas, "high"));
-  return sprites;
+  const assets = [requestStageSprite(stageAbilityIcon(hero), priority).ready];
+  for (const key of keys) {
+    const sprite = stageAbilityAsset(key, priority);
+    assets.push(hero === "robot" ? prepareRobotAtlas(sprite).ready : sprite.ready);
+  }
+  if (hero === "knight") assets.push(requestStageSprite(knightGuardAtlas, priority).ready);
+  return assets;
+}
+function stageHeroArt(kind: number, playing: boolean, priority: "low" | "high" = "high") {
+  const hero = (CHARS[kind] || CHARS[0]).id;
+  const src = heroSpriteSource(hero, playing);
+  const image = src?.startsWith("art64/") ? requestStageSprite(src, priority).ready : Promise.resolve();
+  return image.then(() => { heroSprite(hero, playing); });
+}
+function stageRunArt(map: string, kinds: number[], priority: "low" | "high" = "high") {
+  const assets = [preparePlayBackdrops(map, priority === "low").ready, warmStageSprites()];
+  const hazard = map === "space" ? "hole" : map === "aqua" ? "whirl" : null;
+  if (hazard) assets.push(requestStageSprite(MOB_SPRITES[hazard].src, priority).ready.then(() => {
+    const canvas = mobSpriteCanvas(hazard);
+    const contrast = VISUAL_CONTRAST.mobs + 2 + (hazard === "whirl" ? OCEAN_MOB_CONTRAST_BONUS : 0);
+    if (canvas) cmBake({ brightness: 1 }, contrast, canvas);
+  }));
+  for (const kind of new Set(kinds)) {
+    const hero = (CHARS[kind] || CHARS[0]).id;
+    assets.push(stageHeroArt(kind, true, priority), ...stageAbilityArt(hero, priority));
+  }
+  return assets;
 }
 // Render the baked Lottie frames at 30 fps through the same asset cache as the staged sprites.
 function drawAbilityAtlas(ctx: Ctx, key: StageAbilityAtlas, ticks: number, x: number, y: number,
@@ -1412,8 +1487,10 @@ function drawAbilityAtlasFrame(ctx: Ctx, key: StageAbilityAtlas, frame: number, 
                                width: number, alpha: number, facing: number, wrap: boolean) {
   if (!stagingPlayArt) return false;
   const atlas = stageAbilityAtlases[key];
-  const {image} = requestStageSprite(atlas.src);
-  if (!image.complete || !image.naturalWidth) return false;
+  const sprite = stageAbilityAsset(key);
+  if (!sprite.decoded) return false;
+  const image = sprite.image;
+  const source = ("androidSrc" in atlas && prepareRobotAtlas(sprite).canvas) || image;
   const cols = 6;
   const sw = image.naturalWidth / cols;
   const sh = image.naturalHeight / Math.ceil(atlas.frames / cols);
@@ -1430,7 +1507,7 @@ function drawAbilityAtlasFrame(ctx: Ctx, key: StageAbilityAtlas, frame: number, 
     ctx.save();
     ctx.translate(center, Math.round(top));
     ctx.scale(facing, 1);
-    ctx.drawImage(image, (tile % cols) * sw, Math.floor(tile / cols) * sh, sw, sh, -width / 2, 0, width, height);
+    ctx.drawImage(source, (tile % cols) * sw, Math.floor(tile / cols) * sh, sw, sh, -width / 2, 0, width, height);
     ctx.restore();
   }
   ctx.restore();
@@ -1441,8 +1518,8 @@ function drawRobotOverload(ctx: Ctx, p: any, sy: number, tick: number, facing: n
   const elapsed = tick - p.robotMorphAt;
   const x = p.x + PW / 2, foot = sy + PH, alpha = ctx.globalAlpha;
   if (p.robotOverloadT > 0) {
-    if (elapsed < 50) return applyHeroContrast(ctx, () => drawAbilityAtlasFrame(ctx, "robotMorph", Math.floor(elapsed * 30 / 50),
-      x, foot, 76, alpha, facing, true));
+    if (elapsed < 50) return drawAbilityAtlasFrame(ctx, "robotMorph", Math.floor(elapsed * 30 / 50),
+      x, foot, 76, alpha, facing, true);
     // Both strips follow the actual velocity. The directional strip has a forward knee and arm drive.
     const directional = Math.abs(p.vx) > 0.55;
     const bounceTick = clamp(Math.floor(7 - p.squash), 0, 6);
@@ -1450,10 +1527,10 @@ function drawRobotOverload(ctx: Ctx, p: any, sy: number, tick: number, facing: n
       : p.vy < 0 ? 8 + Math.round(5 * (1 - clamp(-p.vy / Math.abs(JUMP_V * ROBOT_OVERLOAD_LAUNCH), 0, 1)))
       : 14 + Math.round(3 * clamp(p.vy / 5.55, 0, 1));
     const direction = directional ? Math.sign(p.vx) : facing;
-    return applyHeroContrast(ctx, () => drawAbilityAtlasFrame(ctx, "robotJump", frame + (directional ? 24 : 0), x, foot, 76, alpha, direction, true));
+    return drawAbilityAtlasFrame(ctx, "robotJump", frame + (directional ? 24 : 0), x, foot, 76, alpha, direction, true);
   }
-  return elapsed < 35 && applyHeroContrast(ctx, () => drawAbilityAtlasFrame(ctx, "robotMorph", 30 + Math.floor(elapsed * 25 / 35),
-    x, foot, 76, alpha, facing, true));
+  return elapsed < 35 && drawAbilityAtlasFrame(ctx, "robotMorph", 30 + Math.floor(elapsed * 25 / 35),
+    x, foot, 76, alpha, facing, true);
 }
 function drawMageRune(ctx: Ctx, x: number, y: number, width: number, tick: number, alpha = 1) {
   drawAbilityAtlas(ctx, "mageRune", tick, x, y, width, alpha);

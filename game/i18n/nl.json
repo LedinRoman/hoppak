@@ -583,6 +583,7 @@
   "menu.coins_label": "Munten: {n}",
   "menu.hero_locked": "Ontoegankelijk · Munten: {n}",
   "menu.hero_select": "Kies een held · {name}",
+  "menu.loading_game": "Spel laden…",
   "menu.loading_map": "Kaart laden…",
   "menu.open_failed": "fout. Opnieuw proberen",
   "menu.coming_hood": "Binnenkort · 1",

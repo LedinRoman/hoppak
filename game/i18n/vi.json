@@ -580,6 +580,7 @@
   "menu.coins_label": "Xu: {n}",
   "menu.hero_locked": "Không sẵn dùng · Xu: {n}",
   "menu.hero_select": "Chọn nhân vật · {name}",
+  "menu.loading_game": "Đang tải trò chơi…",
   "menu.loading_map": "Đang tải bản đồ…",
   "menu.open_failed": "Lỗi. Thử lại",
   "menu.coming_hood": "Sắp ra mắt · 1",

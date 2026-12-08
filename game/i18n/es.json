@@ -586,6 +586,7 @@
   "menu.coins_label": "Monedas: {n}",
   "menu.hero_locked": "Inadecuado · Monedas: {n}",
   "menu.hero_select": "Elige tu héroe · {name}",
+  "menu.loading_game": "Cargando el juego…",
   "menu.loading_map": "Cargando mapa…",
   "menu.open_failed": "Error. Reintentar",
   "menu.coming_hood": "Próximamente · 1",

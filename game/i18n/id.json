@@ -580,6 +580,7 @@
   "menu.coins_label": "Koin: {n}",
   "menu.hero_locked": "Tidak tersedia · Koin: {n}",
   "menu.hero_select": "Pilih hero · {name}",
+  "menu.loading_game": "Memuat game…",
   "menu.loading_map": "Memuat peta…",
   "menu.open_failed": "Kesalahan. Coba lagi",
   "menu.coming_hood": "Segera hadir · 1",

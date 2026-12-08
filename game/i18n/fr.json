@@ -586,6 +586,7 @@
   "menu.coins_label": "Pièces: {n}",
   "menu.hero_locked": "inaccessible · Pièces: {n}",
   "menu.hero_select": "Choisir un héros · {name}",
+  "menu.loading_game": "Chargement du jeu…",
   "menu.loading_map": "Chargement de la carte…",
   "menu.open_failed": "Erreur. Réessayer",
   "menu.coming_hood": "Bientôt · 1",

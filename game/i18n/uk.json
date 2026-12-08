@@ -589,6 +589,7 @@
   "menu.coins_label": "Монети: {n}",
   "menu.hero_locked": "недоступні · Монети: {n}",
   "menu.hero_select": "Обрати героя · {name}",
+  "menu.loading_game": "Завантажуємо гру…",
   "menu.loading_map": "Завантажуємо карту…",
   "menu.open_failed": "помилка. Спробувати ще",
   "menu.coming_hood": "Незабаром · 1",

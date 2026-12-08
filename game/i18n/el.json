@@ -583,6 +583,7 @@
   "menu.coins_label": "Νομίσματα: {n}",
   "menu.hero_locked": "Απαγορεύεται · Νομίσματα: {n}",
   "menu.hero_select": "Διάλεξε ήρωα · {name}",
+  "menu.loading_game": "Φόρτωση παιχνιδιού…",
   "menu.loading_map": "Φόρτωση χάρτη…",
   "menu.open_failed": "λάθος. Δοκίμασε ξανά",
   "menu.coming_hood": "Σύντομα · 1",

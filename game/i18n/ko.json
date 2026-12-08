@@ -580,6 +580,7 @@
   "menu.coins_label": "코인: {n}",
   "menu.hero_locked": "불가능한 · 코인: {n}",
   "menu.hero_select": "영웅 선택 · {name}",
+  "menu.loading_game": "게임 불러오는 중…",
   "menu.loading_map": "맵 불러오는 중…",
   "menu.open_failed": "오류. 다시 시도",
   "menu.coming_hood": "출시 예정 · 1",

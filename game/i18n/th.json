@@ -580,6 +580,7 @@
   "menu.coins_label": "เหรียญ: {n}",
   "menu.hero_locked": "ไม่สามารถเข้าถึงได้ · เหรียญ: {n}",
   "menu.hero_select": "เลือกฮีโร่ · {name}",
+  "menu.loading_game": "กำลังโหลดเกม…",
   "menu.loading_map": "กำลังโหลดแผนที่…",
   "menu.open_failed": "ความผิดพลาด. ลองอีกครั้ง",
   "menu.coming_hood": "เร็ว ๆ นี้ · 1",

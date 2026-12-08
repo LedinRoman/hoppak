@@ -22,6 +22,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var tutorialFirstVisit = tutorialState === "pending" ||
     (!tutorialState && storageGet("hoppak_save") == null && storageGet("hoppak_char") == null);
   var initialProfileReady = typeof PROFILE === "undefined" || !PROFILE.apiOrigin();
+  let profileStartup = Promise.resolve();
   var playAfterProfile = false;
   var tutorial: { lesson: number; retry: boolean; used: boolean; stompAt: number; cueUntil: number; target: ReturnType<typeof setUpTutorialLesson> } | null = null;
   var save = loadSave();
@@ -48,6 +49,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   type RunBonuses = Record<string, boolean>;
   var bonusPicker: { selection: RunBonuses; label: string; map: string; accept: (selection: RunBonuses) => void } | null = null;
   let cancelRunPreparation: (() => void) | null = null;
+  let runArtLoading: { done: number; total: number; cancel: () => void } | null = null;
   var abHintRun = false;
   var abTap = false;
   var lastAbilityTap: any = null;
@@ -1060,34 +1062,35 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     return true;
   }
   function runCoinsCollected(w: any) { return (w.runCoins || 0) + (w.bonusCoins || 0); }
-  function prepareRunStart(map: string, start: () => void, languageReady: Promise<void> | null = null) {
-    cancelRunPreparation?.();
-    if (!stagingPlayArt) { start(); return; }
-    const backdrops = preparePlayBackdrops(map);
-    const hero = CHARS[save.char] || CHARS[0];
-    const sprite = heroSpriteSource(hero.id, true);
-    const heroReady = heroSprite(hero.id, true);
-    const heroFx = stageAbilitySprites(hero.id);
-    if (!languageReady && backdrops.settled && stageSpritesReady && heroReady && heroFx.every(asset => asset.image.complete)) { start(); return; }
-    const assets: Promise<void>[] = [backdrops.ready, warmStageSprites(), ...heroFx.map(asset => asset.ready)];
-    if (languageReady) assets.push(languageReady);
-    if (sprite?.startsWith("art64/")) assets.push(requestStageSprite(sprite, "high").ready);
-    const hazard = map === "space" ? MOB_SPRITES.hole : map === "aqua" ? MOB_SPRITES.whirl : null;
-    if (hazard?.src?.startsWith("art64/")) requestStageSprite(hazard.src, "low");
-
-    const previous = phase;
-    const finish = () => {
-      if (cancelRunPreparation !== cancel) return;
-      cancel();
-      if (running && !sessionNote && phase === previous) start();
-    };
-    const timer = window.setTimeout(finish, 10000);
+  function watchRunArt(assets: Promise<unknown>[], waitMs: number, ready?: () => void) {
+    runArtLoading?.cancel();
+    const progress = { done: 0, total: assets.length, cancel };
+    runArtLoading = progress;
+    const timer = window.setTimeout(finish, waitMs);
     function cancel() {
       window.clearTimeout(timer);
-      cancelRunPreparation = null;
+      if (runArtLoading === progress) runArtLoading = null;
     }
-    cancelRunPreparation = cancel;
-    Promise.all(assets).then(finish);
+    function finish() {
+      if (runArtLoading !== progress) return;
+      cancel();
+      ready?.();
+    }
+    const advance = () => { progress.done++; };
+    Promise.all(assets.map(asset => asset.then(advance, advance))).then(finish);
+    return cancel;
+  }
+  function prepareRunStart(map: string, start: () => void, languageReady: Promise<void> | null = null, kinds = [save.char]) {
+    cancelRunPreparation?.();
+    if (!stagingPlayArt) { start(); return; }
+    const assets = stageRunArt(map, kinds);
+    if (languageReady) assets.push(languageReady);
+    const previous = phase;
+    const cancel = watchRunArt(assets, 10000, () => {
+      cancelRunPreparation = null;
+      if (running && !sessionNote && phase === previous) start();
+    });
+    cancelRunPreparation = () => { cancel(); cancelRunPreparation = null; };
   }
   function startSquad(seed?: number, bonuses?: RunBonuses) {
     /* Bot-only run. Online rooms will call a net start later; keep this off the lobby draw path. */
@@ -1095,7 +1098,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     prepareRunStart(map, () => {
       mode = "squad";
       startRun(seed != null ? seed : (((Date.now() + ((room && room.round) || 0) * 40503) >>> 0)), map, bonuses);
-    });
+    }, null, [save.char, ...botKinds(save.char)]);
   }
   function startNet(info: any, bonuses?: RunBonuses) { /* net: synchronized online run, seed + map come from the server */
     if (sessionNote) return;
@@ -1103,10 +1106,18 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     bonusPicker = null;
     if (info.ranked && currentLeagueTheme()) leagueData.activeMatch = true;
     startRun(info.seed, info.map, bonuses, info);
+    if (stagingPlayArt) {
+      const assets = stageRunArt(info.map, [save.char, ...info.players.map((player: any) => player.kind)]);
+      const countdown = info.at - NET.serverNow();
+      // Asset preparation may cover the countdown, while the online round retains its server clock.
+      if (countdown > 0) watchRunArt(assets, countdown);
+      else void Promise.allSettled(assets);
+    }
   }
   function startRun(seed?: number, mapId?: string, bonuses?: RunBonuses, netInfo?: any, training = false) {
     if (sessionNote) return;
     cancelRunPreparation?.();
+    runArtLoading?.cancel();
     cancelPendingStartingBonuses(world);
     androidPlayLateFrames = 0;
     soloRender.tick = -1;
@@ -1215,6 +1226,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   function goMenu() {
     cancelRunPreparation?.();
+    runArtLoading?.cancel();
     NET.cancelRanked();
     /* Same payout as a finished run: map record, profile best, and the usual coins. No second pay once world.paid. */
     if (phase === "play" && world && !cancelPendingStartingBonuses(world) && !world.netRanked) payout();
@@ -1232,7 +1244,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       tutorial = { lesson, retry: false, used: false, stompAt: 0, cueUntil: advanced ? ui + 24 : 0,
         target: setUpTutorialLesson(world, step) };
       if (step) world.players[0].vy = JUMP_V * world.jumpScale;
-    }, lesson < 0 ? languageLoad : null);
+    }, lesson < 0 ? languageLoad : null, [0]);
   }
   function offerTutorial() {
     if (!initialProfileReady || !running || phase !== "menu" || showSet || showProf ||
@@ -5797,7 +5809,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (running && phase === "league") loadLeague();
       if (running && (phase === "menu" || phase === "friends")) refreshFriends();
     };
-    PROFILE.init(profileApi).then(profileReady, profileReady);
+    profileStartup = PROFILE.init(profileApi).then(profileReady, profileReady);
   } else { NET.tryResume(netApi); offerTutorial(); }
   function onVis() {
     acc = 0; uiAcc = 0; lastT = -1; fpsSince = 0;
@@ -6075,6 +6087,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         };
       },
       ready: function () { return initialProfileReady; },
+      menuArt: async function () {
+        await profileStartup;
+        await Promise.all([stageHeroArt(save.char, false), languageLoad]);
+      },
+      loadingProgress: function () { return runArtLoading; },
       canOpenLeagues: campaignComplete,
       league: function () {
         const now = Date.now();
@@ -6159,11 +6176,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       warmRun: function (map?: string) {
         const connection = (navigator as any).connection;
         if (!stagingPlayArt || connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType || "")) return;
-        preparePlayBackdrops(map || save.bg, true);
-        const hero = CHARS[save.char] || CHARS[0];
-        const sprite = heroSpriteSource(hero.id, true);
-        if (sprite?.startsWith("art64/")) requestStageSprite(sprite, "low");
-        warmStageSprites();
+        void Promise.allSettled(stageRunArt(map || save.bg, [save.char], "low"));
       },
       warmCanvasArt: warmUiImages,
       preparingRun: function () { return cancelRunPreparation !== null; },

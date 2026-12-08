@@ -583,6 +583,7 @@
   "menu.coins_label": "Тиындар: {n}",
   "menu.hero_locked": "Неусаққа · Тиындар: {n}",
   "menu.hero_select": "Кейіпкерді таңда · {name}",
+  "menu.loading_game": "Ойын жүктелуде…",
   "menu.loading_map": "Карта жүктелуде…",
   "menu.open_failed": "Оған. Қайталау",
   "menu.coming_hood": "Жақында · 1",

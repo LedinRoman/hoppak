@@ -557,6 +557,7 @@
   "menu.coins_label": "{n} barya",
   "menu.hero_locked": "Naka-lock na bayani · {n} barya",
   "menu.hero_select": "Piliin si {name}",
+  "menu.loading_game": "Nilo-load ang laro…",
   "menu.loading_map": "Nilo-load ang mapa…",
   "menu.open_failed": "Hindi mabuksan ang seksiyong ito. Subukan ulit.",
   "menu.invitation": "Iniimbitahan ka ni {name} sa palakaibigang laban",

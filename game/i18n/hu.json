@@ -583,6 +583,7 @@
   "menu.coins_label": "Érmék: {n}",
   "menu.hero_locked": "Elérhető · Érmék: {n}",
   "menu.hero_select": "Válassz hőst · {name}",
+  "menu.loading_game": "A játék betöltése…",
   "menu.loading_map": "A pálya betöltése…",
   "menu.open_failed": "hibák. Próbáld újra",
   "menu.coming_hood": "Hamarosan · 1",

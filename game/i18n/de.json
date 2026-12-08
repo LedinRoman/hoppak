@@ -583,6 +583,7 @@
   "menu.coins_label": "Münzen: {n}",
   "menu.hero_locked": "unzugänglich · Münzen: {n}",
   "menu.hero_select": "Held auswählen · {name}",
+  "menu.loading_game": "Spiel wird geladen…",
   "menu.loading_map": "Karte wird geladen…",
   "menu.open_failed": "Fehler. Erneut versuchen",
   "menu.coming_hood": "Demnächst · 1",

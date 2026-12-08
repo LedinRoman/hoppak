@@ -586,6 +586,7 @@
   "menu.coins_label": "Новчићи: {n}",
   "menu.hero_locked": "недоступни · Новчићи: {n}",
   "menu.hero_select": "Изабери јунака · {name}",
+  "menu.loading_game": "Učitavanje igre…",
   "menu.loading_map": "Учитавање мапе…",
   "menu.open_failed": "грешка. Покушај поново",
   "menu.coming_hood": "Ускоро · 1",

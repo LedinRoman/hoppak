@@ -583,6 +583,7 @@
   "menu.coins_label": "Jeton: {n}",
   "menu.hero_locked": "Uygunsuz · Jeton: {n}",
   "menu.hero_select": "Kahraman seç · {name}",
+  "menu.loading_game": "Oyun yükleniyor…",
   "menu.loading_map": "Harita yükleniyor…",
   "menu.open_failed": "Hatası. Tekrar dene",
   "menu.coming_hood": "Yakında · 1",
