@@ -46,7 +46,7 @@ function layout(w) {
   const { plats, mob } = rowOf(w);
   return {
     gap: w.reachGap, plats: plats.map(p => [p.x, p.w, p.type, p.seq, p.spring, p.vx]),
-    mob: mob && [mob.kind, mob.baseX, mob.baseY - y, mob.d, mob.home?.seq],
+    mob: mob && [mob.kind, mob.baseX, mob.baseY - y, mob.d, mob.home?.seq, mob.slimeVariant, mob.trashVariant],
   };
 }
 
@@ -102,6 +102,7 @@ for (const map of MAPS) {
 
 for (const gen of [WORLD_GEN, STAGE_MOTION_GEN]) {
   const slimeCounts = [0, 0, 0, 0, 0];
+  const trashCounts = [0, 0];
   for (const map of MAPS) {
     const springTypes = new Set();
     for (const seed of seeds) {
@@ -117,6 +118,11 @@ for (const gen of [WORLD_GEN, STAGE_MOTION_GEN]) {
           assert.ok(Number.isInteger(mob.slimeVariant) && mob.slimeVariant >= 0 && mob.slimeVariant < slimeCounts.length);
           slimeCounts[mob.slimeVariant]++;
         }
+        if (mob?.kind === 'trash') {
+          assert.equal(map, 'city');
+          assert.ok(trashCounts[mob.trashVariant] != null, `${map}/${seed}/${gen}: trash variant ${mob.trashVariant}`);
+          trashCounts[mob.trashVariant]++;
+        }
       }
     }
     assert.deepEqual([...springTypes].sort(), ['break', 'move', 'normal'], `${map}/${gen} spawns all allowed springs`);
@@ -125,7 +131,9 @@ for (const gen of [WORLD_GEN, STAGE_MOTION_GEN]) {
   for (const count of slimeCounts) {
     assert.ok(Math.abs(count / slimeTotal - 0.2) < 0.06, `${gen} slime variants: ${slimeCounts}`);
   }
-  console.log(`PASS ${gen} spring types on all maps; slime variants: ${slimeCounts}`);
+  const [red, teal] = trashCounts;
+  assert.ok(Math.abs(red / (red + teal) - 0.5) < 0.1, `${gen} trash variants: ${trashCounts}`);
+  console.log(`PASS ${gen} spring types on all maps; slime variants: ${slimeCounts}; trash variants: ${trashCounts}`);
 }
 
 // Beyond the highest unlock, equal RNG inputs give equal terrain at very different heights.

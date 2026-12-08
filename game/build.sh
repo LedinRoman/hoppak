@@ -104,10 +104,14 @@ space = {
     for kind, (fw, fh, ox, oy) in space_frames.items()
 }
 parts.append("Object.assign(MOB_SPRITES, " + json.dumps(space, separators=(",", ":")) + ");")
-slime_sheet = art_dir / "mobs-staging" / "slime.png"
-slime = dict(src=slime_sheet.as_posix() if staging_art else png_uri(slime_sheet),
-             fw=64, fh=40, n=160, cols=8, ox=-10, oy=-12, scale=0.5)
-parts.append("MOB_SPRITES.blob = " + json.dumps(slime, separators=(",", ":")) + ";")
+city_sprites = {
+    "blob": ("slime", dict(fw=64, fh=40, n=160, cols=8, ox=-10, oy=-12, scale=0.5)),
+    "trash": ("trash", dict(fw=256, fh=256, n=2, cols=1, ox=-4, oy=-12, scale=0.125, smooth=True)),
+}
+for kind, (name, sprite) in city_sprites.items():
+    sheet = art_dir / "mobs-staging" / f"{name}.png"
+    sprite["src"] = sheet.as_posix() if staging_art else png_uri(sheet)
+    parts.append(f"MOB_SPRITES.{kind} = " + json.dumps(sprite, separators=(",", ":")) + ";")
 if staging_art:
     # Each 10 × 10 atlas is a four-second loop sampled at 25 FPS, one frame per two game ticks.
     hazard_scale = 0.575

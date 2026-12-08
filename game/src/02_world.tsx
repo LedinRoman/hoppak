@@ -439,9 +439,10 @@ function spawnMob(w: any, row: any[], y: number, gap: number, m: number, d: numb
       home: home, homePad: homePad, minX: home.x + homePad, maxX: home.x + home.w - M2.w - homePad, vx: vx,
       jT: randInt(r, 30, 100), shootT: randInt(r, 50, 150), dir: kind === "trash" || r() >= 0.5 ? 1 : -1, t: randInt(r, 0, 100)
     });
-    if (kind === "blob") {
+    if (kind === "blob" || kind === "trash") {
       const appearanceRng = mulberry32(w.seed ^ Math.imul(home.row, 0x9e3779b9));
-      standing.slimeVariant = randInt(appearanceRng, 0, SLIME_VARIANT_COUNT - 1);
+      if (kind === "blob") standing.slimeVariant = randInt(appearanceRng, 0, SLIME_VARIANT_COUNT - 1);
+      else standing.trashVariant = randInt(appearanceRng, 0, 1);
     }
     addWorldMob(w, standing);
     return standing;

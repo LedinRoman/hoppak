@@ -3745,7 +3745,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     return encyMobCanvas(it.kind, 1, !it.open);
   }
   function encyMobCanvas(kind: string, _scale: number, locked: boolean) {
-    /* In-game mob art, native frame (64×64). Drawn at 0.5 in the grid and 1.0 (2× grid) in the detail card. */
+    /* The legacy grid uses the 64-pixel art scale, including for high-resolution mobs. */
     var key = "m:" + kind + ":art" + (locked ? ":L" : ":O");
     if (encyArtCache[key]) return encyArtCache[key];
     var sheet = MOB_SPRITES[kind];
@@ -3755,12 +3755,17 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (fi > (sheet.n || 1) - 1) fi = 0;
     var fw = sheet.fw, fh = sheet.fh, cols = sheet.cols || sheet.n || 1;
     var out = document.createElement("canvas");
-    out.width = fw;
-    out.height = fh;
+    const scale = !stagingPlayArt && sheet.smooth ? sheet.scale * 2 : 1;
+    out.width = fw * scale;
+    out.height = fh * scale;
     var g = out.getContext("2d");
     if (!g) return null;
     encyNoSmooth(g);
-    g.drawImage(cv, fi % cols * fw, Math.floor(fi / cols) * fh, fw, fh, 0, 0, fw, fh);
+    if (scale < 1) {
+      g.imageSmoothingEnabled = true;
+      g.imageSmoothingQuality = "high";
+    }
+    g.drawImage(cv, fi % cols * fw, Math.floor(fi / cols) * fh, fw, fh, 0, 0, out.width, out.height);
     if (locked) tintSilhouette(out);
     encyArtCache[key] = out;
     return out;
@@ -6339,7 +6344,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       guideIcon: async function (section: string, id: string) {
         if (section === "bonuses") return encyBonusCanvas(id);
         const source = MOB_SPRITES[id]?.src;
-        if (source?.startsWith("art64/")) await requestStageSprite(source);
+        if (source?.startsWith("art64/")) await requestStageSprite(source).ready;
         return encyMobCanvas(id, 1, false);
       },
       refreshResultTasks,
