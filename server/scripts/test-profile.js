@@ -1221,14 +1221,21 @@ async function testMapPurchase() {
     const ready = await req(base, 'POST', '/api/profile/campaign', { mapBest: { city: 400 }, open: { 'map:jungle': 1 } }, tok);
     assert.strictEqual(ready.data.profile.campaign.best.city, 400);
     assert.ok(!ready.data.profile.purchases['map:jungle']);
-    players.get(id).coins = 10;
+    players.get(id).coins = 19;
     const poor = await req(base, 'POST', '/api/profile/buy', { key: 'map:jungle' }, tok);
     assert.strictEqual(poor.status, 400);
     assert.strictEqual(poor.data.error, 'INSUFFICIENT_COINS');
+    assert.strictEqual(poor.data.needed, 20);
     assert.ok(!poor.data.profile || !poor.data.profile.purchases || !poor.data.profile.purchases['map:jungle']);
     const stillPoor = await req(base, 'GET', '/api/profile', undefined, tok);
-    assert.strictEqual(stillPoor.data.profile.coins, 10);
+    assert.strictEqual(stillPoor.data.profile.coins, 19);
     assert.ok(!stillPoor.data.profile.purchases['map:jungle']);
+
+    players.get(id).coins = 20;
+    const jungle = await req(base, 'POST', '/api/profile/buy', { key: 'map:jungle' }, tok);
+    assert.strictEqual(jungle.status, 201, JSON.stringify(jungle.data));
+    assert.strictEqual(jungle.data.profile.purchases['map:jungle'], 1);
+    assert.strictEqual(jungle.data.profile.coins, 0);
 
     players.get(id).coins = 100;
     await req(base, 'POST', '/api/profile/campaign', { mapBest: { jungle: 600 } }, tok);
@@ -1242,11 +1249,11 @@ async function testMapPurchase() {
     assert.strictEqual(ownedFlags.length, 1, 'exactly one of the parallel buys is a repeat');
     const live = await req(base, 'GET', '/api/profile', undefined, tok);
     assert.strictEqual(live.data.profile.purchases['map:ice'], 1);
-    assert.strictEqual(live.data.profile.coins, 0, 'price 100 charged once');
+    assert.strictEqual(live.data.profile.coins, 70, 'price 30 charged once');
     assert.strictEqual(live.data.profile.purchases['map:lava'], 1);
     const again = await req(base, 'POST', '/api/profile/buy', { key: 'map:ice' }, tok);
     assert.strictEqual(again.data.alreadyOwned, true);
-    assert.strictEqual(again.data.profile.coins, 0);
+    assert.strictEqual(again.data.profile.coins, 70);
   } finally {
     await app.close();
   }

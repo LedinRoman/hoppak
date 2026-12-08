@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { compileFunction } = require('node:vm');
-const { MAP_GOAL, mapPurchaseBlock } = require('../dist/profile/limits');
+const { ITEM_PRICES, MAP_GOAL, mapPurchaseBlock } = require('../dist/profile/limits');
 const { MAPS, NET_LW, WORLD_GEN, STAGE_MOTION_GEN, SHARED_DIFFICULTY_GEN, STAGE_SHARED_DIFFICULTY_GEN,
   MAP_DIFFICULTY_GEN, STAGE_MAP_DIFFICULTY_GEN,
   COIN_BOOST_WORLD_GEN, PULL_FIELD_WORLD_GEN, BALANCED_WORLD_GEN, LEGACY_RANKED_GEN } = require('../dist/protocol');
@@ -18,10 +18,14 @@ const {
 `, ['exports'])({});
 
 const world = (seed, map, gen = WORLD_GEN) => createWorld(seed, 'solo', 0, makeLook(0, 'base', 'none'), map, gen);
+const campaignPrices = [0, 20, 30, 40, 50, 60];
 for (const [index, map] of MAPS.entries()) {
   const rampM = 400 + index * 200;
-  assert.equal(mapInfo(map).goal, rampM, `${map} client campaign goal`);
+  const clientMap = mapInfo(map);
+  assert.equal(clientMap.goal, rampM, `${map} client campaign goal`);
   assert.equal(MAP_GOAL[map], rampM, `${map} server campaign goal`);
+  assert.equal(clientMap.price, campaignPrices[index], `${map} client campaign price`);
+  assert.equal(ITEM_PRICES['map:' + map], campaignPrices[index], `${map} server campaign price`);
   if (index + 1 < MAPS.length) {
     const next = 'map:' + MAPS[index + 1];
     assert.deepEqual(mapPurchaseBlock(next, { best: { [map]: rampM - 1 } }), {
