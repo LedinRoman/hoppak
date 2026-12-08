@@ -283,11 +283,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     loadGameTranslations(PROFILE.apiOrigin(), function () { if (running) { updateDesktopLanguage(); resize(); } });
   }
   let languageChange = 0;
-  let languageLoad: Promise<void> | null = null;
   function chooseLanguage(locale: string, remember = true) {
     languageOpen = false;
     const change = ++languageChange;
-    languageLoad = null;
     if (locale === gameLanguage()) {
       if (remember && stagingPlayArt) setGameLanguage(locale);
       return;
@@ -300,14 +298,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       refreshGameTranslations();
     };
     if (GAME_I18N_BUILTIN[locale]) { apply(); return; }
-    const loading = loadBuiltinGameLanguage(locale).then(loaded => {
+    return loadBuiltinGameLanguage(locale).then(loaded => {
       if (loaded) apply();
       else if (!remember && change === languageChange && running) refreshGameTranslations();
-    }).finally(() => {
-      if (languageLoad === loading) languageLoad = null;
     });
-    languageLoad = loading;
-    return loading;
   }
   function drawLanguagePicker() {
     var anchor = languagePickerBounds;
@@ -5985,15 +5979,16 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   if (configOrigin) visualStartup = loadVisualContrast(configOrigin);
   raf = requestAnimationFrame(frame);
 
-  if (isWebsite && configOrigin && !supportsGameLanguage(storedGameLanguage)) {
-    const initialLanguageChange = languageChange;
-    void loadBrowserGameLanguage(configOrigin).then(locale => {
-      if (!running || languageChange !== initialLanguageChange || !PROFILE.isPlainBrowser()) return;
-      if (locale && locale !== gameLanguage()) return chooseLanguage(locale, false);
-      refreshGameTranslations();
-    });
-  } else if (preferredGameLanguage === gameLanguage()) refreshGameTranslations();
-  else chooseLanguage(preferredGameLanguage, false);
+  const initialLanguageChange = languageChange;
+  const browserLanguage = !preferredGameLanguage && isWebsite && configOrigin ? loadBrowserGameLanguage(configOrigin) : null;
+  const initialLanguage = preferredGameLanguage ? Promise.resolve(preferredGameLanguage) :
+    Promise.resolve((window as any).__tgReady).then(() => telegramGameLanguage() ||
+      (browserLanguage && PROFILE.isPlainBrowser() ? browserLanguage : undefined));
+  const languageStartup = initialLanguage.then(locale => {
+    if (!running || languageChange !== initialLanguageChange) return;
+    if (locale && locale !== gameLanguage()) return chooseLanguage(locale, false);
+    refreshGameTranslations();
+  });
   var socialPollTick = 0;
   var socialPoll = setInterval(function () {
     socialPollTick++;
@@ -6077,8 +6072,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         if (tutorialFirstVisit) stageTutorialArt();
         return profileStartup.then(shouldOfferTutorial);
       },
+      startupLanguage: function () { return languageStartup; },
       bootAssets: function (training = false) {
-        return [...(training ? stageTutorialArt() : stageGameArt(visualStartup)), profileStartup.then(() => languageLoad)];
+        return training ? stageTutorialArt() : stageGameArt(visualStartup);
       },
       bootReady: function () {
         if (!bootLoading) return;

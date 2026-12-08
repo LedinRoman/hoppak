@@ -691,8 +691,13 @@ async function preloadMenuArt(assets, background = false) {
 }
 
 async function prepareMenu() {
+  const languageReady = shell.startupLanguage().then(() => {
+    syncLocale();
+    renderLoading();
+    loader?.removeAttribute("data-language-pending");
+  });
   const training = await shell.startupTutorial();
-  const assets = training ? shell.bootAssets(true) : fullMenuArt();
+  const assets = [...(training ? shell.bootAssets(true) : fullMenuArt()), languageReady];
   if (document.fonts) assets.push(document.fonts.load('17px "Schueler SuperHyperXP Plus"').catch(() => {}));
   if (!await preloadMenuArt(assets)) return;
   window.requestAnimationFrame(() => {

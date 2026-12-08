@@ -6,7 +6,7 @@ declare const GAME_I18N_LANGUAGES: Record<string, string>;
 declare const HOP_I18N_DEV: boolean;
 
 var gameLanguageKey = "hoppak.language";
-var gameLanguageChoice = telegramGameLanguage();
+var gameLanguageChoice = "en";
 var gameTranslations: Record<string, GameDictionary> = Object.create(null);
 var gamePluralRules: Record<string, Intl.PluralRules> = Object.create(null);
 var gameMissingTranslations = new Set<string>();
@@ -20,7 +20,8 @@ function telegramGameLanguage() {
   var raw = tg?.initDataUnsafe?.user?.language_code;
   // The game can start before Telegram's async SDK finishes loading.
   if (!raw) {
-    var launch = new URLSearchParams(window.location.hash.slice(1));
+    var fragment = window.location.hash.slice(1);
+    var launch = new URLSearchParams(fragment.slice(fragment.indexOf("?") + 1));
     var data = launch.get("tgWebAppData") || new URLSearchParams(window.location.search).get("tgWebAppData");
     if (data) {
       try {
@@ -28,7 +29,7 @@ function telegramGameLanguage() {
       } catch (_e) {}
     }
   }
-  return resolveGameLanguage(raw) || "en";
+  return resolveGameLanguage(raw);
 }
 
 function resolveGameLanguage(raw: unknown) {
@@ -42,12 +43,19 @@ function resolveGameLanguage(raw: unknown) {
 
 try {
   var storedGameLanguage = resolveGameLanguage(localStorage.getItem(gameLanguageKey));
-  if (storedGameLanguage) gameLanguageChoice = storedGameLanguage;
 } catch (_e) {}
 
-const preferredGameLanguage = gameLanguageChoice;
-if (!GAME_I18N_BUILTIN[gameLanguageChoice]) gameLanguageChoice = "en";
+const preferredGameLanguage = storedGameLanguage || telegramGameLanguage();
+if (preferredGameLanguage && GAME_I18N_BUILTIN[preferredGameLanguage]) gameLanguageChoice = preferredGameLanguage;
 const pendingGameLanguages = new Map<string, Promise<boolean>>();
+
+function fetchLocaleJson(url: string, timeout: number, options?: RequestInit) {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeout);
+  return fetch(url, { ...options, signal: controller.signal })
+    .then(response => response.ok ? response.json() : null)
+    .finally(() => window.clearTimeout(timer));
+}
 
 function loadBuiltinGameLanguage(locale: string) {
   if (GAME_I18N_BUILTIN[locale]) return Promise.resolve(true);
@@ -57,10 +65,8 @@ function loadBuiltinGameLanguage(locale: string) {
   const path = (window as any).hoppakArt?.["i18n/" + locale + ".json"];
   if (!path || !supportsGameLanguage(locale)) return Promise.resolve(false);
   const early = (window as any).hoppakLanguageAsset;
-  const options = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
-    ? { signal: AbortSignal.timeout(5000) } : undefined;
   const load = (early?.language === locale ? early.response : Promise.resolve(null))
-    .then((catalog: GameDictionary | null) => catalog || fetch(path, options).then(response => response.ok ? response.json() : null))
+    .then((catalog: GameDictionary | null) => catalog || fetchLocaleJson(path, 5000))
     .then((catalog: GameDictionary | null) => {
       if (!catalog || Array.isArray(catalog) || typeof catalog["menu.play_label"] !== "string") return false;
       GAME_I18N_BUILTIN[locale] = catalog;
@@ -105,13 +111,10 @@ function t(key: string, params: Record<string, string | number> = {}) {
 
 async function loadBrowserGameLanguage(origin: string) {
   try {
-    const response = await fetch(origin + "/api/translations?locale=auto", {
+    const data = await fetchLocaleJson(origin + "/api/translations?locale=auto", 2000, {
       credentials: "omit",
-      cache: "no-store",
-      signal: typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(2000) : undefined
+      cache: "no-store"
     });
-    if (!response.ok) return;
-    const data = await response.json();
     if (data?.version === 1 && supportsGameLanguage(data.locale)) return data.locale;
   } catch (_e) { /* Keep English when the locale service is unavailable. */ }
 }

@@ -33,7 +33,6 @@
       document.documentElement.dataset.menuMap = map;
       const loadingBackdrop = "menu/art/menu-backgrounds/city.webp";
       document.documentElement.style.setProperty("--loading-backdrop", 'url("' + (assets[loadingBackdrop] || loadingBackdrop) + '")');
-      document.documentElement.dataset.loaderLanguage = /^ru(?:-|$)/i.test(language || navigator.language) ? "ru" : "en";
       function preload(path, priority) {
         const link = document.createElement("link");
         link.rel = "preload";
@@ -47,10 +46,13 @@
       if (language && language !== "en" && language !== "ru") {
         const path = assets["i18n/" + language + ".json"];
         if (path) {
-          const options = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
-            ? { signal: AbortSignal.timeout(5000) } : undefined;
+          const controller = new AbortController();
+          const timer = window.setTimeout(() => controller.abort(), 5000);
           window.hoppakLanguageAsset = {
-            language, response: fetch(path, options).then(response => response.ok ? response.json() : null).catch(() => null)
+            language, response: fetch(path, { signal: controller.signal })
+              .then(response => response.ok ? response.json() : null)
+              .catch(() => null)
+              .finally(() => window.clearTimeout(timer))
           };
         }
       }
@@ -128,6 +130,23 @@
       filter: drop-shadow(0 5px 0 #160e25b0);
     }
     .game-loading-status { inline-size: min(232px, 100%); }
+    .game-loading-skeleton {
+      display: none;
+      grid-template-columns: minmax(0, 1fr) 32px;
+      align-items: center;
+      gap: 9px 12px;
+    }
+    .game-loading-skeleton span {
+      block-size: 13px;
+      border-radius: 2px;
+      background: linear-gradient(100deg, #4b3b62 32%, #786486 50%, #4b3b62 68%) 100% 0 / 220% 100%;
+      animation: game-loading-shimmer 1.5s ease-in-out infinite;
+    }
+    .game-loading-skeleton span:first-child { inline-size: 68%; }
+    .game-loading-skeleton span:last-child { grid-column: 1 / -1; opacity: .78; }
+    @keyframes game-loading-shimmer { to { background-position: 0 0; } }
+    #game-loading[data-language-pending] .game-loading-skeleton { display: grid; }
+    #game-loading[data-language-pending] :is(.game-loading-copy, #game-loading-progress, #game-loading-retry) { display: none; }
     .game-loading-copy {
       display: flex;
       justify-content: space-between;
@@ -154,7 +173,10 @@
     #game-loading-progress::-moz-progress-bar { background: linear-gradient(#ffe9a1, #f5c262 55%, #df8d44); }
     #game-loading-retry { inline-size: 100%; margin-block-start: 16px; }
     #game-loading-retry[hidden] { display: none; }
-    @media (prefers-reduced-motion: reduce) { #game-loading { transition: none; } }
+    @media (prefers-reduced-motion: reduce) {
+      #game-loading { transition: none; }
+      .game-loading-skeleton span { animation: none; }
+    }
   </style>
   <link rel="stylesheet" href="menu/menu.css">
   <link rel="stylesheet" href="menu/campaign.css">
@@ -162,10 +184,11 @@
   <link rel="stylesheet" href="menu/panels.css">
 </head>
 <body>
-  <section id="game-loading" data-active>
+  <section id="game-loading" data-active data-language-pending>
     <div class="game-loading-content">
       <img class="game-loading-logo" src="ui/menu/logo_x2.png" width="272" height="60" alt="Хоппак" fetchpriority="high">
       <div class="game-loading-status">
+        <div class="game-loading-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
         <div class="game-loading-copy">
           <label id="game-loading-label" for="game-loading-progress">Loading game…</label>
           <span id="game-loading-percent" aria-hidden="true" dir="ltr">0%</span>
@@ -175,11 +198,6 @@
       </div>
     </div>
   </section>
-  <script>
-    if (document.documentElement.dataset.loaderLanguage === "ru") {
-      document.getElementById("game-loading-label").textContent = "Загружаем игру…";
-    }
-  </script>
   <div id="wrap" inert aria-hidden="true"><canvas id="c" tabindex="0"></canvas><div id="desk-hint"></div></div>
   <dialog class="pause-menu menu-dialog" id="pause-screen" aria-labelledby="pause-title">
     <h1 class="menu-plaque pause-title" id="pause-title" data-menu-text="play.pause">Пауза</h1>
