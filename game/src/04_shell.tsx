@@ -136,6 +136,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var leagueScroll = 0, leagueScrollMax = 0, leagueListTop = 0, leagueListBottom = 0;
   var leagueDrag: { y: number; start: number; moved: boolean } | null = null;
   var leagueThresholds: Record<string, number> | null = null, leagueThresholdsLoading = false;
+  let leagueRulesData: any = null;
   var leagueThemes: Record<string, { base: string; accent: string }> = {
     wood: { base: "#4e2d1b", accent: "#efbb77" },
     stone: { base: "#3b3c49", accent: "#cbc2cb" },
@@ -2493,6 +2494,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         if (own) byPlace.set(own.place, own);
         leagueRows = Array.from(byPlace.values()).sort((a, b) => a.place - b.place);
         leagueThresholds = leagueData.minimums;
+        leagueRulesData = leagueData.rules ?? leagueRulesData;
       }
       else if (res.data?.error === "RANKED_ACTIVE") {
         NET.err = t("league.active");
@@ -3752,7 +3754,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   type EncyMobVariant = { frame: number; map?: string; caption?: string };
   function encyMobSprite(kind: string, map = "city") {
-    return kind === "bat" && map === "city" && MOB_SPRITES.cityBat ? "cityBat" : kind;
+    if (kind === "bat" && map === "city" && MOB_SPRITES.cityBat) return "cityBat";
+    return kind === "frog" && MOB_SPRITES.jungleFrog ? "jungleFrog" : kind;
   }
   function encyMobCanvas(kind: string, locked: boolean, variant?: EncyMobVariant) {
     /* The legacy grid uses the 64-pixel art scale, including for high-resolution mobs. */
@@ -3765,7 +3768,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (encyArtCache[key]) return encyArtCache[key];
     const cv = mobSpriteCanvas(art);
     if (!cv) return null;
-    var fw = sheet.fw, fh = sheet.fh, cols = sheet.cols || sheet.n || 1;
+    const fw = sheet.fw, fh = sheet.fh, cols = sheet.cols || sheet.n || 1;
     var out = document.createElement("canvas");
     const scale = !stagingPlayArt && sheet.smooth ? sheet.scale * 2 : 1;
     out.width = fw * scale;
@@ -4174,7 +4177,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     leagueThresholdsLoading = true;
     PROFILE.rankedMinimums().then(function (res: any) {
       leagueThresholdsLoading = false;
-      if (res.ok && res.data && res.data.minimums) leagueThresholds = res.data.minimums;
+      if (res.ok && res.data && res.data.minimums) {
+        leagueThresholds = res.data.minimums;
+        leagueRulesData = res.data.rules ?? leagueRulesData;
+      }
     });
   }
   function drawLeagueThresholds(x: number, y: number) {
@@ -4191,7 +4197,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       drawText(ctx, String(leagueThresholds[key]), x + 146, y + 4, leagueThemes[key].accent, TYPE.M, "right");
       y += 17;
     }
-    var lines = typeLines(t('league.minimum_hint'), "M", 140);
+    var lines = typeLines(leagueCityRequirement(), "M", 140);
     box(ctx, x, y + 3, 152, 10 + lines.length * 9, C.navy, "#5a4a72");
     for (var i = 0; i < lines.length; i++) drawText(ctx, lines[i], LW / 2, y + 8 + i * 9, TYPECOL.primary, TYPE.M, "center");
   }
@@ -6100,6 +6106,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       },
       canOpenLeagues,
       leagueCityRequirement,
+      leagueRules: () => leagueRulesData,
       league: function () {
         const now = Date.now();
         const searching = NET.rankedSearching;
@@ -6109,6 +6116,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         const theme = currentLeagueTheme();
         return {
           data, rows: data ? leagueRows : [], loading: leagueLoading || !initialProfileReady, updating,
+          owner: data ? leagueOwner : "",
           activeMatch: leagueMatchInProgress(), error: leagueError,
           connectionError: updating && NET.err === t("league.rollover") ? "" : NET.err,
           search: searching ? { elapsed: NET.rankedTime(), seats: NET.rankedSeats } : null,

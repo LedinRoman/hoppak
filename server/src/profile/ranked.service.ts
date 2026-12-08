@@ -5,11 +5,11 @@ import { DataSource, EntityManager } from 'typeorm';
 import { MAP_GOAL, MAP_IDS, SINGLE_TICKET_COINS, sanitizeRunId, type Campaign } from './limits';
 import { displayName } from './display-name';
 import { awardLeagueBadges, readLeagueBadges } from './progression';
-import { pickRankedBots, type RankedBot, type RankedBotResult, rankedBotCount, rankedBotRoster } from '../ranked-bots';
+import { pickRankedBots, type RankedBot, type RankedBotResult, rankedBotCount } from '../ranked-bots';
 import { leagueBots, moveLeagueBots, type LeagueBot } from './ranked-bot-leagues';
 import {
-  RANKED_BOARD_PLACES, RANKED_CYCLE_MS, RANKED_DEMOTION, RANKED_GROUP_CAP,
-  RANKED_MINIMUMS, RANKED_POINT_STEP, RANKED_PROMOTION,
+  RANKED_BOARD_PLACES, RANKED_CYCLE_MS, RANKED_DEMOTION_PLACES, RANKED_GROUP_CAP,
+  RANKED_MINIMUMS, RANKED_POINT_STEP, RANKED_PROMOTION_PLACES, RANKED_RULES,
   RANKED_SEATS, RANKED_TICKETS, RANKED_THRESHOLDS, RANKED_TIERS, RANKED_DURATION_MS,
   rankedMovement, rankedPoints, type RankedFinishEntry,
 } from '../ranked-rules';
@@ -24,10 +24,10 @@ type Member = {
   tickets_used: number;
 };
 
-type LeagueGroup = Pick<Member, 'tier' | 'group_no'> & { departed?: number };
+type LeagueGroup = Pick<Member, 'tier' | 'group_no'>;
 type LeagueClock = {
   cycle: number; current: number; day: string; next_day: string;
-  seed: number | null;
+  seed: number;
   ticketRefills: boolean;
 };
 const REFILL_COINS = 500;
@@ -43,7 +43,7 @@ function standings<T extends { rating: number }>(members: T[], bots: LeagueBot[]
     // Stable sorting preserves the existing tie-breaks and puts players before bots at equal ratings.
     slots.sort((a, b) => b.rating - a.rating);
   }
-  return slots.map((slot, i) => ({ ...slot, place: i + 1, nextTier: rankedMovement(tier, i, slots.length, slot.rating) }));
+  return slots.map((slot, i) => ({ ...slot, place: i + 1, nextTier: rankedMovement(tier, i, slot.rating) }));
 }
 
 function rankedError(error: string, status = HttpStatus.CONFLICT): never {
@@ -96,20 +96,20 @@ export class RankedService {
       FROM ranked_cycle WHERE singleton`);
     return {
       ...time, cycle: cycle.number, ticketRefills: cycle.ticket_refills,
-      seed: Number.isSafeInteger(cycle.value?.seed) ? cycle.value.seed : null,
+      seed: Number.isSafeInteger(cycle.value?.seed) ? cycle.value.seed : 0,
     };
   }
 
-  private async syncBotGroups(em: EntityManager, seed: number | null, groups: LeagueGroup[]) {
-    if (seed === null || !groups.length) return;
+  private async syncBotGroups(em: EntityManager, seed: number, groups: LeagueGroup[]) {
+    if (!groups.length) return;
     const counts = await this.counts(em);
     const seen = new Set<string>();
-    for (const { tier, group_no, departed = 0 } of groups) {
+    for (const { tier, group_no } of groups) {
       const key = `${tier}:${group_no}`;
       if (seen.has(key)) continue;
       seen.add(key);
       const players = counts.get(key) ?? 0;
-      await leagueBots(em, seed, tier, group_no, players, players + departed);
+      await leagueBots(em, seed, tier, group_no, players);
     }
   }
 
@@ -118,20 +118,20 @@ export class RankedService {
     const botSlots = slots.flatMap(slot => 'bot' in slot ? [slot] : []);
     if (!botSlots.length) return slots;
 
-    const promotionPlaces = Math.floor(slots.length * RANKED_PROMOTION[tier]);
-    const demotionPlaces = Math.floor(slots.length * RANKED_DEMOTION[tier]);
+    const lastPromotion = slots[RANKED_PROMOTION_PLACES[tier] - 1];
+    const firstDemotion = slots[RANKED_GROUP_CAP - RANKED_DEMOTION_PLACES[tier]];
     const strongest = botSlots[0].bot;
     const weakest = botSlots[botSlots.length - 1].bot;
     const adjustments = new Map<number, number>();
-    if (promotionPlaces && !botSlots.some(slot => slot.nextTier > tier)) {
-      const cutoff = slots[promotionPlaces - 1].rating;
-      const rating = cutoff + (strongest.rating === cutoff && botSlots[0].place <= promotionPlaces ? 0 : RANKED_POINT_STEP);
+    if (lastPromotion && lastPromotion.nextTier === tier && !botSlots.some(slot => slot.nextTier > tier)) {
+      const cutoff = lastPromotion.rating;
+      const rating = cutoff + (strongest.rating === cutoff && botSlots[0].place <= lastPromotion.place ? 0 : RANKED_POINT_STEP);
       adjustments.set(strongest.id, Math.max(RANKED_MINIMUMS[tier + 1], rating));
     }
     // A lone bot can only move in one direction. In intermediate leagues it fills the promotion zone first.
-    if (demotionPlaces && (!promotionPlaces || weakest.id !== strongest.id) &&
+    if (firstDemotion && (!lastPromotion || weakest.id !== strongest.id) &&
       !botSlots.some(slot => slot.nextTier < tier)) {
-      adjustments.set(weakest.id, slots[slots.length - demotionPlaces].rating - RANKED_POINT_STEP);
+      adjustments.set(weakest.id, firstDemotion.rating - RANKED_POINT_STEP);
     }
     if (!adjustments.size) return slots;
 
@@ -153,7 +153,7 @@ export class RankedService {
     ), remember_leagues AS (
       INSERT INTO player_league_badge (player_id, tier)
       SELECT player_id, tier FROM departed ON CONFLICT DO NOTHING
-    ) SELECT tier, group_no, count(*)::int AS departed FROM departed GROUP BY tier, group_no`, [id]);
+    ) SELECT DISTINCT tier, group_no FROM departed`, [id]);
   }
 
   /** A match whose room process disappeared expires and releases its ticket reservations. */
@@ -183,10 +183,8 @@ export class RankedService {
       FROM ranked_player member JOIN player p ON p.id = member.player_id
       WHERE p.merged_into IS NULL ORDER BY tier, group_no, ${STANDINGS_ORDER}`);
     const groups = new Map<string, LeagueGroup & { members: typeof contenders }>();
-    if (time.seed !== null) {
-      const botGroups: LeagueGroup[] = await em.query('SELECT DISTINCT tier, group_no FROM ranked_bot ORDER BY tier, group_no');
-      for (const group of botGroups) groups.set(`${group.tier}:${group.group_no}`, { ...group, members: [] });
-    }
+    const botGroups: LeagueGroup[] = await em.query('SELECT DISTINCT tier, group_no FROM ranked_bot ORDER BY tier, group_no');
+    for (const group of botGroups) groups.set(`${group.tier}:${group.group_no}`, { ...group, members: [] });
     for (const member of contenders) {
       const key = `${member.tier}:${member.group_no}`;
       const group = groups.get(key) ?? { tier: member.tier, group_no: member.group_no, members: [] };
@@ -197,8 +195,7 @@ export class RankedService {
     const botMoves: { bot: LeagueBot; tier: number }[] = [];
     const changed: LeagueGroup[] = [];
     for (const { tier, group_no, members } of groups.values()) {
-      let bots: LeagueBot[] = [];
-      if (time.seed !== null) bots = await leagueBots(em, time.seed, tier, group_no, members.length);
+      const bots = await leagueBots(em, time.seed, tier, group_no, members.length);
       for (const slot of await this.groupStandings(em, members, bots, tier)) {
         if (slot.nextTier === tier) continue;
         if ('member' in slot) movers.push({ id: slot.member.player_id, tier: slot.nextTier, origin: { tier, group_no } });
@@ -218,8 +215,8 @@ export class RankedService {
         WHERE member.player_id = move.id`, [ids, movers.map(row => row.tier), destinations]);
       await awardLeagueBadges(em, movers.map(row => ({ id: row.id, tier: Math.max(row.tier, row.origin.tier) })));
     }
-    if (time.seed !== null && botMoves.length) {
-      changed.push(...await moveLeagueBots(em, time.seed, botMoves, await this.counts(em)));
+    if (botMoves.length) {
+      changed.push(...await moveLeagueBots(em, botMoves, await this.counts(em)));
     }
     await this.syncBotGroups(em, time.seed, changed);
     await em.query('UPDATE ranked_player SET cycle_matches = 0, cycle_wins = 0, cycle_places = 0 WHERE cycle_matches > 0');
@@ -262,8 +259,6 @@ export class RankedService {
       [existing] = await em.query(`INSERT INTO ranked_player (player_id, group_no, ticket_day)
         VALUES ($1, $2, $3) RETURNING *, to_char(ticket_day, 'YYYY-MM-DD') AS ticket_day`, [id, group, day]);
       await awardLeagueBadges(em, [{ id, tier: 0 }]);
-      const vacancy = vacancies.find(row => row.tier === 0 && row.group_no === group && row.departed);
-      if (vacancy?.departed) vacancy.departed--;
       vacancies.push(existing!);
     }
     await this.syncBotGroups(em, seed, vacancies);
@@ -355,7 +350,7 @@ export class RankedService {
         LEFT JOIN player_telegram tg ON tg.player_id = member.player_id
         WHERE tier = $1 AND group_no = $2 AND p.merged_into IS NULL
         ORDER BY ${STANDINGS_ORDER}`, [member.tier, member.group_no]);
-      const bots = time.seed === null ? [] : await leagueBots(em, time.seed, member.tier, member.group_no, rows.length);
+      const bots = await leagueBots(em, time.seed, member.tier, member.group_no, rows.length);
       const entries = (await this.groupStandings(em, rows, bots, member.tier)).map(slot => {
         const entry = { place: slot.place, rating: slot.rating, movement: slot.nextTier - member.tier };
         if ('bot' in slot) return { ...entry, name: slot.bot.name, matches: 0, me: false, bot: true };
@@ -377,9 +372,10 @@ export class RankedService {
         ticketsResetAt: Date.parse(time.next_day + 'T00:00:00Z'), cycleEndsAt: (time.cycle + 1) * RANKED_CYCLE_MS,
         cycleUpdating: time.cycle !== time.current,
         minimums: RANKED_THRESHOLDS,
+        rules: RANKED_RULES,
         promotion: member.tier + 1 < RANKED_TIERS.length ? {
           tier: RANKED_TIERS[member.tier + 1],
-          places: Math.floor(entries.length * RANKED_PROMOTION[member.tier]),
+          places: RANKED_PROMOTION_PLACES[member.tier],
         } : null,
         entries: entries.filter(entry => entry.place <= leaderCount || entry.movement > 0 || entry.me),
         demotions,
@@ -422,13 +418,10 @@ export class RankedService {
       let bots: RankedBot[] = [];
       if (ids.length < RANKED_SEATS) {
         const needed = RANKED_SEATS - ids.length;
-        if (time.seed === null) bots = pickRankedBots(rankedBotRoster(0, tier, group!), [], needed);
-        else {
-          const counts = await this.counts(em);
-          for (let next = group!; bots.length < needed; next++) {
-            const roster = await leagueBots(em, time.seed, tier, next, counts.get(`${tier}:${next}`) ?? 0);
-            bots = pickRankedBots(bots, roster, needed);
-          }
+        const counts = await this.counts(em);
+        for (let next = group!; bots.length < needed; next++) {
+          const roster = await leagueBots(em, time.seed, tier, next, counts.get(`${tier}:${next}`) ?? 0);
+          bots = pickRankedBots(bots, roster, needed);
         }
       }
       const matchId = randomUUID();
@@ -474,27 +467,30 @@ export class RankedService {
         await awardLeagueBadges(em, accounts.map(({ id }) => ({ id, tier: 0 })));
         await this.syncBotGroups(em, time.seed, [...new Set(groups)].map(group_no => ({ tier: 0, group_no })));
       }
-      const seed = time.seed;
-      if (seed !== null) {
-        // Keep a group with both bot positions available even if the first group is full.
-        const counts = await this.counts(em);
-        const tiers = [...RANKED_TIERS.keys()];
-        const groups = tiers.map(tier => {
-          const needed = Number(RANKED_PROMOTION[tier] > 0) + Number(RANKED_DEMOTION[tier] > 0);
-          let group = 1;
-          while (rankedBotCount(seed, tier, group, counts.get(`${tier}:${group}`) ?? 0) < needed) group++;
-          return group;
-        });
-        const members: { tier: number; rating: number }[] = await em.query(`
-          SELECT member.tier, member.rating FROM ranked_player member JOIN player p ON p.id = member.player_id
-          JOIN unnest($1::smallint[], $2::int[]) AS wanted(tier, group_no)
-          ON member.tier = wanted.tier AND member.group_no = wanted.group_no
-          WHERE p.merged_into IS NULL ORDER BY member.tier, ${STANDINGS_ORDER}`, [tiers, groups]);
-        for (const tier of tiers) {
-          const rows = members.filter(row => row.tier === tier);
-          const bots = await leagueBots(em, seed, tier, groups[tier], rows.length);
-          await this.groupStandings(em, rows, bots, tier);
-        }
+      const incomplete: LeagueGroup[] = await em.query(`SELECT tier, group_no FROM (
+        SELECT member.tier, member.group_no FROM ranked_player member JOIN player p ON p.id = member.player_id
+          WHERE p.merged_into IS NULL
+        UNION ALL SELECT tier, group_no FROM ranked_bot
+      ) entrants GROUP BY tier, group_no HAVING count(*) <> $1`, [RANKED_GROUP_CAP]);
+      await this.syncBotGroups(em, time.seed, incomplete);
+      // Keep a group with both bot positions available even if the first group is full.
+      const counts = await this.counts(em);
+      const tiers = [...RANKED_TIERS.keys()];
+      const groups = tiers.map(tier => {
+        const needed = Number(RANKED_PROMOTION_PLACES[tier] > 0) + Number(RANKED_DEMOTION_PLACES[tier] > 0);
+        let group = 1;
+        while (rankedBotCount(counts.get(`${tier}:${group}`) ?? 0) < needed) group++;
+        return group;
+      });
+      const members: { tier: number; rating: number }[] = await em.query(`
+        SELECT member.tier, member.rating FROM ranked_player member JOIN player p ON p.id = member.player_id
+        JOIN unnest($1::smallint[], $2::int[]) AS wanted(tier, group_no)
+        ON member.tier = wanted.tier AND member.group_no = wanted.group_no
+        WHERE p.merged_into IS NULL ORDER BY member.tier, ${STANDINGS_ORDER}`, [tiers, groups]);
+      for (const tier of tiers) {
+        const rows = members.filter(row => row.tier === tier);
+        const bots = await leagueBots(em, time.seed, tier, groups[tier], rows.length);
+        await this.groupStandings(em, rows, bots, tier);
       }
       return time;
     });
@@ -503,7 +499,7 @@ export class RankedService {
   finish(matchId: string, entries: RankedFinishEntry[], complete = true, bots: RankedBotResult[] = []) {
     return this.transact(async em => {
       await this.prepare(em);
-      const [match] = await em.query('SELECT tier, closed_at, bot_ids FROM ranked_match WHERE id = $1', [matchId]);
+      const [match] = await em.query('SELECT closed_at, bot_ids FROM ranked_match WHERE id = $1', [matchId]);
       const seats: { player_id: string; place: number | null; points: number | null }[] = await em.query(
         'SELECT player_id, place, points FROM ranked_match_player WHERE match_id = $1', [matchId]);
       const byId = new Map(seats.map(seat => [seat.player_id, seat]));
@@ -530,7 +526,7 @@ export class RankedService {
       for (const entry of entries) {
         const settled = byId.get(entry.id)!.points;
         if (settled !== null) { result[entry.id] = settled; continue; }
-        const points = rankedPoints(match.tier, entry.place);
+        const points = rankedPoints(entry.place);
         const map = (MAP_IDS as readonly string[]).includes(entry.map ?? '') ? entry.map : null;
         const cause = typeof entry.cause === 'string' && /^[a-z0-9:_-]{1,32}$/.test(entry.cause) ? entry.cause : null;
         const duration = Number.isInteger(entry.durationMs) && entry.durationMs! >= 0 && entry.durationMs! <= RANKED_DURATION_MS
@@ -546,7 +542,7 @@ export class RankedService {
       }
       if (bots.length) await em.query(`UPDATE ranked_bot bot SET rating = rating + result.points
         FROM unnest($1::int[], $2::int[]) AS result(id, points) WHERE bot.id = result.id`,
-      [bots.map(bot => bot.id), bots.map(bot => rankedPoints(match.tier, bot.place))]);
+      [bots.map(bot => bot.id), bots.map(bot => rankedPoints(bot.place))]);
       if (complete) {
         await em.query('UPDATE ranked_match SET closed_at = now() WHERE id = $1', [matchId]);
         await this.advanceCycle(em, await this.clock(em));

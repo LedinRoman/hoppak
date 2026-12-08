@@ -5,7 +5,7 @@ const { join } = require('node:path');
 const { compileFunction } = require('node:vm');
 const { ITEM_PRICES, MAP_GOAL, mapPurchaseBlock } = require('../dist/profile/limits');
 const { MAPS, NET_LW, WORLD_GEN, STAGE_MOTION_GEN, SHARED_DIFFICULTY_GEN, STAGE_SHARED_DIFFICULTY_GEN,
-  MAP_DIFFICULTY_GEN, STAGE_MAP_DIFFICULTY_GEN,
+  MAP_DIFFICULTY_GEN, STAGE_MAP_DIFFICULTY_GEN, STANDARD_SPRINGS_GEN, STAGE_STANDARD_SPRINGS_GEN,
   COIN_BOOST_WORLD_GEN, PULL_FIELD_WORLD_GEN, BALANCED_WORLD_GEN, LEGACY_RANKED_GEN } = require('../dist/protocol');
 
 const source = readFileSync(join(__dirname, '../dist/ranked-sim.js'), 'utf8');
@@ -33,7 +33,8 @@ for (const [index, map] of MAPS.entries()) {
     });
     assert.equal(mapPurchaseBlock(next, { best: { [map]: rampM } }), null);
   }
-  for (const gen of [WORLD_GEN, STAGE_MOTION_GEN, MAP_DIFFICULTY_GEN, STAGE_MAP_DIFFICULTY_GEN]) {
+  for (const gen of [WORLD_GEN, STAGE_MOTION_GEN, STANDARD_SPRINGS_GEN, STAGE_STANDARD_SPRINGS_GEN,
+    MAP_DIFFICULTY_GEN, STAGE_MAP_DIFFICULTY_GEN]) {
     assert.equal(world(42, map, gen).difficultyRampM, rampM, `${map}/${gen}`);
   }
   for (const gen of [SHARED_DIFFICULTY_GEN, STAGE_SHARED_DIFFICULTY_GEN]) {
@@ -47,6 +48,9 @@ for (const [index, map] of MAPS.entries()) {
 for (const gen of [MAP_DIFFICULTY_GEN, STAGE_MAP_DIFFICULTY_GEN]) {
   assert.equal(world(42, 'city', gen).standardPlatformSprings, false, `${gen} keeps the old spring layout`);
 }
+assert.deepEqual(mapInfo('city').mobs.map(([kind]) => kind), ['blob', 'trash', 'bat']);
+assert.deepEqual(mapInfo('jungle').mobs.map(([kind]) => kind), ['frog', 'parrot', 'snake', 'monkey']);
+assert.ok(mapInfo('space').mobs.some(([kind]) => kind === 'ufo'));
 
 const near = (a, b, gap) => edgeGap(a.x, a.w, b.x, b.w) <= horizReachPx(gap) + 0.01;
 function rowOf(w) {
@@ -65,6 +69,26 @@ function layout(w) {
 }
 
 const seeds = [1, 7, 42, 448, 2024, 31337, 555555, 999991];
+for (const [current, earlier] of [[WORLD_GEN, STANDARD_SPRINGS_GEN], [STAGE_MOTION_GEN, STAGE_STANDARD_SPRINGS_GEN]]) {
+  const kinds = new Set();
+  let earlierBatCount = 0;
+  for (const seed of seeds.slice(0, 3)) {
+    const jungle = world(seed, 'jungle', current);
+    const oldJungle = world(seed, 'jungle', earlier);
+    while (jungle.nextY > -3000 * PX_PER_M) {
+      const row = layout(jungle);
+      const oldRow = layout(oldJungle);
+      if (oldRow.mob?.[0] === 'bat') {
+        earlierBatCount++;
+        oldRow.mob = undefined;
+      }
+      assert.deepEqual(row, oldRow, 'Jungle retains the seeded course around retired bats');
+      if (row.mob) kinds.add(row.mob[0]);
+    }
+  }
+  assert.ok(earlierBatCount > 0);
+  assert.deepEqual([...kinds].sort(), ['frog', 'monkey', 'parrot', 'snake']);
+}
 let rows = 0, homes = 0, bypasses = 0;
 for (const map of MAPS) {
   let foundBypass = false;
@@ -97,8 +121,9 @@ for (const map of MAPS) {
       const [x] = mobBox({ ...mob, x: left });
       const [rx, , rw] = mobBox({ ...mob, x: right });
       if (['walk', 'hop', 'roll'].includes(mob.b)) {
-        assert.equal(left, mob.home.x, label + ' patrol reaches the left edge');
-        assert.equal(right + mob.w, mob.home.x + mob.home.w, label + ' patrol reaches the right edge');
+        const inset = mob.kind === 'blob' ? 7 : 0;
+        assert.equal(left - mob.home.x, inset, label + ' left patrol inset');
+        assert.equal(mob.home.x + mob.home.w - right - mob.w, inset, label + ' right patrol inset');
         assert.ok((mob.home.w - rw) / 2 >= PW, label + ' a patrol leaves at least one landing strip');
       } else {
         assert.ok(x - mob.home.x >= PW && mob.home.x + mob.home.w - rx - rw >= PW, label + ' room on either side');
@@ -204,5 +229,23 @@ for (const [phase, [previous, current]] of Object.entries(coinRows)) {
   const uplift = current / previous - 1;
   assert.ok(Math.abs(uplift - 0.15) <= 0.025, `${phase} coin rows: +${(uplift * 100).toFixed(2)}%`);
   console.log(`PASS ${phase} coin rows: +${(uplift * 100).toFixed(2)}%`);
+}
+
+for (const [previousGen, currentGen] of [[STANDARD_SPRINGS_GEN, WORLD_GEN],
+  [STAGE_STANDARD_SPRINGS_GEN, STAGE_MOTION_GEN]]) {
+  const previous = world(42, 'city', previousGen), current = world(42, 'city', currentGen);
+  let removed = 0;
+  while (current.nextY > -3400 * PX_PER_M) {
+    const expected = layout(previous);
+    if (expected.mob?.[0] === 'ufo') {
+      expected.mob = undefined;
+      removed++;
+    }
+    assert.deepEqual(layout(current), expected, 'the City roster change preserves the seeded course');
+  }
+  assert.ok(removed > 0, 'the same old City course included UFOs');
+  const space = world(42, 'space', currentGen);
+  while (space.nextY > -2200 * PX_PER_M) rowOf(space);
+  assert.ok(space.monsters.some(mob => mob.kind === 'ufo'));
 }
 console.log(`PASS ${rows} rows, ${homes} mob platforms, ${bypasses} breakable detours, plateau and seeded replay`);

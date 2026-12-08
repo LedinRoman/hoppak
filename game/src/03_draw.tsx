@@ -568,6 +568,60 @@ function drawWorldHitboxes(ctx: Ctx, w: any, cam: number) {
   function mobContact(bounds: number[]) {
     box(bounds[0] + MOB_CONTACT_PAD_X, bounds[1], bounds[2] - 2 * MOB_CONTACT_PAD_X, bounds[3], hitboxColors.contact);
   }
+  function slimeContact(mob: any) {
+    const shape = slimeShape(mob);
+    const { scale, oy } = SLIME_SPRITE;
+    const x = slimeShapeLeft(mob, shape), y = mob.y + oy - cam;
+    const columns = shape.tops.length;
+    for (const offset of offsets) {
+      const start = x + offset;
+      if (start + columns * scale <= left || start >= right) continue;
+
+      function trace(rows: readonly number[], reverse = false) {
+        for (let i = 0; i < columns; i++) {
+          const col = reverse ? columns - 1 - i : i;
+          const edgeY = y + rows[slimeShapeColumn(mob, shape, col)] * scale;
+          ctx.lineTo(start + (reverse ? col + 1 : col) * scale, edgeY);
+          ctx.lineTo(start + (reverse ? col : col + 1) * scale, edgeY);
+        }
+      }
+      ctx.beginPath();
+      trace(shape.tops);
+      trace(shape.bottoms, true);
+      ctx.closePath();
+      ctx.lineWidth = lineWidth * 2.4;
+      ctx.strokeStyle = "#141a26";
+      ctx.stroke();
+      ctx.lineWidth = lineWidth;
+      ctx.strokeStyle = hitboxColors.contact;
+      ctx.stroke();
+      ctx.beginPath();
+      trace(shape.tops);
+      ctx.strokeStyle = hitboxColors.landing;
+      ctx.stroke();
+    }
+  }
+  function batContact(mob: any) {
+    const pose = batHitboxPose(mob, w.step);
+    const y = mob.y - cam;
+    function fillZone(strips: readonly BatHitboxStrip[], color: string) {
+      ctx.beginPath();
+      for (const strip of strips) {
+        for (const offset of offsets) {
+          const x = batStripLeft(mob, strip) + offset;
+          if (x + strip[2] <= left || x >= right) continue;
+          ctx.rect(x, y + strip[1], strip[2], strip[3]);
+        }
+      }
+      ctx.fillStyle = color;
+      ctx.fill();
+    }
+    ctx.save();
+    ctx.globalAlpha *= 0.55;
+    fillZone(pose.upper, hitboxColors.landing);
+    fillZone(pose.lower, hitboxColors.contact);
+    ctx.restore();
+  }
   for (const p of w.players) {
     if (!p.alive) continue;
     const pad = p.abilityRise || p.hookN > 0 ? RISE_PICKUP_PAD : 0;
@@ -591,6 +645,10 @@ function drawWorldHitboxes(ctx: Ctx, w: any, cam: number) {
       ctx.lineWidth = lineWidth;
       ctx.strokeStyle = hitboxColors.field;
       ctx.strokeRect(left, mob.baseY + mob.h / 2 - WIND_HALF_H - cam, right - left, WIND_HALF_H * 2);
+    } else if (mob.slimeContour) {
+      slimeContact(mob);
+    } else if (mob.batContour) {
+      batContact(mob);
     } else if (isTargetableMob(mob)) {
       mobContact(mobBox(mob));
       if (mob.kind === "blob") mobContact(blobTopBox(mob));
@@ -947,7 +1005,7 @@ function drawMobSprite(ctx: Ctx, kind: string, x: number, y: number, frame: numb
   var fw = m.fw, fh = m.fh, cols = m.cols || m.n;
   // Slime frames start with at least 10 empty rows. Sample inside that padding
   // so a scaled draw cannot pick up the occupied bottom edge of the preceding row.
-  const topPadding = kind === "blob" ? 8 : 0;
+  const topPadding = kind === "blob" ? SLIME_ART_TOP_PADDING : 0;
   var sx = f % cols * fw, sy = Math.floor(f / cols) * fh + topPadding;
   const sourceHeight = fh - topPadding;
   var dw = fw * sc, dh = sourceHeight * sc, dx = x + (m.ox || 0), dy = y + (m.oy || 0) + topPadding * sc;
@@ -966,26 +1024,16 @@ function drawMobSprite(ctx: Ctx, kind: string, x: number, y: number, frame: numb
   ctx.restore();
   return true;
 }
-const SLIME_VARIANT_FRAMES = 32;
 function blobFrame(m: any) {
-  // Four rows per color, with crawl, alert, and stomp clips at 25 FPS.
+  // Four rows per color. Alive frames advance every two simulation ticks.
   const offset = (m.slimeVariant ?? 0) * SLIME_VARIANT_FRAMES;
   if (!m.alive) return offset + 24 + clamp(Math.floor((10 - m.squish) / 2), 0, 4);
-  const frame = Math.floor((m.t || 0) / 2);
-  return offset + (m.warnT > 0 || slimeAlert(m) ? 16 + frame % 8 : frame % 16);
-}
-function batFrame(m: any) {
-  /* fl=floor(t/6)%3: 0 fly1, 1 base, 2 fly2; hit on death. Hitbox 14×10 unchanged. */
-  if (!m.alive) return 3;
-  return Math.floor((m.t || 0) / 6) % 3;
+  const alert = m.slimeContour ? m.slimeAlertPose : m.warnT > 0 || slimeAlert(m);
+  return offset + slimeActiveFrame(m, alert);
 }
 function drawBatSprite(ctx: Ctx, mob: any, x: number, y: number, map: string, step: number) {
   const flip = mob.vx < 0;
-  if (map === "city") {
-    const phase = Math.floor((mob.t || 0) * step / 0.125) % 4;
-    const frame = mob.alive ? (phase === 3 ? 1 : phase) : 3;
-    if (drawMobSprite(ctx, "cityBat", x, y, frame, flip)) return true;
-  }
+  if (map === "city" && drawMobSprite(ctx, "cityBat", x, y, cityBatFrame(mob, step), flip)) return true;
   return drawMobSprite(ctx, "bat", x, y, batFrame(mob), flip);
 }
 function ufoFrame(m: any) {
@@ -1057,6 +1105,19 @@ function monkeyFrame(m: any) {
   if (m.fx > 0) return 2;
   if (m.fx < 0) return 3;
   return 1;
+}
+
+function drawJungleFrog(ctx: Ctx, mob: any, x: number, y: number) {
+  if (!MOB_SPRITES.jungleFrog) return false;
+  // Let the feet overlap the grass while the frog is close to its platform.
+  if (mob.home) y += Math.max(0, 0.75 + mob.hy);
+  const frame = frogFrame(mob), flip = mob.dir < 0;
+  if (mob.alive) return drawMobSprite(ctx, "jungleFrog", x, y, frame, flip);
+  ctx.save();
+  ctx.globalAlpha *= Math.min(1, mob.squish / 10);
+  const drawn = drawMobSprite(ctx, "jungleFrog", x, y, frame, flip);
+  ctx.restore();
+  return drawn;
 }
 
 function eyes(ctx: Ctx, x: number, y: number, gap: number, look: number) {
@@ -1174,7 +1235,10 @@ function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean
   var map = mapInfo(mapId || "city").id;
   var pal = MOBPAL[m.kind] || MOBPAL.blob;
   if (m.kind === "bob" && map === "aqua") pal = ["#ff6ec8", "#b83088", "#ffc8ec"];
-  var x = Math.round(m.x), y = Math.round(m.y - cam), t = Math.floor(m.t);
+  const contour = m.slimeContour || m.batContour;
+  const x = contour ? m.x : Math.round(m.x);
+  const y = contour ? m.y - cam : Math.round(m.y - cam);
+  const t = Math.floor(m.t);
   var windY = 0;
   if (m.b === "wind" && m.alive) {
     windY = m.baseY + m.h / 2 - cam;
@@ -1182,6 +1246,7 @@ function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean
   } else if (m.b === "pull") {
     if (!mobInView(m, cam + viewTop() - 8, cam + viewY1() + 8)) return;
   } else if (y < -60 || y > LH + 40) return;
+  if (map === "jungle" && m.kind === "frog" && (m.alive || m.squish > 0) && drawJungleFrog(ctx, m, x, y)) return;
   var frame = trackedMobFrame(m, t);
   var flip = m.b === "wind" || m.b === "lob" || m.b === "comet" ? m.dir < 0 : m.vx < 0;
   if (!m.alive) {
@@ -1501,7 +1566,7 @@ function stageTutorialArt() {
   void Promise.all(tutorialArt).then(() => { tutorialArtReady = true; }, () => {});
   return tutorialArt;
 }
-function stageMobArt(kind: "blob" | "cityBat" | "trash" | "hole" | "whirl", palette: Promise<void>) {
+function stageMobArt(kind: string, palette: Promise<void>) {
   const image = requestStageSprite(MOB_SPRITES[kind].src, "high");
   return Promise.all([image.ready, palette]).then(() => {
     const canvas = mobSpriteCanvas(kind);
@@ -1518,6 +1583,7 @@ function stageGameArt(palette: Promise<void>) {
     assets.push(backdrop.ready.then(() => { if (!backdrop.drawable) throw Error("Map art failed to decode"); }));
   }
   for (const kind of ["blob", "cityBat", "trash", "hole", "whirl"] as const) assets.push(stageMobArt(kind, palette));
+  if (MOB_SPRITES.jungleFrog) assets.push(stageMobArt("jungleFrog", palette));
   for (const [kind, { id }] of CHARS.entries()) {
     assets.push(stageHeroArt(kind, false), ...stageAbilityArt(id, palette));
     if (heroSpriteSource(id, false) !== heroSpriteSource(id, true)) assets.push(stageHeroArt(kind, true));

@@ -74,7 +74,7 @@ parts.append("FX64.secondLife = { src: " + json.dumps(png_uri(art_dir / "second-
 parts.append("FX64.startBoost = { src: " + json.dumps(png_uri(art_dir / "start-boost.png")) + " };")
 parts.append("FX64.coolant = { src: " + json.dumps(png_uri(art_dir / "coolant.png")) + " };")
 parts.extend(Path(f"src/{name}.tsx").read_text(encoding="utf-8")
-             for name in ("01c_draw64", "01d_hudfont", "01e_ency_text", "02_world", "03_draw"))
+             for name in ("01c_draw64", "01d_hudfont", "01e_ency_text", "01f_slime_shapes", "01g_bat_hitboxes", "02_world", "03_draw"))
 volcano_frames = {
     "armadillo": (48, 40, 7, -5, -9),
     "salamander": (54, 36, 4, -6, -8),
@@ -104,9 +104,13 @@ space = {
     for kind, (fw, fh, ox, oy) in space_frames.items()
 }
 parts.append("Object.assign(MOB_SPRITES, " + json.dumps(space, separators=(",", ":")) + ");")
+slime_sheet = art_dir / "mobs-staging" / "slime.png"
+slime_src = slime_sheet.as_posix() if staging_art else png_uri(slime_sheet)
+parts.append("MOB_SPRITES.blob = { ...SLIME_SPRITE, src: " + json.dumps(slime_src) + " };")
+city_bat_sheet = art_dir / "mobs-staging" / "city-bat.png"
+city_bat_src = city_bat_sheet.as_posix() if staging_art else png_uri(city_bat_sheet)
+parts.append("MOB_SPRITES.cityBat = { ...CITY_BAT_SPRITE, src: " + json.dumps(city_bat_src) + " };")
 city_sprites = {
-    "blob": ("slime", dict(fw=64, fh=40, n=160, cols=8, ox=-10, oy=-12, scale=0.5)),
-    "cityBat": ("city-bat", dict(fw=64, fh=40, n=4, cols=4, ox=-9, oy=-5, scale=0.5)),
     "trash": ("trash", dict(fw=256, fh=256, n=2, cols=1, ox=-4, oy=-12, scale=0.125, smooth=True)),
 }
 for kind, (name, sprite) in city_sprites.items():
@@ -114,6 +118,9 @@ for kind, (name, sprite) in city_sprites.items():
     sprite["src"] = sheet.as_posix() if staging_art else png_uri(sheet)
     parts.append(f"MOB_SPRITES.{kind} = " + json.dumps(sprite, separators=(",", ":")) + ";")
 if staging_art:
+    frog = dict(src=(art_dir / "mobs-staging" / "jungle-frog.png").as_posix(),
+                fw=128, fh=128, n=4, ox=-10, oy=-23, scale=0.25)
+    parts.append("MOB_SPRITES.jungleFrog = " + json.dumps(frog, separators=(",", ":")) + ";")
     # Each 10 × 10 atlas is a four-second loop sampled at 25 FPS, one frame per two game ticks.
     hazard_scale = 0.575
     hazards = {

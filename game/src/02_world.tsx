@@ -4,7 +4,9 @@
    The visual aura (drawMagnetCloud) is a pose cloud, not derived from this value. */
 var MAGNET_RADIUS = 119;
 var DIFFICULTY_CAP_M = 2000;
-const SLIME_VARIANT_COUNT = 5;
+const SLIME_VARIANT_COUNT = SLIME_SHAPES.length;
+// The widest slime pose extends six pixels beyond its hitbox.
+const SLIME_PLATFORM_INSET = 7;
 var MOB_HOME_MIN_WIDTH = 56;
 /* Leave a landing strip at each end when a mob spawns, including clearance for the slime. */
 var MOB_HOME_PAD = PW + 4 + 3;
@@ -358,7 +360,7 @@ function addMobBypass(w: any, row: any[], home: any, from: any[]) {
 function spawnMob(w: any, row: any[], y: number, gap: number, m: number, d: number, isMove: boolean) {
   var r = w.rng;
   var solidCount = row.filter(function (p: any) { return isPerm(p.type); }).length;
-  var roster = w.map === "city" ? CITY_MOB_SCHEDULE : mapInfo(w.map).mobs;
+  var roster = w.map === "city" ? CITY_MOB_SCHEDULE : w.map === "jungle" ? JUNGLE_MOB_SCHEDULE : mapInfo(w.map).mobs;
   var elig: any[] = [], totalW = 0;
   for (var ri = 0; ri < roster.length; ri++) {
     var k = roster[ri][0], from = roster[ri][1], M = MOBS[k];
@@ -423,7 +425,10 @@ function spawnMob(w: any, row: any[], y: number, gap: number, m: number, d: numb
   if (M2.plat) {
     var pad = w.balancedCourse ? MOB_HOME_PAD : 0;
     var minX = home.x + pad, maxX = home.x + home.w - M2.w - pad;
-    var homePad = w.modernWorld && (M2.b === "walk" || M2.b === "hop" || M2.b === "roll") ? 0 : pad;
+    var homePad = pad;
+    if (w.modernWorld && (M2.b === "walk" || M2.b === "hop" || M2.b === "roll")) {
+      homePad = kind === "blob" ? w.slimePlatformInset : 0;
+    }
     var px: number, vx = 0;
     if (kind === "trash") {
       px = canWalkPastTrash(home, M2)
@@ -441,8 +446,10 @@ function spawnMob(w: any, row: any[], y: number, gap: number, m: number, d: numb
     });
     if (kind === "blob" || kind === "trash") {
       const appearanceRng = mulberry32(w.seed ^ Math.imul(home.row, 0x9e3779b9));
-      if (kind === "blob") standing.slimeVariant = randInt(appearanceRng, 0, SLIME_VARIANT_COUNT - 1);
-      else standing.trashVariant = randInt(appearanceRng, 0, 1);
+      if (kind === "blob") {
+        standing.slimeVariant = randInt(appearanceRng, 0, SLIME_VARIANT_COUNT - 1);
+        standing.slimeContour = w.modernCityMobs;
+      } else standing.trashVariant = randInt(appearanceRng, 0, 1);
     }
     addWorldMob(w, standing);
     return standing;
@@ -477,7 +484,10 @@ function spawnMob(w: any, row: any[], y: number, gap: number, m: number, d: numb
   }
   if (M2.b === "comet") { ex.cT = randInt(r, 20, 90); }
   var flying = mkMob(kind, mx, my, d, ex);
+  if (kind === "bat" && w.modernCityMobs) flying.batContour = true;
+  if (kind === "bat" && w.modernJungleMobs) return flying;
   if (kind === "hole" && w.map === "city") return flying;
+  if (kind === "ufo" && w.modernCityMobs) return flying;
   if (M2.b === "pull" && w.tunedPullFields) {
     const centerY = flying.baseY + flying.h / 2;
     // Keep the seeded row reservation even when the hazard itself is skipped.
@@ -733,8 +743,9 @@ function stampRunMode(w: any) {
   w.runMode = classifyRunMode(w.players);
 }
 function createWorld(seed: number, mode: string, humanKind: number, humanLook: any, mapId?: string, generation = WORLD_GEN, online = false) {
-  const stageMotion = [STAGE_MOTION_GEN, STAGE_MAP_DIFFICULTY_GEN, STAGE_SHARED_DIFFICULTY_GEN].includes(generation);
-  const standardPlatformSprings = generation === WORLD_GEN || generation === STAGE_MOTION_GEN;
+  const stageMotion = [STAGE_MOTION_GEN, STAGE_STANDARD_SPRINGS_GEN, STAGE_MAP_DIFFICULTY_GEN, STAGE_SHARED_DIFFICULTY_GEN].includes(generation);
+  const currentGeneration = generation === WORLD_GEN || generation === STAGE_MOTION_GEN;
+  const standardPlatformSprings = currentGeneration || generation === STANDARD_SPRINGS_GEN || generation === STAGE_STANDARD_SPRINGS_GEN;
   const mapDifficulty = standardPlatformSprings || generation === MAP_DIFFICULTY_GEN || generation === STAGE_MAP_DIFFICULTY_GEN;
   const step = stageMotion ? STEP / STAGE_RUN_TEMPO : STEP;
   const legacyBalance = !mapDifficulty && !stageMotion && generation !== SHARED_DIFFICULTY_GEN;
@@ -746,6 +757,9 @@ function createWorld(seed: number, mode: string, humanKind: number, humanLook: a
   var w: any = {
     seed: seed >>> 0, rng: mulberry32(seed >>> 0), coinRng: mulberry32(seed ^ 0x8428ac37), mode: mode, map: map.id,
     difficultyRampM: mapDifficulty ? map.difficultyRampM : 600, standardPlatformSprings,
+    slimePlatformInset: currentGeneration ? SLIME_PLATFORM_INSET : 0,
+    modernCityMobs: currentGeneration && map.id === "city",
+    modernJungleMobs: currentGeneration && map.id === "jungle",
     coinBoostRng: boostedCoins ? mulberry32(seed ^ 0x2bacb8d5) : null,
     platforms: [], monsters: [], bullets: [], coins: [], items: [], particles: [], abilityShots: [],
     nextY: -24, rowN: 1, platSeq: 0, coinSeq: 0, itemSeq: 0, netBreaks: {}, lastKind: "", lastMobRow: {}, lastWindY: null, lastPullY: null, cameraY: -LH + 70, tick: 0, shake: 0,
@@ -883,6 +897,7 @@ function overlapsCoin(coin: any, x: number, y: number, width: number, height: nu
 
 function botDir(p: any, w: any) {
   if (!p.alive) return 0;
+  const skill = p.botSkill ?? 1;
   var pcx = p.x + PW / 2;
   for (var di = 0; di < w.monsters.length; di++) {
     var dm = w.monsters[di];
@@ -890,14 +905,14 @@ function botDir(p: any, w: any) {
     var above = p.y - (dm.y + dm.h);
     if (above < -PH || above > (p.vy < 0 ? 84 : 30)) continue;
     if (p.vy > 0 && dm.y > p.y + PH - 6) continue;
-    var tt = p.vy < 0 ? Math.min(14, Math.max(0, above) / Math.max(1, -p.vy)) : 4;
+    var tt = p.vy < 0 ? Math.min(lerp(5, 14, skill), Math.max(0, above) / Math.max(1, -p.vy)) : 4;
     var ddx = wrapDx(dm.x + (dm.vx || 0) * tt + dm.w / 2 - pcx);
-    if (Math.abs(ddx) < dm.w / 2 + PW / 2 + 6) { p.botDir = ddx > 0 ? -1 : 1; return p.botDir; }
+    if (Math.abs(ddx) < dm.w / 2 + PW / 2 + lerp(0, 6, skill)) { p.botDir = ddx > 0 ? -1 : 1; return p.botDir; }
   }
   for (var bi = 0; bi < w.bullets.length; bi++) {
     var bu = w.bullets[bi];
     var ab = p.y - bu.y;
-    if (ab > 0 && ab < 60 && Math.abs(wrapDx(bu.x - pcx)) < 10) { p.botDir = bu.x > pcx ? -1 : 1; return p.botDir; }
+    if (ab > 0 && ab < lerp(22, 60, skill) && Math.abs(wrapDx(bu.x - pcx)) < 10) { p.botDir = bu.x > pcx ? -1 : 1; return p.botDir; }
   }
   if (w.tick % p.react !== 0 && p.tgt && !p.tgt.broken) return p.botDir;
   var best: any = null, bestS = -1e9;
@@ -942,7 +957,7 @@ function botDir(p: any, w: any) {
   }
   var target = best.x + best.w / 2 + (best.type === "move" ? best.vx * 12 : 0);
   var d = wrapDx(target - cx);
-  p.botDir = Math.abs(d) < 2.5 ? 0 : d < 0 ? -1 : 1;
+  p.botDir = Math.abs(d) < lerp(6, 2.5, skill) ? 0 : d < 0 ? -1 : 1;
   return p.botDir;
 }
 
@@ -1181,12 +1196,12 @@ function landOn(w: any, p: any, pl: any) {
   /* Takeoff: every landing here is the bounce that leaves the platform. */
   if (p.id === 0 && !p.bubbleLiftT) hopSfx("jump");
 }
-function landAfterFall(w: any, p: any) {
-  if (p.vy <= 0) return;
+function landAfterFall(w: any, p: any, beforeY = Infinity) {
+  if (p.vy <= 0) return false;
   var feet = p.y + PH, prevFeet = p.prevY + PH;
   for (var i = 0; i < w.platforms.length; i++) {
     var q = w.platforms[i];
-    if (q.broken || q.y > p.camY + LH || (q.owner != null && q.owner !== p.id)) continue;
+    if (q.broken || q.y >= beforeY || q.y > p.camY + LH || (q.owner != null && q.owner !== p.id)) continue;
     if (prevFeet > q.y + 3 || feet < q.y || !overlapsX(p.x + LAND_PAD_X, PW - LAND_PAD_X * 2, q.x, q.w)) continue;
     if (p.poundT > 0 && (q.type === "break" || q.type === "cloud")) {
       q.broken = true; q.breakT = 14;
@@ -1196,8 +1211,9 @@ function landAfterFall(w: any, p: any) {
       continue;
     }
     landOn(w, p, q);
-    return;
+    return true;
   }
+  return false;
 }
 function isTargetableMob(mo: any) {
   return mo.alive && mo.b !== "wind" && mo.b !== "pull";
@@ -1293,11 +1309,11 @@ function defeatMob(w: any, mo: any, visualDelay = 0) {
     spawnParts(w, cx, cy, 4, pal[2], 2.8, 0.12, 1);
   } else spawnParts(w, cx, cy, 12, pal[0], 2.6, 0.15);
 }
-function killMob(w: any, mo: any, p: any, noBounce?: boolean, abilityKill = false, visualDelay = 0) {
+function killMob(w: any, mo: any, p: any, noBounce?: boolean, abilityKill = false, visualDelay = 0, bounceY = mo.y) {
   if (!isTargetableMob(mo)) return;
   defeatMob(w, mo, visualDelay);
   if (!noBounce) {
-    p.y = mo.y - PH;
+    p.y = bounceY - PH;
     p.robotPoweredJump = p.robotOverloadT > 0;
     p.vy = (p.robotPoweredJump ? JUMP_V * ROBOT_OVERLOAD_LAUNCH : STOMP_V) * w.jumpScale;
     if (p.robotPoweredJump) p.squash = 7;
@@ -1321,10 +1337,158 @@ function bumpOffMob(w: any, p: any, mo: any) {
   mo.cool = 10;
   if (p.id === 0) w.shake = 2;
 }
+
+function slimeActiveFrame(mo: any, alert: boolean) {
+  const frame = Math.floor((mo.t || 0) / 2);
+  return alert ? 16 + frame % 8 : frame % 16;
+}
+function slimeShape(mo: any) {
+  return SLIME_SHAPES[mo.slimeVariant ?? 0][slimeActiveFrame(mo, mo.slimeAlertPose)];
+}
+function slimeShapeLeft(mo: any, shape: SlimeShape) {
+  const left = mo.vx < 0 ? SLIME_SPRITE.fw - shape.left - shape.tops.length : shape.left;
+  return mo.x + SLIME_SPRITE.ox + left * SLIME_SPRITE.scale;
+}
+function slimeShapeColumn(mo: any, shape: SlimeShape, column: number) {
+  return mo.vx < 0 ? shape.tops.length - 1 - column : column;
+}
+function slimeContactTop(mo: any, x: number, y: number, width: number, height: number) {
+  const shape = slimeShape(mo);
+  const { scale, oy } = SLIME_SPRITE;
+  const originY = mo.y + oy;
+  const feet = y + height;
+  if (feet <= originY + shape.minTop * scale || y >= originY + shape.maxBottom * scale) return Infinity;
+  const left = slimeShapeLeft(mo, shape);
+  const localX = wrapDx(x - left);
+  const start = Math.max(0, Math.floor(localX / scale));
+  const end = Math.min(shape.tops.length, Math.ceil((localX + width) / scale));
+  let top = Infinity;
+  for (let i = start; i < end; i++) {
+    const column = slimeShapeColumn(mo, shape, i);
+    const surface = originY + shape.tops[column] * scale;
+    if (feet > surface && y < originY + shape.bottoms[column] * scale) top = Math.min(top, surface);
+  }
+  return top;
+}
+function slimeStompTop(mo: any, fromX: number, toX: number, width: number, fromFeet: number, toFeet: number) {
+  const shape = slimeShape(mo);
+  const { scale, oy } = SLIME_SPRITE;
+  const originY = mo.y + oy;
+  // One game pixel of grace accommodates the silhouette changing between steps.
+  const above = fromFeet - 1;
+  if (toFeet < originY + shape.minTop * scale || above >= originY + shape.maxBottom * scale) return Infinity;
+  const left = slimeShapeLeft(mo, shape);
+  const startX = wrapDx(fromX - left);
+  const dx = wrapDx(toX - fromX);
+  const start = Math.max(0, Math.floor(Math.min(startX, startX + dx) / scale));
+  const end = Math.min(shape.tops.length, Math.ceil((Math.max(startX, startX + dx) + width) / scale));
+  let top = Infinity;
+  for (let i = start; i < end; i++) {
+    const column = slimeShapeColumn(mo, shape, i);
+    const surface = originY + shape.tops[column] * scale;
+    if (surface < above || surface > toFeet || surface >= top) continue;
+    const crossX = startX + dx * Math.max(0, (surface - fromFeet) / (toFeet - fromFeet));
+    if (crossX < (i + 1) * scale && crossX + width > i * scale) top = surface;
+  }
+  return top;
+}
+function batFrame(mo: any) {
+  return mo.alive ? Math.floor((mo.t || 0) / 6) % 3 : 3;
+}
+function cityBatFrame(mo: any, step: number) {
+  if (!mo.alive) return 3;
+  const phase = Math.floor((mo.t || 0) * step / 0.125) % 4;
+  return phase === 3 ? 1 : phase;
+}
+function batHitboxPose(mo: any, step: number): BatHitboxPose {
+  return BAT_HITBOXES[cityBatFrame(mo, step)];
+}
+function batStripLeft(mo: any, strip: BatHitboxStrip) {
+  return mo.x + (mo.vx < 0 ? CITY_BAT_MIRROR_AXIS_X2 - strip[0] - strip[2] : strip[0]);
+}
+function batContactTop(mo: any, step: number, x: number, y: number, width: number, height: number, attacking: boolean) {
+  if (!attacking && y + height <= mo.y + BAT_SPLIT_Y) return Infinity;
+  const pose = batHitboxPose(mo, step);
+  const [, top, span, rise] = pose.bounds;
+  if (y + height <= mo.y + top || y >= mo.y + top + rise ||
+      !overlapsX(x, width, batStripLeft(mo, pose.bounds), span)) return Infinity;
+  function touchedTop(strips: readonly BatHitboxStrip[]) {
+    let top = Infinity;
+    for (const strip of strips) {
+      const surface = mo.y + strip[1];
+      if (y < surface + strip[3] && y + height > surface && overlapsX(x, width, batStripLeft(mo, strip), strip[2])) {
+        top = Math.min(top, surface);
+      }
+    }
+    return top;
+  }
+  const lower = touchedTop(pose.lower);
+  return attacking ? Math.min(lower, touchedTop(pose.upper)) : lower;
+}
+function batStompTop(mo: any, step: number, fromX: number, toX: number, width: number, fromFeet: number, toFeet: number) {
+  if (fromFeet >= mo.y + BAT_SPLIT_Y) return Infinity;
+  const pose = batHitboxPose(mo, step);
+  if (toFeet < mo.y + pose.bounds[1]) return Infinity;
+  const dx = wrapDx(toX - fromX);
+  let top = Infinity;
+  for (const strip of pose.upper) {
+    const surface = mo.y + strip[1];
+    if (surface < fromFeet - 1 || surface > toFeet || surface >= top) continue;
+    const crossX = fromX + dx * Math.max(0, (surface - fromFeet) / (toFeet - fromFeet));
+    if (overlapsX(crossX, width, batStripLeft(mo, strip), strip[2])) top = surface;
+  }
+  return top;
+}
+function batTouchesCircle(mo: any, step: number, x: number, y: number, radius: number) {
+  const pose = batHitboxPose(mo, step);
+  function withinRadius(strip: BatHitboxStrip) {
+    const left = batStripLeft(mo, strip), top = mo.y + strip[1];
+    const dx = Math.max(0, left - x, x - left - strip[2]);
+    const dy = Math.max(0, top - y, y - top - strip[3]);
+    return dx * dx + dy * dy <= radius * radius;
+  }
+  return withinRadius(pose.bounds) && (pose.upper.some(withinRadius) || pose.lower.some(withinRadius));
+}
+function firstContourStomp(w: any, p: any, fromX: number, width: number) {
+  const fromFeet = p.prevY + PH, toFeet = p.y + PH;
+  if (toFeet <= fromFeet) return null;
+  const offset = (PW - width) / 2;
+  let hit: { mob: any; y: number } | null = null;
+  for (const mob of w.monsters) {
+    if (!mob.alive || (!mob.slimeContour && !mob.batContour)) continue;
+    const y = mob.batContour
+      ? batStompTop(mob, w.step, fromX + offset, p.x + offset, width, fromFeet, toFeet)
+      : slimeStompTop(mob, fromX + offset, p.x + offset, width, fromFeet, toFeet);
+    if (y < (hit?.y ?? Infinity)) hit = { mob, y };
+  }
+  return hit;
+}
+function slimeTouchesCircle(mo: any, x: number, y: number, radius: number) {
+  const shape = slimeShape(mo);
+  const { scale, oy } = SLIME_SPRITE;
+  const left = slimeShapeLeft(mo, shape);
+  const originY = mo.y + oy;
+  const start = Math.max(0, Math.floor((x - radius - left) / scale));
+  const end = Math.min(shape.tops.length, Math.ceil((x + radius - left) / scale));
+  for (let i = start; i < end; i++) {
+    const column = slimeShapeColumn(mo, shape, i);
+    const dx = Math.max(0, left + i * scale - x, x - left - (i + 1) * scale);
+    const dy = Math.max(0, originY + shape.tops[column] * scale - y, y - originY - shape.bottoms[column] * scale);
+    if (dx * dx + dy * dy <= radius * radius) return true;
+  }
+  return false;
+}
+
 function mobBox(mo: any) {
   if (mo.b === "snake") return snakeHeadBox(mo);
   if (mo.b === "puff" && mo.big) return [mo.x - 3, mo.y - 3, mo.w + 6, mo.h + 6];
   if (mo.kind === "bob") return [mo.x, mo.y, mo.w, 8];
+  if (mo.slimeContour) {
+    const shape = slimeShape(mo);
+    const { scale, oy } = SLIME_SPRITE;
+    return [slimeShapeLeft(mo, shape), mo.y + oy + shape.minTop * scale,
+      shape.tops.length * scale, (shape.maxBottom - shape.minTop) * scale];
+  }
   if (mo.kind === "blob") return [mo.x - 3, mo.y + 1, mo.w + 6, mo.h - 2];
   if (mo.kind === "magma") return [mo.x + 2, mo.y + 1, mo.w - 4, mo.h - 2];
   if (mo.kind === "bat" || mo.kind === "ufo" || mo.kind === "frog" || mo.kind === "parrot") {
@@ -1340,6 +1504,52 @@ function blobTopBox(mo: any) {
 function overlapsMobBox(x: number, y: number, w: number, h: number, box: number[]) {
   return y < box[1] + box[3] && y + h > box[1] &&
     overlapsX(x, w, box[0] + MOB_CONTACT_PAD_X, box[2] - MOB_CONTACT_PAD_X * 2);
+}
+
+// Return true when this contact ends the player's mob checks for the tick.
+function resolveMobContact(w: any, p: any, mob: any, top: number, stomp: boolean, mobFrozen: boolean) {
+  if (p.knightGuardT > 0) {
+    killMob(w, mob, p, true, true);
+    if (!p.legacyBalance) return false;
+    p.knightGuardT = 0;
+    beginAbilityRise(w, p, "ram");
+    return true;
+  }
+  if (p.poundT > 0) {
+    p.poundT = 0;
+    killMob(w, mob, p, true, true);
+    p.y = top - PH;
+    p.vy = KNIGHT_RAM_V * w.jumpScale;
+    p.ramFx = 20;
+    return true;
+  }
+  const contour = mob.slimeContour || mob.batContour;
+  const bounceY = contour ? top : mob.y;
+  if (p.robotOverloadT > 0) {
+    killMob(w, mob, p, !stomp, true, 0, bounceY);
+    return false;
+  }
+  if (mob.kind === "trash" && !stomp) {
+    bumpOffMob(w, p, mob);
+    return false;
+  }
+  if (p.rocketT > 0 || p.dashT > 0 || p.domeT > 0) {
+    killMob(w, mob, p, true, p.dashT > 0 || p.domeT > 0);
+    return false;
+  }
+  if (mobFrozen) {
+    const frozenStomp = contour ? stomp : p.vy > 0 && p.prevY + PH <= top + 5;
+    if (frozenStomp) killMob(w, mob, p, false, false, 0, bounceY);
+    return false;
+  }
+  const stompable = !(mob.b === "puff" && mob.big) && !(mob.b === "heat" && mob.st === "attack");
+  if (stompable && stomp) killMob(w, mob, p, false, false, 0, bounceY);
+  else if (mob.kind === "monkey") bumpOffMob(w, p, mob);
+  else if (mob.b === "snake") {
+    grabPlayer(w, p, mob);
+    return p.grabT > 0;
+  } else hurt(w, p, "mob", mob);
+  return !p.alive;
 }
 /* motion envelope of a mob (for tests: must not cross platforms) */
 function mobEnv(mo: any) {
@@ -1431,10 +1641,16 @@ function mageRuneArrival(w: any, p: any) {
   generateUntil(w, y - radius - 24);
   for (var mob of w.monsters) {
     if (!isTargetableMob(mob)) continue;
+    if (mob.batContour) {
+      if (batTouchesCircle(mob, w.step, x, y, radius)) killMob(w, mob, p, true, true);
+      continue;
+    }
     var box = mobBox(mob);
     var dx = Math.max(0, Math.abs(box[0] + box[2] / 2 - x) - box[2] / 2);
     var dy = Math.max(0, Math.abs(box[1] + box[3] / 2 - y) - box[3] / 2);
-    if (dx * dx + dy * dy <= radius * radius) killMob(w, mob, p, true, true);
+    if (dx * dx + dy * dy <= radius * radius && (!mob.slimeContour || slimeTouchesCircle(mob, x, y, radius))) {
+      killMob(w, mob, p, true, true);
+    }
   }
   for (var bullet of w.bullets) {
     if (Math.hypot(bullet.x - x, bullet.y - y) <= radius) bullet.life = 0;
@@ -1769,6 +1985,7 @@ function tickWorld(w: any, inputs: any) {
       else if (mo.squish > 0) mo.squish--;
       continue;
     }
+    if (mo.slimeContour) mo.slimeAlertPose = mo.warnT > 0 || slimeAlert(mo, w.players[0]);
     if (mobFrozen) { mo.t -= sf; continue; }
     var b = mo.b, MM = MOBS[mo.kind];
     if (b === "snake" || (MM && MM.plat) || mo.home || mo.falling) {
@@ -2023,6 +2240,7 @@ function tickWorld(w: any, inputs: any) {
     } else if (p.bubbleLiftT > 0) p.vy = -BUBBLE_LIFT_SPEED;
     else if (p.poundT > 0) p.vy = Math.max(p.vy, 7.5);
     else p.vy = Math.min(p.vy + grav * jumpStep, fallLimit);
+    const fromX = p.x;
     p.x += p.vx * jumpStep;
     p.y += p.vy * jumpStep;
     // Preserve the apex of the original gravity-before-displacement integration at a larger step.
@@ -2044,12 +2262,18 @@ function tickWorld(w: any, inputs: any) {
       if (p.bubbleJumpV < JUMP_V) p.ramFx = 20;
       if (p.id === 0) hopSfx("jump");
     }
-    // Check ram contact before a platform can end the dive on the same tick.
-    if (!p.poundT) landAfterFall(w, p);
-    var monkeyContact: any = null;
     const { contactWidth, contactHeight } = heroHitboxes(p);
     const contactOffsetX = (PW - contactWidth) / 2, contactOffsetY = PH - contactHeight;
-    for (k = 0; k < w.monsters.length; k++) {
+    // A fast fall can cross both a mob's silhouette and a platform in one tick.
+    const stomp = w.modernCityMobs && p.vy > 0 ? firstContourStomp(w, p, fromX, contactWidth) : null;
+    const landed = !p.poundT && landAfterFall(w, p, stomp?.y);
+    let finishedMobContacts = false;
+    if (stomp && !landed) {
+      finishedMobContacts = resolveMobContact(w, p, stomp.mob, stomp.y, true, mobFrozen);
+      if (!finishedMobContacts && !p.poundT && p.vy > 0) landAfterFall(w, p);
+    }
+    var monkeyContact: any = null;
+    for (k = 0; !finishedMobContacts && k < w.monsters.length; k++) {
       var m2 = w.monsters[k];
       if (!isTargetableMob(m2)) continue;
       if ((m2.kind === "blob" || m2.kind === "magma") && p.id === 0) {
@@ -2060,6 +2284,15 @@ function tickWorld(w: any, inputs: any) {
         if (threat) m2.warnT = 18;
       }
       const hurtX = p.x + contactOffsetX, hurtY = p.y + contactOffsetY;
+      if (m2.slimeContour || m2.batContour) {
+        const attacking = p.knightGuardT > 0 || p.poundT > 0 || p.robotOverloadT > 0 ||
+          p.rocketT > 0 || p.dashT > 0 || p.domeT > 0;
+        const top = m2.batContour
+          ? batContactTop(m2, w.step, hurtX, hurtY, contactWidth, contactHeight, attacking)
+          : slimeContactTop(m2, hurtX, hurtY, contactWidth, contactHeight);
+        if (top !== Infinity && resolveMobContact(w, p, m2, top, false, mobFrozen)) break;
+        continue;
+      }
       var bb = m2.kind === "blob" ? blobTopBox(m2) : mobBox(m2);
       var contact = overlapsMobBox(hurtX, hurtY, contactWidth, contactHeight, bb);
       if (!contact && m2.kind === "blob") {
@@ -2068,35 +2301,12 @@ function tickWorld(w: any, inputs: any) {
       }
       if (contact) {
         if (m2.kind === "monkey") monkeyContact = m2;
-        if (p.knightGuardT > 0) {
-          killMob(w, m2, p, true, true);
-          if (!p.legacyBalance) continue;
-          p.knightGuardT = 0;
-          beginAbilityRise(w, p, "ram");
-          break;
-        }
-        if (p.poundT > 0) {
-          p.poundT = 0;
-          killMob(w, m2, p, true, true);
-          p.y = bb[1] - PH;
-          p.vy = KNIGHT_RAM_V * w.jumpScale;
-          p.ramFx = 20;
-          break;
-        }
         var feet = p.y + PH, previousFeet = p.prevY + PH;
         var mid = bb[1] + bb[3] / 2;
         var aboveHead = feet <= mid || previousFeet <= mid;
         var nearTop = feet - bb[1] < 9 || previousFeet <= bb[1] + 5;
         var topHit = p.vy > 0 && (m2.b === "snake" ? aboveHead : nearTop || (m2.kind === "trash" && aboveHead));
-        if (p.robotOverloadT > 0) { killMob(w, m2, p, !topHit, true); continue; }
-        if (m2.kind === "trash" && !topHit) { bumpOffMob(w, p, m2); continue; }
-        if (p.rocketT > 0 || p.dashT > 0 || p.domeT > 0) { killMob(w, m2, p, true, p.dashT > 0 || p.domeT > 0); continue; }
-        if (mobFrozen) { if (p.vy > 0 && previousFeet <= bb[1] + 5) killMob(w, m2, p); continue; }
-        var stompable = !(m2.b === "puff" && m2.big) && !(m2.b === "heat" && m2.st === "attack");
-        if (stompable && topHit) killMob(w, m2, p);
-        else if (m2.kind === "monkey") bumpOffMob(w, p, m2);
-        else if (m2.b === "snake") { grabPlayer(w, p, m2); if (p.grabT > 0) break; }
-        else { hurt(w, p, "mob", m2); if (!p.alive) break; }
+        if (resolveMobContact(w, p, m2, bb[1], topHit, mobFrozen)) break;
       } else if (!mobFrozen && m2.b === "heat" && m2.st === "attack" &&
         heatRingHits(m2, hurtX, hurtY, contactWidth, contactHeight)) {
         hurt(w, p, "mob:" + m2.kind, null);

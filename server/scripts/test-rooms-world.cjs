@@ -4,17 +4,20 @@ const { readFileSync } = require('node:fs');
 const { compileFunction } = require('node:vm');
 const { RoomsService } = require('../dist/rooms.service');
 const { WORLD_GEN, STAGE_MOTION_GEN, BALANCED_WORLD_GEN, HERO_COUNT, MAPS, NET_LW,
-  MOB_RESTORE_MS, PICKUP_RESTORE_MS, worldTickMs } = require('../dist/protocol');
+  STANDARD_SPRINGS_GEN, STAGE_STANDARD_SPRINGS_GEN, MOB_RESTORE_MS, PICKUP_RESTORE_MS, worldTickMs } = require('../dist/protocol');
 
 const source = readFileSync(require.resolve('../dist/ranked-sim'), 'utf8');
 const { createWorld, generateUntil, makeLook, mkPlat, stampPlat, spawnMob, addPickup, overlapsCoin, applyNetWorldObject, syncNetWorldObjects,
   tickWorld, landOn, useAbility, abReady, applyPlatformEvent, hurt, freezePlayer, grabPlayer, PX_PER_M, PW, PH, JUMP_V, STOMP_V, MAX_VX,
-  GRAVITY, ROBOT_OVERLOAD_GRAVITY, ROBOT_OVERLOAD_LAUNCH } =
+  GRAVITY, ROBOT_OVERLOAD_GRAVITY, ROBOT_OVERLOAD_LAUNCH,
+  SLIME_SPRITE, slimeShape, slimeShapeLeft, slimeContactTop, heroHitboxes,
+  BAT_SPLIT_Y, batHitboxPose, batStripLeft, batContactTop } =
   compileFunction(source + `
     LW = ${NET_LW};
     return { createWorld, generateUntil, makeLook, mkPlat, stampPlat, spawnMob, addPickup, overlapsCoin, applyNetWorldObject, syncNetWorldObjects,
       tickWorld, landOn, useAbility, abReady, applyPlatformEvent, hurt, freezePlayer, grabPlayer, PX_PER_M, PW, PH, JUMP_V, STOMP_V, MAX_VX,
-      GRAVITY, ROBOT_OVERLOAD_GRAVITY, ROBOT_OVERLOAD_LAUNCH };
+      GRAVITY, ROBOT_OVERLOAD_GRAVITY, ROBOT_OVERLOAD_LAUNCH, SLIME_SPRITE, slimeShape, slimeShapeLeft, slimeContactTop, heroHitboxes,
+      BAT_SPLIT_Y, batHitboxPose, batStripLeft, batContactTop };
   `, ['exports'])({});
 
 const highWorld = map => {
@@ -60,6 +63,168 @@ for (let i = 0; i < 430; i++) {
   if (offset === 0 || offset === home.w - penguin.w) ends.add(offset);
 }
 assert.deepEqual([...ends].sort((a, b) => a - b), [0, home.w - penguin.w]);
+
+for (const [gen, inset] of [[WORLD_GEN, 7], [STAGE_MOTION_GEN, 7], [STANDARD_SPRINGS_GEN, 0], [STAGE_STANDARD_SPRINGS_GEN, 0]]) {
+  for (const type of ['normal', 'move']) {
+    const city = createWorld(42, 'solo', 0, makeLook(0, 'base', 'none'), 'city', gen, true);
+    city.net = true;
+    city.players[0].alive = false;
+    const platform = mkPlat(20, -1200, 58, type, 7);
+    platform.vx = type === 'move' ? 0.7 : 0;
+    city.platforms = [platform];
+    const slime = spawnMob(city, [platform], platform.y, 30, 200, 0, type === 'move');
+    assert.equal(slime?.kind, 'blob');
+    const limit = platform.w - slime.w - inset;
+    const edges = new Set();
+    for (let tick = 0; tick < 800; tick++) {
+      tickWorld(city, {});
+      const offset = slime.x - platform.x;
+      assert.ok(offset >= inset - 1e-8 && offset <= limit + 1e-8);
+      assert.equal(slime.y + slime.h, platform.y);
+      if (Math.abs(offset - inset) < 1e-8) edges.add('left');
+      if (Math.abs(offset - limit) < 1e-8) edges.add('right');
+    }
+    assert.equal(edges.size, 2, `${gen}/${type} turns at both ends`);
+  }
+}
+
+function slimeCombat(variant, vx, gen = WORLD_GEN) {
+  const city = createWorld(42, 'solo', 0, makeLook(0, 'base', 'none'), 'city', gen, true);
+  const ledge = mkPlat(25, -1200, 110, 'normal', 7);
+  city.platforms = [ledge];
+  city.nextY = -2000;
+  const slime = spawnMob(city, [ledge], ledge.y, 30, 200, 0, false);
+  assert.equal(slime?.kind, 'blob');
+  Object.assign(slime, { slimeVariant: variant, x: 75, t: 0, vx });
+  const hero = city.players[0];
+  hero.camY = ledge.y - 145;
+  const { contactWidth, contactHeight } = heroHitboxes(hero);
+  const offsetX = (PW - contactWidth) / 2;
+  return { city, slime, ledge, hero, contactWidth, contactHeight, offsetX };
+}
+
+const observedShapes = new Set();
+for (let variant = 0; variant < 5; variant++) {
+  observedShapes.add(JSON.stringify(slimeShape(slimeCombat(variant, 0).slime)));
+  for (const gen of [WORLD_GEN, STAGE_MOTION_GEN]) {
+    for (const direction of [-1, 1]) {
+      for (const edge of ['left', 'right']) {
+        const { city, slime, ledge, hero, contactWidth, offsetX } = slimeCombat(variant, direction * 0.08, gen);
+        const shape = slimeShape(slime), left = slimeShapeLeft(slime, shape);
+        const right = left + shape.tops.length * SLIME_SPRITE.scale;
+        const firstColumn = edge === 'left' ? direction < 0 ? shape.tops.length - 1 : 0
+          : direction < 0 ? 0 : shape.tops.length - 1;
+        const surface = slime.y + SLIME_SPRITE.oy + shape.tops[firstColumn] * SLIME_SPRITE.scale;
+        hero.x = (edge === 'left' ? left + 0.3 - contactWidth : right - 0.3) - offsetX;
+        hero.y = surface - PH - 2;
+        hero.vy = 6.5;
+        tickWorld(city, {});
+        assert.equal(slime.alive, false, `${gen}/${variant}/${direction}/${edge}: outer edge can be stomped`);
+        assert.ok(hero.alive && hero.vy < 0);
+        assert.equal(hero.y + PH, Math.min(surface, ledge.y - 0.5), 'the slime bounce takes priority over the platform');
+        assert.equal(hero.kills, 1);
+      }
+    }
+  }
+}
+assert.equal(observedShapes.size, 5, 'all five palettes have distinct silhouettes');
+{
+  const { city, slime, ledge, hero, offsetX } = slimeCombat(4, 0);
+  const shape = slimeShape(slime), left = slimeShapeLeft(slime, shape);
+  const top = slime.y + SLIME_SPRITE.oy + shape.minTop * SLIME_SPRITE.scale;
+  assert.equal(slimeContactTop(slime, left + 0.1, top + 0.1, 0.2, 0.5), Infinity, 'transparent corner is safe');
+  hero.x = left + 0.2 - offsetX;
+  hero.y = ledge.y + 4 - PH;
+  hero.vy = 0;
+  tickWorld(city, {});
+  assert.equal(slime.alive, true, 'side contact is not a stomp');
+  assert.equal(hero.alive, false, 'side contact still hurts');
+}
+{
+  const { city, slime, ledge, hero, contactHeight } = slimeCombat(0, 0);
+  hero.x = slime.x;
+  hero.y = ledge.y + 2 + contactHeight - PH;
+  hero.vy = -5;
+  tickWorld(city, {});
+  assert.equal(slime.alive, true, 'rising into the silhouette does not stomp');
+  assert.equal(hero.alive, false);
+}
+
+function batCombat(gen, pose, direction) {
+  const course = createWorld(42, 'solo', 0, makeLook(0, 'base', 'none'), 'city', gen, true);
+  generateUntil(course, -1800 * PX_PER_M);
+  const bat = course.monsters.find(item => item.kind === 'bat');
+  const t = Math.ceil(pose * 0.125 / course.step);
+  Object.assign(bat, { x: 82, y: -1000, baseY: -1000 - Math.floor((t + 1) / 8) % 2, t, amp: 0, vx: direction * 0.08 });
+  Object.assign(course, { platforms: [], monsters: [bat], items: [], coins: [], cameraY: -1145 });
+  const hero = course.players[0];
+  hero.camY = course.cameraY;
+  const { contactWidth: width, contactHeight: height } = heroHitboxes(hero);
+  return { course, bat, hero, width, height, offsetX: (PW - width) / 2 };
+}
+
+for (const gen of [WORLD_GEN, STAGE_MOTION_GEN]) {
+  for (let frame = 0; frame < 3; frame++) {
+    for (const direction of [-1, 1]) {
+      for (const edge of ['left', 'right']) {
+        const { course, bat, hero, width, offsetX } = batCombat(gen, frame, direction);
+        assert.equal(bat.batContour, true);
+        const pose = batHitboxPose(bat, course.step);
+        const coordinate = strip => batStripLeft(bat, strip) + (edge === 'right' ? strip[2] : 0);
+        const [first] = [...pose.upper].sort((a, b) =>
+          (edge === 'right' ? coordinate(b) - coordinate(a) : coordinate(a) - coordinate(b)) || a[1] - b[1]);
+        hero.x = coordinate(first) - offsetX + (edge === 'left' ? 0.3 - width : -0.3);
+        hero.y = bat.y + first[1] - PH - 2;
+        hero.vy = 6.5;
+        tickWorld(course, {});
+        assert.equal(bat.alive, false, `${gen}/${frame}/${direction}/${edge}: exposed upper edge is stompable`);
+        assert.ok(hero.alive && hero.kills === 1 && hero.vy < 0);
+      }
+      for (const region of ['upper', 'lower']) {
+        const { course, bat, hero, width, height, offsetX } = batCombat(gen, frame, direction);
+        const pose = batHitboxPose(bat, course.step);
+        const strip = pose[region].reduce((widest, item) => item[2] * item[3] > widest[2] * widest[3] ? item : widest);
+        hero.x = batStripLeft(bat, strip) + strip[2] / 2 - width / 2 - offsetX;
+        const edgeY = bat.y + strip[1] + strip[3] / 2;
+        const targetFeet = region === 'upper' ? edgeY : edgeY + height;
+        hero.y = targetFeet + 0.5 - PH;
+        hero.vy = -0.5 - GRAVITY * course.jumpScale;
+        assert.ok(Number.isFinite(batContactTop(bat, course.step, hero.x + offsetX, targetFeet - height, width, height, true)));
+        tickWorld(course, {});
+        assert.equal(bat.alive, true, 'an upward touch cannot stomp a bat');
+        assert.equal(hero.alive, region === 'upper', `${gen}/${frame}/${direction}/${region} contact`);
+      }
+    }
+  }
+}
+{
+  const { course, bat, hero, width, offsetX } = batCombat(WORLD_GEN, 2, 1);
+  const pose = batHitboxPose(bat, course.step);
+  const upperLeft = Math.min(...pose.upper.map(strip => batStripLeft(bat, strip)));
+  const wing = pose.lower.find(strip => batStripLeft(bat, strip) + strip[2] < upperLeft);
+  assert.ok(wing && wing[1] >= BAT_SPLIT_Y);
+  hero.x = batStripLeft(bat, wing) + 0.3 - width - offsetX;
+  hero.y = bat.y + wing[1] - PH - 2;
+  hero.vy = 6.5;
+  tickWorld(course, {});
+  assert.equal(bat.alive, true, 'descending onto a lower wing does not count as a stomp');
+  assert.equal(hero.alive, false);
+}
+assert.equal(batCombat(STANDARD_SPRINGS_GEN, 0, 1).bat.batContour, undefined);
+assert.equal(batCombat(STAGE_STANDARD_SPRINGS_GEN, 0, 1).bat.batContour, undefined);
+{
+  const city = highWorld('city');
+  const trash = city.monsters.find(mob => mob.kind === 'trash');
+  city.monsters = [trash];
+  city.platforms = [trash.home];
+  const hero = city.players[0];
+  hero.camY = trash.y - 120;
+  hero.x = trash.x;
+  hero.y = trash.y + 7;
+  hero.vy = -1;
+  tickWorld(city, {});
+  assert.ok(hero.alive && trash.alive && Math.abs(hero.vx) > 0, 'the can still bounces the player off its side');
+}
 
 const mob = { e: 'mob', id: penguin.netId };
 const coin = { e: 'coin', i: 0, seq: world.coinSeq };
@@ -479,6 +644,25 @@ function socket() {
 }
 const rooms = new RoomsService();
 try {
+  const { room: friendly, player: founder } = rooms.create(socket(), 'Founder', 0, WORLD_GEN);
+  const { player: visitor } = rooms.join(socket(), friendly.code, 'Visitor', 0, WORLD_GEN);
+  const slowBot = rooms.addBot(friendly, founder);
+  const fastBot = rooms.addBot(friendly, founder);
+  assert.equal(rooms.info(slowBot).botTier, 0);
+  assert.throws(() => rooms.setBotTier(friendly, visitor, fastBot.pid, 5), { code: 'NOT_HOST' });
+  for (const choice of [-1, 6, 1.5, '5']) {
+    assert.throws(() => rooms.setBotTier(friendly, founder, fastBot.pid, choice), { code: 'BAD_PID' });
+  }
+  assert.throws(() => rooms.setBotTier(friendly, founder, visitor.pid, 5), { code: 'BAD_PID' });
+  rooms.setBotTier(friendly, founder, slowBot.pid, 2);
+  rooms.setBotTier(friendly, founder, fastBot.pid, 5);
+  assert.deepEqual(rooms.roomView(friendly, visitor).players.filter(p => p.bot).map(p => p.botTier), [2, 5]);
+  rooms.setReady(friendly, visitor, true);
+  rooms.start(friendly, founder);
+  assert.deepEqual(rooms.startView(friendly).players.filter(p => p.bot).map(p => p.botTier), [2, 5]);
+  assert.throws(() => rooms.setBotTier(friendly, founder, slowBot.pid, 1), { code: 'IN_GAME' });
+  console.log('PASS per-bot friendly difficulty, host permissions and starting lineup');
+
   const a = socket(), b = socket();
   const { room, player: host } = rooms.create(a, 'Host', 3, WORLD_GEN);
   const { player: guest } = rooms.join(b, room.code, 'Guest', 1, WORLD_GEN);

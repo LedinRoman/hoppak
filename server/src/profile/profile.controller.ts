@@ -6,7 +6,7 @@ import { publicBotId } from './telegram';
 import { clientAddress } from './client-ip';
 import { OnlineService } from '../online.service';
 import { RankedService } from './ranked.service';
-import { RANKED_THRESHOLDS } from '../ranked-rules';
+import { RANKED_RULES, RANKED_THRESHOLDS } from '../ranked-rules';
 import type { Player } from './player.entity';
 import { UmberstatsService } from './umberstats.service';
 
@@ -184,7 +184,7 @@ export class ProfileController {
 
   @Get('profile/ranked/minimums')
   @Header('Cache-Control', 'public, max-age=300')
-  rankedMinimums() { return { ok: true, minimums: RANKED_THRESHOLDS }; }
+  rankedMinimums() { return { ok: true, minimums: RANKED_THRESHOLDS, rules: RANKED_RULES }; }
 
   @Post('profile/ranked')
   @Header('Cache-Control', 'no-store')

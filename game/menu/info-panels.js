@@ -135,15 +135,23 @@ export function createResultsPanel(game, shell) {
   const reward = createResultsReward(screen, game, shell);
   let signature = "";
 
-  function updateScrollPrompt() {
+  function updateScrollEdges() {
+    let firstSection = scroll.firstElementChild;
+    while (firstSection?.hidden) firstSection = firstSection.nextElementSibling;
     let lastSection = scroll.lastElementChild;
     while (lastSection?.hidden) lastSection = lastSection.previousElementSibling;
-    const moreContent = lastSection && scroll.scrollHeight > scroll.clientHeight &&
-      lastSection.getBoundingClientRect().bottom > scroll.getBoundingClientRect().bottom + 1;
-    screen.toggleAttribute("data-more-results", Boolean(moreContent));
+
+    const viewport = scroll.getBoundingClientRect();
+    const overflow = scroll.scrollHeight > scroll.clientHeight;
+    const above = overflow && firstSection ? Math.max(0, viewport.top - firstSection.getBoundingClientRect().top) : 0;
+    const below = overflow && lastSection ? Math.max(0, lastSection.getBoundingClientRect().bottom - viewport.bottom) : 0;
+    screen.toggleAttribute("data-results-above", above > 1);
+    screen.toggleAttribute("data-more-results", below > 1);
+    scroll.style.setProperty("--results-scroll-above", Math.round(above) + "px");
+    scroll.style.setProperty("--results-scroll-below", Math.round(below) + "px");
   }
-  scroll.addEventListener("scroll", updateScrollPrompt, { passive: true });
-  const scrollObserver = new ResizeObserver(updateScrollPrompt);
+  scroll.addEventListener("scroll", updateScrollEdges, { passive: true });
+  const scrollObserver = new ResizeObserver(updateScrollEdges);
   scrollObserver.observe(scroll);
   for (const section of scroll.children) scrollObserver.observe(section);
 
@@ -210,7 +218,7 @@ export function createResultsPanel(game, shell) {
       row.append(textNode("span", task.title), progress);
       return row;
     }));
-    updateScrollPrompt();
+    updateScrollEdges();
   }
   return { screen, available: () => !!shell.result(), open() {
     signature = "";

@@ -2,7 +2,12 @@ export const originalScopedDailyTaskKit = `CASE WHEN owned @> '{"map:jungle":1,"
             THEN '{"map:jungle":1,"map:ice":1,"map:lava":1,"map:aqua":1,"map:space":1}'::jsonb
             ELSE owned END`;
 
-export function scopedDailyTaskAssignmentsSql(kit: string, replace = false): string {
+export function scopedDailyTaskAssignmentsSql(kit: string, replace = false, retireUnavailableMobs = false): string {
+  const catalog = retireUnavailableMobs
+    ? `(SELECT * FROM daily_task_catalog
+        WHERE (map_id, mob_id) IS DISTINCT FROM ('city', 'ufo')
+          AND (map_id, mob_id) IS DISTINCT FROM ('jungle', 'bat'))`
+    : 'daily_task_catalog';
   return `
       CREATE ${replace ? 'OR REPLACE ' : ''}FUNCTION daily_task_assignments(wanted_player uuid) RETURNS TABLE (
         player_id uuid, task_day date, task_id integer, title_ru text, objective text,
@@ -23,13 +28,13 @@ export function scopedDailyTaskAssignmentsSql(kit: string, replace = false): str
         SELECT cohort.*, pick.task_id FROM (SELECT DISTINCT day, kit FROM players) cohort
         CROSS JOIN LATERAL (
           WITH habitats AS MATERIALIZED (
-            SELECT DISTINCT mob_id FROM daily_task_catalog
+            SELECT DISTINCT mob_id FROM ${catalog} habitat
             WHERE mob_id IS NOT NULL AND (map_id = 'city' OR cohort.kit ->> ('map:' || map_id) = '1')
           )
           SELECT id AS task_id FROM (
             SELECT c.id, md5(cohort.day::text || ':' || c.id::text) AS score,
               row_number() OVER (PARTITION BY c.objective ORDER BY md5(cohort.day::text || ':' || c.id::text), c.id) AS category_rank
-            FROM daily_task_catalog c
+            FROM ${catalog} c
             WHERE (c.map_id IS NULL OR c.map_id = 'city' OR cohort.kit ->> ('map:' || c.map_id) = '1')
               AND (c.hero_id IS NULL OR c.hero_id = 'pilot' OR cohort.kit ->>
                 ('char:' || (array_position(ARRAY['pilot','pirate','ninja','robot','mage','knight'], c.hero_id) - 1)) = '1')

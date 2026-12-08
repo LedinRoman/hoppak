@@ -114,8 +114,10 @@ const SHARED_DIFFICULTY_GEN = "1.0.10";
 const STAGE_SHARED_DIFFICULTY_GEN = "1.0.11-stage";
 const MAP_DIFFICULTY_GEN = "1.0.12";
 const STAGE_MAP_DIFFICULTY_GEN = "1.0.13-stage";
-var WORLD_GEN = "1.0.14";
-const STAGE_MOTION_GEN = "1.0.15-stage";
+const STANDARD_SPRINGS_GEN = "1.0.14";
+const STAGE_STANDARD_SPRINGS_GEN = "1.0.15-stage";
+var WORLD_GEN = "1.0.16";
+const STAGE_MOTION_GEN = "1.0.17-stage";
 const STAGE_RUN_TEMPO = 1.25;
 const STAGE_JUMP_HEIGHT = 1.10;
 declare const HOP_STAGE_MOTION: boolean;
@@ -694,11 +696,12 @@ var BUBBLE = {
 /* Phone scale is the 0.56 fractional nearest-neighbor fill. World stays 160×346, LW/NET_LW unchanged. */
 /* Campaign maps: open the next one by reaching `goal` m here AND paying its price.
    mobs: [kind, from metres]. Every from-metres is >= 120 (Roman: all mobs from 120 m). */
-// Keep the retired hazard's roll so the course still matches existing multiplayer seeds.
+// Keep retired mobs in the roll so the course still matches existing multiplayer seeds.
 const CITY_MOB_SCHEDULE = [["blob", 120], ["trash", 400], ["bat", 800], ["hole", 1500], ["ufo", 2200]];
+const JUNGLE_MOB_SCHEDULE = [["frog", 120], ["parrot", 300], ["snake", 550], ["bat", 900], ["monkey", 1400]];
 var MAPS: any[] = [
-  { id: "city", get name() { return t('map.city.name'); }, price: 0, goal: 400, difficultyRampM: 400, special: "", mobs: CITY_MOB_SCHEDULE.filter(([kind]) => kind !== "hole") },
-  { id: "jungle", get name() { return t('map.jungle.name'); }, price: 20, goal: 600, difficultyRampM: 600, special: "bounce", mobs: [["frog", 120], ["parrot", 300], ["snake", 550], ["bat", 900], ["monkey", 1400]] },
+  { id: "city", get name() { return t('map.city.name'); }, price: 0, goal: 400, difficultyRampM: 400, special: "", mobs: CITY_MOB_SCHEDULE.filter(([kind]) => kind !== "hole" && kind !== "ufo") },
+  { id: "jungle", get name() { return t('map.jungle.name'); }, price: 20, goal: 600, difficultyRampM: 600, special: "bounce", mobs: JUNGLE_MOB_SCHEDULE.filter(([kind]) => kind !== "bat") },
   { id: "ice", get name() { return t('map.ice.name'); }, price: 30, goal: 800, difficultyRampM: 800, special: "ice", mobs: [["penguin", 120], ["owl", 400], ["frost", 750], ["wind", 1200]] },
   { id: "lava", get name() { return t('map.lava.name'); }, price: 40, goal: 1000, difficultyRampM: 1000, special: "lava", mobs: [["armadillo", 120], ["salamander", 380], ["ashray", 700], ["cinderspirit", 1100]] },
   { id: "aqua", get name() { return t('map.aqua.name'); }, price: 50, goal: 1200, difficultyRampM: 1200, special: "bubble", mobs: [["crab", 120], ["ray", 350], ["bob", 700], ["puffer", 1100], ["whirl", 1600]] },
@@ -2182,10 +2185,10 @@ function drawBreakPlat(ctx: Ctx, p: any, x: number, y: number, tk: number) {
     if (i < n - 1) { var gx = x + sg.x + sg.w; var ph = ((tk + p.x * 7 + i * 13) % 48); if (ph < 24) rect(ctx, gx, y + 6 + (ph >> 2), 1, 1, BRK.dark); }
   }
 }
-function slimeAlert(m: any) {
-  if (!THREAT || !m.alive) return false;
-  var dy = THREAT.y - m.y;
-  var dx = (THREAT.x + THREAT.w / 2) - (m.x + m.w / 2); if (dx > LW / 2) dx -= LW; if (dx < -LW / 2) dx += LW;
+function slimeAlert(m: any, target = THREAT) {
+  if (!target || target.alive === false || !m.alive) return false;
+  var dy = target.y - m.y;
+  var dx = wrapDx(target.x + (target.w ?? PW) / 2 - (m.x + m.w / 2));
   return dy > -6 && dy <= 96 && Math.abs(dx) <= 28;
 }
 function drawWalkerAlert(ctx: Ctx, m: any, x: number, y: number, pal: string[], t: number) {

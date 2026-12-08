@@ -10,7 +10,8 @@ const { RoomsService } = require('../dist/rooms.service');
 const { RankedService } = require('../dist/profile/ranked.service');
 const { MAP_GOAL } = require('../dist/profile/limits');
 const { rankedBotRoster, rankedBotCount } = require('../dist/ranked-bots');
-const { RANKED_BOARD_PLACES, RANKED_CUT_MS, RANKED_GROUP_CAP, RANKED_MINIMUMS, RANKED_POINT_STEP, RANKED_START_DELAY_MS, RANKED_THRESHOLDS, rankedPoints } = require('../dist/ranked-rules');
+const { RANKED_BOARD_PLACES, RANKED_CUT_MS, RANKED_GROUP_CAP, RANKED_MINIMUMS, RANKED_POINT_STEP, RANKED_RULES,
+  RANKED_START_DELAY_MS, RANKED_THRESHOLDS, rankedMovement, rankedPoints } = require('../dist/ranked-rules');
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const sockets = [];
@@ -72,12 +73,22 @@ function socket(account) {
   await app.listen(0, '127.0.0.1');
   origin = 'http://127.0.0.1:' + app.getHttpServer().address().port;
   const rooms = app.get(RoomsService), ranks = app.get(RankedService);
-  assert.deepEqual(Array.from({ length: 6 }, (_, tier) => rankedPoints(tier, 1)), [25, 25, 20, 20, 15, 15]);
-  assert.deepEqual(Array.from({ length: 6 }, (_, tier) => rankedPoints(tier, 2)), [10, 5, 5, 5, -5, -5]);
+  const points = [25, 10, -10, -25];
+  assert.deepEqual([1, 2, 3, 4].map(rankedPoints), points);
+  assert.deepEqual(RANKED_MINIMUMS, [1000, 1500, 2000, 2500, 3500, 5000]);
+  assert.deepEqual(RANKED_RULES.tiers.map(({ promotionPlaces, demotionPlaces }) => [promotionPlaces, demotionPlaces]),
+    [[30, 0], [25, 25], [20, 30], [15, 35], [10, 40], [0, 50]]);
   const seed = 1042;
-  for (let tier = 0; tier < RANKED_MINIMUMS.length; tier++) {
-    assert.equal(rankedPoints(tier, 3), -5);
-    assert.equal(rankedPoints(tier, 4), -10);
+  for (const [tier, { promotionPlaces, demotionPlaces }] of RANKED_RULES.tiers.entries()) {
+    const next = RANKED_MINIMUMS[tier + 1];
+    if (promotionPlaces) {
+      assert.equal(rankedMovement(tier, promotionPlaces - 1, next), tier + 1);
+      assert.equal(rankedMovement(tier, promotionPlaces - 1, next - RANKED_POINT_STEP), tier);
+      assert.equal(rankedMovement(tier, promotionPlaces, next), tier);
+    }
+    const safe = RANKED_GROUP_CAP - demotionPlaces;
+    assert.equal(rankedMovement(tier, safe - 1, RANKED_MINIMUMS[tier]), tier);
+    if (demotionPlaces) assert.equal(rankedMovement(tier, safe, RANKED_MINIMUMS[tier]), tier - 1);
     const roster = rankedBotRoster(seed, tier, 1);
     const names = roster.map(bot => bot.name.toUpperCase());
     assert.equal(new Set(names).size, RANKED_GROUP_CAP);
@@ -87,21 +98,9 @@ function socket(account) {
     assert.notDeepEqual(roster, rankedBotRoster(seed, tier, 2));
     assert.ok(roster.every(bot => bot.rating % RANKED_POINT_STEP === 0 && RoomsService.cleanName(bot.name, bot.kind) === bot.name));
   }
-  const woodSizes = new Set();
-  for (let group = 1; group <= 30; group++) {
-    let previous = 0;
-    for (let tier = 0; tier < RANKED_MINIMUMS.length; tier++) {
-      const count = rankedBotCount(seed, tier, group, 1);
-      if (tier === 0) {
-        assert.ok(count >= 89 && count <= 96);
-        woodSizes.add(count);
-      } else assert.ok(previous - count >= 3 && previous - count <= 5);
-      assert.equal(rankedBotCount(seed, tier, group, 2), count - 1);
-      assert.equal(rankedBotCount(seed, tier, group, count + 1), 0);
-      previous = count;
-    }
-  }
-  assert.ok(woodSizes.size > 1);
+  assert.deepEqual([0, 1, 30, 99, 100, 101].map(rankedBotCount), [100, 99, 70, 1, 0, 0]);
+  await pool.query(`INSERT INTO game_settings (key, value, updated_by) VALUES ('ranked_stage_bots', $1, 'test')
+    ON CONFLICT (key) DO UPDATE SET value = excluded.value`, [{ seed }]);
 
   const locked = await player(false);
   await cityRecord(locked, MAP_GOAL.city - 1);
@@ -109,7 +108,9 @@ function socket(account) {
   assert.equal(denied.error, 'RANKED_CAMPAIGN');
   const reference = await fetch(origin + '/api/profile/ranked/minimums');
   assert.equal(reference.status, 200);
-  assert.deepEqual((await reference.json()).minimums, RANKED_THRESHOLDS);
+  const leagueReference = await reference.json();
+  assert.deepEqual(leagueReference.minimums, RANKED_THRESHOLDS);
+  assert.deepEqual(leagueReference.rules, RANKED_RULES);
   const players = await Promise.all([player(false), player(), player(), player()]);
   const firstClear = await post('profile/campaign', players[0], { mapBest: { city: MAP_GOAL.city } });
   assert.deepEqual(firstClear.profile.purchases, {});
@@ -117,15 +118,15 @@ function socket(account) {
   for (const record of initial) {
     assert.deepEqual([record.tier, record.group, record.rating, record.tickets], ['wood', 1, 1000, 10]);
     assert.deepEqual(Object.values(record.minimums), RANKED_MINIMUMS);
+    assert.deepEqual(record.rules, RANKED_RULES);
     assert.equal(record.activeMatch, false);
   }
-  assert.ok((await status(players[0])).entries.every(entry => !entry.bot));
+  assert.equal((await pool.query('SELECT count(*)::int AS count FROM ranked_bot WHERE tier = 0 AND group_no = 1')).rows[0].count, 96);
   const avatar = (account, value, expected = 201) =>
     post('profile/avatar', account, { owner: account.id, avatar: value }, expected);
   assert.equal((await avatar(players[0], 'league:wood')).profile.avatar, 'league:wood');
   assert.equal((await avatar(players[0], 'league:diamond', 403)).error, 'AVATAR_NOT_EARNED');
   assert.equal((await avatar(players[0], 'profile')).profile.avatar, 'profile');
-  await pool.query(`INSERT INTO game_settings (key, value, updated_by) VALUES ('ranked_stage_bots', $1, 'test')`, [{ seed }]);
   const populated = await status(players[0]);
   assert.deepEqual(populated.entries.slice(0, RANKED_BOARD_PLACES).map(entry => entry.place), [1, 2, 3, 4, 5]);
   assert.equal(populated.entries.length, RANKED_BOARD_PLACES + 1);
@@ -134,9 +135,8 @@ function socket(account) {
   assert.ok(populated.entries.every(entry => entry.rating % RANKED_POINT_STEP === 0));
   assert.ok(populated.entries[RANKED_BOARD_PLACES].me && populated.entries[RANKED_BOARD_PLACES].place > RANKED_BOARD_PLACES);
   assert.deepEqual(populated.demotions, []);
-  const woodSize = rankedBotCount(seed, 0, 1, 1) + 1;
-  assert.deepEqual(populated.promotion, { tier: 'stone', places: Math.floor(woodSize * 0.2) });
-  assert.deepEqual(populated.bottom.map(entry => entry.place), Array.from({ length: 5 }, (_, i) => woodSize - 4 + i));
+  assert.deepEqual(populated.promotion, { tier: 'stone', places: 30 });
+  assert.deepEqual(populated.bottom.map(entry => entry.place), [96, 97, 98, 99, 100]);
   assert.deepEqual((await status(players[0])).entries, populated.entries);
 
   const clients = players.map(socket);
@@ -191,16 +191,16 @@ function socket(account) {
   rooms.stepRanked(room, start + 4 * RANKED_CUT_MS);
   const result = await clients[0].wait('results');
   const order = [3, 0, 1, 2];
-  assert.deepEqual(result.ranking.map(row => [row.pid, row.points]), order.map((player, i) => [views[player].you, [25, 10, -5, -10][i]]));
+  assert.deepEqual(result.ranking.map(row => [row.pid, row.points]), order.map((player, i) => [views[player].you, points[i]]));
   assert.deepEqual(result.ranking.map(row => row.m), order.map(player => Math.floor((-yByPlayer[player] - 16) / 8)));
   await ranks.finish(room.ranked.id, order.map((player, i) => ({ id: players[player].id, place: i + 1 })));
   const settled = await Promise.all(players.map(status));
-  assert.deepEqual(settled.map(row => row.rating), [1010, 995, 990, 1025]);
+  assert.deepEqual(settled.map(row => row.rating), [1010, 990, 975, 1025]);
   assert.ok(settled.every(row => !row.activeMatch));
   await pool.query('UPDATE ranked_player SET rating = 0 WHERE player_id = $1', [players[3].id]);
   const loss = await ranks.reserve([players[3].id], 0);
   await ranks.finish(loss.id, [{ id: players[3].id, place: 4 }], true, botPlaces(loss, 4));
-  assert.equal((await status(players[3])).rating, -10);
+  assert.equal((await status(players[3])).rating, -25);
   await assert.rejects(pool.query('UPDATE ranked_player SET rating = 1143 WHERE player_id = $1', [players[0].id]),
     error => error.constraint === 'ranked_player_rating_step_check');
   await assert.rejects(pool.query('UPDATE ranked_match_player SET points = -2 WHERE match_id = $1 AND player_id = $2',
@@ -226,7 +226,7 @@ function socket(account) {
   assert.ok(waited >= 7900 && waited < 10000, 'match search ' + waited + ' ms');
   for (const client of pair) await client.wait('ranked_queue', state => state.seats === 4);
   assert.ok(mixed.every(view => view.players.length === 4 && view.players.filter(p => p.bot).length === 2));
-  const roster = rankedBotRoster(seed, 0, 1).slice(0, rankedBotCount(seed, 0, 1, 6));
+  const roster = rankedBotRoster(seed, 0, 1).slice(0, rankedBotCount(6));
   assert.ok(mixed[0].players.filter(p => p.bot).every(p => roster.some(bot => bot.name === p.name && bot.kind === p.kind)));
   const mixStart = await pair[0].wait('start');
   assert.ok(['city', 'jungle'].includes(mixStart.map), 'bots do not expand the maps shared by the humans');
@@ -248,7 +248,7 @@ function socket(account) {
   assert.deepEqual(mixedResult.ranking.slice(0, 2).map(row => row.points), [25, 25]);
   const howBotsFinished = botSeats.map(p => ({ id: p.rankedBotId, place: mixedResult.ranking.find(row => row.pid === p.pid).place }));
   const scoresAfter = await botScores();
-  assert.deepEqual(scoresAfter, scoresBefore.map(bot => ({ ...bot, rating: bot.rating + rankedPoints(0, howBotsFinished.find(row => row.id === bot.id).place) })));
+  assert.deepEqual(scoresAfter, scoresBefore.map(bot => ({ ...bot, rating: bot.rating + rankedPoints(howBotsFinished.find(row => row.id === bot.id).place) })));
   const howHumansFinished = active.players.filter(p => p.accountId).map(p => ({ id: p.accountId, place: mixedResult.ranking.find(row => row.pid === p.pid).place }));
   await ranks.finish(active.ranked.id, howHumansFinished, true, howBotsFinished);
   assert.deepEqual(await botScores(), scoresAfter);
@@ -269,7 +269,7 @@ function socket(account) {
     FROM generate_series(1, $1 - (SELECT count(*)::int FROM ranked_player WHERE tier = 0 AND group_no = 1))
     RETURNING id
   ) INSERT INTO ranked_player(player_id, group_no, ticket_day, rating) SELECT id, 1, current_date, 900 FROM generated`, [count]);
-  await addMembers(woodSize - 1);
+  await addMembers(RANKED_GROUP_CAP - 1);
   assert.equal((await status(a)).entries.filter(entry => entry.bot).length, 1);
   const campaignFinisher = await player(false);
   const cityRun = { runId: 'ranked-first-city', map: 'city', hero: 0 };
@@ -310,19 +310,19 @@ function socket(account) {
   await Promise.all(promotable.map(status));
   for (let i = 0; i < promotable.length; i++) {
     await pool.query('UPDATE ranked_player SET group_no = 100, rating = $2 WHERE player_id = $1',
-      [promotable[i].id, 1140 - i * RANKED_POINT_STEP]);
+      [promotable[i].id, 1490 - i * RANKED_POINT_STEP]);
   }
   await pool.query('UPDATE ranked_cycle SET number = number - 1');
   assert.equal((await status(promotable[0])).tier, 'wood');
-  await pool.query('UPDATE ranked_player SET rating = 1150 WHERE player_id = $1', [promotable[0].id]);
+  await pool.query('UPDATE ranked_player SET rating = 1500 WHERE player_id = $1', [promotable[0].id]);
   const promotion = (await status(promotable[0])).entries.find(entry => entry.me);
   assert.deepEqual([promotion.matches, promotion.movement], [0, 1]);
-  const [promotedBot] = (await pool.query(`UPDATE ranked_bot SET rating = 1155 WHERE id =
+  const [promotedBot] = (await pool.query(`UPDATE ranked_bot SET rating = 1505 WHERE id =
     (SELECT id FROM ranked_bot WHERE tier = 0 AND group_no = 100 ORDER BY id LIMIT 1) RETURNING id, name`)).rows;
   await pool.query('UPDATE ranked_cycle SET number = number - 1');
   assert.equal((await status(promotable[0])).tier, 'stone');
   assert.deepEqual((await pool.query('SELECT id, name, tier, rating FROM ranked_bot WHERE id = $1', [promotedBot.id])).rows,
-    [{ ...promotedBot, tier: 1, rating: 1155 }]);
+    [{ ...promotedBot, tier: 1, rating: 1505 }]);
   console.log('PASS top 5 and own place, live bot replacement, 100-player capacity, and cycle promotion');
 
   const viewer = await player();
@@ -331,7 +331,7 @@ function socket(account) {
   ), ordered AS (
     SELECT id, row_number() OVER (ORDER BY id)::int AS position FROM rivals
   ), standings AS (
-    SELECT id, 1375 - position * 5 AS rating, CASE WHEN position = 1 THEN 2 ELSE 3 END AS matches FROM ordered
+    SELECT id, 2025 - position * 5 AS rating, CASE WHEN position = 1 THEN 2 ELSE 3 END AS matches FROM ordered
     UNION ALL SELECT $1::uuid, 1000, 0
   ) INSERT INTO ranked_player (player_id, tier, group_no, rating, ticket_day, cycle_matches, cycle_places)
     SELECT id, 1, 120, rating, current_date, matches, matches * 2 FROM standings
@@ -339,14 +339,13 @@ function socket(account) {
       cycle_matches = excluded.cycle_matches, cycle_places = excluded.cycle_places`, [viewer.id]);
   const forecast = await status(viewer);
   assert.deepEqual(forecast.entries.slice(0, RANKED_BOARD_PLACES).map(entry => [entry.rating, entry.movement]),
-    [[1370, 1], [1365, 1], [1360, 1], [1355, 1], [1350, 1]]);
+    [[2020, 1], [2015, 1], [2010, 1], [2005, 1], [2000, 1]]);
   const promotedForecast = forecast.entries.find(entry => entry.bot && entry.movement === 1);
   assert.ok(promotedForecast && promotedForecast.rating >= RANKED_MINIMUMS[2]);
   assert.equal(forecast.demotions.length, RANKED_BOARD_PLACES);
   assert.ok(forecast.demotions.every(entry => entry.movement === -1));
   assert.ok(forecast.demotions.some(entry => entry.bot));
-  const stoneSize = rankedBotCount(seed, 1, 120, 31) + 31;
-  assert.deepEqual(forecast.demotions.map(entry => entry.place), Array.from({ length: 5 }, (_, i) => stoneSize - 4 + i));
+  assert.deepEqual(forecast.demotions.map(entry => entry.place), [96, 97, 98, 99, 100]);
   assert.deepEqual(forecast.bottom, forecast.demotions);
   assert.ok(forecast.demotions.at(-1).me && forecast.entries.at(-1).me);
   assert.deepEqual(forecast.badges, ['wood', 'stone']);
@@ -363,7 +362,7 @@ function socket(account) {
   assert.equal(afterDemotion.tier, 'wood');
   assert.deepEqual(afterDemotion.badges, ['wood', 'stone']);
   assert.equal((await avatar(viewer, 'league:stone')).profile.avatar, 'league:stone');
-  assert.equal((await pool.query('SELECT tier FROM ranked_player WHERE rating = 1370')).rows[0].tier, 2);
+  assert.equal((await pool.query('SELECT tier FROM ranked_player WHERE rating = 2020')).rows[0].tier, 2);
   assert.deepEqual((await pool.query('SELECT id, name, tier, rating FROM ranked_bot WHERE id = $1', [demotedBot.id])).rows,
     [{ ...demotedBot, tier: 0 }]);
   assert.equal((await pool.query('SELECT tier FROM ranked_bot WHERE id = $1', [risingBot.id])).rows[0].tier, 2);
@@ -382,10 +381,10 @@ function socket(account) {
     const rating = RANKED_MINIMUMS[tier];
     await pool.query('UPDATE ranked_player SET tier = $2, rating = $3 WHERE player_id = $1', [account.id, tier, rating]);
     const match = await ranks.reserve([account.id], tier);
-    assert.deepEqual(await ranks.finish(match.id, [{ id: account.id, place: 2 }], true, botPlaces(match, 2)), { [account.id]: -5 });
-    assert.equal((await status(account)).rating, rating - RANKED_POINT_STEP);
+    assert.deepEqual(await ranks.finish(match.id, [{ id: account.id, place: 2 }], true, botPlaces(match, 2)), { [account.id]: 10 });
+    assert.equal((await status(account)).rating, rating + 10);
   }
-  console.log('PASS five-point ratings and match deltas in all six leagues');
+  console.log('PASS the same match rewards in Wood, Gold and Diamond');
 
   const [absent, returnedBeforeMaintenance, stillActive] = await Promise.all([player(), player(), player()]);
   await Promise.all([absent, returnedBeforeMaintenance, stillActive].map(status));
@@ -413,12 +412,12 @@ function socket(account) {
 
   const [firstRunner, lastRunner, waitingRunner] = await Promise.all([player(), player(), player()]);
   await Promise.all([firstRunner, lastRunner, waitingRunner].map(status));
-  await pool.query('UPDATE ranked_player SET group_no = 499, rating = 1130 WHERE player_id = $1', [lastRunner.id]);
+  await pool.query('UPDATE ranked_player SET group_no = 499, rating = 1480 WHERE player_id = $1', [lastRunner.id]);
   const firstMatch = await ranks.reserve([firstRunner.id], 0);
   const lastMatch = await ranks.reserve([lastRunner.id], 0);
   const [oldCycle] = (await pool.query('UPDATE ranked_cycle SET number = number - 1 RETURNING number')).rows;
   const pending = await status(lastRunner);
-  assert.deepEqual([pending.cycleUpdating, pending.tier, pending.rating], [true, 'wood', 1130]);
+  assert.deepEqual([pending.cycleUpdating, pending.tier, pending.rating], [true, 'wood', 1480]);
   const rollover = error => error.getResponse().error === 'RANKED_ROLLOVER';
   await assert.rejects(ranks.reserve([waitingRunner.id], 0), rollover);
   assert.equal((await status(waitingRunner)).tickets, 10);
@@ -433,7 +432,7 @@ function socket(account) {
   await ranks.finish(lastMatch.id, [{ id: lastRunner.id, place: 1 }], true, botPlaces(lastMatch, 1));
   assert.equal((await pool.query('SELECT number FROM ranked_cycle')).rows[0].number, oldCycle.number + 1);
   const updated = await status(lastRunner);
-  assert.deepEqual([updated.cycleUpdating, updated.tier, updated.rating], [false, 'stone', 1155]);
+  assert.deepEqual([updated.cycleUpdating, updated.tier, updated.rating], [false, 'stone', 1505]);
   assert.equal((await pool.query('SELECT cycle_matches FROM ranked_player WHERE player_id = $1', [lastRunner.id])).rows[0].cycle_matches, 0);
   await assert.rejects(ranks.reserve([waitingRunner.id], 0, oldCycle.number), rollover);
   waitingClient.join();
@@ -442,6 +441,22 @@ function socket(account) {
   await waitingClient.wait('ranked_queue', state => !state.waiting);
   waitingClient.close();
   console.log('PASS cycle locks new games, waits for both active matches, includes the last win and reopens matchmaking');
+  const boundaryPlayer = await player();
+  await status(boundaryPlayer);
+  await pool.query(`WITH rivals AS (
+    INSERT INTO player (id) SELECT gen_random_uuid() FROM generate_series(1,29) RETURNING id
+  ) INSERT INTO ranked_player (player_id, tier, group_no, rating, ticket_day)
+    SELECT id, 0, 501, 1510, current_date FROM rivals`);
+  await pool.query('UPDATE ranked_player SET group_no = 501, rating = 1500 WHERE player_id = $1', [boundaryPlayer.id]);
+  const boundary = (await status(boundaryPlayer)).entries.find(entry => entry.me);
+  assert.deepEqual([boundary.place, boundary.movement], [30, 1], 'bot backfill keeps the last earned promotion place');
+  await ranks.maintain();
+  const wrongSize = await pool.query(`SELECT tier, group_no FROM (
+    SELECT r.tier, r.group_no FROM ranked_player r JOIN player p ON p.id = r.player_id WHERE p.merged_into IS NULL
+    UNION ALL SELECT tier, group_no FROM ranked_bot
+  ) entrants GROUP BY tier, group_no HAVING count(*) <> 100`);
+  assert.deepEqual(wrongSize.rows, []);
+  console.log('PASS all groups have 100 participants and preserve the last earned promotion place');
 })().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
   for (const ws of sockets) ws.terminate();
   if (app) await app.close();

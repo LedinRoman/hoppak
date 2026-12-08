@@ -1,6 +1,7 @@
 
 import { bindBonusOptions } from "./commerce.js";
 import { loadLottie, panelUI, stageArtUrl, textNode } from "./panel-ui.js";
+import { showLeagueRules } from "./league-rules.js";
 
 const searchCover = "menu/art/leagues/search.webp";
 const lobbySize = 4;
@@ -41,12 +42,41 @@ export function createLeaguePanel(game, shell) {
   const boosts = find("boosts");
   const renderBoosts = bindBonusOptions(game, shell, find("bonus-options"), scroll);
   const ui = panelUI(shell);
+  const rulesDialog = document.getElementById("league-rules-dialog");
+  const rulesBody = rulesDialog.querySelector("#league-rules-body");
+  const rulesButton = find("rules-open");
+  const seenRules = new Set();
+  let displayedRules = "";
+  let introOwner = "";
   let signature = "";
   let standings = "";
   let nextAction = "";
   let focusBoardPosition = 0;
   let choosingBonuses = false;
   let searchWarmed = false;
+
+  function rulesSeen(owner) {
+    if (seenRules.has(owner)) return true;
+    try { return localStorage.getItem("hoppak.league-rules." + owner) === "1"; }
+    catch { return false; }
+  }
+
+  function dismissRules() {
+    if (introOwner) {
+      seenRules.add(introOwner);
+      try { localStorage.setItem("hoppak.league-rules." + introOwner, "1"); }
+      catch { /* Keep the acknowledgement for this visit. */ }
+    }
+    introOwner = "";
+    rulesDialog.close();
+  }
+
+  function openRules(state, firstVisit = false) {
+    if (!state.data?.rules || rulesDialog.open) return;
+    introOwner = firstVisit ? state.owner : "";
+    rulesBody.scrollTop = 0;
+    rulesDialog.showModal();
+  }
 
   function renderStandings(entries) {
     const key = JSON.stringify([shell.language(), entries]);
@@ -93,6 +123,7 @@ export function createLeaguePanel(game, shell) {
     const pickerChanged = choosingBonuses !== Boolean(picker);
     choosingBonuses = Boolean(picker);
     overview.hidden = !data;
+    rulesButton.hidden = !data?.rules;
     cover.hidden = !state.cover;
     if (state.cover && cover.getAttribute("src") !== state.cover) cover.src = state.cover;
     screen.style.setProperty("--league-accent", state.accent || "#ffe0a4");
@@ -104,6 +135,14 @@ export function createLeaguePanel(game, shell) {
       });
       find("tickets-reset").textContent = state.ticketsReset.toLocaleLowerCase(shell.language());
       find("cycle-end").textContent = state.cycleEnd.toLocaleLowerCase(shell.language());
+      if (data.rules) {
+        const key = JSON.stringify([shell.language(), data.rules]);
+        if (displayedRules !== key) {
+          displayedRules = key;
+          showLeagueRules(rulesBody, ui, data.rules, shell.leagueCityRequirement());
+        }
+        if (state.owner && !state.activeMatch && !picker && !rulesSeen(state.owner)) openRules(state, true);
+      }
     }
 
     let message = state.connectionError || state.error;
@@ -155,11 +194,22 @@ export function createLeaguePanel(game, shell) {
     game.tap(nextAction);
     render();
   });
+  rulesButton.addEventListener("click", () => openRules(shell.league()));
+  rulesDialog.querySelector("#league-rules-done").addEventListener("click", dismissRules);
+  rulesDialog.addEventListener("cancel", event => {
+    event.preventDefault();
+    dismissRules();
+  });
   return {
     screen,
     open() { signature = ""; scroll.scrollTop = 0; render(); },
     tick: render,
+    close() {
+      introOwner = "";
+      rulesDialog.close();
+    },
     back() {
+      if (rulesDialog.open) { dismissRules(); return true; }
       if (!choosingBonuses) return false;
       game.tap("bonus:cancel");
       render();

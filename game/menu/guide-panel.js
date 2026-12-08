@@ -1,4 +1,5 @@
 import { createHeroCooldownLine, panelUI, textNode } from "./panel-ui.js";
+import { showLeagueRules } from "./league-rules.js";
 
 export function createGuidePanel(game, shell) {
   const screen = document.getElementById("guide-screen");
@@ -107,16 +108,31 @@ export function createGuidePanel(game, shell) {
     if (section === "mobs") intro = list.length
       ? ui.text("ency.opened", { n: list.length, total: catalog.length })
       : ui.text("ency.meet");
-    if (section === "leagues") intro = ui.text("league.minimum_hint");
+    if (section === "leagues") intro = shell.leagueRules() ? "" : shell.leagueCityRequirement();
     title.textContent = button.querySelector("[data-menu-text]").textContent;
     description.textContent = intro;
     description.hidden = !intro;
-    if (section === "leagues") leagueView = JSON.stringify(catalog);
-    entries.replaceChildren(...list.map(entry => makeCard(entry, section)));
+    if (section === "leagues") {
+      leagueView = "";
+      renderLeagues(catalog);
+    } else entries.replaceChildren(...list.map(entry => makeCard(entry, section)));
     categories.hidden = true;
     collection.hidden = false;
     scroll.scrollTop = 0;
     title.focus({ preventScroll: true });
+  }
+
+  function renderLeagues(catalog) {
+    const rules = shell.leagueRules();
+    const signature = JSON.stringify([shell.language(), rules, catalog]);
+    if (signature === leagueView) return;
+    leagueView = signature;
+    if (rules) {
+      description.hidden = true;
+      const panel = textNode("div", "", "league-rules");
+      showLeagueRules(panel, ui, rules, shell.leagueCityRequirement());
+      entries.replaceChildren(panel);
+    } else entries.replaceChildren(...catalog.map(entry => makeCard(entry, "leagues")));
   }
 
   categories.addEventListener("click", event => {
@@ -139,11 +155,7 @@ export function createGuidePanel(game, shell) {
     },
     tick() {
       if (selected?.dataset.guideSection !== "leagues") return;
-      const catalog = shell.guide("leagues");
-      const signature = JSON.stringify(catalog);
-      if (signature === leagueView) return;
-      leagueView = signature;
-      entries.replaceChildren(...catalog.map(entry => makeCard(entry, "leagues")));
+      renderLeagues(shell.guide("leagues"));
     },
     back() {
       if (!selected) return false;

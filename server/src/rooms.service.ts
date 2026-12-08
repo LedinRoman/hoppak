@@ -4,11 +4,11 @@ import type { WebSocket } from 'ws';
 import {
   STALE_MS, HERO_COUNT, MAPS, MAX_PLAYERS, NET_LW, Phase, PlayerInfo, RECONNECT_GRACE_MS, ROOM_IDLE_MS, SNAP_HZ, START_DELAY_MS, BREAK_RESTORE_MS, ROBOT_OVERLOAD_RESTORE_MS,
   ACTIVE_WORLD_GEN, MOB_RESTORE_MS, PEER_GUARD_T, PICKUP_RESTORE_MS, POSE_LIMITS, COIN_BOOST_WORLD_GEN, PULL_FIELD_WORLD_GEN,
-  MAP_DIFFICULTY_GEN, RESPAWN_WORLD_GEN, SHARED_DIFFICULTY_GEN, STAGE_MAP_DIFFICULTY_GEN, STAGE_MOTION_GEN, STAGE_SHARED_DIFFICULTY_GEN,
-  TUNED_PULL_WORLD_GEN, WORLD_GEN, WORLD_TICK_MS, isStageMotionGen, worldTickMs,
+  MAP_DIFFICULTY_GEN, RESPAWN_WORLD_GEN, SHARED_DIFFICULTY_GEN, STANDARD_SPRINGS_GEN, TUNED_PULL_WORLD_GEN,
+  WORLD_GEN, WORLD_TICK_MS, isStageMotionGen, worldTickMs,
 } from './protocol';
 import { setAccountKick } from './session-kick';
-import { RANKED_CUT_MS, RANKED_DURATION_MS, RANKED_SEATS, RANKED_START_DELAY_MS, type RankedFinishEntry } from './ranked-rules';
+import { RANKED_CUT_MS, RANKED_DURATION_MS, RANKED_SEATS, RANKED_START_DELAY_MS, RANKED_TIERS, type RankedFinishEntry } from './ranked-rules';
 import type { RankedBot, RankedBotResult } from './ranked-bots';
 
 export type RankedEntrant = { ws: WebSocket & { sess: Sess }; id: string; session: string; name: string; kind: number };
@@ -45,6 +45,7 @@ export interface Player {
   suspicious: number;
   /** Host client simulates this seat. No socket. */
   bot: boolean;
+  botTier?: number;
   rankedBotId?: number;
   rankedFinish?: Pick<RankedFinishEntry, 'map' | 'cause' | 'durationMs'>;
   /** Profile id when the socket presented a bearer. Two seats of one account are not allowed. */
@@ -125,7 +126,8 @@ export class RoomsService implements OnModuleDestroy {
     return Number.isInteger(n) && n >= 0 && n < HERO_COUNT ? n : 0;
   }
   info(p: Player): PlayerInfo {
-    return { pid: p.pid, slot: p.slot, name: p.name, kind: p.kind, ready: p.ready, on: p.bot || !p.offSince, bot: p.bot || undefined };
+    return { pid: p.pid, slot: p.slot, name: p.name, kind: p.kind, ready: p.ready, on: p.bot || !p.offSince,
+      bot: p.bot || undefined, botTier: p.botTier };
   }
   roomView(r: Room, p: Player) {
     return {
@@ -260,10 +262,20 @@ export class RoomsService implements OnModuleDestroy {
     while (usedNo.has(no)) no++;
     const bot = this.addPlayer(r, null, 'БОТ ' + no, kind);
     bot.bot = true;
+    bot.botTier = 0;
     bot.ready = true;
     bot.ws = null;
     this.log.log(`room ${r.code}: bot ${bot.name} added`);
     return bot;
+  }
+  setBotTier(r: Room, host: Player, pid: unknown, tier: unknown) {
+    if (host.pid !== r.host) throw new RoomError('NOT_HOST', 'Только хост');
+    if (r.phase !== 'lobby' || r.ranked) throw new RoomError('IN_GAME', 'Забег уже идёт');
+    const bot = r.players.find(player => player.pid === pid && player.bot);
+    if (!bot || typeof tier !== 'number' || !Number.isInteger(tier) || tier < 0 || tier >= RANKED_TIERS.length) {
+      throw new RoomError('BAD_PID', 'Не удалось изменить сложность бота');
+    }
+    bot.botTier = tier;
   }
   kick(r: Room, by: Player, pid: unknown) {
     if (by.pid !== r.host) throw new RoomError('NOT_HOST', 'Только хост');
@@ -346,7 +358,7 @@ export class RoomsService implements OnModuleDestroy {
     r.phase = 'play';
     r.round++;
     r.seed = randomInt(1, 0x7fffffff);
-    if ([STAGE_MOTION_GEN, WORLD_GEN, STAGE_MAP_DIFFICULTY_GEN, MAP_DIFFICULTY_GEN, STAGE_SHARED_DIFFICULTY_GEN, SHARED_DIFFICULTY_GEN, TUNED_PULL_WORLD_GEN,
+    if (isStageMotionGen(r.gen) || [WORLD_GEN, STANDARD_SPRINGS_GEN, MAP_DIFFICULTY_GEN, SHARED_DIFFICULTY_GEN, TUNED_PULL_WORLD_GEN,
       COIN_BOOST_WORLD_GEN, PULL_FIELD_WORLD_GEN, RESPAWN_WORLD_GEN].includes(r.gen)) {
       r.depleted = new Map();
     }

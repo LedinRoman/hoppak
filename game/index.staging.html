@@ -549,6 +549,7 @@
           <div><dt data-menu-text="league.ticket_refill">Новые билеты через</dt><dd id="league-tickets-reset"></dd></div>
           <div><dt data-menu-text="league.standings_update">Пересчёт лиг через</dt><dd id="league-cycle-end"></dd></div>
         </dl>
+        <button class="menu-button menu-button--wide" id="league-rules-open" type="button" hidden><span data-menu-text="league.rules_title">Правила лиг</span></button>
       </div>
       <div class="league-status" id="league-status" role="status" hidden>
         <p id="league-status-text"></p>
@@ -572,6 +573,11 @@
       <button class="menu-button menu-button--wide menu-button--play" id="league-action" type="button" hidden><span></span></button>
     </footer>
   </section>
+  <dialog class="menu-dialog league-rules-dialog" id="league-rules-dialog" aria-labelledby="league-rules-title">
+    <h2 id="league-rules-title" data-menu-text="league.rules_title">Правила лиг</h2>
+    <div class="league-rules" id="league-rules-body" tabindex="0"></div>
+    <button class="menu-button menu-button--wide menu-button--play" id="league-rules-done" type="button" autofocus><span data-menu-text="common.close">Закрыть</span></button>
+  </dialog>
   <section class="league-search-screen menu-backdrop" id="league-search-screen" aria-labelledby="league-search-title" hidden>
     <img class="league-cover" id="league-search-cover" alt="">
     <header class="league-search-head">

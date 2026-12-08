@@ -88,7 +88,7 @@ let app, socket;
     if (!seat) await delay(100);
   }
   assert.equal(seat?.place, 4);
-  assert.equal(seat.points, -10);
+  assert.equal(seat.points, -25);
   assert.equal(seat.exit_cause, 'left');
   assert.equal(seat.active_duration_ms, 0);
   assert.equal(seat.map_id, match.map);

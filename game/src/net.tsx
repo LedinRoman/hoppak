@@ -303,7 +303,7 @@ var NET: any = (function () {
     } else if (ev === "hello") {
       if (N.helloTimer) { N.helloTimer.cancel(); N.helloTimer = 0; }
       if (d.v !== NET_PROTO) { rejectVersion(); return; }
-      N.roomGen = [STAGE_MOTION_GEN, WORLD_GEN, STAGE_MAP_DIFFICULTY_GEN, MAP_DIFFICULTY_GEN,
+      N.roomGen = [STAGE_MOTION_GEN, WORLD_GEN, STAGE_STANDARD_SPRINGS_GEN, STANDARD_SPRINGS_GEN, STAGE_MAP_DIFFICULTY_GEN, MAP_DIFFICULTY_GEN,
         STAGE_SHARED_DIFFICULTY_GEN, SHARED_DIFFICULTY_GEN, TUNED_PULL_WORLD_GEN,
         COIN_BOOST_WORLD_GEN, PULL_FIELD_WORLD_GEN, RESPAWN_WORLD_GEN, BALANCED_WORLD_GEN].includes(d.g) ? d.g : LEGACY_ROOM_GEN;
       ping();
@@ -510,6 +510,9 @@ var NET: any = (function () {
   };
   N.rankedTime = function () { return Math.max(0, Math.floor((now() - N.rankedSince) / 1000)); };
   N.isHost = function () { return !!N.room && N.room.host === N.you; };
+  N.chooseBotTier = function (pid: number, tier: number) {
+    if (N.isHost() && N.room?.phase === "lobby" && N.st === "online") send("botTier", { pid, tier });
+  };
   N.chooseMap = function (map: string) {
     if (N.isHost() && N.room.phase === "lobby" && N.api.openMaps().includes(map)) send("map", { map });
   };
@@ -615,6 +618,10 @@ var NET: any = (function () {
       var mineBot = !!(o.bot && hostSim);
       var p: any = newPlayer(k + 1, o.kind, lookOf(o.kind), NET_XS[o.slot % 4], mineBot, w.legacyBalance, w.step);
       p.bot = !!o.bot; p.remote = !mineBot; p.pid = o.pid; p.name = o.name; p.react = 1; p.bias = 0;
+      if (mineBot && Number.isInteger(o.botTier) && o.botTier >= 0 && o.botTier <= 5) {
+        p.react = [12, 9, 6, 4, 2, 1][o.botTier];
+        p.botSkill = o.botTier / 5;
+      }
       p.botSlot = o.slot;
       w.players.push(p);
     }

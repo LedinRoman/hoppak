@@ -1,5 +1,7 @@
 import { bindCenteredRail, bindCopy, panelUI, portrait, stageArtUrl, textNode } from "./panel-ui.js";
 
+const botTiers = ["wood", "stone", "copper", "silver", "gold", "diamond"];
+
 export function createMatchPanel(game, shell) {
   const screen = document.getElementById("match-screen");
   const find = id => screen.querySelector("#" + id);
@@ -130,13 +132,31 @@ export function createMatchPanel(game, shell) {
       screen.querySelector(".match-scroll").scrollTop = 0;
     }
     find("match-player-count").textContent = ui.number(room.players.length) + " / 4";
+    const focusedBot = document.activeElement?.dataset.botTier;
     const rows = [...room.players].sort((a, b) => a.slot - b.slot).map(player => {
       const me = player.pid === net.you;
       const row = textNode("li", "", "match-player");
       const hero = shell.heroes().find(character => character.index === player.kind);
       const name = me ? ui.text("lobby.you") : (player.bot ? ui.text("lobby.bot_named", { n: player.slot }) : player.name);
       const copy = textNode("div", "", "match-player-copy");
-      copy.append(textNode("span", name), textNode("small", ui.text(player.bot || player.ready ? "net.ready" : player.on ? "net.wait" : "social.offline")));
+      copy.append(textNode("span", name));
+      if (player.bot && host && online && !playing) {
+        const level = document.createElement("select");
+        level.className = "match-bot-tier";
+        level.dataset.botTier = String(player.pid);
+        level.setAttribute("aria-label", ui.text("lobby.bot_difficulty") + " · " + name);
+        botTiers.forEach((tier, value) => {
+          const option = textNode("option", ui.text("league." + tier));
+          option.value = String(value);
+          level.append(option);
+        });
+        level.value = String(player.botTier ?? 0);
+        copy.append(level);
+      } else {
+        const label = player.bot && botTiers[player.botTier] ? "league." + botTiers[player.botTier]
+          : player.bot || player.ready ? "net.ready" : player.on ? "net.wait" : "social.offline";
+        copy.append(textNode("small", ui.text(label)));
+      }
       row.append(portrait(hero?.id || "pilot", 42), copy);
       if (host && !me && !playing) {
         const remove = textNode("button", "×", "menu-button menu-button--compact menu-button--danger match-remove");
@@ -148,6 +168,8 @@ export function createMatchPanel(game, shell) {
       return row;
     });
     playerList.replaceChildren(...rows);
+    if (focusedBot) rows.find(row => row.querySelector("select")?.dataset.botTier === focusedBot)
+      ?.querySelector("select")?.focus({ preventScroll: true });
     find("match-add-bot").hidden = !host || room.players.length >= 4 || playing;
     find("match-friends").hidden = room.players.filter(player => player.bot || player.on).length >= 4 || playing;
     find("match-hero").disabled = !online || playing;
@@ -211,6 +233,10 @@ export function createMatchPanel(game, shell) {
   playerList.addEventListener("click", event => {
     const button = event.target.closest("button[data-kick]");
     if (button && net.isHost()) game.tap("net:kick" + button.dataset.kick);
+  });
+  playerList.addEventListener("change", event => {
+    const level = event.target.closest("select[data-bot-tier]");
+    if (level) net.chooseBotTier(Number(level.dataset.botTier), Number(level.value));
   });
   start.addEventListener("click", () => {
     game.audioUnlock();

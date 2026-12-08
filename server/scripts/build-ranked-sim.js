@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
 const root = path.join(__dirname, '..', '..');
-const sources = ['01_core', '01c_draw64', '02_world', '03_draw'].map(file =>
+const sources = ['01_core', '01c_draw64', '01f_slime_shapes', '01g_bat_hitboxes', '02_world', '03_draw'].map(file =>
   fs.readFileSync(path.join(root, 'game', 'src', file + '.tsx'), 'utf8')
     .replace(/^import.*\n/, '').replace(/^warmUiImages\(\);$/m, ''));
 const prelude = 'var ART64 = {}; function t(key) { return key; }';
