@@ -42,7 +42,7 @@ if [[ $version == 0.94 ]]; then target=DailyTaskTranslations1795870000000; fi
 if [[ $version == 0.95 ]]; then target=ImproveGameTranslations1795950000000; fi
 if [[ $version == 0.96 ]]; then target=RankedRefillsAndTelemetry1795970000000; fi
 if [[ $version == 0.97 ]]; then target=BanglaFilipinoTranslations1796360000000; fi
-if [[ $version == 0.98 ]]; then target=SessionActivity1796410000000; fi
+if [[ $version == 0.98 ]]; then target=BatGuideTranslation1796430000000; fi
 if [[ $version == 0.96 && -z $room_image && $latest != "$target" ]]; then
   echo 'Deploy the rooms with the initial 0.96 migration.' >&2
   exit 1
@@ -50,6 +50,8 @@ fi
 case "$latest" in
   "$target") ;;
   BanglaFilipinoTranslations1796360000000|RunVideoRewards1796370000000|SmoothMotionTranslation1796380000000|ShopAdDailyLimit1796390000000|EnableAdRewards1796400000000)
+    [[ $version == 0.98 ]] ;;
+  SessionActivity1796410000000|LeagueCityRequirementTranslation1796420000000)
     [[ $version == 0.98 ]] ;;
   RunEliminatedAt1796310000000|UmberstatsConversions1796320000000|DisplaySettingsTranslations1796330000000|BrowserProfileSessions1796340000000|TemporaryProfileTranslations1796350000000) [[ $version == 0.97 ]] ;;
   CampaignEpochAndMapAvailable1795700000000|SecondLife1795710000000|StartBoostAndConsumablePurchases1795720000000|Coolant1795730000000) ;;
