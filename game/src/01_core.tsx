@@ -185,7 +185,7 @@ const STALL_SCROLL_SECONDS = 5;
    charge: time (ticks, 50/s) | coins (coins picked) | height (metres climbed) | kills (mobs stomped) */
 var CHARS: any[] = [
   { id: "pilot", get name() { return t('hero.pilot.name'); }, hood: "#2c3a5c", price: 0, ab: "dash", get abName() { return t('hero.pilot.ability'); }, get type() { return t('hero.pilot.type'); }, get abDesc() { return [t('hero.pilot.description1'), t('hero.pilot.description2')]; }, charge: "time", need: 6 / STEP },
-  { id: "pirate", get name() { return t('hero.pirate.name'); }, hood: "#a8282c", price: 750, ab: "hook", get abName() { return t('hero.pirate.ability'); }, get type() { return t('hero.pirate.type'); }, get abDesc() { return [t('hero.pirate.hook_mob'), t('hero.pirate.hook_platform')]; }, charge: "time", need: 8 / STEP },
+  { id: "pirate", get name() { return t('hero.pirate.name'); }, hood: "#a8282c", price: 300, ab: "hook", get abName() { return t('hero.pirate.ability'); }, get type() { return t('hero.pirate.type'); }, get abDesc() { return [t('hero.pirate.hook_mob'), t('hero.pirate.hook_platform')]; }, charge: "time", need: 8 / STEP },
   { id: "ninja", get name() { return t('hero.ninja.name'); }, hood: "#26305a", price: 1250, ab: "wall", get abName() { return t('hero.ninja.ability'); }, get type() { return t('hero.ninja.type'); }, get abDesc() { return [t('hero.ninja.description1'), t('hero.ninja.description2')]; }, charge: "time", need: 400 },
   { id: "robot", get name() { return t('hero.robot.name'); }, hood: "#d8dce8", price: 2000, ab: "overload", get abName() { return t('hero.robot.overload'); }, get type() { return t('hero.robot.overload_type'); }, get abDesc() { return [t('hero.robot.overload_time', { n: ROBOT_OVERLOAD_SECONDS }), t('hero.robot.overload_platforms')]; }, charge: "time", need: ROBOT_OVERLOAD_COOLDOWN / STEP },
   { id: "mage", get name() { return t('hero.mage.name'); }, hood: "#7a3ac8", price: 2000, ab: "tele", get abName() { return t('hero.mage.rune'); }, get type() { return t('hero.mage.type'); }, get abDesc() { return [t('hero.mage.rune_rise', { n: MAGE_RUNE_M }), t('hero.mage.rune_burst')]; }, charge: "time", need: MAGE_RUNE_COOLDOWN / STEP },
@@ -701,11 +701,11 @@ const CITY_MOB_SCHEDULE = [["blob", 120], ["trash", 400], ["bat", 800], ["hole",
 const JUNGLE_MOB_SCHEDULE = [["frog", 120], ["parrot", 300], ["snake", 550], ["bat", 900], ["monkey", 1400]];
 var MAPS: any[] = [
   { id: "city", get name() { return t('map.city.name'); }, price: 0, goal: 400, difficultyRampM: 400, special: "", mobs: CITY_MOB_SCHEDULE.filter(([kind]) => kind !== "hole" && kind !== "ufo") },
-  { id: "jungle", get name() { return t('map.jungle.name'); }, price: 20, goal: 600, difficultyRampM: 600, special: "bounce", mobs: JUNGLE_MOB_SCHEDULE.filter(([kind]) => kind !== "bat") },
-  { id: "ice", get name() { return t('map.ice.name'); }, price: 30, goal: 800, difficultyRampM: 800, special: "ice", mobs: [["penguin", 120], ["owl", 400], ["frost", 750], ["wind", 1200]] },
-  { id: "lava", get name() { return t('map.lava.name'); }, price: 40, goal: 1000, difficultyRampM: 1000, special: "lava", mobs: [["armadillo", 120], ["salamander", 380], ["ashray", 700], ["cinderspirit", 1100]] },
-  { id: "aqua", get name() { return t('map.aqua.name'); }, price: 50, goal: 1200, difficultyRampM: 1200, special: "bubble", mobs: [["crab", 120], ["ray", 350], ["bob", 700], ["puffer", 1100], ["whirl", 1600]] },
-  { id: "space", get name() { return t('map.space.name'); }, price: 60, goal: 1400, difficultyRampM: 1400, special: "grav", mobs: [["alien", 120], ["ufo", 400], ["comet", 800], ["hole", 1300]] }
+  { id: "jungle", get name() { return t('map.jungle.name'); }, price: 0, goal: 600, difficultyRampM: 600, special: "bounce", mobs: JUNGLE_MOB_SCHEDULE.filter(([kind]) => kind !== "bat") },
+  { id: "ice", get name() { return t('map.ice.name'); }, price: 0, goal: 800, difficultyRampM: 800, special: "ice", mobs: [["penguin", 120], ["owl", 400], ["frost", 750], ["wind", 1200]] },
+  { id: "lava", get name() { return t('map.lava.name'); }, price: 0, goal: 1000, difficultyRampM: 1000, special: "lava", mobs: [["armadillo", 120], ["salamander", 380], ["ashray", 700], ["cinderspirit", 1100]] },
+  { id: "aqua", get name() { return t('map.aqua.name'); }, price: 0, goal: 1200, difficultyRampM: 1200, special: "bubble", mobs: [["crab", 120], ["ray", 350], ["bob", 700], ["puffer", 1100], ["whirl", 1600]] },
+  { id: "space", get name() { return t('map.space.name'); }, price: 0, goal: 1400, difficultyRampM: 1400, special: "grav", mobs: [["alien", 120], ["ufo", 400], ["comet", 800], ["hole", 1300]] }
 ];
 function leagueCityRequirement() {
   return t("league.city_required", { n: mapInfo("city").goal });

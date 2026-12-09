@@ -165,6 +165,18 @@ export function createResultsPanel(game, shell) {
       : ui.text(run.newBest ? "results.new_record" : "results.map_record", { n: ui.number(run.record) });
     record.hidden = !record.textContent;
     record.toggleAttribute("data-best", !ranked && run.newBest);
+    const cause = find("results-cause");
+    cause.textContent = run.cause || "";
+    cause.hidden = !run.cause;
+    const goal = find("results-goal");
+    goal.hidden = !run.goal;
+    if (run.goal) {
+      find("results-goal-copy").textContent = run.goal.met
+        ? ui.text("results.goal_met", { name: run.goal.next })
+        : ui.text("results.goal_left", { n: ui.number(run.goal.left), name: run.goal.next });
+      find("results-goal-bar").style.inlineSize = Math.min(100, Math.round(run.goal.best * 100 / run.goal.goal)) + "%";
+      goal.toggleAttribute("data-met", run.goal.met);
+    }
     find("results-ranked").hidden = !ranked;
     find("results-repeat-label").textContent = ui.text(ranked ? "menu.leagues" : "results.restart");
     if (ranked) {

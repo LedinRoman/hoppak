@@ -435,3 +435,99 @@ a.menu-button { text-decoration: none; }
   overflow: hidden;
   clip-path: inset(50%);
 }
+
+/* Play is the one action a new player needs: warmer skin, more height, a slow breath. */
+#start-actions [data-screen="play"],
+.results-footer .menu-button--play {
+  --tone: sepia(1) saturate(2.6) hue-rotate(-12deg) brightness(1.05);
+  color: #fff6dc;
+  text-shadow: 0 2px 0 #5a2c0a;
+}
+#start-actions [data-screen="play"] {
+  --play-height: 76px;
+  font-size: clamp(24px, 6.4vw, 28px);
+  animation: play-breathe 2.4s ease-in-out infinite;
+}
+@keyframes play-breathe { 50% { transform: scale(1.035); } }
+@media (prefers-reduced-motion: reduce) {
+  #start-actions [data-screen="play"] { animation: none; }
+}
+
+.wordmark-latin { display: none; }
+[data-latin-wordmark] .wordmark img { display: none; }
+[data-latin-wordmark] .wordmark-latin {
+  display: block;
+  color: #ffd772;
+  font: 400 clamp(44px, 13.5vw, 58px)/1 "Schueler SuperHyperXP Plus", var(--hoppak-ui-family);
+  letter-spacing: .06em;
+  text-shadow: 0 3px 0 #b5652a, 0 6px 0 #4b2a6b, 3px 0 0 #4b2a6b, -3px 0 0 #4b2a6b, 0 -3px 0 #4b2a6b;
+}
+
+.menu-status {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: max(8px, var(--menu-safe-top, env(safe-area-inset-top)));
+  inset-inline: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.menu-status[hidden] { display: none; }
+.menu-status > * { pointer-events: auto; }
+.menu-status-coins,
+.menu-status-level {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px 5px;
+  background: #1a1228d9;
+  border: 1px solid #6b5478;
+  color: #ffe5a0;
+  font: 400 16px/1 var(--hoppak-ui-family);
+  font-variant-numeric: tabular-nums;
+}
+.menu-status-level { color: #cfe7ff; }
+.menu-status-level[hidden] { display: none; }
+.menu-status-gift {
+  margin-inline-start: auto;
+  display: grid;
+  place-items: center;
+  inline-size: 38px;
+  block-size: 38px;
+  padding: 0;
+  background: #3a2410e6;
+  border: 2px solid #f5c262;
+  cursor: pointer;
+  animation: gift-wiggle 1.8s ease-in-out infinite;
+}
+.menu-status-gift[hidden] { display: none; }
+@keyframes gift-wiggle { 0%, 80%, 100% { transform: rotate(0); } 85% { transform: rotate(-9deg); } 92% { transform: rotate(9deg); } }
+@media (prefers-reduced-motion: reduce) { .menu-status-gift { animation: none; } }
+.login-reward p { margin: 4px 0 10px; color: #d1c5dd; text-align: center; }
+.login-reward-days {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.login-reward-days li {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 7px 2px;
+  background: #211831;
+  border: 1px solid #6b547886;
+  color: #d1c5dd;
+  font-size: 13px;
+}
+.login-reward-days li:last-child { grid-column: span 2; }
+.login-reward-days li[data-today] { border-color: #f5c262; background: #3a2410; color: #ffe5a0; }
+.login-reward-days li[data-done] { opacity: .55; }
+.login-reward-days strong { display: inline-flex; align-items: center; gap: 3px; font-size: 16px; color: #fff0d6; }
+.login-reward-days small { color: #b0e8cd; font-size: 11px; text-align: center; }
+.login-reward .menu-button[hidden] { display: none; }
+[data-latin-wordmark] .game-loading-logo { display: none; }
+[data-latin-wordmark] .game-loading-latin { display: block; text-align: center; }

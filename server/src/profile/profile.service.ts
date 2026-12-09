@@ -33,7 +33,7 @@ import {
   ITEM_PRICES, MAP_IDS, RUN_HEIGHT_MAX, WALLET_COINS_MAX, SECOND_LIFE_KEY, SECOND_LIFE_PRICE,
   START_BOOST_KEY, START_BOOST_PRICE, START_BOOST_HEIGHT, COOLANT_KEY, COOLANT_PRICE, CONSUMABLE_KEYS, consumableStock,
   awardForRun, clamp, emptyCampaign, mapPurchaseBlock, mergeCampaign, mergePurchases,
-  legacyLocalPurchases, sanitizeMapBest, sanitizePurchases, sanitizeRunId, Campaign,
+  legacyLocalPurchases, sanitizeMapBest, sanitizePurchases, sanitizeRunId, Campaign, STARTER_GIFT,
 } from './limits';
 
 const ENCYCLOPEDIA_MOBS = new Set([
@@ -165,6 +165,7 @@ export class ProfileService implements OnModuleInit {
     const repo = this.requireDb();
     const token = newGuestToken();
     const p = Player.make({ guestTokenHash: hashToken(token) });
+    p.purchases = { ...STARTER_GIFT };
     p.registrationUtm = registrationUtm(utm, startParam);
     p.registrationReferrer = registrationReferrer(startParam);
     await repo.save(p);

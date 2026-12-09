@@ -6,6 +6,7 @@ import { createLeaguePanel, createLeagueSearchPanel } from "./league-panel.js";
 import { createAvatarPanel, createProfilePanel, createResultsPanel, createRecordsPanel, createSessionPanel, createLevelRewardDialog } from "./info-panels.js";
 import { createGuidePanel } from "./guide-panel.js";
 import { createSettingsPanel } from "./settings-panel.js";
+import { createMenuStatus } from "./menu-status.js";
 
 const startScreen = document.getElementById("start-screen");
 const homeActions = document.getElementById("start-actions");
@@ -95,6 +96,7 @@ const panels = shell ? new Map([
   ["results", createResultsPanel(game, shell)],
 ]) : new Map();
 const showLevelReward = shell ? createLevelRewardDialog(shell) : null;
+const menuStatus = shell ? createMenuStatus(game, shell) : null;
 const localizedMenu = document.querySelectorAll("[data-menu-text]");
 const localizedAria = document.querySelectorAll("[data-menu-aria]");
 let activePanel = null;
@@ -207,7 +209,10 @@ function renderCampaign(preservePosition = false) {
 
     if (!map.available) {
       button.disabled = true;
-      nameElement.textContent = heroText(shell.text("shop.unavailable_short"));
+      // Show what is ahead: the map's name and art behind the lock, and how to get there.
+      nameElement.textContent = heroText(map.name);
+      row.setAttribute("data-locked", "");
+      row.querySelector(".campaign-map-art").replaceWith(campaignImage(map.id, "low"));
       row.querySelector(".campaign-map-thumb").hidden = false;
       row.querySelector(".campaign-map-chevron").hidden = true;
       const previous = maps[index - 1];
@@ -216,12 +221,14 @@ function renderCampaign(preservePosition = false) {
         const price = distance(map.price);
         button.dataset.screen = "campaign-unlock";
         button.disabled = !ready || coins < map.price;
-        hint.textContent = pending === "menu:map:" + index
-          ? heroText(shell.text("shop.confirm", { n: price }))
-          : shell.text("menu.unlock_price", { n: price });
+        hint.textContent = map.price === 0
+          ? (pending === "menu:map:" + index ? shell.text("menu.unlock_confirm_free") : shell.text("menu.unlock_free"))
+          : pending === "menu:map:" + index
+            ? heroText(shell.text("shop.confirm", { n: price }))
+            : shell.text("menu.unlock_price", { n: price });
         hint.hidden = false;
-      } else if (previous?.available && previous.goal && previous.best < previous.goal) {
-        hint.textContent = shell.text("menu.complete_previous_map");
+      } else if (previous) {
+        hint.textContent = shell.text("menu.unlock_after", { n: distance(previous.goal), name: heroText(previous.name) });
         hint.hidden = false;
       }
     } else {
@@ -560,6 +567,8 @@ function syncLocale() {
   const next = shell.language();
   if (locale === next) return;
   locale = next;
+  // The pixel logo spells ХОППАК; readers of Latin scripts see it as "XONNAK".
+  document.documentElement.toggleAttribute("data-latin-wordmark", !["ru", "uk", "kk", "bg"].includes(next));
   displayedHeroCoins = null;
   for (const element of localizedMenu) {
     element.textContent = heroText(shell.text(element.dataset.menuText));
@@ -637,7 +646,8 @@ function loadMenuArt(path) {
 }
 
 function visibleLoading() {
-  return bootLoading || (view === "play" ? null : backgroundLoading);
+  // Background art never covers a usable menu: missing images fill in when they arrive.
+  return bootLoading;
 }
 
 function renderLoading() {
@@ -667,7 +677,7 @@ function fullMenuArt() {
   const assets = [...shell.bootAssets(),
     ...[...startScreen.querySelectorAll("img")].map(waitForImage),
     loadMenuArt("ui/menu/btn_sec_idle.png")];
-  for (const id of knownMaps) {
+  for (const id of new Set(["city", lastPlayedMap])) {
     assets.push(loadMenuArt("menu/art/menu-backgrounds/" + id + ".webp"), waitForImage(campaignImage(id, "high")));
   }
   return assets;
@@ -691,7 +701,12 @@ async function preloadMenuArt(assets, background = false) {
   return true;
 }
 
+function track(event, props, repeat) {
+  game.profile?.track?.(event, props, repeat);
+}
+
 async function prepareMenu() {
+  track("boot", { lang: navigator.language, w: window.innerWidth, h: window.innerHeight });
   const languageReady = shell.startupLanguage().then(() => {
     syncLocale();
     renderLoading();
@@ -703,6 +718,7 @@ async function prepareMenu() {
   if (!await preloadMenuArt(assets)) return;
   window.requestAnimationFrame(() => {
     shell.bootReady();
+    track("menu_ready", { training, ms: Math.round(performance.now()) });
     syncLocale();
     synchronizeView();
     resizeHeroStages();
@@ -749,6 +765,7 @@ function notice(message) {
 }
 
 function synchronizeView() {
+  menuStatus?.update();
   const gameView = shell.screen();
   const navigation = window.history.state;
   const room = game.net.room;
@@ -954,7 +971,16 @@ function act(event) {
 
   queueMicrotask(() => {
     try {
-      if (screen === "play" || screen === "back-to-home") {
+      if (screen === "play" && !shell.canOpenLeagues()) {
+        // Before leagues open there is one sensible mode: start the campaign map at once.
+        track("play_tap", { quick: true }, true);
+        shell.cancelRunPreparation();
+        const map = shell.maps().find(entry => entry.id === lastPlayedMap && entry.available) ? lastPlayedMap : "city";
+        game.tap(screens.campaign);
+        const result = shell.chooseMap(map);
+        if (result === "blocked") notice(shell.text("menu.open_failed"));
+        synchronizeView();
+      } else if (screen === "play" || screen === "back-to-home") {
         shell.cancelRunPreparation();
         showPlayActions(screen === "play", fromKeyboard);
       } else if (screen === "heroes" || screen === "match-hero") {
@@ -1017,6 +1043,7 @@ if (shell && heroContext && pickerContext) {
   lastPlayedMap = readLastPlayedMap();
   document.documentElement.dataset.menuMap = lastPlayedMap;
   loaderRetry?.addEventListener("click", () => window.location.reload());
+  window.setInterval(() => { if (view === "menu" && !document.hidden) menuStatus.update(); }, 1000);
   shell.setBackHandler(goBack);
   shell.setResultsHandler(() => {
     // Open the results panel in the simulation frame that ended the run.

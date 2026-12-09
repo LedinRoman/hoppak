@@ -204,7 +204,8 @@
   color: #ddd6e6;
 }
 .shop-screen :is(.shop-price[data-unaffordable], .shop-pay:disabled) .shop-coin {
-  filter: grayscale(1) brightness(.8);
+  /* The coin keeps its gold everywhere; the dimmed button already says "not enough". */
+  filter: brightness(.9);
 }
 
 @media (max-width: 365px) {
@@ -2233,3 +2234,22 @@ summary.guide-entry-row:active,
 .league-rules-table thead th { color: #edd4ac; font-weight: 500; overflow-wrap: anywhere; }
 .league-rules-table tbody th { text-align: start; font-weight: 400; }
 .league-overview #league-rules-open { margin-block-start: 8px; }
+
+.results-cause { margin-block-start: 3px; color: #f0a99c; font-size: clamp(13px, 3.8vw, 16px); letter-spacing: .02em; }
+.results-goal {
+  margin: 10px 0 0;
+  padding: 9px 12px 11px;
+  background: linear-gradient(90deg, #2c1f12ee, #24190fdf);
+  border: 1px solid #c8a05a99;
+  text-align: center;
+}
+.results-goal p { margin: 0 0 7px; color: #ffe5a0; font-size: clamp(14px, 4.1vw, 17px); }
+.results-goal-track { block-size: 8px; background: #1a1228; border: 1px solid #6b5478; }
+.results-goal-track span { display: block; block-size: 100%; inline-size: 0; background: linear-gradient(#ffe9a1, #f5c262 55%, #df8d44); transition: inline-size .6s ease-out; }
+.results-goal[data-met] { border-color: #8fd9b4; }
+.results-goal[data-met] p { color: #b0e8cd; }
+.login-reward { text-align: center; }
+.login-reward-days li { align-content: start; min-block-size: 74px; }
+.login-reward-days small { font-size: 10px; line-height: 1.15; overflow-wrap: anywhere; }
+.login-reward > .menu-button { inline-size: 100%; min-block-size: 46px; justify-content: center; }
+.login-reward > .menu-button + .menu-button { margin-block-start: 8px; }

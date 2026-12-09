@@ -1,5 +1,6 @@
-const TUTORIAL_STEPS = ["right", "left", "coin", "stomp", "ability"] as const;
-type TutorialStep = typeof TUTORIAL_STEPS[number];
+type TutorialStep = "right" | "left" | "coin" | "stomp" | "ability";
+/* Three short lessons. Coins and the ability are discovered in the first real run. */
+const TUTORIAL_STEPS: readonly TutorialStep[] = ["right", "left", "stomp"];
 
 function setUpTutorialLesson(w: any, step: TutorialStep | undefined) {
   const mid = Math.round(LW / 2);

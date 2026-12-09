@@ -542,7 +542,8 @@ var PROFILE: any = (function () {
     var base = apiOrigin();
     var key = sessionKey();
     var accountData = path !== "/api/profile" && path !== "/api/profile/guest" &&
-      path !== "/api/profile/ranked/minimums" && path !== "/api/profile/acquisition/umberstats" && !path.startsWith("/api/auth/");
+      path !== "/api/profile/ranked/minimums" && path !== "/api/profile/acquisition/umberstats" &&
+      path !== "/api/profile/funnel" && !path.startsWith("/api/auth/");
     if (!base || typeof fetch === "undefined" || (accountData && P.live && !hasVerifiedSession())) {
       return Promise.resolve({ status: 0, ok: false, data: null });
     }
@@ -1697,6 +1698,40 @@ var PROFILE: any = (function () {
     const claim = () => profileFeature("/api/profile/shop/ad-claim", { owner, offer, requestId });
     let result = await claim();
     if (!result.ok && (!("status" in result) || !result.status) && owner === profileId()) result = await claim();
+    if (result.ok && result.data?.profile?.id === owner && owner === profileId()) applyProfile(result.data.profile);
+    return result;
+  };
+  /* Funnel steps (boot → menu → first run → death → next run). Batched, fire-and-forget, first step of each kind per session. */
+  var funnelSession = "";
+  var funnelQueue: any[] = [];
+  var funnelSeen = new Set<string>();
+  var funnelTimer: any = 0;
+  function flushFunnel(leaving = false) {
+    if (funnelTimer) { clearTimeout(funnelTimer); funnelTimer = 0; }
+    if (!funnelQueue.length) return;
+    var events = funnelQueue.splice(0, 40);
+    req("POST", "/api/profile/funnel", { sessionId: funnelSession, version: buildLabel(), events: events },
+      hasVerifiedSession() ? getToken() : "", leaving).catch(function () {});
+  }
+  P.track = function (event: string, props?: Record<string, any>, repeat = false) {
+    try {
+      if (!funnelSession) {
+        var bytes = new Uint8Array(12);
+        crypto.getRandomValues(bytes);
+        funnelSession = Array.from(bytes, function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+        window.addEventListener("pagehide", function () { flushFunnel(true); });
+        document.addEventListener("visibilitychange", function () { if (document.hidden) flushFunnel(true); });
+      }
+      if (!repeat) { if (funnelSeen.has(event)) return; funnelSeen.add(event); }
+      funnelQueue.push({ e: event, t: Date.now(), p: props || undefined });
+      if (funnelQueue.length >= 20) flushFunnel();
+      else if (!funnelTimer) funnelTimer = setTimeout(flushFunnel, 4000);
+    } catch (_e) { /* Analytics never breaks the game. */ }
+  };
+  P.loginReward = function () { return profileFeature("/api/profile/login-reward"); };
+  P.claimLoginReward = async function () {
+    const owner = profileId();
+    const result = await profileFeature("/api/profile/login-reward/claim", { owner });
     if (result.ok && result.data?.profile?.id === owner && owner === profileId()) applyProfile(result.data.profile);
     return result;
   };

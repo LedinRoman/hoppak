@@ -16,7 +16,8 @@ export function createShopPanel(game, shell) {
   const status = find("shop-status");
   const template = document.getElementById("shop-product-template");
   const upcoming = document.getElementById("shop-upcoming-template");
-  const upcomingIds = ["coming-soon-a", "coming-soon-b"];
+  // Empty "Coming soon" rows only push real offers off the first screen.
+  const upcomingIds = [];
   const images = new Map();
   let offer = null;
   let active = null;
@@ -27,7 +28,9 @@ export function createShopPanel(game, shell) {
   let opener = null;
   let adProduct = "";
   let adViewing = null;
-  let adAvailable = true;
+  // Rewarded video in the shop is switched off: it paid tier-3 traffic less than it cost in attention.
+  const SHOP_ADS = false;
+  let adAvailable = SHOP_ADS;
   let quota = null;
   let adBusy = false;
   let adRevision = 0;
@@ -142,7 +145,7 @@ export function createShopPanel(game, shell) {
   function applyQuota(response) {
     if (response?.ok && response.data?.quota) {
       quota = response.data.quota;
-      adAvailable = response.data.available !== false;
+      adAvailable = SHOP_ADS && response.data.available !== false;
       quotaRefreshAt = Date.now() + (quota.resetSeconds + 1) * 1000;
     } else {
       quotaRefreshAt = Date.now() + 10000;
@@ -269,10 +272,10 @@ export function createShopPanel(game, shell) {
     scroll.scrollTop = 0;
     offer = null;
     quota = null;
-    adAvailable = true;
+    adAvailable = SHOP_ADS;
     adBusy = false;
     render();
-    void refreshQuota();
+    if (SHOP_ADS) void refreshQuota();
     if (shell.shop().fromLeague) {
       const ticket = list.querySelector('[data-product="league-ticket"]').getBoundingClientRect();
       const viewport = scroll.getBoundingClientRect();
@@ -280,7 +283,7 @@ export function createShopPanel(game, shell) {
     }
     refreshOffer();
   }, tick() {
-    if (!adBusy && Date.now() >= quotaRefreshAt) void refreshQuota();
+    if (SHOP_ADS && !adBusy && Date.now() >= quotaRefreshAt) void refreshQuota();
     render();
   }, close() {
     ++revision;

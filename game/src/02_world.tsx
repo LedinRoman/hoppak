@@ -2370,6 +2370,17 @@ function tickWorld(w: any, inputs: any) {
        BUG-14: if already bouncing (vy < 0) at the rim, do not kill. */
     /* Below the bottom edge is always death. Shield (bonus or robot) does not save a fall. */
     if (w.tick > 80 && ep.vy >= 0 && ep.y > ep.camY + LH) {
+      if (ep.id === 0 && w.fallSaves > 0) {
+        w.fallSaves--;
+        w.fallSaveUsed = (w.fallSaveUsed || 0) + 1;
+        ep.y = ep.prevY = ep.camY + LH - PH;
+        ep.vy = JUMP_V * w.jumpScale * 1.3;
+        ep.invT = Math.max(ep.invT || 0, 45);
+        ep.squash = 6;
+        spawnParts(w, ep.x + PW / 2, ep.camY + LH - 2, 14, "#ffe9a1", 2.8, 0.04, 2);
+        hopSfx("spring");
+        continue;
+      }
       killPlayer(w, ep, "fall");
     }
   }

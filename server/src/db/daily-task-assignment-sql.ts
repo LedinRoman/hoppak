@@ -2,7 +2,8 @@ export const originalScopedDailyTaskKit = `CASE WHEN owned @> '{"map:jungle":1,"
             THEN '{"map:jungle":1,"map:ice":1,"map:lava":1,"map:aqua":1,"map:space":1}'::jsonb
             ELSE owned END`;
 
-export function scopedDailyTaskAssignmentsSql(kit: string, replace = false, retireUnavailableMobs = false): string {
+export function scopedDailyTaskAssignmentsSql(kit: string, replace = false, retireUnavailableMobs = false,
+  newcomerEasy = false): string {
   const catalog = retireUnavailableMobs
     ? `(SELECT * FROM daily_task_catalog
         WHERE (map_id, mob_id) IS DISTINCT FROM ('city', 'ufo')
@@ -40,7 +41,9 @@ export function scopedDailyTaskAssignmentsSql(kit: string, replace = false, reti
                 ('char:' || (array_position(ARRAY['pilot','pirate','ninja','robot','mage','knight'], c.hero_id) - 1)) = '1')
               AND (c.mob_id IS NULL OR c.map_id IS NOT NULL OR EXISTS (
                 SELECT FROM habitats WHERE habitats.mob_id = c.mob_id))
-              AND (c.objective <> 'ranked_runs' OR cohort.kit @> '{"map:jungle":1,"map:ice":1,"map:lava":1,"map:aqua":1,"map:space":1}')
+              AND (c.objective <> 'ranked_runs' OR cohort.kit @> '{"map:jungle":1,"map:ice":1,"map:lava":1,"map:aqua":1,"map:space":1}')${newcomerEasy ? `
+              -- Until the City goal opens the Jungle, every height task (1000 m and up) is out of reach.
+              AND (cohort.kit ->> 'map:jungle' = '1' OR (c.difficulty = 'easy' AND c.objective <> 'height'))` : ''}
               AND (c.objective <> 'use_booster' OR c.target <= (
                 SELECT coalesce(sum(value::int), 0) FROM jsonb_each_text(cohort.kit)
                 WHERE key IN ('item:second-life','item:start-boost','item:coolant') AND (c.booster_key IS NULL OR key = c.booster_key)))

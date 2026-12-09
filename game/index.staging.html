@@ -186,7 +186,7 @@
 <body>
   <section id="game-loading" data-active data-language-pending>
     <div class="game-loading-content">
-      <img class="game-loading-logo" src="ui/menu/logo_x2.png" width="272" height="60" alt="Хоппак" fetchpriority="high">
+      <img class="game-loading-logo" src="ui/menu/logo_x2.png" width="272" height="60" alt="Хоппак" fetchpriority="high"><span class="wordmark-latin game-loading-latin" aria-hidden="true">HOPPAK</span>
       <div class="game-loading-status">
         <div class="game-loading-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
         <div class="game-loading-copy">
@@ -228,8 +228,13 @@
   </div>
   <span class="invite-announcement" id="menu-invite-copy" role="status"></span>
   <main class="start-screen menu-backdrop" id="start-screen" inert aria-busy="true">
+    <div class="menu-status" id="menu-status" hidden>
+      <span class="menu-status-coins" role="img"><img src="menu/art/hero-selection/coin.png" width="18" height="18" alt=""><span id="menu-status-coins"></span></span>
+      <span class="menu-status-level" id="menu-status-level" hidden></span>
+      <button class="menu-status-gift" id="menu-status-gift" type="button" hidden data-menu-aria="login.title" aria-label="Награда дня"><img src="menu/art/tasks/trophy.png" width="22" height="22" alt=""></button>
+    </div>
     <header class="intro">
-      <h1 class="wordmark"><img src="ui/menu/logo_x2.png" alt="Хоппак" width="272" height="60"></h1>
+      <h1 class="wordmark"><img src="ui/menu/logo_x2.png" alt="Хоппак" width="272" height="60"><span class="wordmark-latin" aria-hidden="true">HOPPAK</span></h1>
       <div class="hero-stage" aria-hidden="true">
         <canvas id="menu-hero" width="264" height="280"></canvas>
         <img class="hero-platform" src="menu/art/platform.png" alt="" width="96" height="17">
@@ -621,6 +626,11 @@
         <p id="results-map" class="results-map"></p>
         <p id="results-meters" class="results-height"></p>
         <p id="results-record" class="results-record"></p>
+        <p id="results-cause" class="results-cause" hidden></p>
+      </div>
+      <div class="results-goal" id="results-goal" hidden>
+        <p id="results-goal-copy"></p>
+        <div class="results-goal-track" aria-hidden="true"><span id="results-goal-bar"></span></div>
       </div>
     </header>
     <div class="results-scroll" data-menu-aria="results.title" aria-label="Результаты забега" role="region" tabindex="0">
@@ -934,6 +944,13 @@
     <img loading="lazy" class="level-reward-art" src="menu/art/tasks/trophy.png" width="64" height="64" alt="">
     <ul class="level-reward-list" id="level-reward-list"></ul>
     <button class="menu-button menu-button--wide menu-button--play" type="button"><span data-menu-text="social.accept">Принять</span></button>
+  </dialog>
+  <dialog class="friends-dialog menu-dialog login-reward" id="login-reward" aria-labelledby="login-reward-title">
+    <h2 id="login-reward-title" data-menu-text="login.title">Награда дня</h2>
+    <p id="login-reward-note"></p>
+    <ol class="login-reward-days" id="login-reward-days"></ol>
+    <button class="menu-button menu-button--wide menu-button--play" id="login-reward-claim" type="button"><span data-menu-text="login.claim">Забрать</span></button>
+    <button class="menu-button menu-button--wide" id="login-reward-close" type="button"><span data-menu-text="common.close">Закрыть</span></button>
   </dialog>
   <output id="fps-counter" aria-live="off" hidden>— FPS</output>
   <script defer src="tg-boot.js"></script>

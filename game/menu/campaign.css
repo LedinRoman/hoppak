@@ -339,3 +339,17 @@
 
 .campaign-card-button[data-screen="campaign-unlock"]:enabled .campaign-map-name { color: #f6e1ba; }
 .campaign-card-button[data-screen="campaign-unlock"]:enabled .campaign-map-hint { color: #f1cf8f; }
+
+/* Locked maps tease their art instead of showing a wall of padlocks. */
+.campaign-card[data-locked] .campaign-map-art { filter: grayscale(.8) brightness(.45); }
+.campaign-card[data-locked] .campaign-card-button::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, #151023e0, #151023a6 40%, #15102340);
+  pointer-events: none;
+}
+.campaign-card[data-locked] .campaign-map-thumb { background: #1d1530cc; }
+.campaign-card[data-locked] .campaign-map-name { color: #eadff2; text-shadow: 0 2px #100b1c; }
+.campaign-card[data-locked] .campaign-map-hint { color: #ffe5a0; text-shadow: 0 2px #100b1c; }

@@ -1566,7 +1566,14 @@ function stageTutorialArt() {
   void Promise.all(tutorialArt).then(() => { tutorialArtReady = true; }, () => {});
   return tutorialArt;
 }
+const stagedMobArt = new Map<string, Promise<void>>();
 function stageMobArt(kind: string, palette: Promise<void>) {
+  // Contrast is baked into the shared sprite canvas, so each kind must be prepared exactly once.
+  let staged = stagedMobArt.get(kind);
+  if (!staged) stagedMobArt.set(kind, staged = bakeStageMobArt(kind, palette));
+  return staged;
+}
+function bakeStageMobArt(kind: string, palette: Promise<void>) {
   const image = requestStageSprite(MOB_SPRITES[kind].src, "high");
   return Promise.all([image.ready, palette]).then(() => {
     const canvas = mobSpriteCanvas(kind);
@@ -1575,6 +1582,27 @@ function stageMobArt(kind: string, palette: Promise<void>) {
     cmBake({ brightness: 1 }, contrast, canvas);
   });
 }
+/* Staged sprites a map actually spawns. Everything else is drawn from the bundle or loads on first sight. */
+const STAGED_MAP_MOBS: Record<string, string[]> = { city: ["blob", "cityBat", "trash"], jungle: ["jungleFrog"], aqua: ["whirl"], space: ["hole"] };
+const runArt = new Map<string, Promise<void>[]>();
+const runArtLoaded = new Set<string>();
+function runArtKey(skin: string, kind: number) { return mapInfo(skin).id + ":" + (CHARS[kind] || CHARS[0]).id; }
+/** Only what one solo run needs: its map, its mobs and the chosen hero. About a tenth of stageGameArt. */
+function stageRunArt(skin: string, kind: number, palette: Promise<void>) {
+  const key = runArtKey(skin, kind);
+  const cached = runArt.get(key);
+  if (cached) return cached;
+  const map = mapInfo(skin).id, hero = (CHARS[kind] || CHARS[0]).id;
+  const backdrop = preparePlayBackdrops(map).panorama;
+  const assets = [warmStageSprites(), palette, backdrop.ready.then(() => { if (!backdrop.drawable) throw Error("Map art failed to decode"); })];
+  for (const mob of STAGED_MAP_MOBS[map] || []) if (MOB_SPRITES[mob]) assets.push(stageMobArt(mob, palette));
+  assets.push(stageHeroArt(kind, false), ...stageAbilityArt(hero, palette));
+  if (heroSpriteSource(hero, false) !== heroSpriteSource(hero, true)) assets.push(stageHeroArt(kind, true));
+  runArt.set(key, assets);
+  void Promise.all(assets).then(() => { runArtLoaded.add(key); }, () => {});
+  return assets;
+}
+function runArtReady(skin: string, kind: number) { return gameArtReady || runArtLoaded.has(runArtKey(skin, kind)); }
 function stageGameArt(palette: Promise<void>) {
   if (gameArt) return gameArt;
   const assets = [warmStageSprites(), palette];

@@ -32,21 +32,23 @@ export const COOLANT_KEY = 'item:coolant';
 export const COOLANT_PRICE = 500;
 export const SINGLE_TICKET_COINS = 500;
 export const CONSUMABLE_KEYS = [SECOND_LIFE_KEY, START_BOOST_KEY, COOLANT_KEY] as const;
+/** One of each consumable for a new guest, so the first runs show what the shop sells. */
+export const STARTER_GIFT: Record<string, number> = { [START_BOOST_KEY]: 1, [SECOND_LIFE_KEY]: 1, [COOLANT_KEY]: 1 };
 
 /** Server-authoritative prices, matching CHARS and MAPS in 01_core.tsx. */
 export const ITEM_PRICES: Record<string, number> = {
   'char:0': 0,
-  'char:1': 750,
+  'char:1': 300,
   'char:2': 1250,
   'char:3': 2000,
   'char:4': 2000,
   'char:5': 2000,
   'map:city': 0,
-  'map:jungle': 20,
-  'map:ice': 30,
-  'map:lava': 40,
-  'map:aqua': 50,
-  'map:space': 60,
+  'map:jungle': 0,
+  'map:ice': 0,
+  'map:lava': 0,
+  'map:aqua': 0,
+  'map:space': 0,
   [SECOND_LIFE_KEY]: SECOND_LIFE_PRICE,
   [START_BOOST_KEY]: START_BOOST_PRICE,
   [COOLANT_KEY]: COOLANT_PRICE,

@@ -996,6 +996,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   function chooseRunBonuses(label: string, accept: (selection: RunBonuses) => void, map = menuMap()) {
     if (!SHOP_ITEMS.some(function (item) { return shopItemStock(item) > 0; })) { accept({}); return; }
+    if (!save.best) {
+      // The very first run skips the picker; the starter second life quietly backs it up.
+      accept(shopItemStock(SECOND_LIFE_ITEM) > 0 ? { [SECOND_LIFE_ITEM.id]: true } as RunBonuses : {});
+      return;
+    }
     bonusPicker = { selection: {}, label, map, accept };
   }
   function prepareRunBonuses(run: any, selection?: RunBonuses) {
@@ -1055,12 +1060,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     return true;
   }
   function runCoinsCollected(w: any) { return (w.runCoins || 0) + (w.bonusCoins || 0); }
-  function prepareRunStart(map: string, start: () => void, training = false) {
+  function prepareRunStart(map: string, start: () => void, training = false, everyHero = false) {
     cancelRunPreparation?.();
     if (!stagingPlayArt) { start(); return; }
     preparePlayBackdrops(map);
-    if (training ? tutorialArtReady : gameArtReady) { start(); return; }
-    const assets = training ? stageTutorialArt() : stageGameArt(visualStartup);
+    if (training ? tutorialArtReady : everyHero ? gameArtReady : runArtReady(map, save.char)) { start(); return; }
+    const assets = training ? stageTutorialArt() : everyHero ? stageGameArt(visualStartup) : stageRunArt(map, save.char, visualStartup);
     const previous = phase;
     const finish = () => {
       if (cancelRunPreparation !== cancel) return;
@@ -1081,7 +1086,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     prepareRunStart(map, () => {
       mode = "squad";
       startRun(seed != null ? seed : (((Date.now() + ((room && room.round) || 0) * 40503) >>> 0)), map, bonuses);
-    });
+    }, false, true);
   }
   function startNet(info: any, bonuses?: RunBonuses) { /* net: synchronized online run, seed + map come from the server */
     if (sessionNote) return;
@@ -1102,6 +1107,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     world = createWorld(s, mode, training ? 0 : save.char, training ? makeLook(0, "base", "none") : lookNow(),
       mapId || (mode === "squad" ? lobbyMap : save.bg), netInfo ? netInfo.g || "" : LOCAL_WORLD_GEN, !!netInfo);
     world.training = training;
+    if (!training) track("run_start", { map: world.map, mode, n: ++sessionRuns, first: !save.best }, true);
+    /* Onboarding safety net: until the City goal, a fall off the bottom bounces the hero back once per run. */
+    if (!training && !netInfo && mode === "solo" && mapBest(0) < MAPS[0].goal) world.fallSaves = save.best ? 1 : 2;
     if (stagingPlayArt) preparePlayBackdrops(world.map);
     if (netInfo) NET.attachWorld(world, netInfo);
     var mi = mapIdx(world.map);
@@ -1169,6 +1177,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       /* Exiting mid-flight still closes the consumed boost at its recorded starting height. */
       var cause = me && me.why ? me.why : (me && me.alive ? "exit" : "fall");
       if (cause === "shot" && me.shotMob) cause += ":" + me.shotMob;
+      if (!world.training) track("run_end", { map: world.map, mode: world.runMode || "solo", m: Math.max(mtr, world.startHeightM || 0), cause, n: sessionRuns, best: save.best, saved: world.fallSaveUsed || 0 }, true);
       PROFILE.finishRun(Math.max(mtr, world.startHeightM || 0), runC, bonC, world, {
         mode: world.runMode || "solo",
         map: world.map,
@@ -1179,6 +1188,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         cause
       });
     }
+  }
+  var sessionRuns = 0;
+  function track(event: string, props?: Record<string, any>, repeat = false) {
+    if (typeof PROFILE !== "undefined" && PROFILE && PROFILE.track) PROFILE.track(event, props, repeat);
   }
   function enterResults() {
     payout();
@@ -1215,6 +1228,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       mode = "solo";
       startRun(325, "city", undefined, undefined, true);
       var step = TUTORIAL_STEPS[lesson];
+      track("tutorial_lesson_" + lesson);
       tutorial = { lesson, retry: false, used: false, stompAt: 0,
         target: setUpTutorialLesson(world, step) };
       if (step) world.players[0].vy = JUMP_V * world.jumpScale;
@@ -1246,6 +1260,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     } else if (tutorial?.retry && id === "tutorial:next") {
       showTutorialLesson(tutorial.lesson);
     } else if (tutorial && (id === "tutorial:exit" || id === "tutorial:play")) {
+      track(tutorial.lesson === TUTORIAL_STEPS.length ? "tutorial_done" : "tutorial_skip", { lesson: tutorial.lesson });
       storageSet(tutorialKey, tutorial.lesson === TUTORIAL_STEPS.length ? "completed" : "skipped");
       if (typeof PROFILE !== "undefined") PROFILE.resolveTutorial();
       tutorialFirstVisit = false;
@@ -5186,6 +5201,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     ctx.globalAlpha = 1;
     if (coolantWidth) drawItemIcon64("coolant", x + width + 2, cy - 5, 10);
   }
+  /* The campaign goal of the run's map, for the results screen. Hidden in rooms and once the next map is open. */
+  function resultGoal() {
+    if (!world || world.mode === "squad" || world.net || world.netRanked || !showRunGoal()) return null;
+    var i = mapIdx(world.map), M = MAPS[i], next = MAPS[i + 1];
+    if (!M || !next || mapOpen(i + 1)) return null;
+    var best = mapBest(i);
+    return { goal: M.goal, best: best, left: Math.max(0, M.goal - best), next: next.name, met: best >= M.goal };
+  }
   function whyText(p: any) {
     var m = metersOf(p), w = p.why || "";
     if (w === "ranked_cut") return t('league.eliminated');
@@ -6096,8 +6119,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       },
       startupLanguage: function () { return languageStartup; },
       bootAssets: function (training = false) {
-        return training ? stageTutorialArt() : stageGameArt(visualStartup);
+        return training ? stageTutorialArt() : stageRunArt(save.bg, save.char, visualStartup);
       },
+      warmAllArt: function () { return stageGameArt(visualStartup); },
       bootReady: function () {
         if (!bootLoading) return;
         bootLoading = false;
@@ -6389,6 +6413,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
             place: entry.place, name: !ranked && (entry.bot || entry.isBot) ? t("lobby.bot_named", { n: gameBotNumber(entry) }) : entry.name,
             own: entry === player, hero: CHARS[entry.kind].id, meters: runResultMeters(entry),
           })),
+          cause: ranked ? "" : whyText(player),
+          goal: resultGoal(),
           daily: resultDailyTasks(world).map((task: any) => ({
             title: dailyTitle(task), objective: task.objective, progress: task.progress, target: task.target, gained: task.gained || 0,
           })),
