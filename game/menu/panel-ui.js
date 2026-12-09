@@ -116,6 +116,30 @@ function horizontalCenter(element) {
   return box.left + box.width / 2;
 }
 
+export function bindScrollEdges(scroll, onChange) {
+  const sections = [...scroll.children];
+  function measure() {
+    let above = 0, below = 0;
+    if (scroll.scrollHeight > scroll.clientHeight) {
+      const boxes = sections.map(section => section.getBoundingClientRect()).filter(box => box.height > 0);
+      const viewport = scroll.getBoundingClientRect();
+      if (boxes.length) {
+        above = Math.max(0, viewport.top - boxes[0].top);
+        below = Math.max(0, boxes[boxes.length - 1].bottom - viewport.bottom);
+      }
+    }
+    scroll.toggleAttribute("data-scroll-edges", above > 1 || below > 1);
+    scroll.style.setProperty("--scroll-above", Math.round(above) + "px");
+    scroll.style.setProperty("--scroll-below", Math.round(below) + "px");
+    onChange?.(above, below);
+  }
+  scroll.addEventListener("scroll", measure, { passive: true });
+  const observer = new ResizeObserver(measure);
+  observer.observe(scroll);
+  for (const section of sections) observer.observe(section);
+  return measure;
+}
+
 export function bindCenteredRail(rail, select) {
   let centered = null;
   let frame = 0;

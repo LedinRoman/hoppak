@@ -1704,13 +1704,16 @@ summary.guide-entry-row:active,
 .results-screen[hidden],
 .results-screen [hidden] { display: none; }
 
-.results-screen:is([data-results-above], [data-more-results]) .results-scroll {
-  --results-fade-depth: clamp(12px, 3.5svh, 26px);
-  --results-fade-top: min(25%, var(--results-fade-depth), var(--results-scroll-above, 0px));
-  --results-fade-bottom: min(25%, var(--results-fade-depth), var(--results-scroll-below, 0px));
+.menu-stacked :is(.results-scroll, .match-scroll)[data-scroll-edges] {
+  --scroll-fade-depth: clamp(12px, 3.5svh, 26px);
+  --scroll-fade-top: min(25%, var(--scroll-fade-depth), var(--scroll-above, 0px));
+  --scroll-fade-bottom: min(25%, var(--scroll-fade-depth), var(--scroll-below, 0px));
   --ceiling-mask: linear-gradient(to bottom,
-    transparent, #000 var(--results-fade-top),
-    #000 calc(100% - var(--results-fade-bottom)), transparent);
+    transparent, #000 var(--scroll-fade-top),
+    #000 calc(100% - var(--scroll-fade-bottom)), transparent);
+}
+.match-scroll[data-scroll-edges] {
+  scroll-padding-block: max(6px, var(--scroll-fade-top)) max(6px, var(--scroll-fade-bottom));
 }
 
 .results-summary {
@@ -1977,11 +1980,13 @@ summary.guide-entry-row:active,
 #profile-login-note { padding: 6px; background: var(--menu-description-background); }
 .match-player-copy { display: grid; min-width: 0; gap: 2px; }
 .match-player-copy small { color: #c1adc9; font-size: .77em; }
+.match-player[data-bot] .match-player-copy { display: flex; align-items: center; gap: 8px; }
+.match-player[data-bot] .match-player-copy > span { white-space: nowrap; }
 .match-bot-tier {
   --hoppak-ui-size: 16px;
+  min-inline-size: 0;
   max-inline-size: 100%;
   min-block-size: 34px;
-  margin-block-end: 2px;
   padding: 2px 7px;
   border: 1px solid #88769c;
   border-radius: 3px;

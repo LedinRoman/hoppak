@@ -1,9 +1,11 @@
-import { bindCenteredRail, bindCopy, panelUI, portrait, stageArtUrl, textNode } from "./panel-ui.js";
+import { bindCenteredRail, bindCopy, bindScrollEdges, panelUI, portrait, stageArtUrl, textNode } from "./panel-ui.js";
 
 const botTiers = ["wood", "stone", "copper", "silver", "gold", "diamond"];
 
 export function createMatchPanel(game, shell) {
   const screen = document.getElementById("match-screen");
+  const scroll = screen.querySelector(".match-scroll");
+  const updateScrollEdges = bindScrollEdges(scroll);
   const find = id => screen.querySelector("#" + id);
   const net = game.net;
   const ui = panelUI(shell);
@@ -123,19 +125,21 @@ export function createMatchPanel(game, shell) {
       mapState = "";
       pendingMap = "";
       resetCopy();
+      updateScrollEdges();
       return;
     }
     if (room.code !== roomCode) {
       roomCode = room.code;
       share.value = roomCode;
       resetCopy();
-      screen.querySelector(".match-scroll").scrollTop = 0;
+      scroll.scrollTop = 0;
     }
     find("match-player-count").textContent = ui.number(room.players.length) + " / 4";
     const focusedBot = document.activeElement?.dataset.botTier;
     const rows = [...room.players].sort((a, b) => a.slot - b.slot).map(player => {
       const me = player.pid === net.you;
       const row = textNode("li", "", "match-player");
+      row.toggleAttribute("data-bot", Boolean(player.bot));
       const hero = shell.heroes().find(character => character.index === player.kind);
       const name = me ? ui.text("lobby.you") : (player.bot ? ui.text("lobby.bot_named", { n: player.slot }) : player.name);
       const copy = textNode("div", "", "match-player-copy");
@@ -181,6 +185,7 @@ export function createMatchPanel(game, shell) {
       startNote.hidden = false;
     }
     start.dataset.netAction = host ? "net:start" : "net:ready";
+    updateScrollEdges();
   }
 
   code.addEventListener("input", () => {

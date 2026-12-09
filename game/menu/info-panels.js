@@ -1,5 +1,5 @@
 import { createResultsReward } from "./results-reward.js";
-import { panelUI, portrait, stageArtUrl, textNode } from "./panel-ui.js";
+import { bindScrollEdges, panelUI, portrait, stageArtUrl, textNode } from "./panel-ui.js";
 
 function avatarArt(tier) {
   return stageArtUrl(tier ? "menu/art/leagues/cup-" + tier + ".png" : "menu/art/profile/default-avatar.png");
@@ -135,25 +135,9 @@ export function createResultsPanel(game, shell) {
   const reward = createResultsReward(screen, game, shell);
   let signature = "";
 
-  function updateScrollEdges() {
-    let firstSection = scroll.firstElementChild;
-    while (firstSection?.hidden) firstSection = firstSection.nextElementSibling;
-    let lastSection = scroll.lastElementChild;
-    while (lastSection?.hidden) lastSection = lastSection.previousElementSibling;
-
-    const viewport = scroll.getBoundingClientRect();
-    const overflow = scroll.scrollHeight > scroll.clientHeight;
-    const above = overflow && firstSection ? Math.max(0, viewport.top - firstSection.getBoundingClientRect().top) : 0;
-    const below = overflow && lastSection ? Math.max(0, lastSection.getBoundingClientRect().bottom - viewport.bottom) : 0;
-    screen.toggleAttribute("data-results-above", above > 1);
+  const updateScrollEdges = bindScrollEdges(scroll, (_above, below) => {
     screen.toggleAttribute("data-more-results", below > 1);
-    scroll.style.setProperty("--results-scroll-above", Math.round(above) + "px");
-    scroll.style.setProperty("--results-scroll-below", Math.round(below) + "px");
-  }
-  scroll.addEventListener("scroll", updateScrollEdges, { passive: true });
-  const scrollObserver = new ResizeObserver(updateScrollEdges);
-  scrollObserver.observe(scroll);
-  for (const section of scroll.children) scrollObserver.observe(section);
+  });
 
   function render() {
     const run = shell.result();
