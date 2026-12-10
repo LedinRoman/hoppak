@@ -1471,9 +1471,8 @@ function loadVisualContrast(origin: string): Promise<void> {
     }).then(finish, function () { finish(); });
   });
 }
-/* Jungle snake only: render at 92% of the usual 0.5 scale, contrast 77. Shared by draw + spawn clearance. */
+/* Established Jungle snake footprint, shared by simulation and spawn clearance. */
 var SNAKE_DRAW_SCALE = 0.5 * 0.92;
-var SNAKE_CONTRAST = 77;
 var SNAKE_HEAD_DRAW_H = 64 * SNAKE_DRAW_SCALE;
 /* Skull in the 64×64 head frame (leaf/neck tuft is y 0..15, not damaging).
    Tight box from the idle/strike sheets; scale 0.46. Vine is never in this box. */
@@ -1502,7 +1501,7 @@ function snakeHangX(mo: any) {
   if (mo.hangX != null) return mo.hangX;
   return mo.x - (SNAKE_HEAD_ART_X - 32) * SNAKE_DRAW_SCALE;
 }
-/* Damage box = the drawn skull, same numbers as drawSnakeSprite. */
+/* Only the skull participates in contacts. */
 function snakeHeadBox(mo: any) {
   var sc = SNAKE_DRAW_SCALE;
   var hx = snakeHangX(mo) + (SNAKE_HEAD_ART_X - 32) * sc;
