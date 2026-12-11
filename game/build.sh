@@ -113,6 +113,9 @@ parts.append("MOB_SPRITES.cityBat = { ...CITY_BAT_SPRITE, src: " + json.dumps(ci
 snake_sheet = art_dir / "mobs-staging" / "jungle-snake.png"
 snake_src = snake_sheet.as_posix() if staging_art else png_uri(snake_sheet)
 parts.append("MOB_SPRITES.snake = { ...JUNGLE_SNAKE_SPRITE, src: " + json.dumps(snake_src) + " };")
+monkey_sheet = art_dir / "mobs-staging" / "jungle-monkey.png"
+monkey_src = monkey_sheet.as_posix() if staging_art else png_uri(monkey_sheet)
+parts.append("MOB_SPRITES.monkey = { ...JUNGLE_MONKEY_SPRITE, src: " + json.dumps(monkey_src) + " };")
 city_sprites = {
     "trash": ("trash", dict(fw=256, fh=256, n=2, cols=1, ox=-4, oy=-12, scale=0.125, smooth=True)),
 }
