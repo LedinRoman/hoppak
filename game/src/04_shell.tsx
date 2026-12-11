@@ -3598,8 +3598,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var ENCY_MOBS = ["blob", "trash", "bat", "hole", "ufo", "frog", "parrot", "snake", "monkey",
     "penguin", "owl", "frost", "wind", "armadillo", "salamander", "ashray", "cinderspirit",
     "crab", "ray", "bob", "puffer", "whirl", "alien", "comet"];
-  /* Neutral preview frames (parrot = wings mid, bat = base, monkey = idle). */
-  var ENCY_MOB_FRAME: any = { blob: 0, trash: 0, bat: 1, hole: 0, ufo: 0, frog: 0, parrot: 1, monkey: 1, owl: 1 };
+  /* Neutral preview frames. */
+  var ENCY_MOB_FRAME: any = { blob: 0, trash: 0, bat: 1, hole: 0, ufo: 0, frog: 0, parrot: 1, owl: 1 };
   var ENCY_ART = 64;
   var encyArtCache: any = {};
   function encyMobUnlocked(kind: string) {
