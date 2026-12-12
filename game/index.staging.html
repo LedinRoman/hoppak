@@ -198,7 +198,13 @@
       </div>
     </div>
   </section>
-  <div id="wrap" inert aria-hidden="true"><canvas id="c" tabindex="0"></canvas><div id="desk-hint"></div></div>
+  <div id="wrap" inert aria-hidden="true">
+    <canvas id="c" tabindex="0"></canvas>
+    <div id="desk-hint"></div>
+    <div class="play-bonus-status menu-dialog" id="play-bonus-status" role="status" hidden>
+      <img width="24" height="24" alt=""><span></span>
+    </div>
+  </div>
   <dialog class="pause-menu menu-dialog" id="pause-screen" aria-labelledby="pause-title">
     <h1 class="menu-plaque pause-title" id="pause-title" data-menu-text="play.pause">Пауза</h1>
     <p id="pause-rotate" data-menu-text="play.rotate" hidden>Поверни телефон</p>
@@ -210,12 +216,19 @@
     <button id="pause-home" class="menu-button menu-button--wide" type="button"><span data-menu-text="common.menu">Меню</span></button>
   </dialog>
   <output id="resume-countdown" role="timer" aria-live="off" hidden></output>
-  <dialog class="tutorial-menu menu-dialog" id="tutorial-screen" aria-labelledby="tutorial-title" aria-describedby="tutorial-body">
+  <dialog class="play-prompt menu-dialog" id="tutorial-screen" aria-labelledby="tutorial-title" aria-describedby="tutorial-body">
     <h1 id="tutorial-title"></h1>
     <p id="tutorial-body"></p>
-    <div class="tutorial-actions">
+    <div class="play-prompt-actions">
       <button class="menu-button menu-button--wide menu-button--play" id="tutorial-primary" type="button" autofocus><span></span></button>
       <button class="menu-button menu-button--wide" id="tutorial-dismiss" type="button"><span></span></button>
+    </div>
+  </dialog>
+  <dialog class="play-prompt menu-dialog" id="play-bonus-retry" aria-labelledby="play-bonus-retry-title">
+    <h1 id="play-bonus-retry-title" data-menu-text="run_bonuses.retry_title">Бонусы не подтверждены</h1>
+    <div class="play-prompt-actions">
+      <button class="menu-button menu-button--wide menu-button--play" type="button" data-bonus-retry autofocus><span data-menu-text="shop.retry">Повторить</span></button>
+      <button class="menu-button menu-button--wide" type="button" data-bonus-home><span data-menu-text="common.menu">Меню</span></button>
     </div>
   </dialog>
   <div class="invite-toast" id="menu-invite" hidden>

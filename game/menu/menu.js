@@ -58,6 +58,10 @@ const pauseHome = document.getElementById("pause-home");
 const pauseRotate = document.getElementById("pause-rotate");
 const pauseSound = document.getElementById("pause-sound");
 const resumeCountdown = document.getElementById("resume-countdown");
+const playBonusStatus = document.getElementById("play-bonus-status");
+const playBonusIcon = playBonusStatus.querySelector("img");
+const playBonusText = playBonusStatus.querySelector("span");
+const playBonusRetry = document.getElementById("play-bonus-retry");
 const heroCanvas = document.getElementById("menu-hero");
 const heroContext = heroCanvas.getContext("2d");
 const heroStage = heroCanvas.parentElement;
@@ -471,10 +475,15 @@ function closeHeroPicker() {
   if (window.history.state?.hoppakMenu === "heroes") window.history.back();
 }
 
+function desktopTelegram(app = window.Telegram?.WebApp) {
+  return app?.platform === "macos" || app?.platform === "tdesktop";
+}
+
 function goBack() {
   const dialog = document.querySelector("dialog[open]");
   if (dialog === pauseDialog) { resumePausedRun(); return true; }
   if (dialog === tutorialDialog) { game.tap("tutorial:exit"); return true; }
+  if (dialog === playBonusRetry) { leaveBonusRetry(); return true; }
   if (dialog) { dialog.close(); return true; }
   if (activePanel) {
     if (view === "notice") return false;
@@ -487,14 +496,25 @@ function goBack() {
     game.tap("back");
     synchronizeView();
   } else if (view === "menu" && !playActions.hidden) showPlayActions(false, true);
+  else if (view === "play" && desktopTelegram()) {
+    game.tap("pause");
+    syncPause();
+  }
   else return false;
   return true;
 }
 
 function syncTelegramBack() {
-  const button = window.Telegram?.WebApp?.BackButton;
+  const app = window.Telegram?.WebApp;
+  const desktopPlay = view === "play" && desktopTelegram(app);
+  if (desktopTelegram(app) && desktopPlay !== Boolean(app.isClosingConfirmationEnabled)) {
+    if (desktopPlay) app.enableClosingConfirmation?.();
+    else app.disableClosingConfirmation?.();
+  }
+  const button = app?.BackButton;
   if (!button) return;
-  const show = pauseDialog.open || tutorialDialog.open || (Boolean(activePanel) && view !== "notice" && view !== "league-search") || view === "heroes" || view === "camp" ||
+  const show = desktopPlay || pauseDialog.open || tutorialDialog.open || playBonusRetry.open ||
+    (Boolean(activePanel) && view !== "notice" && view !== "league-search") || view === "heroes" || view === "camp" ||
     (view === "menu" && !playActions.hidden);
   if (show === backShown) return;
   backShown = show;
@@ -554,6 +574,34 @@ function resumePausedRun() {
   if (!pauseDialog.open || pauseResume.hidden) return;
   game.tap("resume");
   syncPause();
+}
+
+function syncRunBonuses() {
+  const notice = view === "play" ? shell.runBonusStatus() : null;
+  if (notice) {
+    const art = stageArtUrl("menu/art/shop/" + notice.item.id + ".png");
+    const label = shell.text(notice.key);
+    if (playBonusIcon.getAttribute("src") !== art) playBonusIcon.src = art;
+    if (playBonusText.textContent !== label) playBonusText.textContent = label;
+  }
+  if (playBonusStatus.hidden === Boolean(notice)) playBonusStatus.hidden = !notice;
+  const retry = view === "play" && shell.canRetryRunBonuses();
+  if (retry === playBonusRetry.open) return;
+  if (retry) {
+    playBonusRetry.showModal();
+  } else {
+    playBonusRetry.close();
+    if (view === "play" && !pauseDialog.open) gameCanvas.focus({ preventScroll: true });
+  }
+  syncTelegramBack();
+}
+
+function leaveBonusRetry() {
+  game.tap("menu");
+  syncRunBonuses();
+  showPlayActions(false, false);
+  synchronizeView();
+  playButton.focus({ preventScroll: true });
 }
 
 function syncLocale() {
@@ -892,6 +940,7 @@ function tick(time) {
   if (!loading) {
     syncPause();
     syncTutorial();
+    syncRunBonuses();
   }
   if (time >= nextPanelTick) {
     syncInvite();
@@ -1076,6 +1125,15 @@ if (shell && heroContext && pickerContext) {
     event.preventDefault();
     game.tap("tutorial:exit");
   });
+  playBonusRetry.querySelector("[data-bonus-retry]").addEventListener("click", () => {
+    game.tap("bonuses:retry");
+    syncRunBonuses();
+  });
+  playBonusRetry.querySelector("[data-bonus-home]").addEventListener("click", leaveBonusRetry);
+  playBonusRetry.addEventListener("cancel", event => {
+    event.preventDefault();
+    leaveBonusRetry();
+  });
   bindHeroPreviewSwipe();
   heroRail.addEventListener("keydown", event => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
@@ -1098,8 +1156,9 @@ if (shell && heroContext && pickerContext) {
         return;
       }
       if (startScreen.hidden && campaignScreen.hidden && heroPicker.hidden && !activePanel && !document.querySelector("dialog[open]")) return;
-      if (type === "keydown" && event.key === "Escape" && !pendingAction) {
-        if (goBack()) event.preventDefault();
+      const pauseShortcut = pauseDialog.open && event.code === "KeyP" && !event.metaKey && !event.ctrlKey && !event.altKey;
+      if (type === "keydown" && (event.key === "Escape" || pauseShortcut) && !pendingAction) {
+        if ((event.repeat && (pauseDialog.open || playBonusRetry.open)) || goBack()) event.preventDefault();
       }
       event.stopPropagation();
     });
