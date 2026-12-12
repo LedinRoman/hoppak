@@ -2,20 +2,24 @@ import { Body, Controller, Get, Headers, HttpException, HttpStatus, Optional, Po
 import { DataSource, EntityManager } from 'typeorm';
 import type { Request } from 'express';
 import { bearerToken, cookieToken } from './auth';
-import { CONSUMABLE_KEYS, ITEM_PRICES, SINGLE_TICKET_COINS, sanitizeRunId } from './limits';
+import { CONSUMABLE_KEYS, SINGLE_TICKET_COINS, sanitizeRunId } from './limits';
 import { ProfileService } from './profile.service';
 import { Player } from './player.entity';
 import { RankedService } from './ranked.service';
 import { rewardVideoCampaign } from './reward-video';
 
 const OFFERS = new Set([
-  'item:start-boost', 'item:second-life', 'item:coolant',
+  ...CONSUMABLE_KEYS,
   'hero:pirate', 'hero:ninja', 'hero:robot', 'hero:mage', 'hero:knight',
 ]);
 
-const SHOP_AD_LIMIT = 3;
-const SHOP_AD_PRICES = new Map<string, number>(CONSUMABLE_KEYS.map(key => [key.slice('item:'.length), ITEM_PRICES[key]]));
-SHOP_AD_PRICES.set('league-ticket', SINGLE_TICKET_COINS);
+const TICKET_AD_OFFER = 'league-ticket';
+const TICKET_AD_DAILY_LIMIT = 3;
+const REPEATABLE_AD_LIMITS = Object.fromEntries(CONSUMABLE_KEYS.map(key => [key.slice('item:'.length), 1] as const));
+
+function isShopAdOffer(offer: string) {
+  return offer === TICKET_AD_OFFER || Object.prototype.hasOwnProperty.call(REPEATABLE_AD_LIMITS, offer);
+}
 
 @Controller('api/profile/shop')
 export class ShopAnalyticsController {
@@ -28,24 +32,24 @@ export class ShopAnalyticsController {
   }
 
   private async quota(em: EntityManager, playerId: string) {
-    const [today]: { day: string; reset_seconds: number; used: Record<string, number> }[] = await em.query(`
+    const [today]: { day: string; reset_seconds: number; tickets_used: number }[] = await em.query(`
       WITH today AS (SELECT (now() AT TIME ZONE 'Europe/Moscow')::date AS day)
       SELECT day::text,
         EXTRACT(EPOCH FROM ((day + 1)::timestamp AT TIME ZONE 'Europe/Moscow') - now())::int AS reset_seconds,
-        COALESCE((
-          SELECT jsonb_object_agg(offer, count) FROM (
-            SELECT offer, count(*)::int AS count FROM shop_ad_view
-            WHERE player_id = $1 AND view_day BETWEEN today.day - 1 AND today.day
-              AND claimed_at >= (today.day::timestamp AT TIME ZONE 'Europe/Moscow')
-            GROUP BY offer
-          ) AS views
-        ), '{}'::jsonb) AS used
+        (SELECT count(*)::int FROM shop_ad_view
+          WHERE player_id = $1 AND offer = $2 AND view_day BETWEEN today.day - 1 AND today.day
+            AND claimed_at >= (today.day::timestamp AT TIME ZONE 'Europe/Moscow')
+        ) AS tickets_used
       FROM today
-    `, [playerId]);
-    const remaining = Object.fromEntries([...SHOP_AD_PRICES.keys()].map(offer => [
-      offer, Math.max(0, SHOP_AD_LIMIT - (today.used[offer] ?? 0)),
-    ]));
-    return { day: today.day, quota: { limit: SHOP_AD_LIMIT, remaining, resetSeconds: today.reset_seconds } };
+    `, [playerId, TICKET_AD_OFFER]);
+    const remaining = {
+      ...REPEATABLE_AD_LIMITS,
+      [TICKET_AD_OFFER]: Math.max(0, TICKET_AD_DAILY_LIMIT - today.tickets_used),
+    };
+    return {
+      day: today.day,
+      quota: { limit: TICKET_AD_DAILY_LIMIT, repeatable: REPEATABLE_AD_LIMITS, remaining, resetSeconds: today.reset_seconds },
+    };
   }
 
   @Get('ad-quota')
@@ -68,7 +72,7 @@ export class ShopAnalyticsController {
       if (!account) throw new HttpException('UNAUTHORIZED', HttpStatus.UNAUTHORIZED);
       return operation(em, account, grantTicket);
     };
-    return offer === 'league-ticket' ? this.ranked.withShopAdTicket(playerId, run) : this.database().transaction(run);
+    return offer === TICKET_AD_OFFER ? this.ranked.withShopAdTicket(playerId, run) : this.database().transaction(run);
   }
 
   @Post('ad-start')
@@ -77,9 +81,9 @@ export class ShopAnalyticsController {
     const { player } = await this.profiles.playerFromRequest(bearerToken(auth), cookieToken(req.headers.cookie));
     if (body?.owner !== player.id) throw new HttpException('PROFILE_CHANGED', HttpStatus.CONFLICT);
     const offer = typeof body.offer === 'string' ? body.offer : '';
-    const price = SHOP_AD_PRICES.get(offer);
     const requestId = sanitizeRunId(body.requestId);
-    if (!price || !requestId) throw new HttpException('INVALID_AD_OFFER', HttpStatus.BAD_REQUEST);
+    if (!isShopAdOffer(offer) || !requestId) throw new HttpException('INVALID_AD_OFFER', HttpStatus.BAD_REQUEST);
+    const isTicket = offer === TICKET_AD_OFFER;
 
     return this.adTransaction(player.id, offer, async (em, account, grantTicket) => {
       const { day, quota } = await this.quota(em, player.id);
@@ -90,10 +94,12 @@ export class ShopAnalyticsController {
       `, [player.id, requestId]);
       if (previous) {
         const opened = previous.active === true && !previous.claimed_at &&
-          previous.offer === offer && previous.day === day && quota.remaining[offer] > 0;
+          previous.offer === offer && (!isTicket || (previous.day === day && quota.remaining[TICKET_AD_OFFER] > 0));
         return { ok: true, opened, quota, requestId, videoUrl: previous.video_url, watchSeconds: previous.watch_seconds };
       }
-      if (account.coins >= price || quota.remaining[offer] === 0 || grantTicket === null) return { ok: true, opened: false, quota };
+      if (isTicket && (account.coins >= SINGLE_TICKET_COINS || quota.remaining[TICKET_AD_OFFER] === 0 || grantTicket === null)) {
+        return { ok: true, opened: false, quota };
+      }
       const campaign = await rewardVideoCampaign(em, 'shop_video_reward');
       if (!campaign) return { ok: true, opened: false, quota, available: false };
       await em.query(`
@@ -112,7 +118,7 @@ export class ShopAnalyticsController {
     if (body?.owner !== player.id) throw new HttpException('PROFILE_CHANGED', HttpStatus.CONFLICT);
     const offer = typeof body.offer === 'string' ? body.offer : '';
     const requestId = sanitizeRunId(body.requestId);
-    if (!SHOP_AD_PRICES.has(offer) || !requestId) throw new HttpException('INVALID_AD_OFFER', HttpStatus.BAD_REQUEST);
+    if (!isShopAdOffer(offer) || !requestId) throw new HttpException('INVALID_AD_OFFER', HttpStatus.BAD_REQUEST);
 
     return this.adTransaction(player.id, offer, async (em, account, grantTicket) => {
       const [viewing] = await em.query(`
@@ -120,13 +126,15 @@ export class ShopAnalyticsController {
         FROM shop_ad_view WHERE player_id = $1 AND request_id = $2 AND offer = $3
       `, [player.id, requestId, offer]);
       const { quota } = await this.quota(em, player.id);
-      if (!viewing || (!viewing.claimed_at && (!viewing.claimable || quota.remaining[offer] === 0))) {
+      const outOfTicketAds = offer === TICKET_AD_OFFER && quota.remaining[TICKET_AD_OFFER] === 0;
+      if (!viewing || (!viewing.claimed_at && (!viewing.claimable || outOfTicketAds))) {
         return { ok: true, claimed: false, quota };
       }
       if (!viewing.claimed_at) {
-        if (offer === 'league-ticket') {
+        if (offer === TICKET_AD_OFFER) {
           if (!grantTicket) return { ok: true, claimed: false, quota };
           await grantTicket();
+          quota.remaining[offer]--;
         } else {
           const key = 'item:' + offer;
           const stock = Math.max(0, Math.floor(Number(account.purchases[key]) || 0));
@@ -135,7 +143,6 @@ export class ShopAnalyticsController {
         }
         await em.query('UPDATE shop_ad_view SET claimed_at = now() WHERE player_id = $1 AND request_id = $2',
           [player.id, requestId]);
-        quota.remaining[offer]--;
       }
       const accountAfter = await em.getRepository(Player).findOneOrFail({ where: { id: player.id }, relations: { tg: true, auth: true, stats: true } });
       return { ok: true, claimed: true, quota, profile: this.profiles.toPublic(accountAfter) };
