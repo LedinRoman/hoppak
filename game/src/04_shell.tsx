@@ -4894,9 +4894,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         sy = lerp(soloRender.y, p.y, blend) - cam;
       }
       if (sy < screenTop - 22 || sy > viewY1() + 10) continue;
+      const ownHero = replaying ? p.pid === duelReplay?.ownPid : p.id === 0;
+      const showSkin = ownHero || save.showOtherPlayerSkins;
       const shadowAge = w.tick - p.shadowReviveAt;
       if (p.alive && shadowAge >= 0 && shadowAge < SECOND_LIFE_ANIM) {
-        drawShadowRevive(p, wrapDrawX(p.x, PW), sy, shadowAge);
+        drawShadowRevive(p, wrapDrawX(p.x, PW), sy, shadowAge, showSkin);
         continue;
       }
       if (p.id === 0 && p.alive && reviveAge >= 0 && reviveAge < SECOND_LIFE_ANIM) {
@@ -4930,8 +4932,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
             ctx.shadowBlur = 4 * pScale;
           }
           drawRobotBoost(ctx, p, sy, w.tick);
-          spriteTop = drawRobotOverload(ctx, p, sy, w.tick, faceDraw, measureTop) ??
-            drawJumper(ctx, p.x, sy, p.look, faceDraw, pose, blink, p.alive, 1, "play", false, p.freezeT, measureTop);
+          spriteTop = drawRobotOverload(ctx, p, sy, w.tick, faceDraw, measureTop, showSkin) ??
+            drawJumper(ctx, p.x, sy, p.look, faceDraw, pose, blink, p.alive, 1, "play", false, p.freezeT, measureTop, showSkin);
         }
         ctx.restore();
         if (p.id === 0 && !replaying) drawReadyPip(p, sy);
@@ -5136,7 +5138,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     ctx.restore();
   }
-  function drawShadowRevive(p: any, x: number, y: number, elapsed: number) {
+  function drawShadowRevive(p: any, x: number, y: number, elapsed: number, showSkin: boolean) {
     const cx = x + PW / 2, feet = y + PH;
     const age = elapsed / SECOND_LIFE_TIME_SCALE;
     const reveal = clamp((age - 5) / (SECOND_LIFE_BASE_WINDUP - 5), 0, 1);
@@ -5162,7 +5164,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       ctx.rect(cx - 30, feet - 40 * reveal, 60, 40 * reveal + 3);
       ctx.clip();
       const pose = age < 16 ? "crouch" : elapsed < SECOND_LIFE_WINDUP ? "ability" : "up";
-      drawJumper(ctx, x, y + 8 * (1 - reveal), p.look, p.face, pose, false, true, 1, "play");
+      drawJumper(ctx, x, y + 8 * (1 - reveal), p.look, p.face, pose, false, true, 1, "play", false, undefined, false, showSkin);
     }
     ctx.restore();
   }
@@ -5675,7 +5677,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         drawText(ctx, String(p.name || "").slice(0, 8) + " " + t('unit.meters', { n: resultMeters }), x + 30, y + 3, TYPECOL.primary, TYPE.M, "left");
       } else {
         drawText(ctx, String(p.place), x + 10, y + rowH / 2 - 6, p.place === 1 ? TYPECOL.accent : TYPECOL.primary, TYPE.L, "center");
-        drawJumper(ctx, x + 22, y + rowH - 16 - resPad, p.look, 1, "idle", false, true, 1, true);
+        drawJumper(ctx, x + 22, y + rowH - 16 - resPad, p.look, 1, "idle", false, true, 1, true,
+          false, undefined, false, p === me || save.showOtherPlayerSkins);
         drawText(ctx, p.name + (p.id === 0 && squad ? t('results.you') : ""), x + 42, y + 4, TYPECOL.primary, TYPE.M, "left");
         drawText(ctx, t('unit.meters', { n: resultMeters }), x + 42, y + 14, TYPECOL.primary, TYPE.M, "left");
       }
@@ -6629,11 +6632,17 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         return { volumes: { music: audioOn ? musicVol : 0, effects: audioOn ? sfxVol : 0 }, display: { ...save.display },
           vibration: vibOn, gesture: save.abilityGesture, tilt: save.tiltSteering === true,
           oneFingerSteering: save.oneFingerSteering === true, smoothMotion: save.smoothMotion !== false,
+          showOtherPlayerSkins: save.showOtherPlayerSkins,
           language: gameLanguage(), languages: languageOptions, showFps: save.showFps === true };
       },
       setSmoothMotion: function (enabled: boolean) {
         if (phase !== "menu" || !showSet) return;
         save.smoothMotion = enabled === true;
+        writeSave(save);
+      },
+      setOtherPlayerSkins: function (enabled: boolean) {
+        if (phase !== "menu" || !showSet) return;
+        save.showOtherPlayerSkins = enabled === true;
         writeSave(save);
       },
       setFps: function (enabled: boolean) {
@@ -6839,7 +6848,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
           standings: world.players.slice().sort((a: any, b: any) => a.place - b.place).map((entry: any) => ({
             place: entry.place, name: !ranked && !duel && (entry.bot || entry.isBot)
               ? t("lobby.bot_named", { n: gameBotNumber(entry) }) : entry.name,
-            own: entry === player, hero: CHARS[entry.kind].id, meters: runResultMeters(entry),
+            own: entry === player, hero: CHARS[entry.kind].id,
+            skin: entry === player || save.showOtherPlayerSkins ? entry.look.skinStyle : undefined,
+            meters: runResultMeters(entry),
           })),
           daily: (duel ? [] : resultDailyTasks(world)).map((task: any) => ({
             title: dailyTitle(task), objective: task.objective, progress: task.progress, target: task.target, gained: task.gained || 0,
