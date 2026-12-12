@@ -4550,6 +4550,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     ctx.rect(x0, y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0));
     ctx.clip();
     ctx.setTransform(mclip.a, mclip.b, mclip.c, mclip.d, mclip.e, mclip.f);
+    const wind = w.map === "ice" ? visibleWind(w.monsters, cam, me0) : null;
+    if (wind && w.freezeMobT <= 0) drawWindField(ctx, wind, cam);
     applyPlatContrast(ctx, function () {
       for (i = 0; i < w.platforms.length; i++) {
         var pl = w.platforms[i];
@@ -4583,7 +4585,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       });
     }
     applyMobContrast(ctx, function () {
-      var wind = w.map === "ice" ? visibleWind(w.monsters, cam, me0) : null;
       const limitPull = w.tunedPullFields && (w.map === "space" || w.map === "aqua") && viewEnd - worldTop > PULL_MIN_GAP - 64;
       const pull = limitPull ? visiblePullHazard(w.monsters, worldTop, viewEnd, me0) : null;
       for (i = 0; i < w.monsters.length; i++) {

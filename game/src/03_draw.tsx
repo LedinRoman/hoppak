@@ -1196,6 +1196,73 @@ function drawHeatRing(ctx: Ctx, m: any, x: number, y: number) {
   }
   ctx.restore();
 }
+const windMistStreams = [
+  { top: 0.05, height: 0.61, speed: 0.69, offset: 0.14, alpha: 0.57 },
+  { top: 0.37, height: 0.58, speed: 0.98, offset: 0.61, alpha: 0.41 },
+];
+const windPowder = Array.from({ length: 22 }, (_, i) => ({
+  x: hash(i * 3 + 4),
+  y: 0.07 + 0.86 * hash(i * 3 + 5),
+  speed: 1.05 + 0.93 * hash(i * 3 + 6),
+  size: i % 5 ? 1 : 1.7,
+}));
+let windFieldTint: HTMLCanvasElement | undefined;
+
+function makeWindFieldTint() {
+  const image = document.createElement("canvas");
+  image.width = 1;
+  image.height = WIND_HALF_H * 2;
+  const ctx = image.getContext("2d");
+  if (!ctx) return image;
+  const fog = ctx.createLinearGradient(0, 0, 0, image.height);
+  fog.addColorStop(0, "#45658c00");
+  fog.addColorStop(0.08, "#45658c31");
+  fog.addColorStop(0.32, "#45658c48");
+  fog.addColorStop(0.66, "#45658c48");
+  fog.addColorStop(0.92, "#45658c31");
+  fog.addColorStop(1, "#45658c00");
+  ctx.fillStyle = fog;
+  ctx.fillRect(0, 0, image.width, image.height);
+  return image;
+}
+
+function drawWindField(ctx: Ctx, wind: { baseY: number; h: number; dir: number; t: number }, cam: number) {
+  const top = wind.baseY + wind.h / 2 - cam - WIND_HALF_H;
+  const height = WIND_HALF_H * 2;
+  const left = viewX0(), width = viewW();
+  const mist = fx64Sheet("windMist");
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  windFieldTint ??= makeWindFieldTint();
+  ctx.drawImage(windFieldTint, left, top, width, height);
+
+  if (wind.dir < 0) {
+    ctx.translate(2 * left + width, 0);
+    ctx.scale(-1, 1);
+  }
+  if (mist) {
+    for (const stream of windMistStreams) {
+      const offset = mod(wind.t * stream.speed + width * stream.offset, width);
+      const x = left + offset, y = top + height * stream.top;
+      const streamHeight = height * stream.height;
+      ctx.globalAlpha = stream.alpha;
+      ctx.drawImage(mist, x - width, y, width, streamHeight);
+      ctx.drawImage(mist, x, y, width, streamHeight);
+    }
+  }
+
+  ctx.globalAlpha = 0.68;
+  ctx.fillStyle = "#f3fbff";
+  ctx.beginPath();
+  for (const flake of windPowder) {
+    const x = left + mod(width * flake.x + wind.t * flake.speed, width);
+    const y = top + height * flake.y + Math.sin(wind.t * 0.08 + flake.x * 12) * 2;
+    ctx.rect(Math.round(x), Math.round(y), flake.size, flake.size);
+  }
+  ctx.fill();
+  ctx.restore();
+}
+
 function visibleWind(monsters: any[], cam: number, player: any) {
   var top = cam + viewTop(), bottom = cam + viewY1();
   var focus = player && player.alive ? clamp(player.y + PH / 2, top, bottom) : (top + bottom) / 2;
@@ -1238,9 +1305,8 @@ function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean
   const x = contour ? m.x : Math.round(m.x);
   const y = contour ? m.y - cam : Math.round(m.y - cam);
   const t = Math.floor(m.t);
-  var windY = 0;
   if (m.b === "wind" && m.alive) {
-    windY = m.baseY + m.h / 2 - cam;
+    const windY = m.baseY + m.h / 2 - cam;
     if (windY + WIND_HALF_H <= viewTop() || windY - WIND_HALF_H >= viewY1()) return;
   } else if (m.b === "pull") {
     if (!mobInView(m, cam + viewTop() - 8, cam + viewY1() + 8)) return;
@@ -1401,13 +1467,6 @@ function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean
       rect(ctx, cx - halfWidth, cy + dy, halfWidth * 2 + 1, 1, Math.abs(dy) > 5 ? pal[2] : m.kind === "whirl" ? "#0a3a6a" : "#0c0618");
     }
   } else if (b === "wind") {
-    ctx.globalAlpha = 0.55;
-    for (k = 0; k < 9; k++) {
-      var sx = mod(Math.floor(hash(k * 3.3 + m.baseY) * LW) + t * m.dir * 1.6, LW);
-      var sy = windY + WIND_HALF_H * ((2 * k + 1) / 9 - 1);
-      rect(ctx, sx, sy, 8 + (k % 3) * 3, 1, k % 2 ? pal[0] : pal[1]);
-    }
-    ctx.globalAlpha = 1;
     if (drawMobSprite(ctx, m.kind, x, y, frame, flip)) return;
     rect(ctx, x + 2, y, 18, 9, INK); rect(ctx, x, y + 2, 22, 5, INK);
     rect(ctx, x + 3, y + 1, 16, 7, pal[0]); rect(ctx, x + 1, y + 3, 20, 3, pal[0]); rect(ctx, x + 4, y + 6, 14, 1, pal[2]);
