@@ -139,7 +139,7 @@ export function createLeaguePanel(game, shell) {
         const key = JSON.stringify([shell.language(), data.rules]);
         if (displayedRules !== key) {
           displayedRules = key;
-          showLeagueRules(rulesBody, ui, data.rules, shell.leagueCityRequirement());
+          showLeagueRules(rulesBody, ui, data.rules);
         }
         if (state.owner && !state.activeMatch && !picker && !rulesSeen(state.owner)) openRules(state, true);
       }

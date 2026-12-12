@@ -385,7 +385,7 @@
   "league.minimums": "Los límites de rating",
   "league.rules_title": "Reglas de las ligas",
   "league.rules_start": "Empiezas en Madera con {n} puntos de clasificación.",
-  "league.rules_cycle": "Cada grupo tiene {n} lugares. Los bots ocupan los lugares libres. Las ligas se actualizan cada {days} días.",
+  "league.rules_cycle": "Cada grupo tiene {n} lugares. Las ligas se actualizan cada {days} días.",
   "league.rules_maps": "Se juega en un mapa desbloqueado por todos los participantes.",
   "league.rules_zones": "Para ascender, termina en la zona de ascenso y alcanza la puntuación mínima de la siguiente liga. La zona baja desciende con cualquier puntuación.",
   "league.match_points": "Puntos por partida",

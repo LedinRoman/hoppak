@@ -385,7 +385,7 @@
   "league.minimums": "I limiti di rating",
   "league.rules_title": "Regole delle leghe",
   "league.rules_start": "Inizi nel Legno con {n} punti di classifica.",
-  "league.rules_cycle": "Ogni gruppo ha {n} posti. I bot occupano quelli liberi. Le leghe si aggiornano ogni {days} giorni.",
+  "league.rules_cycle": "Ogni gruppo ha {n} posti. Le leghe si aggiornano ogni {days} giorni.",
   "league.rules_maps": "Si gioca su una mappa sbloccata da tutti i partecipanti.",
   "league.rules_zones": "Per salire, entra nella zona promozione e raggiungi il punteggio minimo della lega successiva. Nella zona retrocessione scendi a prescindere dal punteggio.",
   "league.match_points": "Punti per partita",

@@ -1,9 +1,8 @@
 import { textNode } from "./panel-ui.js";
 
-export function showLeagueRules(container, ui, rules, cityRequirement) {
+export function showLeagueRules(container, ui, rules) {
   const body = document.createDocumentFragment();
   body.append(
-    textNode("p", ui.sentence(cityRequirement)),
     textNode("p", ui.text("league.rules_start", { n: ui.number(rules.tiers[0].minimum) })),
     textNode("p", ui.text("league.rules_cycle", { n: ui.number(rules.groupSize), days: ui.number(rules.cycleDays) })),
     textNode("p", ui.text("league.rules_zones")),

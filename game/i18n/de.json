@@ -384,7 +384,7 @@
   "league.minimums": "Ratinggrenze",
   "league.rules_title": "Ligaregeln",
   "league.rules_start": "Du startest in der Holzliga mit {n} Wertungspunkten.",
-  "league.rules_cycle": "Eine Gruppe hat {n} Plätze. Bots füllen freie Plätze. Die Ligen werden alle {days} Tage neu berechnet.",
+  "league.rules_cycle": "Eine Gruppe hat {n} Plätze. Die Ligen werden alle {days} Tage neu berechnet.",
   "league.rules_maps": "Gespielt wird auf einer Karte, die alle Beteiligten freigeschaltet haben.",
   "league.rules_zones": "Aufstieg erfordert einen Platz in der Aufstiegszone und die Mindestwertung der nächsten Liga. In der Abstiegszone steigst du unabhängig von deiner Wertung ab.",
   "league.match_points": "Punkte pro Match",

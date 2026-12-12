@@ -384,7 +384,7 @@
   "league.minimums": "Rating raja-arvo",
   "league.rules_title": "Liigojen säännöt",
   "league.rules_start": "Aloitat Puuliigassa {n} luokituspisteellä.",
-  "league.rules_cycle": "Ryhmässä on {n} paikkaa. Botit täyttävät vapaat paikat. Liigat lasketaan uudelleen {days} päivän välein.",
+  "league.rules_cycle": "Ryhmässä on {n} paikkaa. Liigat lasketaan uudelleen {days} päivän välein.",
   "league.rules_maps": "Ottelu pelataan kartalla, jonka kaikki osallistujat ovat avanneet.",
   "league.rules_zones": "Noustaaksesi sijoitu nousualueelle ja saavuta seuraavan liigan vähimmäispisteet. Putoamisalueelta putoaa pisteistä riippumatta.",
   "league.match_points": "Ottelupisteet",

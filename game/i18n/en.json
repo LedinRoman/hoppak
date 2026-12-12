@@ -385,7 +385,7 @@
   "league.minimums": "RATING THRESHOLDS",
   "league.rules_title": "League rules",
   "league.rules_start": "You start in Wood with {n} rating points.",
-  "league.rules_cycle": "A group has {n} seats. Bots fill empty seats. Leagues update every {days} days.",
+  "league.rules_cycle": "A group has {n} seats. Leagues update every {days} days.",
   "league.rules_maps": "Matches use a map unlocked by every player in the match.",
   "league.rules_zones": "To move up, finish in the promotion zone and reach the next league’s rating threshold. The bottom zone moves down regardless of rating.",
   "league.match_points": "Points per match",

@@ -384,7 +384,7 @@
   "league.minimums": "Ratinggränser",
   "league.rules_title": "Ligaregler",
   "league.rules_start": "Du börjar i Trä med {n} i betyg.",
-  "league.rules_cycle": "Varje grupp har {n} platser. Bottar fyller tomma platser. Ligorna räknas om var {days}:e dag.",
+  "league.rules_cycle": "Varje grupp har {n} platser. Ligorna räknas om var {days}:e dag.",
   "league.rules_maps": "Matchen spelas på en karta som alla deltagare har låst upp.",
   "league.rules_zones": "För att gå upp krävs en plats i uppflyttningszonen och nästa ligas betygsgräns. I nedflyttningszonen flyttas du ner oavsett betyg.",
   "league.match_points": "Poäng per match",

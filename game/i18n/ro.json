@@ -385,7 +385,7 @@
   "league.minimums": "Limitele de rating",
   "league.rules_title": "Regulile ligilor",
   "league.rules_start": "Începi în Liga Lemn cu {n} puncte de clasament.",
-  "league.rules_cycle": "Fiecare grupă are {n} locuri. Boții ocupă locurile libere. Ligile se actualizează la fiecare {days} zile.",
+  "league.rules_cycle": "Fiecare grupă are {n} locuri. Ligile se actualizează la fiecare {days} zile.",
   "league.rules_maps": "Meciul se joacă pe o hartă deblocată de toți participanții.",
   "league.rules_zones": "Pentru promovare, termină în zona de promovare și atinge punctajul minim al ligii următoare. Din zona inferioară retrogradezi indiferent de punctaj.",
   "league.match_points": "Puncte pe meci",

@@ -384,7 +384,7 @@
   "league.minimums": "Rating Sınırları",
   "league.rules_title": "Lig kuralları",
   "league.rules_start": "Ahşap liginde {n} puanla başlarsın.",
-  "league.rules_cycle": "Her grupta {n} yer var. Boş yerleri botlar doldurur. Ligler her {days} günde güncellenir.",
+  "league.rules_cycle": "Her grupta {n} yer var. Ligler her {days} günde güncellenir.",
   "league.rules_maps": "Maç, tüm oyuncuların erişebildiği bir haritada oynanır.",
   "league.rules_zones": "Yükselmek için üst bölgeye gir ve sonraki ligin puan eşiğine ulaş. Alt bölgedekiler puanı ne olursa olsun düşer.",
   "league.match_points": "Maç puanları",

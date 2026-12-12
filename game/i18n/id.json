@@ -383,7 +383,7 @@
   "league.minimums": "Rata-rata batas rating",
   "league.rules_title": "Aturan liga",
   "league.rules_start": "Kamu mulai di Liga Kayu dengan rating {n}.",
-  "league.rules_cycle": "Tiap grup memiliki {n} tempat. Bot mengisi tempat kosong. Liga diperbarui setiap {days} hari.",
+  "league.rules_cycle": "Tiap grup memiliki {n} tempat. Liga diperbarui setiap {days} hari.",
   "league.rules_maps": "Pertandingan berlangsung di peta yang sudah terbuka bagi semua pemainnya.",
   "league.rules_zones": "Untuk naik, finis di zona promosi dan capai rating minimum liga berikutnya. Posisi di zona bawah turun liga berapa pun ratingnya.",
   "league.match_points": "Poin pertandingan",

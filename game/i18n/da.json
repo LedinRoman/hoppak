@@ -384,7 +384,7 @@
   "league.minimums": "Ratinggrænser",
   "league.rules_title": "Ligaregler",
   "league.rules_start": "Du starter i Træligaen med {n} ratingpoint.",
-  "league.rules_cycle": "Hver gruppe har {n} pladser. Bots udfylder ledige pladser. Ligaerne opdateres hver {days}. dag.",
+  "league.rules_cycle": "Hver gruppe har {n} pladser. Ligaerne opdateres hver {days}. dag.",
   "league.rules_maps": "Kampen spilles på et kort, som alle deltagere har låst op.",
   "league.rules_zones": "For at rykke op skal du slutte i oprykningszonen og nå næste ligas minimumsrating. Fra nedrykningszonen rykker du ned uanset rating.",
   "league.match_points": "Point pr. kamp",

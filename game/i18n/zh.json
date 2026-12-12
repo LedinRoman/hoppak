@@ -383,7 +383,7 @@
   "league.minimums": "评级限制",
   "league.rules_title": "联赛规则",
   "league.rules_start": "你从木级联赛开始，初始积分为 {n}。",
-  "league.rules_cycle": "每组有 {n} 个名额，空位由机器人补齐。联赛每 {days} 天结算一次。",
+  "league.rules_cycle": "每组有 {n} 个名额。联赛每 {days} 天结算一次。",
   "league.rules_maps": "比赛使用所有参赛玩家都已解锁的地图。",
   "league.rules_zones": "晋级需要进入升级名次，并达到下一联赛的最低积分。进入降级名次后，无论积分多少都会降级。",
   "league.match_points": "每场积分",
