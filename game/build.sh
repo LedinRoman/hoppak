@@ -71,6 +71,7 @@ if staging_art:
     parts.append("ART64.stagedPlatforms = true;")
 parts.append("FX64.iceTrail = { src: " + json.dumps(png_uri(art_dir / "ice-trail.png")) + " };")
 parts.append("FX64.iceBolt = { src: " + json.dumps(png_uri(art_dir / "glacier-ice-bolt.png")) + " };")
+parts.append("FX64.windMist = { src: " + json.dumps(png_uri(art_dir / "glacier-wind-mist.png")) + " };")
 parts.append("FX64.secondLife = { src: " + json.dumps(png_uri(art_dir / "second-life.png")) + " };")
 parts.append("FX64.startBoost = { src: " + json.dumps(png_uri(art_dir / "start-boost.png")) + " };")
 parts.append("FX64.coolant = { src: " + json.dumps(png_uri(art_dir / "coolant.png")) + " };")
@@ -129,6 +130,9 @@ parts.append("MOB_SPRITES.owl = { ...GLACIER_OWL_SPRITE, src: " + json.dumps(owl
 frost_sheet = art_dir / "mobs-staging" / "glacier-frost-spirit.png"
 frost_src = frost_sheet.as_posix() if staging_art else png_uri(frost_sheet)
 parts.append("MOB_SPRITES.frost = { ...GLACIER_FROST_SPRITE, src: " + json.dumps(frost_src) + " };")
+wind_sheet = art_dir / "mobs-staging" / "glacier-blizzard.png"
+wind_src = wind_sheet.as_posix() if staging_art else png_uri(wind_sheet)
+parts.append("MOB_SPRITES.wind = { ...GLACIER_WIND_SPRITE, src: " + json.dumps(wind_src) + " };")
 city_sprites = {
     "trash": ("trash", dict(fw=256, fh=256, n=2, cols=1, ox=-4, oy=-12, scale=0.125, smooth=True)),
 }
