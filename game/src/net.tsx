@@ -334,7 +334,7 @@ var NET: any = (function () {
       var wasRecon = N.st === "reconnecting";
       if (d.duel && !wasRecon && !N.duelSearching && !N.room?.duel) { send("leave", {}); return; }
       N.room = d; N.you = d.you; N.token = d.token; store("hoppak.net.token", d.token); N.st = "online";
-      if (stagingPlayArt && N.api?.phase() !== "play" && d.map) preparePlayBackdrops(d.map, true);
+      if (stagingPlayArt && N.api?.phase() !== "play" && d.map) N.api?.warmRoomArt(d.map, d.players);
       if (d.ranked) N.rankedSearching = false;
       if (d.duel) stopDuelSearch();
       sessionFor(d.code);
