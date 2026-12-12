@@ -17,8 +17,8 @@ function duel(t) {
   t.after(() => rooms.onModuleDestroy());
   const players = [entrant('first'), entrant('second')];
   const settlements = [];
-  rooms.startDuel(players, STAGE_MOTION_GEN, 'match', 'city', undefined, async (results, finishedAt) => {
-    settlements.push({ results, finishedAt });
+  rooms.startDuel(players, STAGE_MOTION_GEN, 'match', 'city', undefined, async (results, finishedAt, replay) => {
+    settlements.push({ results, finishedAt, replay });
   });
   const room = players[0].ws.sess.room;
   const seats = players.map(player => player.ws.sess.player);
@@ -31,6 +31,8 @@ function duel(t) {
 
 test('a fall below the remaining player settles the duel exactly once', async t => {
   const { rooms, room, seats, settlements, update } = duel(t);
+  update(0, 198, true);
+  rooms.snap(room);
   update(0, 200, true);
   update(1, 190, false);
   rooms.stepDuel(room);
@@ -40,6 +42,28 @@ test('a fall below the remaining player settles the duel exactly once', async t 
   assert.equal(room.duel.results.ranking[0].pid, seats[0].pid);
   assert.equal(settlements.length, 1);
   assert.deepEqual(settlements[0].results.map(row => row.score), [1, 0]);
+  assert.deepEqual(settlements[0].results.map(row => [row.pid, row.height, row.opponentHeight]), [
+    [seats[0].pid, 200, 190], [seats[1].pid, 190, 200],
+  ]);
+  const { replay } = settlements[0];
+  assert.equal(replay.map, 'city');
+  assert.equal(replay.seed, room.seed);
+  assert.equal(replay.duration, 4000);
+  assert.ok(replay.players.every(player => player.samples.length > 0));
+  assert.equal(replay.players.find(player => player.pid === seats[1].pid).samples.at(-1)[6], 0);
+  assert.deepEqual(replay.events.map(([, event]) => event.e), ['dead']);
+});
+
+test('a player leaving during the countdown is eliminated at the start of the replay', async t => {
+  const { rooms, room, seats, players, settlements } = duel(t);
+  Date.now.mock.mockImplementation(() => room.startAt - 100);
+  rooms.leave(players[1].ws.sess);
+  Date.now.mock.mockImplementation(() => room.startAt);
+  rooms.stepDuel(room);
+  await settled();
+  assert.deepEqual(settlements[0].replay.events.map(([at, event]) => [at, event.pid, event.why]), [
+    [0, seats[1].pid, 'left'],
+  ]);
 });
 
 test('the remaining player keeps climbing when the leader falls and wins on catching up', async t => {

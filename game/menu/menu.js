@@ -2,7 +2,7 @@ import { createHeroUnlock } from "./hero-unlock.js";
 import { bindCenteredRail, createHeroCooldownLine, stageArtUrl } from "./panel-ui.js";
 import { createBonusesPanel, createShopPanel, createTasksPanel } from "./commerce.js";
 import { createChestsPanel } from "./chests.js";
-import { createMatchPanel, createFriendsPanel, createDuelPanel } from "./network-panels.js";
+import { createMatchPanel, createFriendsPanel, createDuelPanel, createDuelReplayControls } from "./network-panels.js";
 import { createLeaguePanel, createMatchSearchPanel } from "./league-panel.js";
 import { createAvatarPanel, createAvatarUnlockDialog, createProfilePanel, createResultsPanel, createRecordsPanel, createSessionPanel, createLevelRewardDialog } from "./info-panels.js";
 import { createGuidePanel } from "./guide-panel.js";
@@ -107,6 +107,10 @@ const panels = shell ? new Map([
 ]) : new Map();
 const showLevelReward = shell ? createLevelRewardDialog(shell) : null;
 const showAvatarUnlock = shell ? createAvatarUnlockDialog(shell) : null;
+const replayControls = shell ? createDuelReplayControls(shell, () => {
+  game.tap("duel:replay:back");
+  synchronizeView();
+}) : null;
 const localizedMenu = document.querySelectorAll("[data-menu-text]");
 const localizedAria = document.querySelectorAll("[data-menu-aria]");
 let activePanel = null;
@@ -499,6 +503,11 @@ function goBack() {
   if (dialog === tutorialDialog) { game.tap("tutorial:exit"); return true; }
   if (dialog === playBonusRetry) { leaveBonusRetry(); return true; }
   if (dialog) { dialog.close(); return true; }
+  if (view === "duel-replay") {
+    game.tap("duel:replay:back");
+    synchronizeView();
+    return true;
+  }
   if (activePanel) {
     if (view === "notice") return false;
     if (!activePanel.back?.()) game.tap(panelBackActions[view]);
@@ -527,7 +536,7 @@ function syncTelegramBack() {
   }
   const button = app?.BackButton;
   if (!button) return;
-  const show = desktopPlay || pauseDialog.open || tutorialDialog.open || playBonusRetry.open ||
+  const show = desktopPlay || view === "duel-replay" || pauseDialog.open || tutorialDialog.open || playBonusRetry.open ||
     (Boolean(activePanel) && view !== "notice" && view !== "league-search" && view !== "duel-search") || view === "heroes" || view === "camp" ||
     (view === "menu" && !playActions.hidden);
   if (show === backShown) return;
@@ -862,17 +871,21 @@ function synchronizeView() {
     if (returnFocus && activePanel.screen.contains(returnFocus)) {
       returnFocus.focus({ preventScroll: true });
       returnFocus = null;
-    } else activePanel.screen.querySelector("h1")?.focus({ preventScroll: true });
+    } else if (previous !== "duel-replay" || !activePanel.screen.contains(document.activeElement)) {
+      activePanel.screen.querySelector("h1")?.focus({ preventScroll: true });
+    }
   }
   document.documentElement.toggleAttribute("data-menu-shell", !showCanvas);
   gameArea.inert = !showCanvas;
-  if (showCanvas && next !== "play") shell.warmCanvasArt();
+  if (showCanvas && next !== "play" && next !== "duel-replay") shell.warmCanvasArt();
   gameArea.setAttribute("aria-hidden", String(!showCanvas));
-  gameArea.toggleAttribute("data-menu-backdrop", showCanvas && !["play", "results", "notice", "orientation"].includes(next));
+  gameArea.toggleAttribute("data-menu-backdrop", showCanvas && !["play", "duel-replay", "results", "notice", "orientation"].includes(next));
+  replayControls?.tick(next === "duel-replay");
   syncTelegramBack();
   if (!showCanvas) document.body.scrollTop = 0;
 
-  if (isCampaign || isHeroPicker) {
+  if (next === "duel-replay") replayControls?.focus();
+  else if (isCampaign || isHeroPicker) {
     const entry = isCampaign ? renderCampaign() : renderHeroPicker();
     if (returnFocus) entry?.focus({ preventScroll: true });
   } else if (isHome && returnFocus) {
@@ -967,6 +980,7 @@ function tick(time) {
   if (time >= nextPanelTick) {
     syncInvite();
     activePanel?.tick?.();
+    if (view === "duel-replay") replayControls?.tick(true);
     if (!loading) {
       showAvatarUnlock?.(view);
       showLevelReward?.(view);
