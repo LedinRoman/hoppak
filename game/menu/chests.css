@@ -41,7 +41,7 @@ img[src*="menu/art/hero-selection/coin.png"] { image-rendering: auto; }
 .chests-screen[hidden], .chests-screen [hidden] { display: none; }
 .chests-screen { --menu-backdrop-dim: .48; }
 .chests-scroll { scrollbar-width: none; }
-.chests-scroll:focus-visible { outline: 1px solid #ab9ada; outline-offset: -1px; }
+.chests-scroll:focus { outline: none; }
 .chest-list, .chest-contents, .chest-reward-items { margin: 0; padding: 0; list-style: none; }
 .chest-list { display: grid; gap: 12px; }
 .chest-card {
