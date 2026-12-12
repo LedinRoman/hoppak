@@ -213,7 +213,7 @@
   align-self: stretch;
   display: flex;
   flex-direction: column;
-  min-block-size: 204px;
+  min-block-size: 170px;
   padding: 8px 12px 10px;
   background: var(--menu-description-background);
   text-align: center;
@@ -268,24 +268,45 @@
   margin: 6px 0 0;
 }
 .hero-stars-open {
-  position: relative;
-  align-self: center;
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-block-size: 36px;
-  margin-block-start: auto;
-  padding: 4px 12px;
-  border: 1px solid #796289;
+  --hero-stars-surface: #2d2240;
+  position: absolute;
+  z-index: 1;
+  inset-inline-end: var(--picker-gutter);
+  inset-block: 0 var(--platform-height);
+  inline-size: 44px;
+  block-size: 72px;
+  margin-block: auto;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #9278a2;
   border-radius: 7px;
-  background: #2d2240;
-  color: #f4dfc7;
-  text-shadow: 0 1px #1a1128;
-  font: inherit;
-  font-size: 15px;
+  background: var(--hero-stars-surface);
   cursor: pointer;
 }
-.hero-stars-open:hover, .hero-stars-open:focus-visible { background: #453454; }
+@media (hover: hover) {
+  .hero-stars-open:hover { --hero-stars-surface: #453454; }
+}
+.hero-stars-open:focus-visible {
+  outline: 2px solid #ffe49e;
+  outline-offset: 2px;
+}
+.hero-stars-open .hero-stars-icons {
+  flex-direction: column-reverse;
+  gap: 5px;
+}
+.hero-stars-open .hero-stars-icons span:not([data-filled]) {
+  position: relative;
+  background: #bca6ce;
+}
+.hero-stars-open .hero-stars-icons span:not([data-filled])::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--hero-stars-surface);
+  clip-path: inherit;
+  transform: scale(.7);
+}
 .hero-stars-icons {
   display: inline-flex;
   gap: 2px;
@@ -469,7 +490,7 @@
     padding-block-end: max(16px, var(--menu-safe-bottom, env(safe-area-inset-bottom)));
   }
   .hero-picker-header { block-size: 48px; }
-  .hero-picker-info { min-block-size: 186px; padding: 6px 10px 8px; }
+  .hero-picker-info { min-block-size: 152px; padding: 6px 10px 8px; }
   .hero-picker-description { font-size: 15px; }
 }
 

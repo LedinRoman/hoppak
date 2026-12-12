@@ -473,7 +473,7 @@ function bindHeroPreviewSwipe() {
   const stage = pickerCanvas.parentElement;
   let start = null;
   stage.addEventListener("pointerdown", event => {
-    if (!event.isPrimary || event.button !== 0 || heroRoster.length < 2) return;
+    if (!event.isPrimary || event.button !== 0 || heroRoster.length < 2 || event.target.closest("button")) return;
     start = { id: event.pointerId, x: event.clientX, y: event.clientY };
     stage.setPointerCapture(event.pointerId);
   });

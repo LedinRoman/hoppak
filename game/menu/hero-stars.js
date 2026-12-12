@@ -166,7 +166,6 @@ export function createHeroStars(game, shell) {
       inMatch = match;
       trigger.hidden = Boolean(hero.upcoming);
       if (hero.upcoming) return;
-      trigger.querySelector(".hero-stars-label").textContent = ui.text("hero.stars.title");
       if (dialog.open) render();
       else paintTrigger(hero.stars);
     },
