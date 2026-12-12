@@ -4825,8 +4825,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var pose = p.alive ? animPose(p, peerTime || w.tick * STEP * 1000, peerTime ? STEP / w.step : 1) : "fall";
       if (inFlight) pose = flight.tick < START_BOOST_FLIGHT_TICKS ? "up" : "squash";
       if (p.alive && p.bubbleLiftT > 0 && p.squash <= 3) pose = "idle";
+      const ownLivingHero = !replaying && p.id === 0 && p.alive;
+      const measureTop = ownLivingHero && w.mode === "squad" && showLocalMarker;
       var drawHeroAt = function (xx: number) {
         var ox = p.x; p.x = xx;
+        let spriteTop: number | undefined;
         /* Render-only: while clinging, face into the field. p.face is used by dash/kick/net, so sim stays as-is. */
         var faceDraw = p.wall === -1 ? 1 : p.wall === 1 ? -1 : p.face;
         drawFxBack(p, sy, cam, pose, faceDraw, w.tick);
@@ -4843,19 +4846,21 @@ function startHoppak(canvas: HTMLCanvasElement): any {
             ctx.shadowColor = "rgba(255, 54, 75, .72)";
             ctx.shadowBlur = 4 * pScale;
           }
-          if (!drawRobotOverload(ctx, p, sy, w.tick, faceDraw))
-            drawJumper(ctx, p.x, sy, p.look, faceDraw, pose, blink, p.alive, 1, "play", false, p.freezeT);
+          spriteTop = drawRobotOverload(ctx, p, sy, w.tick, faceDraw, measureTop) ??
+            drawJumper(ctx, p.x, sy, p.look, faceDraw, pose, blink, p.alive, 1, "play", false, p.freezeT, measureTop);
         }
         ctx.restore();
         if (p.id === 0 && !replaying) drawReadyPip(p, sy);
         drawFxFront(p, sy, w.tick, pose);
         p.x = ox;
+        return spriteTop;
       };
-      drawHeroAt(p.wallT > 0 ? sx : wrapDrawX(sx, PW));
-      const ownLivingHero = !replaying && p.id === 0 && p.alive;
+      const spriteTop = drawHeroAt(p.wallT > 0 ? sx : wrapDrawX(sx, PW));
       if (w.mode === "squad" && (!ownLivingHero || showLocalMarker)) {
-        const labelOffset = friendlyMatch && ownLivingHero ? 19 : 13;
-        tags.push({ p: p, x: sx + 6, y: Math.round(sy) - labelOffset });
+        const labelY = ownLivingHero
+          ? Math.floor(Math.min(sy - 24, (spriteTop ?? sy) - 18))
+          : Math.round(sy) - 13;
+        tags.push({ p: p, x: sx + 6, y: labelY });
       }
     }
     tags.sort(function (a: any, b: any) { return b.y - a.y; });
