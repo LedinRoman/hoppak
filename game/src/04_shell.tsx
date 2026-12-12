@@ -1093,10 +1093,13 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     cancelRunPreparation?.();
     if (!stagingPlayArt) { start(); return; }
     preparePlayBackdrops(map);
-    const volcano = !training && map === "lava" ? prepareVolcanoArt("high") : null;
-    if ((training ? tutorialArtReady : gameArtReady) && (!volcano || volcanoArtReady)) { start(); return; }
+    const regionalArt = training ? null : map === "lava" ? prepareVolcanoArt("high")
+      : map === "aqua" ? prepareOceanArt("high") : null;
+    if ((training ? tutorialArtReady : gameArtReady) && (!regionalArt || (map === "lava" ? volcanoArtReady : oceanArtReady))) {
+      start(); return;
+    }
     const assets = training ? stageTutorialArt() : stageGameArt(visualStartup);
-    const ready = volcano ? [...assets, volcano] : assets;
+    const ready = regionalArt ? [...assets, regionalArt] : assets;
     const previous = phase;
     const finish = () => {
       if (cancelRunPreparation !== cancel) return;
@@ -1148,6 +1151,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (stagingPlayArt) {
       preparePlayBackdrops(world.map);
       if (world.map === "lava") void prepareVolcanoArt("high");
+      if (world.map === "aqua") void prepareOceanArt("high");
     }
     if (netInfo) NET.attachWorld(world, netInfo);
     var mi = mapIdx(world.map);
@@ -4040,6 +4044,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   type EncyMobVariant = { frame: number; map?: string; caption?: string };
   function encyMobSprite(kind: string, map = "city") {
     if (kind === "bat" && map === "city" && MOB_SPRITES.cityBat) return "cityBat";
+    if (OCEAN_MOB_ART[kind]) return OCEAN_MOB_ART[kind];
     return kind === "frog" && MOB_SPRITES.jungleFrog ? "jungleFrog" : kind;
   }
   function encyMobCanvas(kind: string, locked: boolean, variant?: EncyMobVariant) {
@@ -4051,7 +4056,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     const fi = chosenFrame < (sheet.n || 1) ? chosenFrame : 0;
     const key = "m:" + art + ":" + fi + (locked ? ":L" : ":O");
     if (encyArtCache[key]) return encyArtCache[key];
-    const cv = mobSpriteCanvas(art);
+    const cv = mobSpriteSource(art);
     if (!cv) return null;
     const fw = sheet.fw, fh = sheet.fh, cols = sheet.cols || sheet.n || 1;
     var out = document.createElement("canvas");
@@ -4806,6 +4811,18 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     ctx.setTransform(mclip.a, mclip.b, mclip.c, mclip.d, mclip.e, mclip.f);
     const wind = w.map === "ice" ? visibleWind(w.monsters, cam, me0) : null;
     if (wind && w.freezeMobT <= 0) drawWindField(ctx, wind, cam);
+    const limitPull = w.tunedPullFields && (w.map === "space" || w.map === "aqua") && viewEnd - worldTop > PULL_MIN_GAP - 64;
+    const pull = limitPull ? visiblePullHazard(w.monsters, worldTop, viewEnd, me0) : null;
+    const sceneBlend = !paused && !simHold ? clamp(acc / w.step, 0, 1) : 1;
+    const motionBlend = w.freezeMobT > 0 ? 1 : sceneBlend;
+    if (w.modernOcean) {
+      for (const mob of w.monsters) {
+        if (!mob.alive || !mob.oceanCurrent || (limitPull && mob !== pull)) continue;
+        const y = mob.y + mob.h / 2;
+        if (y + TUNED_WHIRL_RADIUS < worldTop || y - TUNED_WHIRL_RADIUS > viewEnd) continue;
+        drawOceanWhirlField(ctx, mob, cam, motionBlend);
+      }
+    }
     applyPlatContrast(ctx, function () {
       for (i = 0; i < w.platforms.length; i++) {
         var pl = w.platforms[i];
@@ -4839,16 +4856,15 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       });
     }
     applyMobContrast(ctx, function () {
-      const limitPull = w.tunedPullFields && (w.map === "space" || w.map === "aqua") && viewEnd - worldTop > PULL_MIN_GAP - 64;
-      const pull = limitPull ? visiblePullHazard(w.monsters, worldTop, viewEnd, me0) : null;
       for (i = 0; i < w.monsters.length; i++) {
         var mo = w.monsters[i];
         if (mo.b === "wind" && mo !== wind) continue;
         if (mo.b === "pull" && limitPull && mo !== pull) continue;
         if (mo.deathFxAt) mo = { ...mo, alive: true };
         var mw = (MOBS[mo.kind] && MOBS[mo.kind].w) || 12;
-        const animate = mo.alive && (mo.kind === "ashray" || mo.kind === "cinderspirit");
-        const mobBlend = animate && !paused && !simHold && !(w.freezeMobT > 0) ? clamp(acc / w.step, 0, 1) : 1;
+        const animate = mo.alive && (mo.kind === "ashray" || mo.kind === "cinderspirit" ||
+          (w.map === "aqua" && (mo.kind === "whirl" || OCEAN_MOB_ART[mo.kind])));
+        const mobBlend = animate ? motionBlend : 1;
         const ashray = mo.alive && mo.kind === "ashray" ? ashrayDrawView(mo, mobBlend) : undefined;
         withWrapX(ashray?.x ?? mo.x, mw, function (xx: number) {
           const ox = mo.x;
@@ -4917,10 +4933,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         let spriteTop: number | undefined;
         /* Render-only: while clinging, face into the field. p.face is used by dash/kick/net, so sim stays as-is. */
         var faceDraw = p.wall === -1 ? 1 : p.wall === 1 ? -1 : p.face;
-        drawFxBack(p, sy, cam, pose, faceDraw, w.tick);
+        drawFxBack(p, sy, cam, pose, faceDraw, w.tick, sceneBlend);
         ctx.save();
         ctx.globalAlpha = !replaying && p.id !== 0 ? remoteAlpha(friendlyMatch) : 1; /* own hero always opaque */
-        if (!(w.pullFields && !p.alive && p.why === "hole")) {
+        if (!(w.pullFields && !p.alive && (p.why === "hole" || (w.modernOcean && p.why === "whirl")))) {
           if (p.pullShrink > 0) {
             const x = p.x + PW / 2, y = sy + PH / 2;
             ctx.translate(x, y);
@@ -5254,19 +5270,16 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (Math.min(rx, hx) < 0) drawHookLine(rx + LW, ry, hx + LW, hy);
     if (Math.max(rx, hx) >= LW) drawHookLine(rx - LW, ry, hx - LW, hy);
   }
-  function drawFxBack(p: any, sy: number, cam: number, pose: string, faceDraw: number, tick: number) {
+  function drawFxBack(p: any, sy: number, cam: number, pose: string, faceDraw: number, tick: number, blend: number) {
     var cx = Math.round(p.x + 6), cy = Math.round(sy + 8), k;
     if (p.alive && p.bubbleLiftT > 0) {
-      var bubbleY = Math.round(sy + PH + 8);
-      drawLiftBubble(ctx, cx, bubbleY);
-      for (var b = 0; b < 2; b++) {
-        var driftY = 12 + ((tick + b * 5) % 10);
-        rect(ctx, cx + (b ? 5 : -7), bubbleY + driftY, 2, 2, "#9ae1ed");
-      }
+      const liftAge = p.remote ? tick - (p.bubbleLiftAt ?? tick) : BUBBLE_LIFT_TICKS - p.bubbleLiftT;
+      drawOceanLiftBubble(ctx, p.x + PW / 2, sy + PH + 8, Math.max(0, liftAge + blend - 1));
     }
     var popAge = tick - p.bubblePopTick;
     if (popAge >= 0 && popAge < BUBBLE.popTicks) {
-      drawBubblePop(ctx, wrapDrawX(p.bubblePopX - PW / 2, PW) + PW / 2, p.bubblePopY - cam, BUBBLE.popTicks - popAge);
+      drawOceanLiftBurst(ctx, wrapDrawX(p.bubblePopX - PW / 2, PW) + PW / 2, p.bubblePopY - cam,
+        Math.max(0, popAge + blend - 1), p.bubblePopLiftAge ?? BUBBLE_LIFT_TICKS);
     }
     if (p.hookN > 0) drawPirateHook(p, sy, cam, pose, faceDraw);
     if (p.remote && p.dashT > 0) {
@@ -6617,6 +6630,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         const target = map || save.bg;
         preparePlayBackdrops(target, true);
         if (target === "lava") void prepareVolcanoArt("low");
+        if (target === "aqua") void prepareOceanArt("low");
       },
       warmCanvasArt: warmUiImages,
       preparingRun: function () { return cancelRunPreparation !== null; },

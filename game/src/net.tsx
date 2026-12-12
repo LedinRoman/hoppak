@@ -309,7 +309,8 @@ var NET: any = (function () {
     } else if (ev === "hello") {
       if (N.helloTimer) { N.helloTimer.cancel(); N.helloTimer = 0; }
       if (d.v !== NET_PROTO) { rejectVersion(); return; }
-      N.roomGen = [STAGE_MOTION_GEN, WORLD_GEN, PRE_VOLCANO_STAGE_GEN, PRE_VOLCANO_WORLD_GEN, PRE_STARS_STAGE_GEN, PRE_STARS_WORLD_GEN,
+      N.roomGen = [STAGE_MOTION_GEN, WORLD_GEN, PRE_OCEAN_STAGE_GEN, PRE_OCEAN_WORLD_GEN,
+        PRE_VOLCANO_STAGE_GEN, PRE_VOLCANO_WORLD_GEN, PRE_STARS_STAGE_GEN, PRE_STARS_WORLD_GEN,
         STAGE_STANDARD_SPRINGS_GEN, STANDARD_SPRINGS_GEN, STAGE_MAP_DIFFICULTY_GEN, MAP_DIFFICULTY_GEN,
         STAGE_SHARED_DIFFICULTY_GEN, SHARED_DIFFICULTY_GEN, TUNED_PULL_WORLD_GEN,
         COIN_BOOST_WORLD_GEN, PULL_FIELD_WORLD_GEN, RESPAWN_WORLD_GEN, BALANCED_WORLD_GEN].includes(d.g) ? d.g : LEGACY_ROOM_GEN;
@@ -711,8 +712,10 @@ var NET: any = (function () {
       p.freezeT = 0;
       if (p.alive) shedPlayerFrost(w, p);
     }
-    if (ps & PLAYER_STATE_BUBBLE_LIFT) p.bubbleLiftT = 1;
-    else if (p.bubbleLiftT > 0) {
+    if (ps & PLAYER_STATE_BUBBLE_LIFT) {
+      if (p.bubbleLiftT <= 0) p.bubbleLiftAt = w.tick;
+      p.bubbleLiftT = 1;
+    } else if (p.bubbleLiftT > 0) {
       if (p.alive) popBubbleLift(w, p);
       else p.bubbleLiftT = 0;
     }
