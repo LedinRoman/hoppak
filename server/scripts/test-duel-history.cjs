@@ -36,6 +36,7 @@ test('duel history and avatar eligibility use saved results, including merged pr
     { id: botDuel, outcome: 'draw', opponent: 'hopp-' + botDuel.slice(0, 4), finishedAt: earlier.getTime(),
       height: null, opponentHeight: null, replayPid: null },
   ]);
+  assert.equal(status.historyCursor, null);
   assert.deepEqual(status.totals, { duels: 2, wins: 1 });
   assert.deepEqual(status.avatarRewards.map(({ goal }) => goal), [1, 10, 50, 100, 250, 500, 1000]);
   assert.deepEqual(status.avatarRewards.filter(({ earned }) => earned).map(({ id }) => id), ['duel:1']);
@@ -55,17 +56,36 @@ test('duel history and avatar eligibility use saved results, including merged pr
   assert.deepEqual(acknowledgements.map(reply => reply.profile.avatarNotices), [['duel:1'], ['duel:1']]);
 
   await db.query(`INSERT INTO duel_result (match_id, player_id, outcome, finished_at)
-    SELECT gen_random_uuid(), $1, 1, $2::timestamptz - (n * interval '1 second') FROM generate_series(1, 999) n`, [old, earlier]);
-  const veteran = await new DuelService(db).status(own);
+    SELECT gen_random_uuid(), $1, 1, $2::timestamptz - ((n / 40) * interval '1 second') FROM generate_series(1, 999) n`, [old, earlier]);
+  await db.query(`INSERT INTO duel_result (match_id, player_id, outcome, finished_at)
+    SELECT match_id, $2, 0, finished_at FROM duel_result WHERE player_id = $1
+    ORDER BY finished_at, match_id LIMIT 1`, [old, own]);
+  const duels = new DuelService(db);
+  const veteran = await duels.status(own);
   assert.deepEqual(veteran.totals, { duels: 1001, wins: 1000 });
   assert.equal(veteran.wins, 1);
   assert.equal(veteran.history.length, 20);
   assert.ok(veteran.avatarRewards.every(item => item.earned));
 
+  const expected = await db.query(`SELECT match_id FROM duel_result WHERE player_id IN ($1, $2)
+    GROUP BY match_id ORDER BY max(finished_at) DESC, match_id DESC`, [own, old]);
+  const matches = veteran.history.map(item => item.id);
+  let cursor = veteran.historyCursor;
+  for (let page = 0; cursor && page < 51; page++) {
+    assert.equal(cursor, matches.at(-1));
+    const next = await duels.history(own, cursor);
+    assert.ok(next.history.length > 0 && next.history.length <= 20);
+    matches.push(...next.history.map(item => item.id));
+    cursor = next.historyCursor;
+  }
+  assert.equal(cursor, null);
+  assert.deepEqual(matches, expected.map(item => item.match_id));
+  assert.deepEqual(await duels.history(own, unrelated), { history: [], historyCursor: null });
+  await assert.rejects(duels.history(own, 'invalid'), { status: 400 });
+
   const replay = { version: 1, map: 'city', seed: 9, g: '', lw: 180, duration: 1540,
     players: [{ pid: 0, slot: 0, kind: 0, name: 'hopp-fixture', samples: [[900, 75, -54, 0, -3, 1, 1, 38, 0, null]] },
       { pid: 1, slot: 1, kind: 0, name: 'hopp-test', samples: [] }], events: [] };
-  const duels = new DuelService(db);
   await duels.finish(recorded, [
     { id: old, pid: 0, score: 1, height: 169, opponentHeight: 122, rating: 1000, opponentRating: 1000 },
   ], Date.now(), replay);

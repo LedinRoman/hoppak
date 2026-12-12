@@ -8,6 +8,7 @@ export function createDuelPanel(shell) {
   const screen = document.getElementById("duels-screen");
   const space = screen.querySelector(".duel-history-space");
   const scroll = screen.querySelector(".match-scroll");
+  const track = screen.querySelector(".duel-history-track");
   const totals = screen.querySelector("#duel-totals");
   const totalPlayed = screen.querySelector("#duel-total-played");
   const totalWins = screen.querySelector("#duel-total-wins");
@@ -17,36 +18,48 @@ export function createDuelPanel(shell) {
   const reset = screen.querySelector("#duel-reset");
   const history = screen.querySelector("#duel-history");
   const status = screen.querySelector("#duel-status");
+  const retry = screen.querySelector("#duel-history-retry");
   const ui = panelUI(shell);
   let renderedData;
   let renderedLanguage;
   let renderedSecondsLeft;
-  let reopenAt = 0;
-  let replayButton = null;
+  let rowStep = 0;
+  let rowGap = 0;
+  let visibleRows = 0;
+  let historyStart = -1;
+  let historyLanguage;
+  let renderedEntries = [];
+  let dateFormat;
+  let canLoadMore = false;
+  let replayPosition = null;
   let openingReplay = false;
 
   function fitHistory() {
-    const row = history.firstElementChild;
-    if (!space.clientHeight || !row) { scroll.style.removeProperty("block-size"); return; }
-    const step = row.offsetHeight + (parseFloat(getComputedStyle(history).rowGap) || 0);
-    const top = Math.round(scroll.scrollTop / step) * step;
-    scroll.style.blockSize = (Math.floor(space.clientHeight / step) * step || space.clientHeight) + "px";
-    if (scroll.scrollTop !== top) scroll.scrollTop = top;
+    if (!space.clientHeight) return;
+    const style = getComputedStyle(screen);
+    rowGap = parseFloat(style.getPropertyValue("--duel-history-gap"));
+    rowStep = parseFloat(style.getPropertyValue("--duel-history-row")) + rowGap;
+    visibleRows = Math.max(1, Math.floor((space.clientHeight + rowGap) / rowStep));
+    scroll.style.blockSize = (visibleRows * rowStep - rowGap) + "px";
+    renderHistory();
   }
   const observer = new ResizeObserver(fitHistory);
   observer.observe(space);
+  scroll.addEventListener("scroll", renderHistory, { passive: true });
+  retry.addEventListener("click", () => {
+    scroll.focus({ preventScroll: true });
+    shell.loadOlderDuels(renderedData?.historyCursor, true);
+  });
 
   history.addEventListener("click", async event => {
     const button = event.target.closest("[data-duel-replay]");
     if (!button || openingReplay) return;
     openingReplay = true;
     button.disabled = true;
-    const top = scroll.scrollTop;
+    const matchId = button.dataset.duelReplay;
+    const slot = Array.from(history.children).indexOf(button.closest("li"));
     try {
-      if (await shell.openDuelReplay(button.dataset.duelReplay)) {
-        reopenAt = top;
-        replayButton = button;
-      }
+      if (await shell.openDuelReplay(matchId)) replayPosition = { matchId, slot };
     } finally {
       openingReplay = false;
       button.disabled = false;
@@ -54,11 +67,13 @@ export function createDuelPanel(shell) {
   });
 
   function render() {
-    const { data, loading, error } = shell.duels();
+    const { data, loading, error, historyError } = shell.duels();
     const language = shell.language();
     const entries = data?.history ?? [];
-    const message = error || (data && !entries.length ? ui.text("duel.history_empty") : "");
+    const message = error || (historyError ? ui.text("duel.progress_unavailable") :
+      data && !entries.length ? ui.text("duel.history_empty") : "");
     if (status.textContent !== message) status.textContent = message;
+    retry.hidden = !historyError;
     if (scroll.getAttribute("aria-busy") !== String(loading)) scroll.setAttribute("aria-busy", String(loading));
     const secondsLeft = data ? Math.max(0, Math.ceil((data.resetsAt - Date.now()) / 1000)) : null;
     if (secondsLeft !== renderedSecondsLeft || language !== renderedLanguage) {
@@ -71,7 +86,17 @@ export function createDuelPanel(shell) {
         reset.textContent = ui.text("duel.reset_in", { time });
       }
     }
-    if (data === renderedData && language === renderedLanguage) return;
+    const wasReady = canLoadMore;
+    canLoadMore = Boolean(data?.historyCursor && !loading && !historyError);
+    if (data === renderedData && language === renderedLanguage) {
+      if (canLoadMore && !wasReady) renderHistory();
+      return;
+    }
+    if (language !== renderedLanguage) {
+      dateFormat = new Intl.DateTimeFormat(language, {
+        month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Moscow",
+      });
+    }
     renderedData = data;
     renderedLanguage = language;
 
@@ -102,49 +127,73 @@ export function createDuelPanel(shell) {
       item.toggleAttribute("data-reached", reached);
       return item;
     }));
+    renderHistory();
+  }
 
-    const format = new Intl.DateTimeFormat(language, {
-      month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Moscow",
-    });
-    history.replaceChildren(...entries.map(({ id, outcome, opponent, finishedAt, height, opponentHeight, replayPid }) => {
-      const row = document.createElement("li");
-      const identity = document.createElement("div");
-      const details = textNode("div", "", "duel-history-details");
-      const result = textNode("strong", ui.text(duelOutcomes[outcome]), "duel-history-outcome");
-      const name = textNode("span", opponent, "duel-history-opponent");
-      name.dir = "auto";
-      const date = new Date(finishedAt);
-      const time = textNode("time", format.format(date));
-      time.dateTime = date.toISOString();
-      identity.append(result, name);
-      details.append(time);
-      if (height != null && opponentHeight != null) {
-        const own = ui.meters(height), rival = ui.meters(opponentHeight);
-        const metres = textNode("span", own + " · " + rival, "duel-history-height");
-        metres.setAttribute("aria-label", ui.text("duel.history_height", { own, rival }));
-        details.append(metres);
-      }
-      row.dataset.outcome = outcome;
-      row.append(identity, details);
-      if (id && replayPid != null) {
-        const watch = textNode("button", "", "menu-button menu-button--compact duel-watch");
-        watch.type = "button";
-        watch.dataset.duelReplay = id;
-        watch.setAttribute("aria-label", ui.text("duel.replay_watch"));
-        watch.title = ui.text("duel.replay_watch");
-        row.append(watch);
-      }
-      return row;
-    }));
-    fitHistory();
+  function replayControl(id) {
+    return Array.from(history.querySelectorAll("[data-duel-replay]")).find(button => button.dataset.duelReplay === id);
+  }
+
+  function renderHistory() {
+    if (!visibleRows || screen.hidden) return;
+    const entries = renderedData?.history ?? [];
+    const size = Math.max(0, entries.length * rowStep - rowGap) + "px";
+    if (track.style.blockSize !== size) track.style.blockSize = size;
+
+    const first = Math.min(Math.max(0, entries.length - visibleRows), Math.max(0, Math.round(scroll.scrollTop / rowStep)));
+    const visible = entries.slice(first, first + visibleRows);
+    if (first !== historyStart || renderedLanguage !== historyLanguage || visible.length !== renderedEntries.length ||
+      visible.some((entry, index) => entry !== renderedEntries[index])) {
+      const focused = history.contains(document.activeElement) && document.activeElement.dataset.duelReplay;
+      historyStart = first;
+      historyLanguage = renderedLanguage;
+      renderedEntries = visible;
+      history.replaceChildren(...visible.map(buildHistoryRow));
+      if (focused) (replayControl(focused) ?? scroll).focus({ preventScroll: true });
+    }
+    if (canLoadMore && first + visibleRows >= entries.length - 2) shell.loadOlderDuels(renderedData?.historyCursor);
+  }
+
+  function buildHistoryRow({ id, outcome, opponent, finishedAt, height, opponentHeight, replayPid }, index) {
+    const row = document.createElement("li");
+    const identity = document.createElement("div");
+    const details = textNode("div", "", "duel-history-details");
+    const result = textNode("strong", ui.text(duelOutcomes[outcome]), "duel-history-outcome");
+    const name = textNode("span", opponent, "duel-history-opponent");
+    name.dir = "auto";
+    const date = new Date(finishedAt);
+    const time = textNode("time", dateFormat.format(date));
+    time.dateTime = date.toISOString();
+    identity.append(result, name);
+    details.append(time);
+    if (height != null && opponentHeight != null) {
+      const own = ui.meters(height), rival = ui.meters(opponentHeight);
+      const metres = textNode("span", own + " · " + rival, "duel-history-height");
+      metres.setAttribute("aria-label", ui.text("duel.history_height", { own, rival }));
+      details.append(metres);
+    }
+    row.dataset.outcome = outcome;
+    row.setAttribute("aria-posinset", String(historyStart + index + 1));
+    row.setAttribute("aria-setsize", String(renderedData?.totals?.duels ?? -1));
+    row.append(identity, details);
+    if (id && replayPid != null) {
+      const watch = textNode("button", "", "menu-button menu-button--compact duel-watch");
+      watch.type = "button";
+      watch.dataset.duelReplay = id;
+      watch.setAttribute("aria-label", ui.text("duel.replay_watch"));
+      watch.title = ui.text("duel.replay_watch");
+      row.append(watch);
+    }
+    return row;
   }
   return { screen, open() {
     render();
     fitHistory();
-    scroll.scrollTop = reopenAt;
-    replayButton?.focus({ preventScroll: true });
-    reopenAt = 0;
-    replayButton = null;
+    const at = replayPosition ? (renderedData?.history?.findIndex(item => item.id === replayPosition.matchId) ?? -1) : -1;
+    scroll.scrollTop = at >= 0 ? Math.max(0, at - Math.min(replayPosition.slot, visibleRows - 1)) * rowStep : 0;
+    renderHistory();
+    if (replayPosition) replayControl(replayPosition.matchId)?.focus({ preventScroll: true });
+    replayPosition = null;
   }, tick: render };
 }
 
