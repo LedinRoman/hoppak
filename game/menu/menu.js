@@ -12,6 +12,7 @@ import { createSettingsPanel } from "./settings-panel.js";
 const startScreen = document.getElementById("start-screen");
 const chestShortcut = startScreen.querySelector('[data-screen="chests"]');
 const homeActions = document.getElementById("start-actions");
+const tasksShortcut = homeActions.querySelector('[data-screen="tasks"]');
 const playActions = document.getElementById("play-actions");
 const playButton = homeActions.querySelector('[data-screen="play"]');
 const leagueButton = playActions.querySelector('[data-screen="leagues"]');
@@ -831,6 +832,20 @@ function notice(message) {
   alert.hidden = !message;
 }
 
+function setRewardBadge(button, label) {
+  const badge = button.querySelector(".menu-reward-badge");
+  if (badge.hidden !== !label) badge.hidden = !label;
+  if (label) {
+    const description = shell.text(label);
+    if (button.getAttribute("aria-description") !== description) button.setAttribute("aria-description", description);
+  } else button.removeAttribute("aria-description");
+}
+
+function syncRewardBadges(entering = false) {
+  setRewardBadge(chestShortcut, panels.get("chests").homeNotice(entering));
+  setRewardBadge(tasksShortcut, shell.hasDailyReward(entering) ? "daily.claim" : "");
+}
+
 function synchronizeView() {
   const gameView = shell.screen();
   if (gameView === "menu") chestShortcut.toggleAttribute("data-locked", !shell.canOpenChests());
@@ -871,6 +886,7 @@ function synchronizeView() {
     syncModeAvailability();
   }
   startScreen.hidden = !isHome;
+  if (isHome && !homeActions.hidden) syncRewardBadges(true);
   campaignScreen.hidden = !isCampaign;
   heroPicker.hidden = !isHeroPicker;
   for (const entry of panels.values()) entry.screen.hidden = entry !== activePanel;
@@ -990,6 +1006,7 @@ function tick(time) {
     activePanel?.tick?.();
     if (view === "duel-replay") replayControls?.tick(true);
     if (!loading) {
+      if (view === "menu" && !homeActions.hidden) syncRewardBadges();
       showAvatarUnlock?.(view);
       showLevelReward?.(view);
     }
