@@ -654,7 +654,6 @@ var NET: any = (function () {
   };
 
   /* ---------- world integration ---------- */
-  function lookOf(k: number) { return makeLook(k, "base", "none"); }
   /** Called by the shell right after createWorld(seed, "solo", ...) for an online start. */
   N.attachWorld = function (w: any, info: any) {
     w.net = true; w.mode = "squad"; w.netRound = info.round; w.netAt = info.at; w.netDead = false;
@@ -669,7 +668,7 @@ var NET: any = (function () {
     for (var k = 0; k < others.length; k++) {
       var o = others[k];
       var mineBot = !!(o.bot && hostSim);
-      var p: any = newPlayer(k + 1, o.kind, lookOf(o.kind), NET_XS[o.slot % 4], mineBot, w.legacyBalance, w.step,
+      var p: any = newPlayer(k + 1, o.kind, makeLook(o.kind, "base", "none", o.skin), NET_XS[o.slot % 4], mineBot, w.legacyBalance, w.step,
         w.legacyHeroAbilities ? 0 : o.stars);
       p.bot = !!o.bot; p.remote = !mineBot; p.pid = o.pid; p.name = o.name; p.react = 1; p.bias = 0;
       p.botTier = o.botTier;

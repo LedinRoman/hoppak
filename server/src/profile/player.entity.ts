@@ -5,6 +5,7 @@ import { PlayerStats } from './player-stats.entity';
 import { PlayerTelegram } from './player-telegram.entity';
 import { PlayerPresence } from './player-presence.entity';
 import type { HeroUpgrades } from './hero-upgrades';
+import type { HeroSkins } from './hero-skins';
 
 /**
  * Core row: wallet and purchases. Everything else is a 1:1 table keyed by player_id:
@@ -32,6 +33,9 @@ export class Player {
 
   @Column({ name: 'hero_upgrades', type: 'jsonb', default: () => "'{}'" })
   heroUpgrades: HeroUpgrades;
+
+  @Column({ name: 'hero_skins', type: 'jsonb', default: () => "'{}'::jsonb" })
+  heroSkins: HeroSkins;
 
   @Column({ name: 'migrated_at', type: 'timestamptz', nullable: true, comment: 'timestamptz одноразовой миграции локального сейва (POST /api/profile/migrate). NULL, если ещё не было. Повтор не меняет данные.' })
   migratedAt: Date | null;
@@ -120,6 +124,7 @@ export class Player {
     p.coins = 0;
     p.purchases = {};
     p.heroUpgrades = {};
+    p.heroSkins = {};
     p.ensureAuth().tokenHash = init.guestTokenHash;
     p.auth!.tokenIssuedAt = new Date();
     p.ensureStats();

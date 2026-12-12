@@ -28,6 +28,8 @@ import { registrationUtm } from './registration-utm';
 import { creditReferral, registrationReferrer } from './referral';
 import { dailyTasks, dailyRunEvents, dailyProgressForRun } from './daily-tasks';
 import { HERO_IDS, HERO_STAR_COSTS, heroStars, isHeroId, mergeHeroUpgrades, readHeroUpgradeState, type HeroStars, type HeroUpgradeRequest } from './hero-upgrades';
+import { HERO_SKIN_PRICE, mergeHeroSkins, offersHeroSkin, ownsSkinHero, selectedHeroSkins,
+  type HeroSkinSelection, type HeroSkins, type SelectedHeroSkins } from './hero-skins';
 import {
   DAILY_XP, LEVEL_REWARDS, grantXp, mergedXpTotal, progressionStartedAt,
   progressionSummary, readLeagueBadges, readProgression, runXp, runXpReceipt,
@@ -58,6 +60,8 @@ export type PublicProfile = {
   best: number;
   purchases: Record<string, number>;
   heroStars: HeroStars;
+  heroSkinPrice: number;
+  heroSkins: HeroSkins;
   secondLifePrice: number;
   startBoostPrice: number;
   coolantPrice: number;
@@ -144,6 +148,8 @@ export class ProfileService implements OnModuleInit {
       best: p.best || 0,
       purchases: p.purchases || {},
       heroStars: heroStars(p.heroUpgrades),
+      heroSkinPrice: HERO_SKIN_PRICE,
+      heroSkins: p.heroSkins || {},
       avatar: p.avatar ?? null,
       avatarNotices: p.avatarNotices ?? [],
       secondLifePrice: SECOND_LIFE_PRICE,
@@ -352,6 +358,35 @@ export class ProfileService implements OnModuleInit {
       state.fragments[hero] = fragments - fragmentCost;
       state.coins = fresh.coins;
       return { ok: true, state, profile: this.toPublic(fresh) };
+    });
+  }
+
+  async changeHeroSkin(player: Player, owner: unknown, hero: unknown, skin: unknown, buy: unknown) {
+    if (owner !== player.id) throw new HttpException('PROFILE_CHANGED', HttpStatus.CONFLICT);
+    if (!isHeroId(hero) || typeof buy !== 'boolean' || !(offersHeroSkin(hero, skin) || (!buy && skin === 'classic'))) {
+      throw new HttpException('INVALID_HERO_SKIN', HttpStatus.BAD_REQUEST);
+    }
+    const selection: HeroSkinSelection = skin;
+    return this.requireDb().manager.transaction(async em => {
+      const repo = em.getRepository(Player);
+      const fresh = await this.loadLocked(repo, player.id);
+      if (!fresh || fresh.mergedInto) throw new HttpException('PROFILE_CHANGED', HttpStatus.CONFLICT);
+      if (!ownsSkinHero(hero, fresh.purchases)) throw new HttpException('HERO_LOCKED', HttpStatus.CONFLICT);
+      const collection = fresh.heroSkins || {};
+      const stored = collection[hero] ?? { owned: [], selected: 'classic' };
+      const owned = selection !== 'classic' && stored.owned.includes(selection);
+      if (buy && owned) return { ok: true, profile: this.toPublic(fresh) };
+      if (buy && fresh.coins < HERO_SKIN_PRICE) throw new HttpException('INSUFFICIENT_COINS', HttpStatus.CONFLICT);
+      if (!buy && selection !== 'classic' && !owned) throw new HttpException('SKIN_LOCKED', HttpStatus.CONFLICT);
+
+      if (selection === stored.selected) return { ok: true, profile: this.toPublic(fresh) };
+      fresh.heroSkins = {
+        ...collection,
+        [hero]: { owned: buy && selection !== 'classic' ? [...stored.owned, selection] : stored.owned, selected: selection },
+      };
+      if (buy) fresh.coins -= HERO_SKIN_PRICE;
+      await repo.update(fresh.id, { coins: fresh.coins, heroSkins: fresh.heroSkins });
+      return { ok: true, profile: this.toPublic(fresh) };
     });
   }
 
@@ -1026,6 +1061,7 @@ export class ProfileService implements OnModuleInit {
     }
     target.purchases = purchases;
     target.heroUpgrades = mergeHeroUpgrades(target.heroUpgrades, guest.heroUpgrades);
+    target.heroSkins = mergeHeroSkins(target.heroSkins, guest.heroSkins);
     target.campaign = mergeCampaign(target.campaign, guest.campaign);
     target.encyclopediaMobs = Array.from(new Set([...target.encyclopediaMobs, ...guest.encyclopediaMobs]));
     let top = target.best || 0;
@@ -1333,14 +1369,15 @@ export class ProfileService implements OnModuleInit {
   }
 
   /** null = unknown token (offline guest); { replaced: true } = a token that a newer login has rotated out. */
-  async identityForToken(token: string | null, viaCookie = false): Promise<{ id: string; name: string; sessionId: string; heroStars: HeroStars } | { replaced: true } | null> {
+  async identityForToken(token: string | null, viaCookie = false): Promise<{ id: string; name: string; sessionId: string; heroStars: HeroStars; heroSkins: SelectedHeroSkins } | { replaced: true } | null> {
     if (!token || !this.players) return null;
     try {
       const p = await this.requireByToken(token, { viaCookie });
       let first: string | null = null;
       let user: string | null = null;
       if (p.tg) { first = p.tg.firstName; user = p.tg.username; }
-      return { id: p.id, name: displayName(first, user, p.id), sessionId: hashToken(token), heroStars: heroStars(p.heroUpgrades) };
+      return { id: p.id, name: displayName(first, user, p.id), sessionId: hashToken(token),
+        heroStars: heroStars(p.heroUpgrades), heroSkins: selectedHeroSkins(p.heroSkins, p.purchases) };
     } catch (err) {
       if (err instanceof HttpException) {
         if (err.getStatus() === HttpStatus.CONFLICT) return { replaced: true };

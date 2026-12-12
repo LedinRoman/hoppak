@@ -216,7 +216,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     ws.sess.sessionId = identity.sessionId;
     await queue.enter({ ws, id: identity.id, session: identity.sessionId,
       name: queue === this.duels ? identity.name : this.roomName(identity, d),
-      kind: RoomsService.cleanKind(d?.kind), heroStars: identity.heroStars }, gen);
+      kind: RoomsService.cleanKind(d?.kind), heroStars: identity.heroStars, heroSkins: identity.heroSkins }, gen);
   }
 
   @SubscribeMessage('ranked_cancel')
@@ -256,6 +256,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
       if (idn && hit.player) {
         hit.player.sessionId = idn.sessionId;
         hit.player.heroStars = idn.heroStars;
+        hit.player.heroSkins = idn.heroSkins;
       }
       this.attach(ws, hit);
       this.rooms.pushRoom(hit.room);
@@ -282,6 +283,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
       if (idn && hit.player) {
         hit.player.sessionId = idn.sessionId;
         hit.player.heroStars = idn.heroStars;
+        hit.player.heroSkins = idn.heroSkins;
       }
       this.attach(ws, hit);
       this.rooms.pushRoom(hit.room);

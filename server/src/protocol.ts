@@ -1,3 +1,5 @@
+import type { HeroSkin } from './profile/hero-skins';
+
 /**
  * Хоппак realtime protocol v1.
  * Transport: plain WebSocket at /ws, every frame is JSON `{ "event": string, "data": object }`
@@ -111,6 +113,7 @@ export interface PlayerInfo {
   name: string;
   kind: number;
   stars?: number;
+  skin?: HeroSkin;
   ready: boolean;
   on: boolean;
   bot?: boolean;

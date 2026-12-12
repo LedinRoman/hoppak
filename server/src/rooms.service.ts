@@ -14,8 +14,9 @@ import type { RankedBot, RankedBotResult } from './ranked-bots';
 import { DUEL_SEATS, duelWinner, type DuelDailyReward, type DuelFinish } from './duel-rules';
 import { DuelReplayRecorder, type DuelReplay } from './duel-replay';
 import { HERO_IDS, type HeroStars } from './profile/hero-upgrades';
+import type { SelectedHeroSkins } from './profile/hero-skins';
 
-export type RankedEntrant = { ws: WebSocket & { sess: Sess }; id: string; session: string; name: string; kind: number; heroStars?: HeroStars };
+export type RankedEntrant = { ws: WebSocket & { sess: Sess }; id: string; session: string; name: string; kind: number; heroStars?: HeroStars; heroSkins?: SelectedHeroSkins };
 type RankingRow = { pid: number; name: string; kind: number; m: number; place: number; points?: number; eliminatedAt?: number };
 type PlatformKind = 'break' | 'lava' | 'bubble' | 'overload';
 type RankedWorldEvent = { e: 'mob'; id: string; pid: number; fxAt?: number } | { e: 'coin' | 'item'; i: number; seq: number; pid: number };
@@ -36,6 +37,7 @@ export interface Player {
   name: string;
   kind: number;
   heroStars?: HeroStars;
+  heroSkins?: SelectedHeroSkins;
   ready: boolean;
   token: string;
   ws: WebSocket | null;
@@ -141,7 +143,7 @@ export class RoomsService implements OnModuleDestroy {
   }
   info(p: Player, showBot = true): PlayerInfo {
     return { pid: p.pid, slot: p.slot, name: p.name, kind: p.kind, ready: p.ready, on: p.bot || !p.offSince,
-      stars: this.stars(p) || undefined,
+      stars: this.stars(p) || undefined, skin: p.heroSkins?.[HERO_IDS[p.kind]],
       bot: (showBot && p.bot) || undefined, botTier: showBot ? p.botTier : undefined };
   }
   roomView(r: Room, p: Player) {
@@ -370,6 +372,7 @@ export class RoomsService implements OnModuleDestroy {
           const p = this.addPlayer(r, entry.ws, entry.name, entry.kind, entry.id);
           p.sessionId = entry.session;
           p.heroStars = entry.heroStars;
+          p.heroSkins = entry.heroSkins;
           entry.ws.sess.room = r;
           entry.ws.sess.player = p;
         } else {
