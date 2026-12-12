@@ -2,6 +2,8 @@ import { panelUI, stageArtUrl } from "./panel-ui.js";
 import { createRewardAdPlayer } from "./reward-ad-dialog.js";
 
 const CHEST_KINDS = ["day", "week"];
+const CHEST_REFRESH_MS = 60_000;
+const CHEST_VISIT_KEY = "hoppak.chests-visited.";
 const FRAMES = [
   ["closed", ""],
   ["ajar", "-ajar"],
@@ -56,7 +58,8 @@ export function createChestsPanel(game, shell) {
       adCount: card.querySelector(".chest-ad-count"),
     };
   });
-  let session = null;
+  let session = {};
+  let active = false;
   let owner = "";
   let state = null;
   let loading = false;
@@ -69,10 +72,19 @@ export function createChestsPanel(game, shell) {
   let revealTimer = 0;
   const freeRequests = new Map();
   const pendingAds = new Map();
+  const visitedOwners = new Set();
+
+  function rememberVisit() {
+    if (!owner || visitedOwners.has(owner)) return;
+    visitedOwners.add(owner);
+    try { sessionStorage.setItem(CHEST_VISIT_KEY + owner, "1"); } catch {}
+  }
 
   function changeOwner(nextOwner) {
     if (nextOwner === owner) return;
+    session = {};
     owner = nextOwner;
+    try { if (owner && sessionStorage.getItem(CHEST_VISIT_KEY + owner)) visitedOwners.add(owner); } catch {}
     freeRequests.clear();
     pendingAds.clear();
     state = null;
@@ -92,11 +104,13 @@ export function createChestsPanel(game, shell) {
 
   function applyState(next) {
     state = next;
+    if (active && state.unlocked) rememberVisit();
     const times = CHEST_KINDS.flatMap(kind => {
       const { free, adsLeft, adLimit, freeResetAt, adResetAt } = state.chests[kind];
       return [free ? null : freeResetAt, adsLeft === adLimit ? null : adResetAt];
     }).filter(Boolean).map(time => Date.parse(time));
-    refreshAt = Math.max(Date.now() + 1_000, Math.min(...times));
+    const now = Date.now();
+    refreshAt = Math.max(now + 1_000, Math.min(now + CHEST_REFRESH_MS, ...times));
   }
 
   function timeUntil(deadline, now) {
@@ -147,24 +161,24 @@ export function createChestsPanel(game, shell) {
   }
 
   async function refresh() {
-    if (!session || !owner || loading || busy || viewing || rewardDialog.open) return;
+    if (!owner || loading || busy || viewing || rewardDialog.open) return;
     const context = session;
     const player = owner;
     loading = true;
     loadFailed = false;
     message = "";
-    render();
+    if (active) render();
     const response = await game.profile.chestState();
     if (!current(context, player)) return;
     loading = false;
     if (response.ok && response.data?.state) {
       applyState(response.data.state);
     } else {
-      refreshAt = Infinity;
+      refreshAt = Date.now() + CHEST_REFRESH_MS;
       loadFailed = true;
       message = "chest.error";
     }
-    render();
+    if (active) render();
   }
 
   function reveal() {
@@ -276,9 +290,20 @@ export function createChestsPanel(game, shell) {
         }
       }
     },
+    homeNotice(entering) {
+      changeOwner(game.profile.chestOwner());
+      if (!shell.ready() || !shell.canOpenChests() || !owner) return "";
+      if (entering || Date.now() >= refreshAt) void refresh();
+      if (!state?.unlocked) return "";
+      if (CHEST_KINDS.some(kind => state.chests[kind].free)) return "chest.free";
+      const canWatch = state.adAvailable && CHEST_KINDS.some(kind => state.chests[kind].adsLeft > 0);
+      return canWatch && !visitedOwners.has(owner) ? "shop.watch_ad" : "";
+    },
     open() {
+      active = true;
       session = {};
       changeOwner(game.profile.chestOwner());
+      if (shell.canOpenChests()) rememberVisit();
       state = null;
       loading = loadFailed = busy = false;
       refreshAt = Date.now();
@@ -294,7 +319,9 @@ export function createChestsPanel(game, shell) {
       render();
     },
     close() {
-      session = null;
+      active = false;
+      session = {};
+      loading = busy = false;
       viewing = null;
       clearTimeout(revealTimer);
       if (adDialog.open) adDialog.close();

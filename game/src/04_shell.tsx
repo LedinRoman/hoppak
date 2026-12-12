@@ -132,6 +132,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   const careerRowHeight = 26;
   var boardMap = 0, boardPage = 0, boardRequest = 0, boardLoading = false, boardOwner = "", boardData: any = null;
   var dailyRows: any[] = [], dailyBusy = false, dailyClaiming: string | null = null, dailyOwner = "", dailyRequest = 0, dailyExpires = 0;
+  const DAILY_REWARD_REFRESH_MS = 60_000;
+  let dailyRefreshAt = 0;
   var dailyClaimError: { key: string; until: number } | null = null;
   var leagueData: any = null, leagueOwner = "", leagueLoading = false, leagueError = "", leagueRefreshAt = 0;
   var leagueRows: any[] = [], leagueRefreshPending = false;
@@ -2350,12 +2352,17 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function dailyClaimButtonId(task: { day: string; id: number }) {
     return "daily:claim:" + task.day + ":" + task.id;
   }
-  async function refreshDaily(claim?: { day: string; id: number }) {
+  async function refreshDaily(claim?: { day: string; id: number }, background = false) {
     const request = ++dailyRequest, owner = profileOwner();
-    const isCurrent = () => request === dailyRequest && phase === "daily" && owner === profileOwner();
+    const isCurrent = () => request === dailyRequest && owner === profileOwner();
+    const now = Date.now();
+    if (dailyOwner !== owner || dailyExpires <= now) {
+      dailyRows = [];
+      dailyExpires = 0;
+    }
+    dailyRefreshAt = now + DAILY_REWARD_REFRESH_MS;
     dailyOwner = owner; dailyBusy = true; dailyClaiming = claim ? dailyClaimButtonId(claim) : null;
     dailyClaimError = null;
-    if (!claim) dailyExpires = 0;
     try {
       let res = await PROFILE.dailyTasks(claim).catch(() => null);
       if (!isCurrent()) return;
@@ -2367,16 +2374,28 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (res?.ok && Array.isArray(res.data?.tasks)) {
         dailyRows = res.data.tasks;
         dailyExpires = dailyRows.length ? Date.parse(dailyRows[0].day + "T00:00:00+03:00") + 86400000 : 0;
-        if (claim && res.data.xpGained > 0) say("+" + res.data.xpGained + " XP");
+        if (claim && phase === "daily" && res.data.xpGained > 0) say("+" + res.data.xpGained + " XP");
       } else if (claim) {
         dailyClaimError = {
           key: error === "WALLET_FULL" ? "daily.wallet_full" : "daily.claim_failed",
           until: Date.now() + 6500
         };
-      } else dailyRows = [];
+      } else if (!background) {
+        dailyRows = [];
+        dailyExpires = 0;
+      }
     } finally {
       if (request === dailyRequest) { dailyBusy = false; dailyClaiming = null; }
     }
+  }
+
+  function hasDailyReward(entering: boolean) {
+    const owner = profileOwner();
+    if (!initialProfileReady || !PROFILE.live || !owner) return false;
+    const now = Date.now(), sameOwner = dailyOwner === owner;
+    const stale = now >= dailyRefreshAt || (dailyExpires > 0 && now >= dailyExpires);
+    if ((!sameOwner || entering || stale) && !(sameOwner && dailyBusy)) void refreshDaily(undefined, true);
+    return sameOwner && dailyExpires > now && dailyRows.some(task => !task.claimed && task.progress >= task.target);
   }
 
   function dailyTimeLeft(now: number) {
@@ -5960,6 +5979,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     dailyRows = [];
     dailyOwner = "";
     dailyExpires = 0;
+    dailyRefreshAt = 0;
     dailyBusy = false;
     dailyClaiming = null;
     dailyClaimError = null;
@@ -6627,6 +6647,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         const result = await PROFILE.refillRanked(offer.day, offer.coins, true);
         return Boolean(result?.ok);
       },
+      hasDailyReward,
       tasks: function () {
         return { coins: save.coins, busy: dailyBusy, claiming: dailyClaiming,
           time: dailyTimeLeft(Date.now()), expires: dailyExpires,

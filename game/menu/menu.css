@@ -185,6 +185,25 @@ html[data-telegram-desktop-frame] #c {
   flex: 1 0 auto;
 }
 .menu-actions > nav { grid-area: 1 / 1; }
+.menu-reward-badge {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: -3px;
+  inset-inline-end: -3px;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  inline-size: 17px;
+  block-size: 17px;
+  border: 1px solid #ffb9a2;
+  border-radius: 50%;
+  background: linear-gradient(#ff5b4d, #b91d34);
+  box-shadow: 0 0 0 1px #57192a, 0 2px 3px #1c102880;
+  color: #fff4dd;
+  font: 900 12px/1 system-ui, sans-serif;
+  pointer-events: none;
+}
+.menu-reward-badge[hidden] { display: none; }
 #start-actions { align-self: start; }
 /* Keep the home menu's layout space so switching modes does not resize the hero. */
 #start-actions[hidden] { display: grid; visibility: hidden; }
