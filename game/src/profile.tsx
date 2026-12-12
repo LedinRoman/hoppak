@@ -1748,6 +1748,27 @@ var PROFILE: any = (function () {
     if (result.ok && result.data?.profile?.id === owner && owner === profileId()) applyProfile(result.data.profile);
     return result;
   };
+  P.buyShopFragmentPack = function () {
+    const owner = profileId(), requestId = makeRunId();
+    return enqueue(async function () {
+      if (!owner || owner !== profileId()) return { ok: false, data: null };
+      const buy = () => profileFeature("/api/profile/shop/fragment-pack", { owner, requestId });
+      let result = await buy();
+      if (!result.ok && (!("status" in result) || !result.status) && owner === profileId()) result = await buy();
+      if (result.ok && result.data?.profile?.id === owner && owner === profileId()) applyProfile(result.data.profile);
+      return result;
+    });
+  };
+  P.changeShopSkin = function (hero: string, skin: string, buy: boolean) {
+    const owner = profileId();
+    return enqueue(async function () {
+      if (!owner || owner !== profileId()) return false;
+      const result = await profileFeature("/api/profile/shop/skin", { owner, hero, skin, buy });
+      if (!result.ok || result.data?.profile?.id !== owner || owner !== profileId()) return false;
+      applyProfile(result.data.profile);
+      return true;
+    });
+  };
   P.runVideoOffer = function () { return profileFeature("/api/profile/run-video"); };
   P.runVideo = function (runId: string, viewingId?: string) {
     const owner = profileId();

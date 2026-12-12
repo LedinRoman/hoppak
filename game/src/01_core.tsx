@@ -2008,9 +2008,53 @@ function box(ctx: Ctx, x: number, y: number, w: number, h: number, fill: string,
   ctx.fillRect(x, y, w, 1); ctx.fillRect(x, y + h - 1, w, 1); ctx.fillRect(x, y, 1, h); ctx.fillRect(x + w - 1, y, 1, h);
   rect(ctx, x + 1, y + h - 2, w - 2, 1, "rgba(0,0,0,0.2)");
 }
-function makeLook(kind: number, _color?: string, _hat?: string) {
+type HeroSkinStyle = "ghost" | "ashen";
+
+function heroSkinFilter(hero: string, skin: unknown): string {
+  if (skin === "ashen" && hero === "pirate") return "saturate(.48) sepia(.22) contrast(1.1)";
+  if (skin === "ghost") return hero === "pilot" ? "hue-rotate(175deg) saturate(.72) contrast(1.08)"
+    : "grayscale(1) sepia(1) hue-rotate(142deg) saturate(1.52) contrast(1.12)";
+  return "";
+}
+
+function makeLook(kind: number, _color?: string, _hat?: string, skin?: unknown) {
   var b = CHARS[kind] || CHARS[0];
-  return { id: b.id, name: b.name, hood: b.hood, kind: kind };
+  const style: HeroSkinStyle | undefined = skin === "ghost" || (skin === "ashen" && b.id === "pirate") ? skin : undefined;
+  return { id: b.id, name: b.name, hood: b.hood, kind: kind, skinStyle: style };
+}
+
+const heroSkinCache = new WeakMap<HTMLCanvasElement | HTMLImageElement, Map<string, HTMLCanvasElement>>();
+function heroSkinArt<T extends HTMLCanvasElement | HTMLImageElement>(source: T, hero: string, skin?: HeroSkinStyle): T | HTMLCanvasElement {
+  if (!skin) return source;
+  const filter = heroSkinFilter(hero, skin);
+  if (!filter) return source;
+  let variants = heroSkinCache.get(source);
+  const cached = variants?.get(filter);
+  if (cached) return cached;
+  const target = document.createElement("canvas");
+  target.width = source instanceof HTMLImageElement ? source.naturalWidth : source.width;
+  target.height = source instanceof HTMLImageElement ? source.naturalHeight : source.height;
+  const ctx = target.getContext("2d");
+  if (!ctx || !target.width || !target.height) return source;
+  if (typeof ctx.filter === "string") {
+    ctx.filter = filter;
+    ctx.drawImage(source, 0, 0);
+  } else {
+    ctx.drawImage(source, 0, 0);
+    const image = ctx.getImageData(0, 0, target.width, target.height);
+    const pixels = image.data;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (!pixels[i + 3]) continue;
+      const light = .2126 * pixels[i] + .7152 * pixels[i + 1] + .0722 * pixels[i + 2];
+      pixels[i] = light * (skin === "ghost" ? .62 : 1.06);
+      pixels[i + 1] = light * (skin === "ghost" ? 1.14 : .9);
+      pixels[i + 2] = light * (skin === "ghost" ? 1.24 : .77);
+    }
+    ctx.putImageData(image, 0, 0);
+  }
+  if (!variants) heroSkinCache.set(source, variants = new Map());
+  variants.set(filter, target);
+  return target;
 }
 var heroFrostCache = new WeakMap();
 function heroFrostArt(spr: any, fw: number, cracks: boolean) {
@@ -2106,11 +2150,13 @@ function drawJumperRaw(ctx: Ctx, x: number, y: number, lk: any, face: number, po
   var dx = (flip ? 0 : cx) - ax, dy = by - dh;
   var detail = spriteDetailCache.get(spr);
   if (detail && (detailPreview || !locked && dw % (fw * 2) === 0 && dh % (fh * 2) === 0)) {
-    const art = locked ? spriteSilhouette(detail, Boolean(detailPreview)) :
+    const baseArt = locked ? spriteSilhouette(detail, Boolean(detailPreview)) :
       detailPreview === "home" && lk.id !== "pilot" ? homeHeroArt(detail) : detail;
+    const art = locked ? baseArt : heroSkinArt(baseArt, lk.id, lk.skinStyle);
     ctx.drawImage(art, fi * fw * 2, 0, fw * 2, fh * 2, dx, dy, dw, dh);
   } else {
-    ctx.drawImage(locked ? spriteSilhouette(spr, Boolean(detailPreview)) : spr, fi * fw, 0, fw, fh, dx, dy, dw, dh);
+    const art = locked ? spriteSilhouette(spr, Boolean(detailPreview)) : heroSkinArt(spr, lk.id, lk.skinStyle);
+    ctx.drawImage(art, fi * fw, 0, fw, fh, dx, dy, dw, dh);
   }
   if (alive && frostT > 0) {
     var frosted = heroFrostArt(spr, fw, frostT <= PLAYER_FROST_THAW);

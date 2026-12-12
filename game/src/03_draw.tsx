@@ -1778,13 +1778,14 @@ function drawAbilityAtlas(ctx: Ctx, key: StageAbilityAtlas, ticks: number, x: nu
   return drawAbilityAtlasFrame(ctx, key, frame, x, y, width, alpha, facing, wrap);
 }
 function drawAbilityAtlasFrame(ctx: Ctx, key: StageAbilityAtlas, frame: number, x: number, y: number,
-                               width: number, alpha: number, facing: number, wrap: boolean, measureTop = false) {
+                               width: number, alpha: number, facing: number, wrap: boolean, measureTop = false, robotSkin?: HeroSkinStyle) {
   if (!stagingPlayArt) return;
   const atlas = stageAbilityAtlases[key];
   const sprite = stageAbilityAsset(key);
   if (!sprite.decoded) return;
   const image = sprite.image;
-  const source = ("androidSrc" in atlas && prepareRobotAtlas(sprite).canvas) || image;
+  const base = ("androidSrc" in atlas && prepareRobotAtlas(sprite).canvas) || image;
+  const source = robotSkin ? heroSkinArt(base, "robot", robotSkin) : base;
   const cols = 6;
   const sw = image.naturalWidth / cols;
   const sh = image.naturalHeight / Math.ceil(atlas.frames / cols);
@@ -1816,7 +1817,7 @@ function drawRobotOverload(ctx: Ctx, p: any, sy: number, tick: number, facing: n
   const x = p.x + PW / 2, foot = sy + PH, alpha = ctx.globalAlpha;
   if (p.robotOverloadT > 0) {
     if (elapsed < 50) return drawAbilityAtlasFrame(ctx, "robotMorph", Math.floor(elapsed * 30 / 50),
-      x, foot, 76, alpha, facing, true, measureTop);
+      x, foot, 76, alpha, facing, true, measureTop, p.look.skinStyle);
     // Both strips follow the actual velocity. The directional strip has a forward knee and arm drive.
     const directional = Math.abs(p.vx) > 0.55;
     const bounceTick = clamp(Math.floor(7 - p.squash), 0, 6);
@@ -1825,10 +1826,10 @@ function drawRobotOverload(ctx: Ctx, p: any, sy: number, tick: number, facing: n
       : 14 + Math.round(3 * clamp(p.vy / 5.55, 0, 1));
     const direction = directional ? Math.sign(p.vx) : facing;
     return drawAbilityAtlasFrame(ctx, "robotJump", frame + (directional ? 24 : 0),
-      x, foot, 76, alpha, direction, true, measureTop);
+      x, foot, 76, alpha, direction, true, measureTop, p.look.skinStyle);
   }
   if (elapsed < 35) return drawAbilityAtlasFrame(ctx, "robotMorph", 30 + Math.floor(elapsed * 25 / 35),
-    x, foot, 76, alpha, facing, true, measureTop);
+    x, foot, 76, alpha, facing, true, measureTop, p.look.skinStyle);
 }
 function drawMageRune(ctx: Ctx, x: number, y: number, width: number, tick: number, alpha = 1) {
   drawAbilityAtlas(ctx, "mageRune", tick, x, y, width, alpha);

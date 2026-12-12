@@ -54,6 +54,8 @@ export async function availableHeroFragments(em: EntityManager, id: string, upgr
       WHERE player_id IN (SELECT id FROM accounts) AND claimed_at IS NOT NULL
       UNION ALL
       SELECT fragments FROM duel_daily_reward WHERE player_id IN (SELECT id FROM accounts)
+      UNION ALL
+      SELECT reward FROM shop_fragment_pack WHERE player_id IN (SELECT id FROM accounts)
     )
     SELECT hero, sum(quantity::int)::int AS count
     FROM grants CROSS JOIN LATERAL jsonb_each_text(fragments) AS item(hero, quantity)

@@ -609,7 +609,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     return { x: x, y: y };
   }
   function colX() { return Math.round((LW - 152) / 2); }
-  function lookNow() { return makeLook(save.char, save.color, save.hat); }
+  function equippedHeroSkin(kind: number) {
+    return PROFILE.confirmedProfile()?.heroSkins?.[CHARS[kind]?.id]?.selected;
+  }
+  function lookNow(kind = save.char) {
+    return makeLook(kind, save.color, save.hat, equippedHeroSkin(kind));
+  }
   function mapIdx(id: string) { for (var i = 0; i < MAPS.length; i++) if (MAPS[i].id === id) return i; return 0; }
   function mapOpen(i: number) { return i === 0 || !!save.owned["map:" + MAPS[i].id]; }
   function mapBest(i: number) { return save.mapBest[MAPS[i].id] || 0; }
@@ -1136,7 +1141,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     const seat = netInfo?.players?.find((player: { pid: number }) => player.pid === NET.you);
     const kind = training ? 0 : seat?.kind ?? save.char;
     const stars = training ? 0 : netInfo ? seat?.stars || 0 : profileHeroStars(kind);
-    world = createWorld(s, mode, kind, makeLook(kind, save.color, save.hat),
+    const skin = training ? undefined : seat?.skin ?? equippedHeroSkin(kind);
+    world = createWorld(s, mode, kind, makeLook(kind, save.color, save.hat, skin),
       mapId || (mode === "squad" ? lobbyMap : save.bg), netInfo ? netInfo.g || "" : WORLD_GEN, !!netInfo, stars);
     world.training = training;
     if (stagingPlayArt) {
@@ -3776,9 +3782,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var platW = Math.round(Math.min(152 - 16, Math.max(20, heroW + 6)));
     var platX = Math.round(LW / 2 - platW / 2);
     drawMenuPlat(platX, platTop, platW);
-    var mh = demoHop(makeLook(i, save.color, save.hat), hopRoom), pose = mh.pose, hop = mh.hop;
+    const look = lookNow(i);
+    var mh = demoHop(look, hopRoom), pose = mh.pose, hop = mh.hop;
     if (hop > hopRoom) hop = hopRoom;
-    drawJumper(ctx, jumperXForCenter(LW / 2, H2.id, pose, fit.sc), menuHeroY(H2.id, pose, fit.sc, platTop - hop), makeLook(i, save.color, save.hat), 1, pose, ui % 170 < 6, true, fit.sc, true, !own2);
+    drawJumper(ctx, jumperXForCenter(LW / 2, H2.id, pose, fit.sc), menuHeroY(H2.id, pose, fit.sc, platTop - hop), look, 1, pose, ui % 170 < 6, true, fit.sc, true, !own2);
     lastHop = { where: "shop", hop: hop, room: hopRoom, sc: fit.sc, k: fit.k, h: fit.h, platY: platTop, budget: budget, platW: platW, y0: y0, ch: ch, textH: textH, name: nameRole, chip: chipRole, desc: descRole, slotH: slotH };
     var ny = textTop;
     var by0 = ny + typeH(nameRole) + 1;
@@ -4557,8 +4564,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   const menuHeroAnchors = new Map<string, number>();
   const menuPoses = ["squash", "crouch", "up", "apex", "fstart", "fall"];
   function drawMenuHero(target: Ctx, center: number, feet: number, room: number, still: boolean,
-      heroIndex?: number, scale = 6, frame?: { hop: number; pose: string }) {
-    const look = heroIndex === undefined || heroIndex === save.char ? lookNow() : makeLook(heroIndex);
+      heroIndex?: number, scale = 6, frame?: { hop: number; pose: string }, previewSkin?: string) {
+    const kind = heroIndex ?? save.char;
+    const look = previewSkin === undefined ? lookNow(kind) : makeLook(kind, undefined, undefined, previewSkin);
     const sample = frame || (still ? { hop: 0, pose: "idle" } : demoHop(look, room));
     if (stagingPlayArt && !heroSprite(look.id)) return { ...sample, hero: look.id };
     const key = look.id + ":" + scale;
@@ -6678,6 +6686,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       shop: function () {
         return {
           coins: save.coins, fromLeague: shopFromLeague,
+          skinPrice: PROFILE.confirmedProfile()?.heroSkinPrice,
+          heroSkins: PROFILE.confirmedProfile()?.heroSkins || {},
+          activeHero: CHARS[save.char]?.id,
           products: SHOP_ITEMS.map(item => ({
             id: item.id, price: shopItemPrice(item), stock: shopItemStock(item),
             title: t(item.text + ".title"), description: t(item.text + ".shop_description"),
@@ -6833,6 +6844,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         };
       },
       drawHero: drawMenuHero,
+      shopSkinArt: stageHeroArt,
+      heroSkinFilter,
     },
     dbgToast: function (s: string) { if (world) { world.toast = s; world.toastT = 70; } },
     getWorld: function () { return world; },
