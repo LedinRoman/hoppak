@@ -1721,7 +1721,11 @@ function applyMobContrast(ctx: Ctx, fn: any, mapId?: string) {
   var bonus = mapId === "lava" ? LAVA_CONTRAST_BONUS : mapId === "aqua" ? OCEAN_MOB_CONTRAST_BONUS : 0;
   applyContrast(ctx, VISUAL_CONTRAST.mobs + bonus, fn);
 }
-function applyCoinContrast(ctx: Ctx, fn: any) { applyContrast(ctx, VISUAL_CONTRAST.coins, fn); }
+const COIN_GOLD_CONTRAST_BOOST = 6;
+const COIN_GOLD_BRIGHTNESS = 1.03;
+function applyCoinContrast(ctx: Ctx, fn: () => void) {
+  applyContrast(ctx, VISUAL_CONTRAST.coins + COIN_GOLD_CONTRAST_BOOST, fn, COIN_GOLD_BRIGHTNESS);
+}
 function applyShieldContrast(ctx: Ctx, fn: any) { applyContrast(ctx, VISUAL_CONTRAST.shield, fn); }
 function tinyLines(s: string, maxW: number) {
   if (localizedTextEnabled(s)) return localizedLines(String(s), maxW, tinyWidth);
