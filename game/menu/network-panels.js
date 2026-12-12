@@ -7,6 +7,7 @@ const duelRewardArt = { coin: "menu/art/tasks/coin.png", boost: "menu/art/shop/s
 export function createDuelPanel(shell) {
   const screen = document.getElementById("duels-screen");
   const scroll = screen.querySelector(".match-scroll");
+  const historySpace = screen.querySelector(".duel-history-space");
   const track = screen.querySelector(".duel-history-track");
   const totals = screen.querySelector("#duel-totals");
   const totalPlayed = screen.querySelector("#duel-total-played");
@@ -33,6 +34,56 @@ export function createDuelPanel(shell) {
   let openingReplay = false;
 
   const updateHistoryEdges = bindScrollEdges(scroll, renderHistory);
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const nativeScrollEnd = "onscrollend" in scroll;
+  let settleTimer;
+  let settledTop = 0;
+  scroll.addEventListener("scroll", () => {
+    scroll.setAttribute("data-history-scrolling", "");
+    if (nativeScrollEnd) return;
+    clearTimeout(settleTimer);
+    settleTimer = setTimeout(settleHistory, 150);
+  }, { passive: true });
+  if (nativeScrollEnd) scroll.addEventListener("scrollend", settleHistory);
+  const historySize = new ResizeObserver(fitHistory);
+  historySize.observe(historySpace);
+
+  function alignedTop(top) {
+    const end = Math.max(0, scroll.scrollHeight - scroll.clientHeight);
+    return Math.min(end, Math.max(0, Math.round(top / rowStep) * rowStep));
+  }
+
+  function settleHistory() {
+    if (screen.hidden || !rowStep || !scroll.clientHeight) return;
+    const current = scroll.scrollTop;
+    const moved = current - settledTop;
+    let top = alignedTop(current);
+    if (top === settledTop && Math.abs(moved) >= rowGap) {
+      top = alignedTop(settledTop + Math.sign(moved) * rowStep);
+    }
+    if (Math.abs(top - current) <= 0.5) {
+      settledTop = top;
+      scroll.removeAttribute("data-history-scrolling");
+    } else if (reducedMotion.matches) {
+      settledTop = top;
+      scroll.scrollTop = top;
+      scroll.removeAttribute("data-history-scrolling");
+    } else {
+      scroll.scrollTo({ top, behavior: "smooth" });
+    }
+  }
+
+  function fitHistory() {
+    if (screen.hidden || !rowStep || !historySpace.clientHeight) return;
+    const rows = Math.max(1, Math.floor((historySpace.clientHeight + rowGap) / rowStep));
+    const size = (rows * rowStep - rowGap) + "px";
+    if (scroll.style.blockSize === size) return;
+    scroll.style.blockSize = size;
+    settledTop = alignedTop(scroll.scrollTop);
+    scroll.scrollTop = settledTop;
+    updateHistoryEdges();
+  }
+
   retry.addEventListener("click", () => {
     scroll.focus({ preventScroll: true });
     shell.loadOlderDuels(renderedData?.historyCursor, true);
@@ -46,9 +97,8 @@ export function createDuelPanel(shell) {
     const matchId = button.dataset.duelReplay;
     const row = historyStart + Array.from(history.children).indexOf(button.closest("li"));
     const offset = row * rowStep - scroll.scrollTop;
-    const viewport = scroll.clientHeight;
     try {
-      if (await shell.openDuelReplay(matchId)) replayPosition = { matchId, offset, viewport };
+      if (await shell.openDuelReplay(matchId)) replayPosition = { matchId, offset };
     } finally {
       openingReplay = false;
       button.disabled = false;
@@ -184,15 +234,17 @@ export function createDuelPanel(shell) {
     rowGap = parseFloat(style.getPropertyValue("--duel-history-gap"));
     rowStep = parseFloat(style.getPropertyValue("--duel-history-row")) + rowGap;
     render();
+    fitHistory();
     const at = replayPosition ? (renderedData?.history?.findIndex(item => item.id === replayPosition.matchId) ?? -1) : -1;
     renderHistory();
     let top = 0;
     if (at >= 0) {
-      const offset = scroll.clientHeight < replayPosition.viewport
-        ? Math.min(replayPosition.offset, scroll.clientHeight - rowStep + rowGap) : replayPosition.offset;
+      const offset = Math.min(Math.max(0, replayPosition.offset), scroll.clientHeight - rowStep + rowGap);
       top = at * rowStep - offset;
     }
-    scroll.scrollTop = Math.max(0, top);
+    settledTop = alignedTop(top);
+    scroll.scrollTop = settledTop;
+    scroll.removeAttribute("data-history-scrolling");
     updateHistoryEdges();
     if (replayPosition) replayControl(replayPosition.matchId)?.focus({ preventScroll: true });
     replayPosition = null;
