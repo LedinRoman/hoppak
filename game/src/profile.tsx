@@ -1616,12 +1616,12 @@ var PROFILE: any = (function () {
     });
   };
 
-  P.upgradeHero = function (hero: string, star: number) {
+  P.upgradeHero = function (hero: string, star: number, expectedCoins: number) {
     const owner = profileId();
     const progressResetAt = progressMarker();
     return enqueue(async function () {
       if (!owner || owner !== profileId() || progressResetAt !== progressMarker()) return { ok: false, data: null };
-      const send = () => profileFeature("/api/profile/hero-upgrades", { owner, hero, star, progressResetAt });
+      const send = () => profileFeature("/api/profile/hero-upgrades", { owner, hero, star, expectedCoins, progressResetAt });
       let response = await send();
       if (!response.ok && !response.status && owner === profileId()) response = await send();
       if (!applyProgressConflict(response) && response.ok && response.data?.profile?.id === owner) {

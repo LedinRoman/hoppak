@@ -1,4 +1,4 @@
-import { panelUI } from "./panel-ui.js";
+import { panelUI, stageArtUrl } from "./panel-ui.js";
 
 const STAR_SLOTS = 3;
 
@@ -40,13 +40,38 @@ export function createHeroStars(game, shell) {
     trigger.setAttribute("aria-label", ui.text("hero.stars.rating", { hero: hero.name, n: level }));
   }
 
+  function tierPrice(index) {
+    const price = document.createElement("span");
+    price.className = "hero-stars-price";
+    const fragmentCount = ui.number(state.costs[index]);
+    const coinCount = ui.number(state.coinCosts[index]);
+    const fragments = document.createElement("span");
+    const fragmentIcon = document.createElement("span");
+    fragmentIcon.className = "hero-stars-fragment";
+    fragmentIcon.textContent = "◆";
+    fragmentIcon.setAttribute("aria-hidden", "true");
+    fragments.append(fragmentIcon, fragmentCount);
+    const coins = document.createElement("span");
+    const coinIcon = document.createElement("img");
+    coinIcon.src = stageArtUrl("menu/art/hero-selection/coin.png");
+    coinIcon.alt = "";
+    coinIcon.width = coinIcon.height = 14;
+    coins.append(coinIcon, coinCount);
+    price.setAttribute("role", "img");
+    price.setAttribute("aria-label", ui.text("hero.stars.price", { fragments: fragmentCount, coins: coinCount }));
+    price.append(fragments, coins);
+    return price;
+  }
+
   function render() {
     const level = count();
     const balance = state?.fragments[hero.id] ?? 0;
     const cost = state?.costs[level];
+    const coins = state?.coins ?? 0;
+    const coinCost = state?.coinCosts[level];
     const tierLimit = state?.tierLimits[hero.id] ?? hero.starEffects.length;
     title.textContent = ui.text("hero.stars.title_for", { hero: hero.name });
-    summary.textContent = state ? ui.text("hero.stars.balance", { n: ui.number(balance) }) : "";
+    summary.textContent = state ? ui.text("hero.stars.wallet", { fragments: ui.number(balance), coins: ui.number(coins) }) : "";
     const rows = [];
     for (let tier = 1; tier <= STAR_SLOTS; tier++) {
       const row = document.createElement("li");
@@ -61,13 +86,7 @@ export function createHeroStars(game, shell) {
       const effect = document.createElement("span");
       effect.textContent = hero.starEffects[tier - 1] || ui.text("hero.stars.coming_soon");
       row.append(rating, effect);
-      if (state && tier > level && tier <= tierLimit) {
-        const price = document.createElement("span");
-        price.className = "hero-stars-price";
-        price.textContent = ui.number(state.costs[tier - 1]);
-        price.setAttribute("aria-label", ui.text("hero.stars.balance", { n: price.textContent }));
-        row.append(price);
-      }
+      if (state && tier > level && tier <= tierLimit) row.append(tierPrice(tier - 1));
       rows.push(row);
     }
     list.replaceChildren(...rows);
@@ -78,11 +97,13 @@ export function createHeroStars(game, shell) {
     retry.hidden = !error || !!state;
     retry.disabled = busy;
     upgrade.hidden = !state || inMatch || !hero.available || level >= tierLimit;
-    upgrade.disabled = busy || balance < cost;
+    upgrade.disabled = busy || balance < cost || coins < coinCost;
     if (busy) upgrade.textContent = ui.text("shop.wait");
     else if (balance < cost) upgrade.textContent = ui.text("hero.stars.short", { n: ui.number(cost - balance) });
+    else if (coins < coinCost) upgrade.textContent = ui.text("hero.stars.short_coins", { n: ui.number(coinCost - coins) });
     else upgrade.textContent = ui.text("hero.stars.upgrade_label");
-    if (!upgrade.disabled && !upgrade.hidden) upgrade.setAttribute("aria-label", ui.text("hero.stars.upgrade", { n: ui.number(cost) }));
+    if (!upgrade.disabled && !upgrade.hidden) upgrade.setAttribute("aria-label",
+      ui.text("hero.stars.upgrade", { fragments: ui.number(cost), coins: ui.number(coinCost) }));
     else upgrade.removeAttribute("aria-label");
     paintTrigger(level);
   }
@@ -95,7 +116,7 @@ export function createHeroStars(game, shell) {
     const result = await game.profile.heroUpgradeState().catch(() => null);
     if (!current(key)) return;
     busy = false;
-    if (result?.ok && result.data?.state) state = result.data.state;
+    if (result?.ok && result.data?.state?.coinCosts?.length === STAR_SLOTS) state = result.data.state;
     else error = "hero.stars.error";
     render();
   }
@@ -114,13 +135,14 @@ export function createHeroStars(game, shell) {
     if (busy || upgrade.disabled || upgrade.hidden) return;
     const key = ++request;
     const star = count() + 1;
+    const coinCost = state.coinCosts[star - 1];
     busy = true;
     error = "";
     render();
-    const result = await game.profile.upgradeHero(hero.id, star).catch(() => null);
+    const result = await game.profile.upgradeHero(hero.id, star, coinCost).catch(() => null);
     if (!current(key)) return;
     busy = false;
-    if (result?.ok && result.data?.state) {
+    if (result?.ok && result.data?.state?.coinCosts?.length === STAR_SLOTS) {
       state = result.data.state;
       render();
     } else {

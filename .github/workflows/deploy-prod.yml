@@ -124,7 +124,7 @@ jobs:
               curl -fsS -m 20 "$PROD_ORIGIN/api/profile/ranked/minimums" | jq -e '.ok and (.minimums | length == 6)'
             fi
             if [[ "$RELEASE_VERSION" == 0.98 ]]; then
-              for path in shop/ad-quota run-video chests; do
+              for path in shop/ad-quota run-video chests hero-upgrades; do
                 code=$(curl -sS -m 15 -o /dev/null -w '%{http_code}' "$PROD_ORIGIN/api/profile/$path")
                 test "$code" = 401
               done

@@ -339,9 +339,21 @@
 .hero-stars-tiers li[data-unavailable] { color: #c1adcc; }
 .hero-stars-tiers .hero-stars-icons { font-size: 14px; }
 .hero-stars-price {
+  display: grid;
+  gap: 3px;
   color: #ffe0a2;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
 }
+.hero-stars-price > span {
+  display: flex;
+  align-items: center;
+  justify-content: end;
+  gap: 4px;
+  white-space: nowrap;
+}
+.hero-stars-price img { flex: none; image-rendering: pixelated; }
+.hero-stars-fragment { color: #c1a9e6; font: 12px/1 system-ui, sans-serif; }
 .hero-stars-actions {
   display: flex;
   gap: 6px;
