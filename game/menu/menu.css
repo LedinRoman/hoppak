@@ -209,6 +209,7 @@ html[data-telegram-desktop-frame] #c {
 }
 .menu-button {
   --edge: 4px 4px 5px 4px;
+  --highlight-lightness: 1.05;
   --tone: grayscale(1) brightness(var(--lightness));
   --pressed-skin: url("../ui/menu/btn_sec_pressed.png");
   position: relative;
@@ -264,6 +265,7 @@ html[data-telegram-desktop-frame] #c {
 }
 .menu-button--play:where(:enabled, [href]):not(:where([aria-selected="false"], [aria-pressed="false"])) {
   --lightness: 1;
+  --highlight-lightness: 1.3;
   --tone: brightness(var(--lightness));
 }
 .menu-button--compact { --edge: 3px 3px 4px 3px; }
@@ -304,10 +306,10 @@ a.menu-button { text-decoration: none; }
 }
 .menu-button span { white-space: nowrap; }
 @media (hover: hover) {
-  .menu-button:is(:enabled, [href]):hover { --lightness: 1.05; }
+  .menu-button:is(:enabled, [href]):hover { --lightness: var(--highlight-lightness); }
 }
 .menu-button:is(:enabled, [href]):focus-visible:where(:not(#friends-add-dialog *)) {
-  --lightness: 1.05;
+  --lightness: var(--highlight-lightness);
   z-index: 1;
 }
 .menu-button:is(:enabled, [href]):is(:active, [data-pressed], [data-pointer-held]) { --skin: var(--pressed-skin); --lightness: .71; }
