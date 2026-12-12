@@ -302,7 +302,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
       this.rooms.pushRoom(hit.room);
       if (hit.room.phase === 'play') this.rooms.send(ws, 'start', { ...this.rooms.startView(hit.room), resumed: true });
       if (hit.room.ranked?.results) this.rooms.send(ws, 'results', hit.room.ranked.results);
-      if (hit.room.duel?.results) this.rooms.send(ws, 'results', hit.room.duel.results);
+      if (hit.room.duel?.results) this.rooms.sendDuelResults(hit.room, hit.player);
     });
   }
   @SubscribeMessage('ready')

@@ -63,7 +63,8 @@ function startRoom(account) {
 
 function checkReward(reward, kind) {
   assert(reward && Number.isInteger(reward.coins) && Number.isInteger(reward.fragments));
-  assert(['pilot', 'pirate', 'ninja', 'robot', 'mage', 'knight'].includes(reward.hero));
+  assert.equal(reward.hero, 'pilot');
+  assert.deepEqual(reward.heroFragments, { pilot: reward.fragments });
   if (kind === 'day') {
     assert(reward.coins >= 25 && reward.coins <= 75 && reward.fragments >= 1 && reward.fragments <= 3);
     assert.equal(reward.booster, null);
@@ -137,7 +138,9 @@ async function main() {
   assert.equal((await chestCall('open', account, 'week', 'weekly-free-extra')).claimed, false);
 
   const fragments = {};
-  for (const reward of loot) fragments[reward.hero] = (fragments[reward.hero] || 0) + reward.fragments;
+  for (const reward of loot) {
+    for (const [hero, quantity] of Object.entries(reward.heroFragments)) fragments[hero] = (fragments[hero] || 0) + quantity;
+  }
   assert.deepEqual((await state(account)).fragments, fragments);
   const profile = (await api('profile', account)).profile;
   assert.equal(profile.coins, account.profile.coins + loot.reduce((coins, reward) => coins + reward.coins, 0));
@@ -217,6 +220,17 @@ async function main() {
   await upgrade(trainee, 'mage', 3, 409);
   assert.equal((await progress()).fragments.mage, 100);
   assert.equal((await progress()).coins, 10000);
+  const traineeId = trainee.profile.id;
+  await db.query(`UPDATE player SET purchases = purchases || '{"map:lava":1,"char:3":1,"char:5":1}'::jsonb WHERE id = $1`, [traineeId]);
+  await db.query(`UPDATE player_stats SET campaign = jsonb_build_object('best', jsonb_build_object('lava', $2::int))
+    WHERE player_id = $1`, [traineeId, MAP_GOAL.lava]);
+  await db.query(`INSERT INTO player_chest_opening (player_id, request_id, kind, method, claimed_at, reward) VALUES
+    ($1, 'robot-stock', 'week', 'free', now() - interval '30 days', '{"hero":"robot","fragments":39}'),
+    ($1, 'knight-stock', 'week', 'free', now() - interval '30 days', '{"hero":"knight","fragments":9}')`, [traineeId]);
+  assert.deepEqual((await state(trainee)).chests.week.fragments, [2, 2]);
+  assert.deepEqual((await chestCall('open', trainee, 'week', 'split-fragments')).reward.heroFragments, { robot: 1, knight: 1 });
+  assert.deepEqual((await state(trainee)).chests.day.fragments, [0, 0]);
+  assert.deepEqual((await chestCall('open', trainee, 'day', 'all-fragments-owned')).reward.heroFragments, {});
   const reset = await api('profile/reset-progress', trainee, { owner: trainee.profile.id, epoch: 0 });
   assert.deepEqual(reset.profile.heroStars, {});
   await upgrade(trainee, 'pilot', 1, 409);

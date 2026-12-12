@@ -1241,6 +1241,7 @@ summary.guide-entry-row:active,
   block-size: 64px;
 }
 .duel-progress progress {
+  --duel-progression-fill: linear-gradient(90deg, #83e6ae 0 var(--duel-green-stop), #fbc768 var(--duel-green-stop) 100%);
   appearance: none;
   position: absolute;
   inset-block-start: var(--duel-bar-y);
@@ -1252,12 +1253,12 @@ summary.guide-entry-row:active,
 }
 .duel-progress progress::-webkit-progress-bar { background: #172141; }
 .duel-progress progress::-webkit-progress-value {
-  background: #fbc768;
-  box-shadow: inset 0 -2px #ca8844;
+  background: var(--duel-progression-fill);
+  box-shadow: inset 0 -2px #332a4a52;
 }
 .duel-progress progress::-moz-progress-bar {
-  background: #fbc768;
-  box-shadow: inset 0 -2px #ca8844;
+  background: var(--duel-progression-fill);
+  box-shadow: inset 0 -2px #332a4a52;
 }
 .duel-milestones,
 .duel-history {
@@ -2069,6 +2070,7 @@ summary.guide-entry-row:active,
   font: 400 clamp(18px, 5vw, 22px)/1.1 var(--hoppak-ui-family);
   text-shadow: 0 2px #180f29;
 }
+.results-group.results-duel-reward h2 { color: #b0e8cd; }
 .results-rows { padding: 0; list-style: none; }
 .results-rows li {
   display: flex;

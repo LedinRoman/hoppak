@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import type { EntityManager } from 'typeorm';
 
 export const HERO_IDS = ['pilot', 'pirate', 'ninja', 'robot', 'mage', 'knight'] as const;
@@ -10,6 +11,7 @@ const HERO_TIER_LIMITS = { pilot: 3, pirate: 3, ninja: 3, robot: 2, mage: 2, kni
 
 export type HeroId = typeof HERO_IDS[number];
 export type HeroStars = Partial<Record<HeroId, number>>;
+export type HeroFragments = Partial<Record<HeroId, number>>;
 export type HeroUpgrades = Partial<Record<HeroId, { stars: number; spent: number }>>;
 export type HeroUpgradeRequest = { owner?: unknown; hero?: unknown; star?: unknown; expectedCoins?: unknown; progressResetAt?: unknown };
 
@@ -40,17 +42,53 @@ export function mergeHeroUpgrades(target: HeroUpgrades = {}, guest: HeroUpgrades
 
 export async function availableHeroFragments(em: EntityManager, id: string, upgrades: HeroUpgrades = {}) {
   const earned: { hero: unknown; count: number }[] = await em.query(`
-    SELECT reward->>'hero' AS hero, sum((reward->>'fragments')::int)::int AS count
-    FROM player_chest_opening
-    WHERE player_id IN (SELECT $1::uuid UNION ALL SELECT id FROM player WHERE merged_into = $1)
-      AND claimed_at IS NOT NULL
-    GROUP BY reward->>'hero'
+    WITH accounts AS (
+      SELECT $1::uuid AS id UNION ALL SELECT id FROM player WHERE merged_into = $1
+    ), grants AS (
+      SELECT CASE
+        WHEN jsonb_typeof(reward->'heroFragments') = 'object' THEN reward->'heroFragments'
+        WHEN reward->>'hero' IS NOT NULL THEN jsonb_build_object(reward->>'hero', reward->'fragments')
+        ELSE '{}'::jsonb
+      END AS fragments
+      FROM player_chest_opening
+      WHERE player_id IN (SELECT id FROM accounts) AND claimed_at IS NOT NULL
+      UNION ALL
+      SELECT fragments FROM duel_daily_reward WHERE player_id IN (SELECT id FROM accounts)
+    )
+    SELECT hero, sum(quantity::int)::int AS count
+    FROM grants CROSS JOIN LATERAL jsonb_each_text(fragments) AS item(hero, quantity)
+    GROUP BY hero
   `, [id]);
-  const fragments: Partial<Record<HeroId, number>> = {};
+  const fragments: HeroFragments = {};
   for (const { hero, count } of earned) {
     if (isHeroId(hero)) fragments[hero] = Math.max(0, count - (upgrades[hero]?.spent ?? 0));
   }
   return fragments;
+}
+
+type FragmentAccount = { id: string; purchases?: Record<string, number> | null; heroUpgrades: HeroUpgrades };
+
+export function heroFragmentNeeds(account: FragmentAccount, inventory: HeroFragments) {
+  return HERO_IDS.flatMap((hero, index) => {
+    if (index > 0 && !account.purchases?.['char:' + index]) return [];
+    const stars = account.heroUpgrades[hero]?.stars ?? 0;
+    const cost = HERO_STAR_COSTS.slice(stars, HERO_TIER_LIMITS[hero]).reduce((sum, tier) => sum + tier.fragments, 0);
+    const missing = cost - (inventory[hero] ?? 0);
+    return missing > 0 ? [{ hero, missing }] : [];
+  });
+}
+
+export async function rollHeroFragments(em: EntityManager, account: FragmentAccount, count: number): Promise<HeroFragments> {
+  const inventory = await availableHeroFragments(em, account.id, account.heroUpgrades);
+  const eligible = heroFragmentNeeds(account, inventory);
+  const reward: HeroFragments = {};
+  for (let n = 0; n < count && eligible.length; n++) {
+    const index = randomInt(eligible.length);
+    const choice = eligible[index];
+    reward[choice.hero] = (reward[choice.hero] ?? 0) + 1;
+    if (--choice.missing === 0) eligible.splice(index, 1);
+  }
+  return reward;
 }
 
 export async function readHeroUpgradeState(em: EntityManager, account: { id: string; coins: number; heroUpgrades: HeroUpgrades }) {
