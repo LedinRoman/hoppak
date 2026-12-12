@@ -1215,12 +1215,12 @@ function makeWindFieldTint() {
   const ctx = image.getContext("2d");
   if (!ctx) return image;
   const fog = ctx.createLinearGradient(0, 0, 0, image.height);
-  fog.addColorStop(0, "#45658c00");
-  fog.addColorStop(0.08, "#45658c31");
-  fog.addColorStop(0.32, "#45658c48");
-  fog.addColorStop(0.66, "#45658c48");
-  fog.addColorStop(0.92, "#45658c31");
-  fog.addColorStop(1, "#45658c00");
+  fog.addColorStop(0, "#2b64b500");
+  fog.addColorStop(0.08, "#2b64b531");
+  fog.addColorStop(0.32, "#2b64b548");
+  fog.addColorStop(0.66, "#2b64b548");
+  fog.addColorStop(0.92, "#2b64b531");
+  fog.addColorStop(1, "#2b64b500");
   ctx.fillStyle = fog;
   ctx.fillRect(0, 0, image.width, image.height);
   return image;
