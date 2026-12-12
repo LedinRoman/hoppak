@@ -75,7 +75,7 @@ export class DuelQueue implements OnModuleDestroy {
 
   private async settle(id: string, results: RatedDuelFinish[], finishedAt: number, replay?: DuelReplay) {
     for (let attempt = 0; ; attempt++) {
-      try { await this.duels.finish(id, results, finishedAt, replay); return; }
+      try { return await this.duels.finish(id, results, finishedAt, replay); }
       catch (error) {
         if (attempt >= 3 || error instanceof HttpException) throw error;
         await delay(500 * (attempt + 1), undefined, { ref: false });
@@ -122,7 +122,7 @@ export class DuelQueue implements OnModuleDestroy {
     try {
       this.rooms.startDuel(entrants, entry.gen, id, DUEL_UNLOCK_MAP, bot, async (results, finishedAt, replay) => {
         try {
-          await this.settle(id, results.map(result => {
+          return await this.settle(id, results.map(result => {
             const first = result.id === entry.id;
             return { ...result, rating: first ? rating : opponentRating, opponentRating: first ? opponentRating : rating };
           }), finishedAt, replay);

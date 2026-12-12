@@ -245,6 +245,13 @@ export function createResultsPanel(game, shell) {
       else points.removeAttribute("aria-label");
     }
     find("results-coins").hidden = duel;
+    const loot = (run.duelRewards ?? []).flatMap(({ coins, fragments }) => [
+      coins > 0 && ui.text("duel.reward_coins", { n: ui.number(coins) }),
+      ...Object.entries(fragments).map(([hero, count]) => "+" + ui.number(count) + " " +
+        ui.text("chest.hero_fragments", { hero: ui.text("hero." + hero + ".name") })),
+    ]).filter(Boolean);
+    find("results-duel-reward").hidden = !loot.length;
+    find("results-duel-reward-items").replaceChildren(...loot.map(item => textNode("li", item)));
     screen.querySelector(".results-reward").hidden = duel;
     share.hidden = duel;
     if (rewardState) {

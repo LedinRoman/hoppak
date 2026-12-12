@@ -462,7 +462,6 @@
       </div>
       <ul class="chest-reward-items">
         <li data-reward="coins"><img src="menu/art/hero-selection/coin.png" width="49" height="49" alt=""><strong></strong><span data-menu-text="chest.coins">Монеты</span></li>
-        <li data-reward="fragments"><img width="49" height="49" alt=""><strong></strong><span></span></li>
         <li data-reward="boost" hidden><img width="49" height="49" alt=""><strong>+1</strong><span></span></li>
       </ul>
       <button type="button" class="menu-button menu-button--wide menu-button--play" data-chest-done><span data-menu-text="chest.done">Готово</span></button>
@@ -825,6 +824,10 @@
       </div>
     </header>
     <div class="results-scroll" data-menu-aria="results.title" aria-label="Результаты забега" role="region" tabindex="0">
+      <section class="results-group results-duel-reward" id="results-duel-reward" role="status" hidden>
+        <h2 data-menu-text="duel.reward_received">Награда получена</h2>
+        <ul class="results-rows" id="results-duel-reward-items"></ul>
+      </section>
       <dl class="results-award results-ranked" id="results-ranked" hidden>
         <div><dt data-menu-text="league.place_label">Место</dt><dd id="results-ranked-place"></dd></div>
         <div><dt data-menu-text="league.rating_label">Рейтинг</dt><dd id="results-ranked-points" aria-live="polite"></dd></div>
