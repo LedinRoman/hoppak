@@ -1207,6 +1207,32 @@ summary.guide-entry-row:active,
 /* Match */
 .match-screen[hidden],
 .match-screen [hidden] { display: none; }
+.duel-intro, .duel-status {
+  margin: 12px 0;
+  text-align: center;
+}
+.duel-progress { text-align: center; }
+.duel-progress h2 {
+  margin: 0;
+  font-size: 1em;
+}
+.duel-milestones {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+  padding: 0;
+  list-style: none;
+}
+.duel-milestones li {
+  padding: 6px;
+  border: 1px solid #6e5d86;
+  border-radius: 6px;
+}
+.duel-milestones [data-reached] {
+  color: #ffe4a2;
+  border-color: #d8a968;
+}
 .match-title { line-height: 1.08; }
 .match-screen :is(input, select):focus-visible {
   outline: 1px solid #ab9ada;

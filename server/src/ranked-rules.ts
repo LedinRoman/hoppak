@@ -11,6 +11,7 @@ export const RANKED_START_DELAY_MS = 3_000;
 export const RANKED_DURATION_MS = 120_000;
 export const RANKED_CUT_MS = 30_000;
 export const RANKED_SEATS = 4;
+export const RANKED_UNLOCK_MAP = 'ice';
 export const RANKED_SEARCH_MS = (RANKED_SEATS - 1) * RANKED_BOT_JOIN_MS;
 export const RANKED_BOARD_PLACES = 5;
 export const RANKED_THRESHOLDS = Object.fromEntries(RANKED_TIERS.map((tier, i) => [tier, RANKED_MINIMUMS[i]]));

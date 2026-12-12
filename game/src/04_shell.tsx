@@ -559,7 +559,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       lastBackdropMap = "";
       syncBackdrop(menuMap());
     }
-    if (fieldLocked && phase === "play" && phoneLand && !(world && world.netRanked)) {
+    if (fieldLocked && phase === "play" && phoneLand && !(world && (world.netRanked || world.netDuel))) {
       if (!landPause || resumeCd > 0) { paused = true; landPause = true; resumeCd = 0; acc = 0; uiAcc = 0; lastT = -1; }
     } else if (landPause && !phoneLand) {
       landPause = false;
@@ -610,7 +610,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function mapOpen(i: number) { return i === 0 || !!save.owned["map:" + MAPS[i].id]; }
   function mapBest(i: number) { return save.mapBest[MAPS[i].id] || 0; }
   function mapGoalMet(i: number) { return i > 0 && mapOpen(i - 1) && mapBest(i - 1) >= MAPS[i - 1].goal; }
-  function canOpenLeagues() { return mapGoalMet(1); }
+  function canOpenLeagues() { return mapGoalMet(mapIdx("ice") + 1); }
+  function canOpenDuels() { return mapGoalMet(mapIdx("city") + 1); }
   /* Campaign goal markers and results progress are solo-only. */
   function showRunGoal() { return mode !== "squad" && !(world && world.net); }
   function openMaps() { var o: string[] = []; for (var i = 0; i < MAPS.length; i++) if (mapOpen(i)) o.push(MAPS[i].id); return o; }
@@ -1151,7 +1152,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       resize();
       return;
     }
-    if (typeof PROFILE !== "undefined" && PROFILE && PROFILE.beginRun) {
+    if (!world.netDuel && typeof PROFILE !== "undefined" && PROFILE && PROFILE.beginRun) {
       var friendlyRoom = netInfo && !netInfo.ranked ? NET.room?.instance : undefined;
       world.runId = PROFILE.beginRun(world.map, save.char, friendlyRoom, netInfo?.round);
     }
@@ -1166,7 +1167,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     resize();
   }
   function payout() {
-    if (!world || world.paid || world.training) return;
+    if (!world || world.paid || world.training || world.netDuel) return;
     world.paid = true;
     if (cancelPendingStartingBonuses(world)) return;
     var me = world.players[0];
@@ -1229,6 +1230,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function goMenu() {
     cancelRunPreparation?.();
     NET.cancelRanked();
+    NET.cancelDuel();
     /* Same payout as a finished run: map record, profile best, and the usual coins. No second pay once world.paid. */
     if (phase === "play" && world && !cancelPendingStartingBonuses(world) && !world.netRanked) payout();
     bonusPicker = null; tutorial = null; shopFromLeague = false;
@@ -1415,15 +1417,27 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     if (id.indexOf("net:") === 0) { NET.tap(id, netApi); return; }
     if (id === "invite:close" && inviteNotice && !socialBusy) { dismissGameInvite(inviteNotice.id); return; }
-    if (id === "invite:join" && inviteNotice && !socialBusy && phase !== "play" && !NET.rankedSearching) { acceptGameInvite(inviteNotice.id); return; }
+    if (id === "invite:join" && inviteNotice && !socialBusy && phase !== "play" && !NET.rankedSearching && !NET.duelSearching) { acceptGameInvite(inviteNotice.id); return; }
     if (id.indexOf("friend:") === 0 && phase === "friends") { friendTap(id); return; }
     if (id.indexOf("board:") === 0 && phase === "leaderboard") { boardTap(id); return; }
     if (id.indexOf("league:") === 0 && phase === "league") { leagueTap(id); return; }
+    if (id === "duel:open") { openDuels(); return; }
+    if (phase === "duels") {
+      if (id === "duel:back") { goMenu(); return; }
+      if (id === "duel:cancel") { NET.cancelDuel(); return; }
+      if (id === "duel:search") { NET.searchDuel(); return; }
+    }
     if (id === "results:share" && phase === "results") {
       shareRunResult();
       return;
     }
     if (id === "rematch" && world && world.netRanked) { NET.leave(); goMenu(); openLeague(); return; }
+    if (id === "rematch" && world?.netDuel) {
+      NET.leave();
+      goMenu();
+      if (openDuels()) NET.searchDuel();
+      return;
+    }
     if (world && world.netRound && (id === "rematch" || id === "menu")) { if (id === "menu") { NET.leave(); goMenu(); } else NET.tap("net:rematch", netApi); return; }
     if (id === "start") {
       if (!initialProfileReady) {
@@ -1563,8 +1577,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     if (id === "go") { chooseRunBonuses(t('lobby.start'), function (bonuses) { startSquad(undefined, bonuses); }); return; }
     if (id === "pause") {
-      if (phase === "play" && world.netRanked) {
-        if (window.confirm(t('league.leave_confirm'))) { NET.leave(); goMenu(); }
+      if (phase === "play" && (world.netRanked || world.netDuel)) {
+        if (window.confirm(t(world.netDuel ? 'duel.leave_confirm' : 'league.leave_confirm'))) { NET.leave(); goMenu(); }
       } else if (phase === "play" && !paused && !world.secondLifePending && !world.startBonusesPending && !world.startBonusesRetry) {
         paused = true; manualPause = true; lastAbilityTap = null; acc = 0; uiAcc = 0; lastT = -1;
       }
@@ -1886,7 +1900,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (k === "ArrowLeft" || k === "a" || k === "A" || k === "ф" || k === "Ф") { held.kl = down; e.preventDefault(); return; }
     if (k === "ArrowRight" || k === "d" || k === "D" || k === "в" || k === "В") { held.kr = down; e.preventDefault(); return; }
     if (!down) return;
-    const pauseKey = k === "Escape" || (e.code === "KeyP" && !e.metaKey && !e.ctrlKey && !e.altKey && !world?.netRanked);
+    const pauseKey = k === "Escape" || (e.code === "KeyP" && !e.metaKey && !e.ctrlKey && !e.altKey && !world?.netRanked && !world?.netDuel);
     if (phase === "play" && paused && (k === " " || k === "Enter" || pauseKey)) {
       if (!e.repeat && (landPause || resumeCd <= 0)) startResumeCountdown();
       e.preventDefault(); return;
@@ -1900,7 +1914,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (k === "Escape" && phase !== "menu" && phase !== "play") {
       const onlineBack = NET.sub === "code" ? "net:home" : NET.room ? "net:leave" : "net:back";
       const back: Record<string, string> = {
-        results: "menu", league: "league:back", leaderboard: "board:back", friends: "friend:back", net: onlineBack,
+        results: "menu", league: "league:back", duels: "duel:back", leaderboard: "board:back", friends: "friend:back", net: onlineBack,
         progression: "progression:back"
       };
       activate(back[phase] || "back");
@@ -2478,12 +2492,43 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     phase = "items";
   }
   function openLeague() {
-    if (!canOpenLeagues()) { say(leagueCityRequirement()); return; }
+    if (!canOpenLeagues()) { say(leagueRequirement()); return; }
     showProf = showSet = false;
     phase = "league";
     NET.err = "";
     leagueScroll = 0;
     loadLeague();
+  }
+  type DuelProgress = { wins: number; resetsAt: number; milestones: { goal: number; reached: boolean; reward: null }[] };
+  let duelData: DuelProgress | null = null;
+  let duelLoading = false;
+  let duelOwner = "";
+  let duelError = "";
+  function openDuels() {
+    if (!canOpenDuels()) { say(duelRequirement()); return false; }
+    showProf = showSet = false;
+    phase = "duels";
+    NET.err = "";
+    duelData = null;
+    duelError = "";
+    loadDuels();
+    return true;
+  }
+  async function loadDuels() {
+    if (!initialProfileReady || duelLoading) return;
+    const owner = profileOwner();
+    duelOwner = owner;
+    duelLoading = true;
+    try {
+      const result = await PROFILE.duels();
+      if (owner !== profileOwner()) return;
+      duelData = result.ok ? result.data?.duels ?? null : null;
+      duelError = duelData ? "" : t('duel.progress_unavailable');
+    } catch {
+      if (owner === profileOwner()) duelError = t('duel.progress_unavailable');
+    } finally {
+      duelLoading = false;
+    }
   }
   function currentLeagueTheme() {
     return leagueOwner === profileOwner() && leagueData ? leagueThemes[leagueData.tier] : null;
@@ -2533,7 +2578,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         if (phase === "league") bonusPicker = null;
         leagueRefreshAt = Date.now() + 3000;
       } else {
-        leagueError = res.data?.error === "RANKED_CAMPAIGN" ? leagueCityRequirement() : t("league.unavailable");
+        leagueError = res.data?.error === "RANKED_CAMPAIGN" ? leagueRequirement() : t("league.unavailable");
       }
       if (refresh && phase === "league") loadLeague();
     });
@@ -4229,7 +4274,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       drawText(ctx, String(leagueThresholds[key]), x + 146, y + 4, leagueThemes[key].accent, TYPE.M, "right");
       y += 17;
     }
-    var lines = typeLines(leagueCityRequirement(), "M", 140);
+    var lines = typeLines(leagueRequirement(), "M", 140);
     box(ctx, x, y + 3, 152, 10 + lines.length * 9, C.navy, "#5a4a72");
     for (var i = 0; i < lines.length; i++) drawText(ctx, lines[i], LW / 2, y + 8 + i * 9, TYPECOL.primary, TYPE.M, "center");
   }
@@ -4618,7 +4663,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       var wp = w.players[wi];
       drawNinjaWalls(ctx, wp, wp.y - cam, cam, w.tick, wp.id === 0 && !wp.remote, LH);
     }
-    const friendlyMatch = w.net && !w.netRanked;
+    const friendlyMatch = w.net && !w.netRanked && !w.netDuel;
     const friendlyElapsedMs = friendlyMatch ? NET.serverNow() - w.netAt : 0;
     const showLocalMarker = !friendlyMatch || (friendlyElapsedMs >= 0 && friendlyElapsedMs < 10_000);
     var tags: any[] = [];
@@ -5852,7 +5897,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     soloRender.tick = -1;
     lastAbilityTap = null;
     audioForeground();
-    if (document.hidden && phase === "play" && !world.netRanked) paused = true;
+    if (document.hidden && phase === "play" && !world.netRanked && !world.netDuel) paused = true;
     if (!document.hidden) {
       syncTgChrome();
       if (phase === "league" && !NET.rankedSearching) loadLeague();
@@ -6104,7 +6149,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       sessionBusy: function () { return !!PROFILE.takingOver; },
       insets: function () { return { top: insetTopCss(), right: insetSideCss("right"), bottom: insetBottomUiCss() }; },
       pauseState: function () {
-        if (phase !== "play" || !paused || world?.netRanked || sessionNote || bonusPicker || tutorialModal()) return null;
+        if (phase !== "play" || !paused || world?.netRanked || world?.netDuel || sessionNote || bonusPicker || tutorialModal()) return null;
         return { countdown: resumeCd, rotate: landPause, sound: audioOn };
       },
       runBonusStatus: function () {
@@ -6142,7 +6187,18 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         offerTutorial();
       },
       canOpenLeagues,
-      leagueCityRequirement,
+      canOpenDuels,
+      duelRequirement,
+      duels: function () {
+        const data = duelOwner === profileOwner() ? duelData : null;
+        if (phase === "duels" && !duelError && (!data || Date.now() >= data.resetsAt)) loadDuels();
+        return {
+          data, loading: duelLoading || !initialProfileReady,
+          searching: Boolean(NET.duelSearching || NET.room?.duel && !NET.startInfo),
+          error: NET.err || duelError,
+        };
+      },
+      leagueRequirement,
       leagueRules: () => leagueRulesData,
       league: function () {
         const now = Date.now();
@@ -6169,7 +6225,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         if (playing && inviteNotice.playUntil <= Date.now()) return null;
         return {
           id: inviteNotice.id, name: inviteNotice.name, busy: socialBusy,
-          canJoin: !playing && !NET.rankedSearching,
+          canJoin: !playing && !NET.rankedSearching && !NET.duelSearching,
           hudBottom: playing ? (Math.max(hudY(27), netStatusBottom) - viewTop()) * cssScale : null,
         };
       },
@@ -6419,14 +6475,25 @@ function startHoppak(canvas: HTMLCanvasElement): any {
           reason: whyText(player),
           cover: leagueCover(Object.keys(leagueThemes)[world.netRanked.tier] || leagueData?.tier),
         } : null;
+        let duel: string | null = null;
+        if (world.netDuel) {
+          const opponent = world.players[1];
+          const sameHeight = runResultMeters(player) === runResultMeters(opponent);
+          if (world.netLost) duel = "duel.interrupted";
+          else if (player.place === opponent.place) duel = "duel.draw";
+          else if (player.place === 1) duel = sameHeight ? "duel.victory_survival" : "duel.victory";
+          else duel = sameHeight ? "duel.defeat_survival" : "duel.defeat";
+        }
         return { map: mapInfo(world.map).name, meters: runResultMeters(player), record: mapBest(mapIdx(world.map)),
           newBest: !!world.newBest, earned: world.earned || 0, balance: save.coins,
-          limit: limitLabel(world.limited), squad: world.mode === "squad", ranked,
+          limit: limitLabel(world.limited), squad: world.mode === "squad", ranked, duel,
           standings: world.players.slice().sort((a: any, b: any) => a.place - b.place).map((entry: any) => ({
-            place: entry.place, name: !ranked && (entry.bot || entry.isBot) ? t("lobby.bot_named", { n: gameBotNumber(entry) }) : entry.name,
+            place: entry.place, name: duel && entry.bot && Number.isInteger(entry.botTier)
+              ? t("duel.bot_level", { level: t("league." + Object.keys(leagueThemes)[entry.botTier]) })
+              : !ranked && (entry.bot || entry.isBot) ? t("lobby.bot_named", { n: gameBotNumber(entry) }) : entry.name,
             own: entry === player, hero: CHARS[entry.kind].id, meters: runResultMeters(entry),
           })),
-          daily: resultDailyTasks(world).map((task: any) => ({
+          daily: (duel ? [] : resultDailyTasks(world)).map((task: any) => ({
             title: dailyTitle(task), objective: task.objective, progress: task.progress, target: task.target, gained: task.gained || 0,
           })),
         };

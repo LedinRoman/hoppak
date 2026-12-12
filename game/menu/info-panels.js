@@ -142,7 +142,7 @@ export function createResultsPanel(game, shell) {
   function render() {
     const run = shell.result();
     if (!run) return;
-    const rewardState = reward.display(run);
+    const rewardState = run.duel ? null : reward.display(run);
     const key = JSON.stringify([shell.language(), run, rewardState]);
     if (signature === key) return;
     signature = key;
@@ -161,12 +161,12 @@ export function createResultsPanel(game, shell) {
     const cover = find("results-league-cover");
     cover.hidden = !ranked?.cover;
     if (ranked?.cover && cover.getAttribute("src") !== ranked.cover) cover.src = ranked.cover;
-    record.textContent = ranked ? ui.sentence(ranked.reason)
+    record.textContent = run.duel ? ui.text(run.duel) : ranked ? ui.sentence(ranked.reason)
       : ui.text(run.newBest ? "results.new_record" : "results.map_record", { n: ui.number(run.record) });
     record.hidden = !record.textContent;
     record.toggleAttribute("data-best", !ranked && run.newBest);
     find("results-ranked").hidden = !ranked;
-    find("results-repeat-label").textContent = ui.text(ranked ? "menu.leagues" : "results.restart");
+    find("results-repeat-label").textContent = ui.text(run.duel ? "duel.search" : ranked ? "menu.leagues" : "results.restart");
     if (ranked) {
       find("results-ranked-place").textContent = ranked.place > 0
         ? ui.number(ranked.place) + " / " + ui.number(ranked.participants)
@@ -178,8 +178,13 @@ export function createResultsPanel(game, shell) {
       if (ranked.points == null) points.setAttribute("aria-label", ui.text("league.points_pending"));
       else points.removeAttribute("aria-label");
     }
-    find("results-earned").textContent = "+" + ui.number(run.earned + rewardState.bonus);
-    ui.balance(find("results-balance"), rewardState.balance);
+    find("results-coins").hidden = Boolean(run.duel);
+    screen.querySelector(".results-reward").hidden = Boolean(run.duel);
+    screen.querySelector('[data-screen="results-share"]').hidden = Boolean(run.duel);
+    if (rewardState) {
+      find("results-earned").textContent = "+" + ui.number(run.earned + rewardState.bonus);
+      ui.balance(find("results-balance"), rewardState.balance);
+    }
     const limit = find("results-limit");
     limit.textContent = run.limit;
     limit.hidden = !run.limit;
@@ -207,8 +212,10 @@ export function createResultsPanel(game, shell) {
   return { screen, available: () => !!shell.result(), open() {
     signature = "";
     scroll.scrollTop = 0;
-    reward.open();
-    shell.refreshResultTasks();
+    if (!shell.result()?.duel) {
+      reward.open();
+      shell.refreshResultTasks();
+    }
     render();
   }, close: reward.close, tick: render };
 }

@@ -15,12 +15,17 @@ function roomErrorText(code: string) {
     case "INTERNAL": return t('err.internal');
     case "NO_SESSION": return t('err.room_closed');
     case "RANKED_SIGN_IN": return t('league.sign_in');
-    case "RANKED_CAMPAIGN": return leagueCityRequirement();
+    case "RANKED_CAMPAIGN": return leagueRequirement();
     case "RANKED_NO_TICKETS": return t('league.no_tickets');
     case "RANKED_ACTIVE": return t('league.active');
     case "RANKED_ROLLOVER": return t('league.rollover');
     case "RANKED_HERO": return t('league.hero_unavailable');
     case "RANKED_UNAVAILABLE": return t('league.unavailable');
+    case "DUEL_SIGN_IN": return t('duel.sign_in');
+    case "DUEL_CAMPAIGN": return duelRequirement();
+    case "DUEL_HERO": return t('league.hero_unavailable');
+    case "DUEL_ACTIVE": return t('duel.active');
+    case "DUEL_UNAVAILABLE": return t('duel.unavailable');
     default: return t('err.generic');
   }
 }
@@ -204,6 +209,7 @@ var NET: any = (function () {
       if (N.st === "reconnecting" || N.room) { startReconnect(); return; }
       if (!opened) { if (!retryLink()) failLink(); return; }
       if (N.rankedSearching) { N.rankedSearching = false; N.err = t('league.unavailable'); }
+      if (N.duelSearching) { stopDuelSearch(); N.err = t('duel.unavailable'); }
       if (N.st !== "error") N.st = "off";
     };
     ws.onerror = function () {};
@@ -284,7 +290,7 @@ var NET: any = (function () {
     var w = N.api && N.api.world();
     if (w && w.net && w.phase === "play") {
       w.net = false; w.netLost = true;
-      if (w.netRanked) finish(w);
+      if (w.netRanked || w.netDuel) finish(w);
     }
     if (N.api && N.api.phase() === "net") N.sub = "home";
   }
@@ -318,16 +324,23 @@ var NET: any = (function () {
       }
     } else if (ev === "ranked_rating") {
       if (N.api && N.api.refreshLeague) N.api.refreshLeague();
+    } else if (ev === "duel_queue") {
+      if (N.duelSearching && d.waiting) {
+        watchDuelSearch(Math.max(0, d.until - serverNow()) + 5000);
+      } else stopDuelSearch();
     } else if (ev === "room") {
       var wasRecon = N.st === "reconnecting";
+      if (d.duel && !wasRecon && !N.duelSearching && !N.room?.duel) { send("leave", {}); return; }
       N.room = d; N.you = d.you; N.token = d.token; store("hoppak.net.token", d.token); N.st = "online";
       if (stagingPlayArt && N.api?.phase() !== "play" && d.map) preparePlayBackdrops(d.map, true);
       if (d.ranked) N.rankedSearching = false;
+      if (d.duel) stopDuelSearch();
       sessionFor(d.code);
       if (wasRecon) { stopReconnect(); N.linkTry = 0; var f = N.onOpen; N.onOpen = null; if (f) f(true); }
       if (N.api && N.api.phase() === "net" && N.sub !== "room") N.sub = "room";
       if (waitingRoom && waitingRoom.matches(d)) finishRoomRequest(d);
     } else if (ev === "start") {
+      if (d.duel && !N.room?.duel) return;
       N.startInfo = d; N.results = null; N.buf = {};
       var w0 = N.api && N.api.world();
       if (d.resumed && w0 && w0.net && w0.netRound === d.round) {
@@ -338,7 +351,7 @@ var NET: any = (function () {
         if (w0.netRanked && d.ranked) w0.netRanked.nextCutAt = d.ranked.nextCutAt;
         return;
       }
-      if (d.resumed && (!d.ranked || serverNow() >= d.at)) { /* page reloaded mid-run: sit this round out */
+      if (d.resumed && ((!d.ranked && !d.duel) || serverNow() >= d.at)) { /* page reloaded mid-run: sit this round out */
         send("ev", { e: "dead", m: 0, why: "left" }); N.sub = "room"; return;
       }
       var bonuses = d.ranked ? N.rankedBonuses : N.roundBonuses;
@@ -370,9 +383,10 @@ var NET: any = (function () {
       N.events.push(d);
     } else if (ev === "results") {
       N.results = d;
-      if (!d.ranked) noteResults(d);
+      if (!d.ranked && !d.duel) noteResults(d);
     } else if (ev === "err") {
       if (N.rankedSearching) N.rankedSearching = false;
+      if (N.duelSearching) stopDuelSearch();
       if (d.code === "GEN") {
         N.st = "update";
         N.err = t('err.reload');
@@ -475,6 +489,7 @@ var NET: any = (function () {
   };
   N.leave = function () {
     N.cancelRanked();
+    N.cancelDuel();
     finishRoomRequest(null);
     if (N.room) send("leave", {});
     N.room = null; N.token = ""; N.startInfo = null; N.results = null; N.roundBonuses = null; N.session = emptySession(""); store("hoppak.net.token", null);
@@ -488,6 +503,7 @@ var NET: any = (function () {
   N.inRoom = function () { return !!N.room; };
   N.searchRanked = function (bonuses: Record<string, boolean>) {
     if (N.rankedSearching) return;
+    N.cancelDuel();
     if (N.room) N.leave();
     N.err = "";
     N.rankedSearching = true;
@@ -509,6 +525,35 @@ var NET: any = (function () {
     send("ranked_cancel", {});
   };
   N.rankedTime = function () { return Math.max(0, Math.floor((now() - N.rankedSince) / 1000)); };
+  function stopDuelSearch() {
+    N.duelSearching = false;
+    N.duelTimeout?.cancel();
+    N.duelTimeout = null;
+  }
+  function watchDuelSearch(timeout: number) {
+    N.duelTimeout?.cancel();
+    N.duelTimeout = lateSafe(() => {
+      N.cancelDuel();
+      N.err = t('duel.unavailable');
+    }, timeout);
+  }
+  N.searchDuel = function () {
+    if (N.duelSearching) return;
+    N.cancelRanked();
+    if (N.room) N.leave();
+    N.err = "";
+    N.duelSearching = true;
+    N.connect(function (ok: boolean) {
+      if (!N.duelSearching) return;
+      if (ok && send("duel_join", me())) watchDuelSearch(5000);
+      else { stopDuelSearch(); N.err = t('duel.unavailable'); }
+    });
+  };
+  N.cancelDuel = function () {
+    if (!N.duelSearching) return;
+    stopDuelSearch();
+    send("duel_cancel", {});
+  };
   N.isHost = function () { return !!N.room && N.room.host === N.you; };
   N.chooseBotTier = function (pid: number, tier: number) {
     if (N.isHost() && N.room?.phase === "lobby" && N.st === "online") send("botTier", { pid, tier });
@@ -608,16 +653,18 @@ var NET: any = (function () {
     w.net = true; w.mode = "squad"; w.netRound = info.round; w.netAt = info.at; w.netDead = false;
     w.netEventTick = -1;
     w.netRanked = info.ranked || null;
+    w.netDuel = info.duel === true;
     var mine: any = null, others: any[] = [];
     for (var i = 0; i < info.players.length; i++) { if (info.players[i].pid === N.you) mine = info.players[i]; else others.push(info.players[i]); }
     var me0 = w.players[0];
     if (mine) { me0.x = NET_XS[mine.slot % 4]; me0.name = mine.name; me0.pid = mine.pid; }
-    var hostSim = !info.ranked && N.isHost();
+    var hostSim = !info.ranked && !info.duel && N.isHost();
     for (var k = 0; k < others.length; k++) {
       var o = others[k];
       var mineBot = !!(o.bot && hostSim);
       var p: any = newPlayer(k + 1, o.kind, lookOf(o.kind), NET_XS[o.slot % 4], mineBot, w.legacyBalance, w.step);
       p.bot = !!o.bot; p.remote = !mineBot; p.pid = o.pid; p.name = o.name; p.react = 1; p.bias = 0;
+      p.botTier = o.botTier;
       if (mineBot && Number.isInteger(o.botTier) && o.botTier >= 0 && o.botTier <= 5) {
         p.react = [12, 9, 6, 4, 2, 1][o.botTier];
         p.botSkill = o.botTier / 5;
@@ -891,6 +938,7 @@ var NET: any = (function () {
           notices.push({ text: t('play.player_eliminated', { name: String(rp.name).slice(0, 12) }),
             until: (notices.at(-1)?.until || time) + 2200 });
         } else {
+          if (w.netDuel && rp === me0) w.netDead = true;
           toast(w, t('play.player_eliminated', { name: rp.name }));
         }
       }       else if (e.e === "left" && rp) { rp.alive = false; rp.why = "left"; }
@@ -921,9 +969,9 @@ var NET: any = (function () {
         var p3 = byPid(w, R[r2].pid);
         if (p3) {
           p3.place = R[r2].place;
-          if (w.netRanked) {
+          if (w.netRanked || w.netDuel) {
             p3.rankedHeightM = R[r2].m;
-            if (p3 === me0) w.rankedPoints = R[r2].points;
+            if (w.netRanked && p3 === me0) w.rankedPoints = R[r2].points;
           }
         }
       }
@@ -1033,11 +1081,12 @@ var NET: any = (function () {
       }
     }
     const ready = !w.startBonusesPending && !w.startBonusesRetry;
-    const showCountdown = w.netRanked ? left > 0 || (left > -380 && ready) :
+    const competitive = w.netRanked || w.netDuel;
+    const showCountdown = competitive ? left > 0 || (left > -380 && ready) :
       ready && (stagingPlayArt ? left > -320 : w.tick === 0);
     if (showCountdown) {
-      const n = Math.max(0, Math.min(3, Math.ceil(left / (w.netRanked ? 1000 : 500))));
-      const y = w.netRanked ? Math.round((viewY0() + viewY1()) / 2) : LH / 2;
+      const n = Math.max(0, Math.min(3, Math.ceil(left / (competitive ? 1000 : 500))));
+      const y = competitive ? Math.round((viewY0() + viewY1()) / 2) : LH / 2;
       if (stagingPlayArt) {
         const label = n ? String(n) : t('play.start_label');
         ctx.save();
@@ -1071,6 +1120,10 @@ var NET: any = (function () {
       const top = stagingPlayArt ? hudY(w.netRanked ? 43 : 26) : w.netRanked ? hudY(64) : 24;
       const badge = drawPlayStatus(api, top, label, name ? gameMeters(w.watchM || 0) : "");
       if (name) api.markBox?.("watch", badge.x, badge.y, badge.w, badge.h);
+      return badge.y + badge.h;
+    } else if (w.netDuel && w.phase === "play" && !w.players[1]?.alive && w.players[1]) {
+      const target = gameMeters(metersOf(w.players[1]));
+      const badge = drawPlayStatus(api, hudY(26), t('duel.catch_up', { target }));
       return badge.y + badge.h;
     }
     return statusBottom;
