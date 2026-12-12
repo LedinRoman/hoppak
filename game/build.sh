@@ -116,6 +116,21 @@ ocean = {
 }
 ocean["whirl"] = dict(src=png_uri(art_dir / "ocean" / "whirl.png"), fw=40, fh=40, n=4, ox=-4.5, oy=-4.5, scale=0.575)
 parts.append("Object.assign(MOB_SPRITES, " + json.dumps(ocean, separators=(",", ":")) + ");")
+ocean_animation = json.loads((art_dir / "ocean" / "animation.json").read_text())
+def ocean_sprite(filename):
+    path = art_dir / "ocean" / filename
+    if staging_art:
+        return path.as_posix()
+    return "data:image/webp;base64," + base64.b64encode(path.read_bytes()).decode("ascii")
+
+for kind, spec in ocean_animation["sprites"].items():
+    filename = spec.pop("file")
+    parts.append(f"MOB_SPRITES.{kind} = " + json.dumps(dict(src=ocean_sprite(filename), **spec)) + ";")
+for effect, filename in ocean_animation["effects"].items():
+    parts.append(f"FX64.{effect} = " + json.dumps(dict(src=ocean_sprite(filename))) + ";")
+for name, key in (("OCEAN_WHIRL_ART", "whirl"), ("OCEAN_LIFT_ART", "lift"), ("OCEAN_RAY_STROKE_MAP", "rayStrokeMap")):
+    parts.append(f"const {name} = " + json.dumps(ocean_animation[key], separators=(",", ":")) + ";")
+parts.append(Path("src/03_ocean_draw.tsx").read_text(encoding="utf-8"))
 space_frames = {"alien": (38, 46, -3.5, -9), "comet": (68, 40, -11, -6)}
 space = {
     kind: dict(src=png_uri(art_dir / "space" / f"{kind}.png"), fw=fw, fh=fh, n=4, ox=ox, oy=oy, scale=0.5)
@@ -253,6 +268,8 @@ PYHTML
     cp -R art64/heroes-staging art64/hazards-staging art64/mobs-staging site/art64/
     mkdir -p site/art64/volcano
     cp art64/volcano/*.png site/art64/volcano/
+    mkdir -p site/art64/ocean
+    cp art64/ocean/*.webp site/art64/ocean/
     mkdir -p site/art64/abilities-staging
     cp art64/abilities-staging/*.png site/art64/abilities-staging/
     cp art64/platforms-staging/normal_city.png site/menu/art/platform.png

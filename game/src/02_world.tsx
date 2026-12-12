@@ -357,6 +357,91 @@ function addMobBypass(w: any, row: any[], home: any, from: any[]) {
   if (bypass) w.reachFrom.push({ x: bypass.x, w: bypass.w });
 }
 
+type WhirlpoolPlatform = { x: number; w: number; type: string };
+type WhirlpoolRow = { y: number; platforms: { x: number; w: number }[] };
+type WhirlpoolSpan = { left: number; right: number };
+type WhirlpoolSpawn = { mob: ReturnType<typeof mkMob>; positions: number[] };
+type WhirlpoolCourse = {
+  whirlpoolRows: WhirlpoolRow[];
+  pendingWhirlpools: WhirlpoolSpawn[];
+  jumpScale: number;
+  step: number;
+  lastPullY: number | null;
+};
+
+function whirlpoolJumpReach(gap: number, scale: number, step: number) {
+  const gravity = GRAVITY * scale;
+  const launch = -JUMP_V * scale - gravity / 2;
+  const discriminant = launch ** 2 - 2 * gravity * (gap + 2);
+  if (discriminant < 0) return -1;
+  const ticks = Math.floor((launch + Math.sqrt(discriminant)) / gravity);
+  const accel = Math.min(ACCEL, TURN_ACCEL) * step / STEP;
+  let reach = 0;
+  for (let tick = 1; tick < ticks; tick++) {
+    reach += Math.min(MAX_VX, accel * Math.min(tick, ticks - tick));
+  }
+  return reach;
+}
+
+function whirlpoolBypass(w: WhirlpoolCourse, centerX: number, centerY: number) {
+  const radius = TUNED_WHIRL_RADIUS;
+  const left = centerX + radius + PW / 2;
+  const right = centerX + LW - radius - PW / 2;
+  const entranceY = centerY + radius + PH;
+  const exitY = centerY - radius;
+  const reached: { y: number; spans: WhirlpoolSpan[] }[] = [];
+  for (const row of w.whirlpoolRows) {
+    if (row.y > entranceY + JUMP_H * w.jumpScale) continue;
+    const landings: WhirlpoolSpan[] = [];
+    for (const platform of row.platforms) {
+      const start = left + mod(platform.x + PW / 2 - left, LW);
+      const width = platform.w - PW;
+      for (const x of [start - LW, start]) {
+        const a = Math.max(left, x), b = Math.min(right, x + width);
+        if (b - a >= 2) landings.push({left: a, right: b});
+      }
+    }
+    const arrivals: WhirlpoolSpan[] = [];
+    if (row.y >= entranceY) arrivals.push(...landings);
+    else for (const from of reached) {
+      const reach = whirlpoolJumpReach(from.y - row.y, w.jumpScale, w.step);
+      if (reach < 0) continue;
+      for (const prev of from.spans) for (const landing of landings) {
+        const a = Math.max(landing.left, prev.left - reach);
+        const b = Math.min(landing.right, prev.right + reach);
+        if (b - a >= 2) arrivals.push({left: a, right: b});
+      }
+    }
+    if (row.y <= exitY) return arrivals.length > 0;
+    if (arrivals.length) reached.push({y: row.y, spans: arrivals});
+  }
+  return false;
+}
+
+function placeWhirlpools(w: WhirlpoolCourse, row: WhirlpoolPlatform[], y: number) {
+  const maxJump = JUMP_H * w.jumpScale;
+  const history = 2 * TUNED_WHIRL_RADIUS + PH + maxJump + GAP_CAP;
+  w.whirlpoolRows = w.whirlpoolRows.filter(previous => previous.y - y <= history);
+  // A moving platform can be caught on the safe side as it sweeps the row.
+  const platforms = row.some(p => p.type === "move") ? [{x: 2, w: LW - 4}]
+    : row.filter(p => isStableType(p.type)).map(({x, w}) => ({x, w}));
+  w.whirlpoolRows.push({y, platforms});
+  while (w.pendingWhirlpools.length) {
+    const {mob, positions} = w.pendingWhirlpools[0];
+    const centerY = mob.y + mob.h / 2;
+    // Use the immutable generated rows on both sides of the current, including the future landing.
+    if (y > centerY - TUNED_WHIRL_RADIUS) break;
+    w.pendingWhirlpools.shift();
+    if (w.lastPullY != null && w.lastPullY - centerY < PULL_MIN_GAP) continue;
+    const x = positions.find(candidate => whirlpoolBypass(w, candidate + mob.w / 2, centerY));
+    if (x == null) continue;
+    mob.x = mob.baseX = x;
+    mob.oceanCurrent = true;
+    w.lastPullY = centerY;
+    addWorldMob(w, mob);
+  }
+}
+
 function spawnMob(w: any, row: any[], y: number, gap: number, m: number, d: number, isMove: boolean) {
   var r = w.rng;
   var solidCount = row.filter(function (p: any) { return isPerm(p.type); }).length;
@@ -458,10 +543,12 @@ function spawnMob(w: any, row: any[], y: number, gap: number, m: number, d: numb
   var mx = randInt(r, 6, LW - M2.w - 6);
   var ex: any = { shootT: randInt(r, 40, 140), t: randInt(r, 0, 200), dir: r() < 0.5 ? -1 : 1 };
   var bestD = -1;
+  const whirlPositions: number[] | null = w.modernOcean && kind === "whirl" ? [] : null;
   if (M2.b === "pull") {
     var best = mx;
     for (var t = 0; t < 8; t++) {
       var cx = randInt(r, 10, LW - M2.w - 10);
+      if (whirlPositions) whirlPositions.push(cx);
       var dmin = 1e9;
       for (var i = 0; i < row.length; i++) {
         if (!isPerm(row[i].type)) continue;
@@ -496,6 +583,10 @@ function spawnMob(w: any, row: any[], y: number, gap: number, m: number, d: numb
   if (kind === "bat" && w.modernJungleMobs) return flying;
   if (kind === "hole" && w.map === "city") return flying;
   if (kind === "ufo" && w.modernCityMobs) return flying;
+  if (whirlPositions) {
+    w.pendingWhirlpools.push({mob: flying, positions: [mx, ...whirlPositions.filter(x => x !== mx)]});
+    return flying;
+  }
   if (M2.b === "pull" && w.tunedPullFields) {
     const centerY = flying.baseY + flying.h / 2;
     // Keep the seeded row reservation even when the hazard itself is skipped.
@@ -680,6 +771,7 @@ function genRow(w: any) {
   ensureReach(w, row, y);
   if (w.balancedCourse && mob && mob.home) addMobBypass(w, row, mob.home, from);
   rememberSnakeTerrain(w, row, y);
+  if (w.modernOcean) placeWhirlpools(w, row, y);
   w.reachGap = gap;
   w.nextY -= gap;
 }
@@ -757,8 +849,9 @@ function stampRunMode(w: any) {
   w.runMode = classifyRunMode(w.players);
 }
 function createWorld(seed: number, mode: string, humanKind: number, humanLook: any, mapId?: string, generation = WORLD_GEN, online = false, stars = 0) {
-  const stageMotion = [STAGE_MOTION_GEN, PRE_VOLCANO_STAGE_GEN, PRE_STARS_STAGE_GEN, STAGE_STANDARD_SPRINGS_GEN, STAGE_MAP_DIFFICULTY_GEN, STAGE_SHARED_DIFFICULTY_GEN].includes(generation);
-  const modernVolcano = generation === WORLD_GEN || generation === STAGE_MOTION_GEN;
+  const stageMotion = [STAGE_MOTION_GEN, PRE_OCEAN_STAGE_GEN, PRE_VOLCANO_STAGE_GEN, PRE_STARS_STAGE_GEN, STAGE_STANDARD_SPRINGS_GEN, STAGE_MAP_DIFFICULTY_GEN, STAGE_SHARED_DIFFICULTY_GEN].includes(generation);
+  const currentOcean = generation === WORLD_GEN || generation === STAGE_MOTION_GEN;
+  const modernVolcano = currentOcean || generation === PRE_OCEAN_WORLD_GEN || generation === PRE_OCEAN_STAGE_GEN;
   const legacyHeroAbilities = !modernVolcano && generation !== PRE_VOLCANO_WORLD_GEN && generation !== PRE_VOLCANO_STAGE_GEN;
   const currentGeneration = !legacyHeroAbilities || generation === PRE_STARS_WORLD_GEN || generation === PRE_STARS_STAGE_GEN;
   const standardPlatformSprings = currentGeneration || generation === STANDARD_SPRINGS_GEN || generation === STAGE_STANDARD_SPRINGS_GEN;
@@ -776,7 +869,7 @@ function createWorld(seed: number, mode: string, humanKind: number, humanLook: a
     slimePlatformInset: currentGeneration ? SLIME_PLATFORM_INSET : 0,
     modernCityMobs: currentGeneration && map.id === "city",
     modernJungleMobs: currentGeneration && map.id === "jungle",
-    modernVolcano,
+    modernVolcano, modernOcean: currentOcean && map.id === "aqua",
     coinBoostRng: boostedCoins ? mulberry32(seed ^ 0x2bacb8d5) : null,
     platforms: [], monsters: [], bullets: [], coins: [], items: [], particles: [], abilityShots: [],
     nextY: -24, rowN: 1, platSeq: 0, coinSeq: 0, itemSeq: 0, netBreaks: {}, lastKind: "", lastMobRow: {}, lastWindY: null, lastPullY: null, cameraY: -LH + 70, tick: 0, shake: 0,
@@ -810,6 +903,11 @@ function createWorld(seed: number, mode: string, humanKind: number, humanLook: a
     startRow.push(sp);
   }
   w.reachFrom = startRow.map(function (pl: any) { return { x: pl.x, w: pl.w }; });
+  if (w.modernOcean) {
+    w.whirlpoolRows = [];
+    w.pendingWhirlpools = [];
+    placeWhirlpools(w, startRow, 0);
+  }
   if (w.balancedCourse && w.map === "jungle") {
     w.snakeTerrain = [];
     rememberSnakeTerrain(w, startRow, 0);
@@ -1133,6 +1231,8 @@ function hasLandablePlat(w: any, p: any) {
   return false;
 }
 function popBubbleLift(w: any, p: any) {
+  p.bubblePopLiftAge = p.remote ? clamp(w.tick - (p.bubbleLiftAt ?? w.tick), 0, BUBBLE_LIFT_TICKS)
+    : BUBBLE_LIFT_TICKS - p.bubbleLiftT;
   p.bubbleLiftT = 0;
   p.bubblePopTick = w.tick;
   p.bubblePopX = p.x + PW / 2;
@@ -1979,6 +2079,26 @@ function applyPullField(w: any, p: any, mob: any, dir: number) {
   const dy = mob.y + mob.h / 2 - (p.y + PH / 2);
   const distance = Math.hypot(dx, dy), radius = pullRadius(mob.kind, w.tunedPullFields);
   if (distance >= radius) return;
+
+  if (mob.oceanCurrent) {
+    if (distance <= WHIRL_CORE) {
+      if (p.id === 0) spawnParts(w, mob.x + mob.w / 2, mob.y + mob.h / 2, 9, "#9ef6ff", 1.15, .035, 1);
+      hurt(w, p, "whirl", mob);
+      return;
+    }
+    const approach = (radius - distance) / (radius - WHIRL_CORE);
+    const coupling = approach * (.78 - .18 * approach);
+    const inward = .47 + .65 * approach;
+    const clockwise = (1.64 + .28 * approach) * (1 - .47 * approach * approach);
+    const nx = dx / distance, ny = dy / distance;
+    const gravity = GRAVITY * w.jumpScale * (p.gravT > 0 ? .72 : 1);
+    p.vx = lerp(p.vx, nx * inward + ny * clockwise, coupling);
+    p.vy = lerp(p.vy, ny * inward - nx * clockwise - gravity, coupling);
+    const sinkRadius = 3 * WHIRL_CORE;
+    const shrink = clamp((sinkRadius - distance) / (sinkRadius - WHIRL_CORE), 0, 1);
+    p.pullShrink = Math.max(p.pullShrink, .50 * shrink * shrink * (3 - 2 * shrink));
+    return;
+  }
   if (distance < (isHole ? HOLE_KILL_RADIUS : WHIRL_CORE)) {
     if (isHole) {
       if (p.shieldT <= 0) { p.x += dx; p.y += dy; }
@@ -2064,6 +2184,11 @@ function tickWorld(w: any, inputs: any) {
   }
   for (i = 0; i < w.monsters.length; i++) {
     var mo = w.monsters[i];
+    if (w.map === "aqua" && (mo.kind === "crab" || mo.kind === "ray" || mo.kind === "bob" || mo.kind === "puffer")) {
+      mo.prevOceanX = mo.x;
+      mo.prevOceanY = mo.y;
+      mo.prevOceanVx = mo.vx;
+    }
     mo.t += sf;
     if (mo.fx > 0) mo.fx--;
     else if (mo.fx < 0) mo.fx++;

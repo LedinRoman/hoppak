@@ -983,8 +983,16 @@ function mobSpriteCanvas(kind: string) {
   }
   return cv;
 }
+function mobSpriteSource(kind: string) {
+  const src = MOB_SPRITES[kind]?.src;
+  if (kind.startsWith("ocean") && src?.startsWith("art64/")) {
+    const sprite = requestStageSprite(src);
+    return sprite.decoded ? sprite.image : null;
+  }
+  return mobSpriteCanvas(kind);
+}
 function drawMobSprite(ctx: Ctx, kind: string, x: number, y: number, frame: number, flip: boolean) {
-  var m = MOB_SPRITES[kind], cv = mobSpriteCanvas(kind);
+  const m = MOB_SPRITES[kind], cv = mobSpriteSource(kind);
   if (!cv) return false;
   var f = Math.max(0, Math.min(m.n - 1, frame | 0));
   var sc = m.scale != null ? m.scale : 1;
@@ -998,7 +1006,7 @@ function drawMobSprite(ctx: Ctx, kind: string, x: number, y: number, frame: numb
   ctx.save();
   ctx.imageSmoothingEnabled = m.smooth === true;
   if (m.smooth) ctx.imageSmoothingQuality = "high";
-  if (stagingPlayArt && kind !== "hole" && kind !== "whirl") {
+  if (stagingPlayArt && kind !== "hole" && kind !== "whirl" && !kind.startsWith("ocean")) {
     ctx.shadowColor = "rgba(214, 147, 255, .30)";
     ctx.shadowBlur = 2.2 * Math.abs(ctx.getTransform().a);
   }
@@ -1418,6 +1426,10 @@ function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean
     if (!mobInView(m, cam + viewTop() - 8, cam + viewY1() + 8)) return;
   } else if (y < -60 || y > LH + 40) return;
   if (map === "jungle" && m.kind === "frog" && (m.alive || m.squish > 0) && drawJungleFrog(ctx, m, x, y)) return;
+  if (map === "aqua") {
+    if (m.kind === "whirl" && m.alive && drawOceanWhirlCore(ctx, m, cam, blend)) return;
+    if (drawOceanMob(ctx, m, cam, blend)) return;
+  }
   const frame = ashray ? ashray.frame : cinder ? cinderspiritFrame(m, blend) : trackedMobFrame(m, t);
   const flip = ashray ? ashray.flip : m.b === "wind" || m.b === "lob" || m.b === "comet" ? m.dir < 0 : m.vx < 0;
   if (!m.alive) {
