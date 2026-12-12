@@ -935,6 +935,7 @@ function loadSave() {
   masterVol = s.vol; audioOn = !!s.audioOn;
   sfxVol = s.sfxVol; musicVol = s.music; sfxOn = audioOn; musicOn = audioOn;
   if (s.bgContrast != null) delete s.bgContrast;
+  s.showOtherPlayerSkins = s.showOtherPlayerSkins !== false;
   return s;
 }
 function writeSave(s: any) {
@@ -2094,15 +2095,15 @@ function heroFrostArt(spr: any, fw: number, cracks: boolean) {
   return cv;
 }
 function drawJumper(ctx: Ctx, x: number, y: number, lk: any, face: number, pose: string, blink: boolean, alive: boolean,
-                    sc?: number, fine?: boolean | "play", locked?: boolean, frostT?: number, measureTop = false) {
+                    sc?: number, fine?: boolean | "play", locked?: boolean, frostT?: number, measureTop = false, showSkin = true) {
   if (locked) return drawJumperRaw(ctx, x, y, lk, face, pose, blink, alive, sc, fine, true);
   return applyHeroContrast(ctx, function () {
-    return drawJumperRaw(ctx, x, y, lk, face, pose, blink, alive, sc, fine, false, frostT, false, measureTop);
+    return drawJumperRaw(ctx, x, y, lk, face, pose, blink, alive, sc, fine, false, frostT, false, measureTop, showSkin);
   });
 }
 function drawJumperRaw(ctx: Ctx, x: number, y: number, lk: any, face: number, pose: string, blink: boolean, alive: boolean,
                        sc?: number, fine?: boolean | "play", locked?: boolean, frostT?: number,
-                       detailPreview: boolean | "home" = false, measureTop = false) {
+                       detailPreview: boolean | "home" = false, measureTop = false, showSkin = true) {
   var s = sc || 1;
   var mt: any = fine && ctx.getTransform ? ctx.getTransform() : null;
   if (!mt || !(mt.a > 0) || !(mt.d > 0) || mt.b || mt.c) { mt = null; x = Math.round(x); y = Math.round(y); }
@@ -2151,14 +2152,15 @@ function drawJumperRaw(ctx: Ctx, x: number, y: number, lk: any, face: number, po
   }
   if (flip) { ctx.translate(cx, 0); ctx.scale(-1, 1); }
   var dx = (flip ? 0 : cx) - ax, dy = by - dh;
+  const skin = showSkin ? lk.skinStyle : undefined;
   var detail = spriteDetailCache.get(spr);
   if (detail && (detailPreview || !locked && dw % (fw * 2) === 0 && dh % (fh * 2) === 0)) {
     const baseArt = locked ? spriteSilhouette(detail, Boolean(detailPreview)) :
       detailPreview === "home" && lk.id !== "pilot" ? homeHeroArt(detail) : detail;
-    const art = locked ? baseArt : heroSkinArt(baseArt, lk.id, lk.skinStyle);
+    const art = locked ? baseArt : heroSkinArt(baseArt, lk.id, skin);
     ctx.drawImage(art, fi * fw * 2, 0, fw * 2, fh * 2, dx, dy, dw, dh);
   } else {
-    const art = locked ? spriteSilhouette(spr, Boolean(detailPreview)) : heroSkinArt(spr, lk.id, lk.skinStyle);
+    const art = locked ? spriteSilhouette(spr, Boolean(detailPreview)) : heroSkinArt(spr, lk.id, skin);
     ctx.drawImage(art, fi * fw, 0, fw, fh, dx, dy, dw, dh);
   }
   if (alive && frostT > 0) {
