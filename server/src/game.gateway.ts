@@ -5,7 +5,8 @@ import {
 import type { WebSocket } from 'ws';
 import type { IncomingMessage } from 'node:http';
 import { ACTIVE_WORLD_GEN, BALANCED_WORLD_GEN, COIN_BOOST_WORLD_GEN, LEGACY_RANKED_GEN, MAP_DIFFICULTY_GEN, MAX_MSGS_PER_SEC,
-  PRE_STARS_WORLD_GEN, PRE_VOLCANO_WORLD_GEN, PROTOCOL_VERSION, PULL_FIELD_WORLD_GEN, RESPAWN_WORLD_GEN, SHARED_DIFFICULTY_GEN, STANDARD_SPRINGS_GEN, TUNED_PULL_WORLD_GEN,
+  PRE_ROBOT_BOOST_WORLD_GEN, PRE_STARS_WORLD_GEN, PRE_VOLCANO_WORLD_GEN, PROTOCOL_VERSION, PULL_FIELD_WORLD_GEN,
+  RESPAWN_WORLD_GEN, SHARED_DIFFICULTY_GEN, STANDARD_SPRINGS_GEN, TUNED_PULL_WORLD_GEN,
   WORLD_GEN, isStageMotionGen } from './protocol';
 import { RoomError, RoomsService, Sess, stats } from './rooms.service';
 import { ProfileService } from './profile/profile.service';
@@ -208,7 +209,8 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     if (!identity || !queue) { this.rooms.send(ws, 'err', { code: authError }); return; }
     const gen = RoomsService.cleanGen(d?.g);
     const compatibleStage = isStageMotionGen(gen) && isStageMotionGen(ACTIVE_WORLD_GEN);
-    if (!compatibleStage && ![WORLD_GEN, PRE_VOLCANO_WORLD_GEN, PRE_STARS_WORLD_GEN, STANDARD_SPRINGS_GEN, MAP_DIFFICULTY_GEN, SHARED_DIFFICULTY_GEN, TUNED_PULL_WORLD_GEN, COIN_BOOST_WORLD_GEN,
+    if (!compatibleStage && ![WORLD_GEN, PRE_ROBOT_BOOST_WORLD_GEN, PRE_VOLCANO_WORLD_GEN, PRE_STARS_WORLD_GEN,
+      STANDARD_SPRINGS_GEN, MAP_DIFFICULTY_GEN, SHARED_DIFFICULTY_GEN, TUNED_PULL_WORLD_GEN, COIN_BOOST_WORLD_GEN,
       PULL_FIELD_WORLD_GEN, RESPAWN_WORLD_GEN, BALANCED_WORLD_GEN, LEGACY_RANKED_GEN].includes(gen)) {
       this.rooms.send(ws, 'err', { code: 'GEN' }); return;
     }
