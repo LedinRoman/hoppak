@@ -385,6 +385,7 @@
   "league.play": "Bojovat",
   "league.minimums": "Ratingové hranici",
   "league.rules_title": "Pravidla lig",
+  "league.rewards": "Odměny",
   "league.rules_start": "Začínáš v Dřevěné lize s hodnocením {n}.",
   "league.rules_cycle": "Každá skupina má {n} míst. Ligy se vyhodnocují každé {days} dny.",
   "league.rules_maps": "Hraje se na mapě, kterou mají odemčenou všichni účastníci.",

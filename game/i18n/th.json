@@ -382,6 +382,7 @@
   "league.play": "ต่อสู้",
   "league.minimums": "ระดับการจัดอันดับ",
   "league.rules_title": "กติกาลีก",
+  "league.rewards": "รางวัล",
   "league.rules_start": "เริ่มในลีกไม้ด้วยคะแนนอันดับ {n} คะแนน",
   "league.rules_cycle": "แต่ละกลุ่มมี {n} ที่นั่ง ระบบปรับอันดับลีกทุก {days} วัน",
   "league.rules_maps": "การแข่งขันใช้แผนที่ที่ผู้เล่นทุกคนปลดล็อกแล้ว",

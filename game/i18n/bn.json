@@ -385,6 +385,7 @@
   "league.play": "লড়ুন",
   "league.minimums": "রেটিংয়ের সীমা",
   "league.rules_title": "লিগের নিয়ম",
+  "league.rewards": "পুরস্কার",
   "league.rules_start": "উড লিগে {n} রেটিং পয়েন্ট নিয়ে শুরু হবে।",
   "league.rules_cycle": "প্রতি গ্রুপে {n}টি আসন। প্রতি {days} দিনে লিগ আপডেট হয়।",
   "league.rules_maps": "ম্যাচ এমন ম্যাপে হয় যা সব খেলোয়াড়ের জন্য খোলা।",

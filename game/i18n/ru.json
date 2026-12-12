@@ -386,6 +386,7 @@
   "league.play": "В БОЙ",
   "league.minimums": "ПОРОГИ РЕЙТИНГА",
   "league.rules_title": "Правила лиг",
+  "league.rewards": "Награды",
   "league.rules_start": "Старт в Дереве с рейтингом {n}.",
   "league.rules_cycle": "В группе {n} мест. Лиги пересчитываются каждые {days} дня.",
   "league.rules_maps": "Матч проходит на карте, открытой у всех его игроков.",

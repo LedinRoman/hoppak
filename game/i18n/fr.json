@@ -384,6 +384,7 @@
   "league.play": "Combattre",
   "league.minimums": "Les seuils de notation",
   "league.rules_title": "Règles des ligues",
+  "league.rewards": "Récompenses",
   "league.rules_start": "Tu débutes en ligue Bois avec {n} points de classement.",
   "league.rules_cycle": "Chaque groupe compte {n} places. Les ligues sont recalculées tous les {days} jours.",
   "league.rules_maps": "Une partie se joue sur une carte débloquée par tous les participants.",

@@ -382,6 +382,7 @@
   "league.play": "Đấu",
   "league.minimums": "Rating thâm hụt",
   "league.rules_title": "Luật giải đấu",
+  "league.rewards": "Phần thưởng",
   "league.rules_start": "Bạn bắt đầu ở giải Gỗ với {n} điểm xếp hạng.",
   "league.rules_cycle": "Mỗi nhóm có {n} chỗ. Giải đấu cập nhật sau mỗi {days} ngày.",
   "league.rules_maps": "Trận đấu diễn ra trên bản đồ mà tất cả người chơi trong trận đã mở.",

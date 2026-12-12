@@ -383,6 +383,7 @@
   "league.play": "Harc",
   "league.minimums": "Rating határértékek",
   "league.rules_title": "A ligák szabályai",
+  "league.rewards": "Jutalmak",
   "league.rules_start": "A Faligában kezdesz {n} rangponttal.",
   "league.rules_cycle": "Minden csoportban {n} hely van. A ligákat {days} naponta értékeljük újra.",
   "league.rules_maps": "Olyan pályán játszol, amelyet minden résztvevő feloldott.",

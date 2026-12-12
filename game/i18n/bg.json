@@ -383,6 +383,7 @@
   "league.play": "В битка",
   "league.minimums": "Рейтинг граници",
   "league.rules_title": "Правила на лигите",
+  "league.rewards": "Награди",
   "league.rules_start": "Започваш в Дървената лига с рейтинг {n}.",
   "league.rules_cycle": "Във всяка група има {n} места. Лигите се обновяват на всеки {days} дни.",
   "league.rules_maps": "Мачът се играе на карта, отключена от всички участници.",

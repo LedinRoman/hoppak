@@ -383,6 +383,7 @@
   "league.play": "Savaş",
   "league.minimums": "Rating Sınırları",
   "league.rules_title": "Lig kuralları",
+  "league.rewards": "Ödüller",
   "league.rules_start": "Ahşap liginde {n} puanla başlarsın.",
   "league.rules_cycle": "Her grupta {n} yer var. Ligler her {days} günde güncellenir.",
   "league.rules_maps": "Maç, tüm oyuncuların erişebildiği bir haritada oynanır.",

@@ -384,6 +384,7 @@
   "league.play": "Combatir",
   "league.minimums": "Los límites de rating",
   "league.rules_title": "Reglas de las ligas",
+  "league.rewards": "Recompensas",
   "league.rules_start": "Empiezas en Madera con {n} puntos de clasificación.",
   "league.rules_cycle": "Cada grupo tiene {n} lugares. Las ligas se actualizan cada {days} días.",
   "league.rules_maps": "Se juega en un mapa desbloqueado por todos los participantes.",

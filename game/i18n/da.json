@@ -383,6 +383,7 @@
   "league.play": "Kæmp",
   "league.minimums": "Ratinggrænser",
   "league.rules_title": "Ligaregler",
+  "league.rewards": "Belønninger",
   "league.rules_start": "Du starter i Træligaen med {n} ratingpoint.",
   "league.rules_cycle": "Hver gruppe har {n} pladser. Ligaerne opdateres hver {days}. dag.",
   "league.rules_maps": "Kampen spilles på et kort, som alle deltagere har låst op.",

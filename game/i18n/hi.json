@@ -383,6 +383,7 @@
   "league.play": "मुकाबला",
   "league.minimums": "रेटिंग सीमाएं",
   "league.rules_title": "लीग के नियम",
+  "league.rewards": "इनाम",
   "league.rules_start": "वुड लीग में {n} रेटिंग अंकों से शुरुआत होती है।",
   "league.rules_cycle": "हर समूह में {n} जगहें हैं। लीग हर {days} दिन में अपडेट होती हैं।",
   "league.rules_maps": "मैच उस नक्शे पर होता है जो सभी खिलाड़ियों के लिए खुला हो।",
