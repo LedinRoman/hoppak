@@ -476,7 +476,15 @@ function spawnMob(w: any, row: any[], y: number, gap: number, m: number, d: numb
   }
   var sp = lerp(0.4, 0.95, d) * (0.8 + r() * 0.4);
   if (M2.b === "fly" || M2.b === "shoot") ex.vx = r() < 0.5 ? -sp : sp;
-  if (M2.b === "swoop") ex.vx = ex.dir * sp;
+  if (M2.b === "swoop") {
+    ex.vx = ex.dir * sp;
+    if (w.modernVolcano) {
+      ex.minX = ASHRAY_PATROL_MARGIN - M2.w / 2;
+      ex.maxX = LW - ASHRAY_PATROL_MARGIN - M2.w / 2;
+      mx = clamp(mx, ex.minX, ex.maxX);
+    }
+  }
+  if (M2.b === "heat") ex.legacyHeatWave = !w.modernVolcano;
   if (M2.b === "fly" && M2.dive) ex.amp = clamp(Math.floor((gap - M2.h) / 2) - 6, 0, 7);
   if (M2.b === "wind") {
     mx = randInt(r, 0, LW - M2.w);
@@ -746,8 +754,9 @@ function stampRunMode(w: any) {
   w.runMode = classifyRunMode(w.players);
 }
 function createWorld(seed: number, mode: string, humanKind: number, humanLook: any, mapId?: string, generation = WORLD_GEN, online = false, stars = 0) {
-  const stageMotion = [STAGE_MOTION_GEN, PRE_STARS_STAGE_GEN, STAGE_STANDARD_SPRINGS_GEN, STAGE_MAP_DIFFICULTY_GEN, STAGE_SHARED_DIFFICULTY_GEN].includes(generation);
-  const legacyHeroAbilities = generation !== WORLD_GEN && generation !== STAGE_MOTION_GEN;
+  const stageMotion = [STAGE_MOTION_GEN, PRE_VOLCANO_STAGE_GEN, PRE_STARS_STAGE_GEN, STAGE_STANDARD_SPRINGS_GEN, STAGE_MAP_DIFFICULTY_GEN, STAGE_SHARED_DIFFICULTY_GEN].includes(generation);
+  const modernVolcano = generation === WORLD_GEN || generation === STAGE_MOTION_GEN;
+  const legacyHeroAbilities = !modernVolcano && generation !== PRE_VOLCANO_WORLD_GEN && generation !== PRE_VOLCANO_STAGE_GEN;
   const currentGeneration = !legacyHeroAbilities || generation === PRE_STARS_WORLD_GEN || generation === PRE_STARS_STAGE_GEN;
   const standardPlatformSprings = currentGeneration || generation === STANDARD_SPRINGS_GEN || generation === STAGE_STANDARD_SPRINGS_GEN;
   const mapDifficulty = standardPlatformSprings || generation === MAP_DIFFICULTY_GEN || generation === STAGE_MAP_DIFFICULTY_GEN;
@@ -764,6 +773,7 @@ function createWorld(seed: number, mode: string, humanKind: number, humanLook: a
     slimePlatformInset: currentGeneration ? SLIME_PLATFORM_INSET : 0,
     modernCityMobs: currentGeneration && map.id === "city",
     modernJungleMobs: currentGeneration && map.id === "jungle",
+    modernVolcano,
     coinBoostRng: boostedCoins ? mulberry32(seed ^ 0x2bacb8d5) : null,
     platforms: [], monsters: [], bullets: [], coins: [], items: [], particles: [], abilityShots: [],
     nextY: -24, rowN: 1, platSeq: 0, coinSeq: 0, itemSeq: 0, netBreaks: {}, lastKind: "", lastMobRow: {}, lastWindY: null, lastPullY: null, cameraY: -LH + 70, tick: 0, shake: 0,
@@ -1857,6 +1867,11 @@ function collectPickups(w: any, p: any, pad = 0) {
 
 function tickVolcanoMob(w: any, mo: any) {
   var b = mo.b, beat = VOLCANO_BEATS[b];
+  const isAshray = mo.kind === "ashray";
+  if (isAshray) {
+    mo.prevAshrayX = mo.x;
+    mo.prevAshrayDirection = Math.sign(mo.vx);
+  }
   var cx = mo.x + mo.w / 2, cy = mo.y + mo.h / 2;
   if (--mo.shootT <= 0) {
     if (mo.st === "wait") {
@@ -1871,6 +1886,7 @@ function tickVolcanoMob(w: any, mo: any) {
       }
       if (best < Infinity) {
         if (b === "lob") mo.dir = dx < 0 ? -1 : 1;
+        if (isAshray) mo.ashrayFoldTick = mo.t - 1;
         mo.st = "warn";
         mo.shootT = beat.warn;
       } else mo.shootT = 18;
@@ -1878,8 +1894,9 @@ function tickVolcanoMob(w: any, mo: any) {
       mo.st = "attack";
       mo.shootT = beat.attack;
       if (b === "lob") {
-        w.bullets.push({ kind: "fire", sourceKind: mo.kind, x: cx + mo.dir * 8, y: mo.y - 1,
-          vx: mo.dir * 1.15, vy: -2.5, g: 0.085, life: 100 });
+        const fire = w.modernVolcano ? SALAMANDER_FIRE : LEGACY_SALAMANDER_FIRE;
+        w.bullets.push({ kind: "fire", sourceKind: mo.kind, x: cx + mo.dir * fire.reach, y: mo.y + fire.height,
+          vx: mo.dir * fire.vx, vy: fire.vy, g: fire.gravity, life: fire.life, hitRadius: fire.radius });
       }
     } else if (mo.st === "attack") {
       mo.st = "recover";
@@ -1887,6 +1904,7 @@ function tickVolcanoMob(w: any, mo: any) {
     } else {
       mo.st = "wait";
       mo.shootT = beat.wait;
+      if (isAshray) mo.ashrayGlideTick = mo.t;
     }
   }
   if (b === "roll" || b === "swoop") {
@@ -1906,7 +1924,9 @@ function tickVolcanoMob(w: any, mo: any) {
   }
 }
 function heatRingRadius(mo: any) {
-  return Math.round(lerp(9, 24, 1 - mo.shootT / VOLCANO_BEATS.heat.attack));
+  const start = mo.legacyHeatWave ? HEAT_RING_MIN_RADIUS - 1 : HEAT_RING_MIN_RADIUS;
+  const end = mo.legacyHeatWave ? HEAT_RING_MAX_RADIUS - 1 : HEAT_RING_MAX_RADIUS;
+  return Math.round(lerp(start, end, 1 - mo.shootT / VOLCANO_BEATS.heat.attack));
 }
 function heatRingHits(mo: any, x: number, y: number, w: number, h: number) {
   var r = heatRingRadius(mo);
@@ -1915,6 +1935,11 @@ function heatRingHits(mo: any, x: number, y: number, w: number, h: number) {
   var nx = Math.max(0, dx - w / 2), ny = Math.max(0, dy - h / 2);
   var fx = dx + w / 2, fy = dy + h / 2;
   return nx * nx + ny * ny <= r * r && fx * fx + fy * fy >= (r - HEAT_RING_WIDTH) ** 2;
+}
+function salamanderFireHits(fire: { x: number; y: number; hitRadius: number }, x: number, top: number, width: number, bottom: number) {
+  const dx = Math.max(0, Math.abs(wrapDx(fire.x - (x + width / 2))) - width / 2);
+  const dy = Math.max(0, top - fire.y, fire.y - bottom);
+  return dx * dx + dy * dy <= fire.hitRadius ** 2;
 }
 function pullRadius(kind: string, tuned: boolean) {
   if (tuned) return kind === "hole" ? TUNED_HOLE_RADIUS : TUNED_WHIRL_RADIUS;
@@ -2357,8 +2382,11 @@ function tickWorld(w: any, inputs: any) {
     for (k = 0; k < w.bullets.length; k++) {
       var bl = w.bullets[k];
       if (bl.life <= 0) continue;
-      if (overlapsX(p.x + contactOffsetX, contactWidth, bl.x - 1, 3) &&
-          bl.y + 4 > p.y + contactOffsetY && bl.y < p.y + PH) {
+      const hit = bl.sourceKind === "salamander" && bl.hitRadius > 0
+        ? salamanderFireHits(bl, p.x + contactOffsetX, p.y + contactOffsetY, contactWidth, p.y + PH)
+        : overlapsX(p.x + contactOffsetX, contactWidth, bl.x - 1, 3) &&
+          bl.y + 4 > p.y + contactOffsetY && bl.y < p.y + PH;
+      if (hit) {
         /* Body contact resolves first. Its own overlapping nut must not undo the bounce. */
         if (monkeyContact && bl.kind === "nut" && bl.source === monkeyContact) { bl.life = 0; continue; }
         if (enemyInvuln(p) || p.knightGuardT > 0) { bl.life = 0; continue; }

@@ -1088,8 +1088,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     cancelRunPreparation?.();
     if (!stagingPlayArt) { start(); return; }
     preparePlayBackdrops(map);
-    if (training ? tutorialArtReady : gameArtReady) { start(); return; }
+    const volcano = !training && map === "lava" ? prepareVolcanoArt("high") : null;
+    if ((training ? tutorialArtReady : gameArtReady) && (!volcano || volcanoArtReady)) { start(); return; }
     const assets = training ? stageTutorialArt() : stageGameArt(visualStartup);
+    const ready = volcano ? [...assets, volcano] : assets;
     const previous = phase;
     const finish = () => {
       if (cancelRunPreparation !== cancel) return;
@@ -1102,7 +1104,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       cancelRunPreparation = null;
     }
     cancelRunPreparation = cancel;
-    void Promise.allSettled(assets).then(finish);
+    void Promise.allSettled(ready).then(finish);
   }
   function startSquad(seed?: number, bonuses?: RunBonuses) {
     /* Bot-only run. Online rooms will call a net start later; keep this off the lobby draw path. */
@@ -1137,7 +1139,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     world = createWorld(s, mode, kind, makeLook(kind, save.color, save.hat),
       mapId || (mode === "squad" ? lobbyMap : save.bg), netInfo ? netInfo.g || "" : WORLD_GEN, !!netInfo, stars);
     world.training = training;
-    if (stagingPlayArt) preparePlayBackdrops(world.map);
+    if (stagingPlayArt) {
+      preparePlayBackdrops(world.map);
+      if (world.map === "lava") void prepareVolcanoArt("high");
+    }
     if (netInfo) NET.attachWorld(world, netInfo);
     var mi = mapIdx(world.map);
     world.recM = mapBest(mi);
@@ -4790,8 +4795,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         if (mo.b === "pull" && limitPull && mo !== pull) continue;
         if (mo.deathFxAt) mo = { ...mo, alive: true };
         var mw = (MOBS[mo.kind] && MOBS[mo.kind].w) || 12;
-        withWrapX(mo.x, mw, function (xx: number) {
-          var ox = mo.x; mo.x = xx; drawMob(ctx, mo, cam, w.map, w.freezeMobT > 0, w.step); mo.x = ox;
+        const animate = mo.alive && (mo.kind === "ashray" || mo.kind === "cinderspirit");
+        const mobBlend = animate && !paused && !simHold && !(w.freezeMobT > 0) ? clamp(acc / w.step, 0, 1) : 1;
+        const ashray = mo.alive && mo.kind === "ashray" ? ashrayDrawView(mo, mobBlend) : undefined;
+        withWrapX(ashray?.x ?? mo.x, mw, function (xx: number) {
+          const ox = mo.x;
+          mo.x = xx;
+          drawMob(ctx, mo, cam, w.map, w.freezeMobT > 0, w.step, mobBlend, ashray);
+          mo.x = ox;
         });
       }
     }, w.map);
@@ -6539,7 +6550,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       warmRun: function (map?: string) {
         const connection = (navigator as any).connection;
         if (!stagingPlayArt || connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType || "")) return;
-        preparePlayBackdrops(map || save.bg, true);
+        const target = map || save.bg;
+        preparePlayBackdrops(target, true);
+        if (target === "lava") void prepareVolcanoArt("low");
       },
       warmCanvasArt: warmUiImages,
       preparingRun: function () { return cancelRunPreparation !== null; },
