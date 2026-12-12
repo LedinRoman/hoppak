@@ -3,10 +3,11 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { compileFunction } = require('node:vm');
+const { POSE_LIMITS, PEER_SHADOW_T } = require('../dist/protocol');
 
 const source = readFileSync(join(__dirname, '../dist/ranked-sim.js'), 'utf8');
 const game = compileFunction(source + '\nreturn { createWorld, makeLook, mkMob, mkPlat, useAbility, tickWorld, ' +
-  'addCharge, abReady, landOn, hurt, killPlayer, applyPullField, STEP, LH, PH };', ['exports'])({});
+  'addCharge, abReady, landOn, hurt, killPlayer, applyPullField, peerPosePacket, STEP, LH, PH, PX_PER_M };', ['exports'])({});
 
 function fixture(kind, stars, map = 'city', generation) {
   const world = game.createWorld(123, 'solo', kind, game.makeLook(kind, 'base', 'none'),
@@ -56,6 +57,57 @@ function hookHeight(stars) {
 }
 assert.equal(fixture(1, 1).player.abNeed * game.STEP, 6);
 assert.equal(hookHeight(1) - hookHeight(2), game.LH, 'the hook reaches one extra screen');
+
+function addHookMob(world, y, x = 28) {
+  const mob = game.mkMob('bat', x, y, 0);
+  mob.y = y - mob.h / 2;
+  world.monsters.push(mob);
+  return mob;
+}
+
+{
+  const { world, player } = fixture(1, 2);
+  const top = player.camY - game.LH;
+  const platform = game.mkPlat(20, top + 24, 40, 'normal', 1);
+  const broken = game.mkPlat(20, top, 40, 'normal', 2);
+  broken.broken = true;
+  const foreign = game.mkPlat(20, top + 2, 40, 'normal', 3);
+  foreign.owner = player.id + 1;
+  world.platforms.push(broken, foreign, platform, game.mkPlat(20, player.camY, 40, 'normal', 4));
+  addHookMob(world, player.camY + 20);
+  addHookMob(world, top + 10 * game.PX_PER_M + 1);
+  addHookMob(world, top - 1);
+  assert(game.useAbility(world, player));
+  assert.equal(player.hookPl, platform, 'the highest reachable platform wins over mobs outside the top ten metres');
+  assert.equal(player.hookMob, null);
+}
+
+for (const stars of [0, 2]) {
+  const { world, player } = fixture(1, stars);
+  const top = player.camY - (stars ? game.LH : 0);
+  world.platforms.push(game.mkPlat(20, top, 40, 'normal', 1));
+  const mob = addHookMob(world, top + 10 * game.PX_PER_M);
+  assert(game.useAbility(world, player));
+  assert.equal(player.hookMob, mob, 'the ten metre boundary is included at either hook range');
+}
+
+{
+  const { world, player } = fixture(1, 2);
+  const top = player.camY - game.LH;
+  addHookMob(world, top, player.x + 60);
+  const closest = addHookMob(world, top, player.x);
+  addHookMob(world, top + 1, player.x);
+  assert(game.useAbility(world, player));
+  assert.equal(player.hookMob, closest, 'at equal height the hook uses the closer mob');
+}
+
+{
+  const { world, player } = fixture(1, 0);
+  addHookMob(world, player.camY + 10 * game.PX_PER_M + 1);
+  world.platforms.push(game.mkPlat(20, player.y + game.PH + 1, 40, 'normal', 1));
+  assert(!game.useAbility(world, player), 'the hook needs a target above the hero');
+  assert(game.abReady(player), 'an empty cast keeps the charge');
+}
 {
   const shieldless = fixture(1, 2, 'aqua');
   game.hurt(shieldless.world, shieldless.player, 'mob', { kind: 'crab' });
@@ -86,12 +138,26 @@ for (const stars of [0, 1, 2]) {
   assert.equal(player.wallT * game.STEP, stars >= 2 ? 7 : 6);
   assert.equal(player.abNeed * game.STEP, stars >= 2 ? 7 : 8);
 }
+function checkReviveWindup(world, player) {
+  assert(player.alive);
+  assert.equal(world.secondLifeLaunch - world.tick, 33);
+  const start = player.y;
+  while (world.tick + 1 < world.secondLifeLaunch) game.tickWorld(world, {});
+  assert.equal(player.y, start, 'the hero stays on the platform during the animation windup');
+  game.tickWorld(world, {});
+  assert(player.y < start, 'the hero launches on the first airborne frame');
+}
+
 {
   const { world, player } = fixture(2, 3);
   let itemUsed = 0;
   world.useSecondLife = () => { itemUsed++; return false; };
   game.killPlayer(world, player, 'fall');
-  assert(player.alive && world.secondLifeLaunch > world.tick && Number.isFinite(player.shadowReviveAt));
+  assert.equal(player.shadowReviveAt, world.tick);
+  const shadowTicks = game.peerPosePacket(player, world.tick)[PEER_SHADOW_T];
+  assert.equal(shadowTicks, 61);
+  assert.equal(POSE_LIMITS[PEER_SHADOW_T], shadowTicks, 'peers receive the entire shadow animation');
+  checkReviveWindup(world, player);
   assert.equal(itemUsed, 0, 'the hero perk does not spend the purchased second life');
   game.killPlayer(world, player, 'fall');
   assert(!player.alive);
@@ -120,4 +186,18 @@ for (const stars of [0, 1]) {
 }
 assert.equal(fixture(3, 2).player.abNeed * game.STEP, 15);
 assert.equal(fixture(5, 1).player.abNeed * game.STEP, 17);
-console.log('PASS hero-star effects, cooldowns, charges, and legacy generation');
+async function checkPurchasedSecondLife() {
+  const { world, player } = fixture(0, 0);
+  world.useSecondLife = () => true;
+  game.killPlayer(world, player, 'fall');
+  await Promise.resolve();
+  assert.equal(world.secondLifeAt, world.tick);
+  checkReviveWindup(world, player);
+}
+
+checkPurchasedSecondLife()
+  .then(() => console.log('PASS hero upgrades, smart hook, both resurrection windups, and legacy generation'))
+  .catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+  });

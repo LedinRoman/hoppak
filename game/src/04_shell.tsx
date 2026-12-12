@@ -4792,7 +4792,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       withWrapX(pt.x, pt.s, function (xx: number) { rect(ctx, xx, pt.y - cam, pt.s, pt.s, pt.col); });
     }
     ctx.globalAlpha = 1;
-    if (reviveAge >= 0 && reviveAge < 20) drawSecondLifeWave(w.secondLifeX, w.secondLifeY - cam, reviveAge);
+    const waveAge = reviveAge / SECOND_LIFE_TIME_SCALE;
+    if (waveAge >= 0 && waveAge < 20) drawSecondLifeWave(w.secondLifeX, w.secondLifeY - cam, waveAge);
     for (var wi = 0; wi < w.players.length; wi++) {
       var wp = w.players[wi];
       drawNinjaWalls(ctx, wp, wp.y - cam, cam, w.tick, wp.id === 0 && !wp.remote, LH);
@@ -5012,10 +5013,22 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
   }
   function drawHookLine(rx: number, ry: number, hx: number, hy: number) {
-    var dx = hx - rx, dy = hy - ry;
-    var n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy))));
-    for (var k = 0; k <= n; k++) {
-      rect(ctx, rx + dx * k / n, ry + dy * k / n, 1, 1, (k >> 1) % 2 ? "#dfb785" : "#916139");
+    const dx = hx - rx, dy = hy - ry;
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy))));
+    const acrossX = Math.abs(dy) >= Math.abs(dx) ? 1 : 0;
+    const acrossY = 1 - acrossX;
+    ctx.beginPath();
+    for (let step = 0; step <= steps; step++) {
+      const x = Math.round(rx + dx * step / steps), y = Math.round(ry + dy * step / steps);
+      ctx.rect(x - 1, y - 1, 3 + acrossX, 3 + acrossY);
+    }
+    ctx.fillStyle = "#38231f";
+    ctx.fill();
+    for (let step = 0; step <= steps; step++) {
+      const x = rx + dx * step / steps, y = ry + dy * step / steps;
+      const light = step % 6 < 3;
+      rect(ctx, x, y, 1, 1, light ? "#f0ce96" : "#9f6944");
+      rect(ctx, x + acrossX, y + acrossY, 1, 1, light ? "#a37046" : "#dbae75");
     }
     rect(ctx, hx - 2, hy - 2, 5, 4, INK);
     rect(ctx, hx - 1, hy, 3, 1, "#b8c4d0");
@@ -5037,9 +5050,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   function drawShadowRevive(p: any, x: number, y: number, elapsed: number) {
     const cx = x + PW / 2, feet = y + PH;
-    const reveal = clamp((elapsed - 5) / (SECOND_LIFE_WINDUP - 5), 0, 1);
-    const fade = 1 - clamp((elapsed - SECOND_LIFE_WINDUP) / (SECOND_LIFE_ANIM - SECOND_LIFE_WINDUP), 0, 1);
-    const radius = Math.min(1, elapsed / 7) * fade;
+    const age = elapsed / SECOND_LIFE_TIME_SCALE;
+    const reveal = clamp((age - 5) / (SECOND_LIFE_BASE_WINDUP - 5), 0, 1);
+    const fade = 1 - clamp((age - SECOND_LIFE_BASE_WINDUP) / SECOND_LIFE_BASE_RECOVERY, 0, 1);
+    const radius = Math.min(1, age / 7) * fade;
     ctx.save();
     if (radius > 0) {
       ctx.globalAlpha = 0.82 * fade;
@@ -5048,9 +5062,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       ctx.ellipse(cx, feet + 2, 23 * radius, 5 * radius, 0, 0, Math.PI * 2);
       ctx.fill();
       for (let i = 0; i < 10; i++) {
-        const angle = i * Math.PI / 5 + elapsed * .13;
+        const angle = i * Math.PI / 5 + age * .13;
         const dx = Math.cos(angle) * (9 + 12 * (1 - reveal));
-        const dy = Math.sin(angle) * 5 - (i % 4 + 1) * elapsed * .6;
+        const dy = Math.sin(angle) * 5 - (i % 4 + 1) * age * .6;
         rect(ctx, cx + dx, feet + dy, i % 3 ? 2 : 3, 2, i % 2 ? "#6d498c" : "#b99ae1");
       }
     }
@@ -5059,7 +5073,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       ctx.beginPath();
       ctx.rect(cx - 30, feet - 40 * reveal, 60, 40 * reveal + 3);
       ctx.clip();
-      const pose = elapsed < 16 ? "crouch" : elapsed < SECOND_LIFE_WINDUP ? "ability" : "up";
+      const pose = age < 16 ? "crouch" : elapsed < SECOND_LIFE_WINDUP ? "ability" : "up";
       drawJumper(ctx, x, y + 8 * (1 - reveal), p.look, p.face, pose, false, true, 1, "play");
     }
     ctx.restore();
@@ -5077,9 +5091,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function drawSecondLifeHero(p: any, x: number, y: number, elapsed: number) {
     var hero = p.look.id, face = p.face < 0 ? -1 : 1;
     var cx = x + PW / 2, feet = y + PH;
-    /* Stretch the windup poses to the gameplay delay and keep the airborne frames at their original speed. */
-    var poseLaunch = 14;
-    var age = elapsed < SECOND_LIFE_WINDUP ? Math.floor(elapsed * poseLaunch / SECOND_LIFE_WINDUP) : poseLaunch + elapsed - SECOND_LIFE_WINDUP;
+    const poseLaunch = 14;
+    const age = elapsed < SECOND_LIFE_WINDUP
+      ? Math.floor(elapsed * poseLaunch / SECOND_LIFE_WINDUP)
+      : poseLaunch + Math.floor((elapsed - SECOND_LIFE_WINDUP) / SECOND_LIFE_TIME_SCALE);
     var poses = REVIVE_POSES[hero] || REVIVE_POSES.pilot;
     var pose = poses.find(function (frame) { return age < frame[0]; })?.[1] || "up";
     var lift = Math.max(0, age - poseLaunch);
@@ -6446,7 +6461,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
           const starEffects = HERO_PERKS[hero.id].map((perk, tier) => t("hero.star_effect." + hero.id + "." + (tier + 1), {
             seconds: number.format(perk.cooldownReduction || 0),
             duration: number.format(perk.wallSeconds || 0),
-            meters: number.format((perk.hookRange || 0) / PX_PER_M),
             charges: number.format(perk.charges || 1),
           }));
           return {
