@@ -3,11 +3,11 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { compileFunction } = require('node:vm');
-const { POSE_LIMITS, PEER_SHADOW_T } = require('../dist/protocol');
+const { POSE_LIMITS, PEER_ROBOT_BOOST_T, PEER_SHADOW_T } = require('../dist/protocol');
 
 const source = readFileSync(join(__dirname, '../dist/ranked-sim.js'), 'utf8');
 const game = compileFunction(source + '\nreturn { createWorld, makeLook, mkMob, mkPlat, useAbility, tickWorld, ' +
-  'addCharge, abReady, landOn, hurt, killPlayer, applyPullField, peerPosePacket, STEP, LH, PH, PX_PER_M };', ['exports'])({});
+  'addCharge, abReady, landOn, hurt, killMob, killPlayer, applyPullField, peerPosePacket, STEP, LH, PH, PX_PER_M };', ['exports'])({});
 
 function fixture(kind, stars, map = 'city', generation) {
   const world = game.createWorld(123, 'solo', kind, game.makeLook(kind, 'base', 'none'),
@@ -187,6 +187,60 @@ for (const stars of [0, 1]) {
 assert.equal(fixture(3, 2).player.abNeed * game.STEP, 15);
 assert.equal(fixture(5, 0).player.abNeed * game.STEP, 18);
 assert.equal(fixture(5, 1).player.abNeed * game.STEP, 15);
+
+function stompRise(stars) {
+  const { world, player } = fixture(5, stars);
+  const mob = game.mkMob('bat', player.x, player.y + game.PH, 0);
+  game.killMob(world, mob, player);
+  const origin = player.y;
+  let apex = origin;
+  for (let i = 0; player.vy < 0 && i < 60; i++) {
+    game.tickWorld(world, {});
+    apex = Math.min(apex, player.y);
+  }
+  return origin - apex;
+}
+const ordinaryStomp = stompRise(1);
+assert.ok(Math.abs(stompRise(2) / ordinaryStomp - 1.3) < 0.003, 'Knight stomps rise 30% higher');
+
+{
+  const boost = fixture(3, 2);
+  assert(game.useAbility(boost.world, boost.player));
+  game.landOn(boost.world, boost.player, game.mkPlat(20, -580, 40, 'normal', 1));
+
+  const { world, player } = fixture(3, 3);
+  for (let jump = 1; jump <= 8; jump++) {
+    const platform = game.mkPlat(player.x, player.y + game.PH, 32, 'normal', jump);
+    game.landOn(world, player, platform);
+    assert.equal(player.robotPoweredJump, jump % 4 === 0, 'Robot boosts every fourth bounce');
+    assert.ok(!platform.broken, 'the passive boost leaves the platform intact');
+    if (jump % 4 === 0) {
+      assert.equal(player.vy, boost.player.vy);
+      assert.equal(game.peerPosePacket(player, world.tick)[PEER_ROBOT_BOOST_T], POSE_LIMITS[PEER_ROBOT_BOOST_T]);
+    }
+  }
+}
+{
+  const { world, player } = fixture(3, 3, 'aqua');
+  for (const type of ['normal', 'bounce']) game.landOn(world, player, game.mkPlat(20, -580, 40, type, 1));
+  game.killMob(world, game.mkMob('bat', player.x, player.y + game.PH, 0), player);
+  assert.equal(player.robotJumps, 3);
+
+  assert(game.useAbility(world, player));
+  const overloaded = game.mkPlat(20, -580, 40, 'normal', 1);
+  game.landOn(world, player, overloaded);
+  assert.ok(overloaded.broken);
+  assert.equal(player.robotJumps, 3, 'the passive charge is saved during overload');
+
+  player.robotOverloadT = 0;
+  const bubble = game.mkPlat(20, -580, 40, 'bubble', 1);
+  game.landOn(world, player, bubble);
+  assert.equal(player.robotJumps, 3, 'boarding a bubble is not a takeoff');
+  player.bubbleLiftT = 1;
+  game.tickWorld(world, {});
+  assert.equal(player.robotJumps, 0);
+  assert.ok(player.robotPoweredJump, 'the bounce when the bubble pops can trigger the boost');
+}
 async function checkPurchasedSecondLife() {
   const { world, player } = fixture(0, 0);
   world.useSecondLife = () => true;

@@ -4929,6 +4929,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
             ctx.shadowColor = "rgba(255, 54, 75, .72)";
             ctx.shadowBlur = 4 * pScale;
           }
+          drawRobotBoost(ctx, p, sy, w.tick);
           spriteTop = drawRobotOverload(ctx, p, sy, w.tick, faceDraw, measureTop) ??
             drawJumper(ctx, p.x, sy, p.look, faceDraw, pose, blink, p.alive, 1, "play", false, p.freezeT, measureTop);
         }
@@ -6556,6 +6557,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
             seconds: number.format(perk.cooldownReduction || 0),
             duration: number.format(perk.wallSeconds || 0),
             charges: number.format(perk.charges || 1),
+            percent: number.format(perk.stompHeightBonus || 0),
+            bounces: number.format(perk.robotBoostEvery || 0),
           }));
           return {
             index, id: hero.id, name: hero.name, ability: hero.abName, price: hero.price,
