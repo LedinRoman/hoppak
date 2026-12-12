@@ -855,11 +855,12 @@ function stampRunMode(w: any) {
   w.runMode = classifyRunMode(w.players);
 }
 function createWorld(seed: number, mode: string, humanKind: number, humanLook: any, mapId?: string, generation = WORLD_GEN, online = false, stars = 0) {
-  const stageMotion = [STAGE_MOTION_GEN, PRE_ROBOT_BOOST_STAGE_GEN, PRE_OCEAN_STAGE_GEN, PRE_VOLCANO_STAGE_GEN,
+  const stageMotion = [STAGE_MOTION_GEN, ROBOT_BOOST_STAGE_GEN, OCEAN_STAGE_GEN, PRE_OCEAN_STAGE_GEN, PRE_VOLCANO_STAGE_GEN,
     PRE_STARS_STAGE_GEN, STAGE_STANDARD_SPRINGS_GEN, STAGE_MAP_DIFFICULTY_GEN, STAGE_SHARED_DIFFICULTY_GEN].includes(generation);
-  const sixthRobotBounce = generation === WORLD_GEN || generation === STAGE_MOTION_GEN;
-  const currentOcean = sixthRobotBounce || generation === PRE_ROBOT_BOOST_WORLD_GEN || generation === PRE_ROBOT_BOOST_STAGE_GEN;
-  const modernVolcano = currentOcean || generation === PRE_OCEAN_WORLD_GEN || generation === PRE_OCEAN_STAGE_GEN;
+  const latest = generation === WORLD_GEN || generation === STAGE_MOTION_GEN;
+  const sixthRobotBounce = latest || generation === ROBOT_BOOST_WORLD_GEN || generation === ROBOT_BOOST_STAGE_GEN;
+  const currentOcean = latest || generation === OCEAN_WORLD_GEN || generation === OCEAN_STAGE_GEN;
+  const modernVolcano = sixthRobotBounce || currentOcean || generation === PRE_OCEAN_WORLD_GEN || generation === PRE_OCEAN_STAGE_GEN;
   const legacyHeroAbilities = !modernVolcano && generation !== PRE_VOLCANO_WORLD_GEN && generation !== PRE_VOLCANO_STAGE_GEN;
   const currentGeneration = !legacyHeroAbilities || generation === PRE_STARS_WORLD_GEN || generation === PRE_STARS_STAGE_GEN;
   const standardPlatformSprings = currentGeneration || generation === STANDARD_SPRINGS_GEN || generation === STAGE_STANDARD_SPRINGS_GEN;

@@ -60,22 +60,24 @@ export const PRE_VOLCANO_WORLD_GEN = '1.0.18';
 export const PRE_VOLCANO_STAGE_GEN = '1.0.19-stage';
 export const PRE_OCEAN_WORLD_GEN = '1.0.20';
 export const PRE_OCEAN_STAGE_GEN = '1.0.21-stage';
-export const PRE_ROBOT_BOOST_WORLD_GEN = '1.0.22';
-export const PRE_ROBOT_BOOST_STAGE_GEN = '1.0.23-stage';
-export const WORLD_GEN = '1.0.24';
-export const STAGE_MOTION_GEN = '1.0.25-stage';
+export const ROBOT_BOOST_WORLD_GEN = '1.0.22';
+export const ROBOT_BOOST_STAGE_GEN = '1.0.23-stage';
+export const OCEAN_WORLD_GEN = '1.0.24';
+export const OCEAN_STAGE_GEN = '1.0.25-stage';
+export const WORLD_GEN = '1.0.26';
+export const STAGE_MOTION_GEN = '1.0.27-stage';
 export const ACTIVE_WORLD_GEN = process.env.HOP_STAGE_MOTION === '1' ? STAGE_MOTION_GEN : WORLD_GEN;
 export const WORLD_TICK_MS = 20;
 
 export function isStageMotionGen(gen: string) {
-  return gen === STAGE_MOTION_GEN || gen === PRE_ROBOT_BOOST_STAGE_GEN || gen === PRE_OCEAN_STAGE_GEN || gen === PRE_VOLCANO_STAGE_GEN ||
+  return gen === STAGE_MOTION_GEN || gen === ROBOT_BOOST_STAGE_GEN || gen === OCEAN_STAGE_GEN || gen === PRE_OCEAN_STAGE_GEN || gen === PRE_VOLCANO_STAGE_GEN ||
     gen === PRE_STARS_STAGE_GEN || gen === STAGE_STANDARD_SPRINGS_GEN ||
     gen === STAGE_MAP_DIFFICULTY_GEN || gen === STAGE_SHARED_DIFFICULTY_GEN;
 }
 
 export function supportsHeroStars(gen: string) {
-  return gen === WORLD_GEN || gen === STAGE_MOTION_GEN || gen === PRE_ROBOT_BOOST_WORLD_GEN || gen === PRE_ROBOT_BOOST_STAGE_GEN ||
-    gen === PRE_OCEAN_WORLD_GEN || gen === PRE_OCEAN_STAGE_GEN ||
+  return gen === WORLD_GEN || gen === STAGE_MOTION_GEN || gen === ROBOT_BOOST_WORLD_GEN || gen === ROBOT_BOOST_STAGE_GEN ||
+    gen === OCEAN_WORLD_GEN || gen === OCEAN_STAGE_GEN || gen === PRE_OCEAN_WORLD_GEN || gen === PRE_OCEAN_STAGE_GEN ||
     gen === PRE_VOLCANO_WORLD_GEN || gen === PRE_VOLCANO_STAGE_GEN;
 }
 

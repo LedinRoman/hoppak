@@ -244,12 +244,21 @@ for (const generation of [undefined, game.STAGE_MOTION_GEN]) {
     assert.equal(boosted.player.y, normal.player.y, 'the passive jump follows the ordinary descent');
   }
 }
-for (const generation of ['1.0.20', '1.0.21-stage', '1.0.22', '1.0.23-stage']) {
+for (const generation of ['1.0.20', '1.0.21-stage', '1.0.24', '1.0.25-stage']) {
   const { world, player } = fixture(3, 3, 'city', generation);
   const platform = game.mkPlat(player.x, player.y + game.PH, 32, 'normal', 1);
   for (let jump = 1; jump <= 4; jump++) {
     game.landOn(world, player, platform);
     assert.equal(player.robotPoweredJump, jump === 4, 'old room generations retain their bounce cadence');
+  }
+}
+for (const generation of ['1.0.22', '1.0.23-stage']) {
+  const { world, player } = fixture(3, 3, 'aqua', generation);
+  const platform = game.mkPlat(player.x, player.y + game.PH, 32, 'normal', 1);
+  assert.equal(world.modernOcean, false);
+  for (let jump = 1; jump <= 6; jump++) {
+    game.landOn(world, player, platform);
+    assert.equal(player.robotPoweredJump, jump === 6, 'the earlier Robot release retains its original cadence');
   }
 }
 {
