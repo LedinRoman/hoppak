@@ -75,7 +75,7 @@ jobs:
           set -euo pipefail
           PROFILE_IMAGE=hoppak-staging-profile:${GITHUB_SHA:0:12}
           ROOM_IMAGE="hoppak-staging:$(< game/staging/VERSION)-${GITHUB_SHA:0:12}"
-          docker build --target profile --build-arg HOP_STAGE_MOTION=1 -f server/Dockerfile -t "$PROFILE_IMAGE" -t "$ROOM_IMAGE" .
+          docker build --target profile -f server/Dockerfile -t "$PROFILE_IMAGE" -t "$ROOM_IMAGE" .
           ssh_stage=(ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes
             -o UserKnownHostsFile=~/.ssh/known_hosts "$DEPLOY_USER@$DEPLOY_HOST")
           docker save "$PROFILE_IMAGE" "$ROOM_IMAGE" | gzip | "${ssh_stage[@]}" docker load

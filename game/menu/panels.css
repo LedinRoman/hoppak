@@ -833,7 +833,7 @@ html[data-menu-shell][data-friend-dialog] body { overflow: hidden; overscroll-be
 
 
 /* In-game dialogs */
-:is(.pause-menu, .tutorial-menu) {
+:is(.pause-menu, .play-prompt) {
   box-sizing: border-box;
   position: fixed;
   inset: 50% auto auto 50%;
@@ -845,27 +845,45 @@ html[data-menu-shell][data-friend-dialog] body { overflow: hidden; overscroll-be
   padding: 14px;
   overflow: auto;
 }
-:is(.pause-menu, .tutorial-menu)[open] { display: grid; align-content: start; gap: 8px; }
-.tutorial-menu { inline-size: min(calc(100% - 32px), 360px); padding: 16px; gap: 12px; }
-.tutorial-menu h1 {
+:is(.pause-menu, .play-prompt)[open] { display: grid; align-content: start; gap: 8px; }
+.play-prompt { inline-size: min(calc(100% - 32px), 360px); padding: 16px; }
+.play-prompt h1 {
   --hoppak-ui-size: 25px;
   color: #ffe0a2;
   margin: 0;
 }
-.tutorial-menu p { margin: 2px 0 6px; }
-.tutorial-actions {
+.play-prompt p { margin: 2px 0 6px; }
+.play-prompt-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
-.tutorial-actions .menu-button {
+.play-prompt-actions .menu-button {
   grid-column: auto;
   min-block-size: 44px;
   block-size: auto;
   padding: 6px 9px 8px;
   text-align: center;
 }
-.tutorial-actions .menu-button span { white-space: normal; }
+.play-prompt-actions .menu-button span { white-space: normal; }
+.play-bonus-status {
+  position: absolute;
+  inset-inline: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  inline-size: max-content;
+  max-inline-size: min(calc(100% - 32px), 320px);
+  box-sizing: border-box;
+  margin-inline: auto;
+  padding: 6px 12px;
+  border-radius: 6px;
+  color: #ffe0a2;
+  font: 400 clamp(14px, var(--hoppak-ui-size, 18px), 22px)/1.2 var(--hoppak-ui-family);
+  pointer-events: none;
+}
+.play-bonus-status[hidden] { display: none; }
+.play-bonus-status img { flex: none; object-fit: contain; }
 .pause-title {
   --hoppak-ui-size: 30px;
   position: relative;
