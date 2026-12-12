@@ -225,12 +225,20 @@ async function main() {
   await db.query(`UPDATE player_stats SET campaign = jsonb_build_object('best', jsonb_build_object('lava', $2::int))
     WHERE player_id = $1`, [traineeId, MAP_GOAL.lava]);
   await db.query(`INSERT INTO player_chest_opening (player_id, request_id, kind, method, claimed_at, reward) VALUES
-    ($1, 'robot-stock', 'week', 'free', now() - interval '30 days', '{"hero":"robot","fragments":39}'),
-    ($1, 'knight-stock', 'week', 'free', now() - interval '30 days', '{"hero":"knight","fragments":9}')`, [traineeId]);
+    ($1, 'robot-stock', 'week', 'free', now() - interval '30 days', '{"hero":"robot","fragments":139}'),
+    ($1, 'knight-stock', 'week', 'free', now() - interval '30 days', '{"hero":"knight","fragments":39}')`, [traineeId]);
   assert.deepEqual((await state(trainee)).chests.week.fragments, [2, 2]);
   assert.deepEqual((await chestCall('open', trainee, 'week', 'split-fragments')).reward.heroFragments, { robot: 1, knight: 1 });
   assert.deepEqual((await state(trainee)).chests.day.fragments, [0, 0]);
   assert.deepEqual((await chestCall('open', trainee, 'day', 'all-fragments-owned')).reward.heroFragments, {});
+  await db.query('UPDATE player SET coins = 22000 WHERE id = $1', [traineeId]);
+  for (const tier of [1, 2, 3]) await upgrade(trainee, 'robot', tier);
+  for (const tier of [1, 2]) await upgrade(trainee, 'knight', tier);
+  await upgrade(trainee, 'knight', 3, 409);
+  const newTiers = await progress();
+  assert.equal(newTiers.stars.robot, 3);
+  assert.equal(newTiers.stars.knight, 2);
+  assert.equal(newTiers.coins, 0);
   const reset = await api('profile/reset-progress', trainee, { owner: trainee.profile.id, epoch: 0 });
   assert.deepEqual(reset.profile.heroStars, {});
   await upgrade(trainee, 'pilot', 1, 409);

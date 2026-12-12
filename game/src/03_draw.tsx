@@ -1831,6 +1831,40 @@ function drawRobotOverload(ctx: Ctx, p: any, sy: number, tick: number, facing: n
   if (elapsed < 35) return drawAbilityAtlasFrame(ctx, "robotMorph", 30 + Math.floor(elapsed * 25 / 35),
     x, foot, 76, alpha, facing, true, measureTop, p.look.skinStyle);
 }
+function drawRobotBoost(ctx: Ctx, p: RobotBoostState & { kind: number; alive: boolean; x: number }, sy: number, tick: number) {
+  if (p.kind !== 3 || !p.alive || p.robotOverloadT > 0) return;
+  const interval = p.perks?.robotBoostEvery;
+  const charging = interval && p.robotJumps === interval - 1;
+  if (p.robotBoostT <= 0 && !charging) return;
+
+  const center = Math.round(p.x + PW / 2);
+  const foot = Math.round(sy + PH);
+  if (p.robotBoostT <= 0) {
+    const color = (tick % 16) < 8 ? "#6ceaff" : "#438bc0";
+    for (const side of [-1, 1]) {
+      rect(ctx, center + side * 4 - 1, foot - 1, 3, 2, "#245985");
+      rect(ctx, center + side * 4, foot - 1, 1, 2, color);
+    }
+    return;
+  }
+
+  const age = ROBOT_BOOST_ANIM - p.robotBoostT;
+  const life = 1 - age / ROBOT_BOOST_ANIM;
+  const flame = Math.round(13 * life) + 2 + (Math.floor(age) % 3);
+  const spread = Math.floor(age / 4);
+  ctx.save();
+  ctx.globalAlpha *= life;
+  for (const side of [-1, 1]) {
+    const x = center + side * 4;
+    rect(ctx, x - 2, foot - 1, 5, Math.min(flame, 4), "#2264aa");
+    rect(ctx, x - 1, foot, 3, flame - 1, "#54c3ff");
+    rect(ctx, x, foot, 1, Math.ceil(flame * 0.7), "#efffff");
+    rect(ctx, x + side, foot + flame - 1, 1, 3, "#3597eb");
+    rect(ctx, x + side * (2 + spread), foot + 3 + spread, 2, 1, "#70e9ff");
+    rect(ctx, x + side * (4 + spread), foot + 5 + spread, 1, 1, "#4d9edf");
+  }
+  ctx.restore();
+}
 function drawMageRune(ctx: Ctx, x: number, y: number, width: number, tick: number, alpha = 1) {
   drawAbilityAtlas(ctx, "mageRune", tick, x, y, width, alpha);
 }

@@ -184,6 +184,7 @@ const ROBOT_OVERLOAD_JUMP_RATE = 1.5;
 const ROBOT_OVERLOAD_GRAVITY = ROBOT_OVERLOAD_LAUNCH ** 2 * JUMP_H /
   (ROBOT_OVERLOAD_HEIGHT * (JUMP_H + JUMP_V / 2) - ROBOT_OVERLOAD_LAUNCH * JUMP_V / 2);
 const ROBOT_OVERLOAD_PLATFORM_RESTORE = 3 / STEP;
+const ROBOT_BOOST_ANIM = 20;
 const MAGE_RUNE_M = 70, MAGE_RUNE_RADIUS = 84, MAGE_RUNE_COOLDOWN = 14;
 const KNIGHT_GUARD_SECONDS = 5, KNIGHT_RAM_M = 100, KNIGHT_GUARD_COOLDOWN = 18;
 const CAPTAIN_DASH_SPEED = 6.6, NINJA_WALL_SECONDS = 6, PIRATE_EXTRA_HOOK_RANGE = LH;
@@ -210,15 +211,17 @@ type HeroPerks = {
   shadowRevive?: boolean;
   fireballs?: boolean;
   overloadBreak?: boolean;
+  robotBoostEvery?: number;
+  stompHeightBonus?: number;
 };
 
 const HERO_PERKS: Record<string, HeroPerks[]> = {
   pilot: [{ dashSpeed: 7.6 }, { cooldownReduction: 1.5 }, { charges: 2 }],
   pirate: [{ cooldownReduction: 2 }, { hookRange: PIRATE_EXTRA_HOOK_RANGE }, { oceanWard: true }],
   ninja: [{ shurikens: true }, { cooldownReduction: 1, wallSeconds: 1 }, { shadowRevive: true }],
-  robot: [{ overloadBreak: true }, { cooldownReduction: 5 }],
+  robot: [{ overloadBreak: true }, { cooldownReduction: 5 }, { robotBoostEvery: 4 }],
   mage: [{ fireballs: true }, { cooldownReduction: 3 }],
-  knight: [{ cooldownReduction: 3 }],
+  knight: [{ cooldownReduction: 3 }, { stompHeightBonus: 30 }],
 };
 
 function heroPerks(id: string, stars: number): HeroPerks {
