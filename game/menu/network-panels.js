@@ -34,59 +34,8 @@ export function createDuelPanel(shell) {
   let openingReplay = false;
 
   const updateHistoryEdges = bindScrollEdges(scroll, renderHistory);
-  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-  let settleTimer;
-  let settledTop = 0;
-  let touchingHistory = false;
-
-  function scheduleHistorySettle() {
-    clearTimeout(settleTimer);
-    if (!touchingHistory) settleTimer = setTimeout(settleHistory, 150);
-  }
-
-  scroll.addEventListener("scroll", () => {
-    scroll.toggleAttribute("data-history-scrolling", true);
-    scheduleHistorySettle();
-  }, { passive: true });
-  scroll.addEventListener("scrollend", settleHistory);
-  scroll.addEventListener("touchstart", () => {
-    touchingHistory = true;
-    clearTimeout(settleTimer);
-  }, { passive: true });
-  const finishHistoryTouch = event => {
-    touchingHistory = event.touches.length > 0;
-    scheduleHistorySettle();
-  };
-  scroll.addEventListener("touchend", finishHistoryTouch, { passive: true });
-  scroll.addEventListener("touchcancel", finishHistoryTouch, { passive: true });
   const historySize = new ResizeObserver(fitHistory);
   historySize.observe(historySpace);
-
-  function alignedTop(top) {
-    const end = Math.max(0, scroll.scrollHeight - scroll.clientHeight);
-    return Math.min(end, Math.max(0, Math.round(top / rowStep) * rowStep));
-  }
-
-  function settleHistory() {
-    clearTimeout(settleTimer);
-    if (screen.hidden || !rowStep || !scroll.clientHeight || touchingHistory) return;
-    const current = scroll.scrollTop;
-    const moved = current - settledTop;
-    let top = alignedTop(current);
-    if (top === settledTop && Math.abs(moved) >= rowGap) {
-      top = alignedTop(settledTop + Math.sign(moved) * rowStep);
-    }
-    if (Math.abs(top - current) <= 0.5) {
-      settledTop = top;
-      scroll.removeAttribute("data-history-scrolling");
-    } else if (reducedMotion.matches) {
-      settledTop = top;
-      scroll.scrollTop = top;
-      scroll.removeAttribute("data-history-scrolling");
-    } else {
-      scroll.scrollTo({ top, behavior: "smooth" });
-    }
-  }
 
   function fitHistory() {
     if (screen.hidden || !rowStep || !historySpace.clientHeight) return;
@@ -94,8 +43,6 @@ export function createDuelPanel(shell) {
     const size = (rows * rowStep - rowGap) + "px";
     if (scroll.style.blockSize === size) return;
     scroll.style.blockSize = size;
-    settledTop = alignedTop(scroll.scrollTop);
-    scroll.scrollTop = settledTop;
     updateHistoryEdges();
   }
 
@@ -112,8 +59,9 @@ export function createDuelPanel(shell) {
     const matchId = button.dataset.duelReplay;
     const row = historyStart + Array.from(history.children).indexOf(button.closest("li"));
     const offset = row * rowStep - scroll.scrollTop;
+    const viewport = scroll.clientHeight;
     try {
-      if (await shell.openDuelReplay(matchId)) replayPosition = { matchId, offset };
+      if (await shell.openDuelReplay(matchId)) replayPosition = { matchId, offset, viewport };
     } finally {
       openingReplay = false;
       button.disabled = false;
@@ -257,19 +205,14 @@ export function createDuelPanel(shell) {
     renderHistory();
     let top = 0;
     if (at >= 0) {
-      const offset = Math.min(Math.max(0, replayPosition.offset), scroll.clientHeight - rowStep + rowGap);
+      const offset = scroll.clientHeight < replayPosition.viewport
+        ? Math.min(replayPosition.offset, scroll.clientHeight - rowStep + rowGap) : replayPosition.offset;
       top = at * rowStep - offset;
     }
-    settledTop = alignedTop(top);
-    scroll.scrollTop = settledTop;
-    scroll.removeAttribute("data-history-scrolling");
+    scroll.scrollTop = Math.max(0, top);
     updateHistoryEdges();
     if (replayPosition) replayControl(replayPosition.matchId)?.focus({ preventScroll: true });
     replayPosition = null;
-  }, close() {
-    clearTimeout(settleTimer);
-    touchingHistory = false;
-    scroll.removeAttribute("data-history-scrolling");
   }, tick: render };
 }
 
