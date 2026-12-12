@@ -85,20 +85,20 @@ export function createAvatarPanel(game, shell) {
 
   function optionFor(avatar, selected) {
     const { id, goal, earned } = avatar;
+    const label = avatarLabel(ui, avatar);
     const option = textNode("button", "", "profile-avatar-option");
     option.type = "button";
     option.dataset.avatarId = id;
     option.toggleAttribute("data-locked", !earned);
     option.disabled = !earned || saving;
-    option.setAttribute("aria-label", avatarLabel(ui, avatar));
+    option.setAttribute("aria-label", label);
     option.setAttribute("aria-pressed", String(id === selected));
     const icon = new Image(76, 76);
     icon.alt = "";
     icon.src = avatarArt(id);
     option.append(icon);
-    if (goal != null) {
-      option.dataset.duelGoal = goal;
-      option.append(textNode("span", ui.number(goal)));
+    if (id !== "profile") {
+      option.append(textNode("span", goal == null ? label : ui.number(goal)));
     }
     return option;
   }
@@ -302,6 +302,23 @@ export function createRecordsPanel(game, shell) {
   const ui = panelUI(shell);
   let signature = "";
 
+  function clipPartialRows() {
+    const viewport = scroll.getBoundingClientRect();
+    const content = list.getBoundingClientRect();
+    const wholeRows = Array.from(list.children, row => row.getBoundingClientRect())
+      .filter(row => row.top >= viewport.top - .5 && row.bottom <= viewport.bottom + .5);
+    const first = wholeRows[0];
+    const last = wholeRows.at(-1);
+    const top = first && content.top < viewport.top ? first.top - content.top : 0;
+    const bottom = last && content.bottom > viewport.bottom ? content.bottom - last.bottom : 0;
+    list.style.clipPath = top || bottom ? `inset(${top}px 0 ${bottom}px)` : "";
+  }
+
+  const observer = new ResizeObserver(clipPartialRows);
+  observer.observe(scroll);
+  observer.observe(list);
+  scroll.addEventListener("scroll", clipPartialRows, { passive: true });
+
   function render() {
     const { map, loading, data } = shell.leaderboard();
     const key = JSON.stringify([shell.language(), map, loading, data]);
@@ -325,6 +342,7 @@ export function createRecordsPanel(game, shell) {
         textNode("span", ui.meters(entry.height), "results-distance"));
       return row;
     }));
+    clipPartialRows();
   }
   screen.addEventListener("click", event => {
     const button = event.target.closest("[data-board]");
