@@ -7,22 +7,53 @@ const PLATFORM_ART_SCALE = 2;
 const PLATFORM_OPAQUE_ALPHA = 128;
 const PLATFORM_OLD_EDGE_WIDTH = 2;
 const PLATFORM_EDGE_COLOR = [16, 13, 18] as const;
+const PLATFORM_INNER_EDGE_OPACITY = 0.25;
 
 function platformLegacyInk(pixels: Uint8ClampedArray, i: number) {
   const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
   return Math.max(r, g, b) <= 66 && 3 * r + 6 * g + b <= 360;
 }
 
-function thinPlatformOutline(atlas: HTMLCanvasElement) {
+function addPlatformOutlineInset(image: ImageData) {
+  const { width, height, data } = image;
+  const outside = (x: number, y: number) =>
+    x < 0 || x >= width || y < 0 || y >= height || data[(y * width + x) * 4 + 3] < PLATFORM_OPAQUE_ALPHA;
+  const touchesOutside = (x: number, y: number, gap: number) =>
+    outside(x - gap, y) || outside(x + gap, y) || outside(x, y - gap) || outside(x, y + gap);
+
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      if (outside(x, y) || touchesOutside(x, y, 1)) continue;
+      const besideCorner = outside(x - 1, y - 1) || outside(x + 1, y - 1) ||
+        outside(x - 1, y + 1) || outside(x + 1, y + 1);
+      if (!besideCorner && !touchesOutside(x, y, 2)) continue;
+      const i = (y * width + x) * 4;
+      for (let channel = 0; channel < PLATFORM_EDGE_COLOR.length; channel++) {
+        const color = data[i + channel];
+        data[i + channel] = color + (PLATFORM_EDGE_COLOR[channel] - color) * PLATFORM_INNER_EDGE_OPACITY;
+      }
+    }
+  }
+}
+
+function thinPlatformOutline(atlas: HTMLCanvasElement, outlined: boolean) {
   const width = atlas.width, height = atlas.height;
   const source = atlas.getContext("2d");
+  if (!source) return atlas;
+  const original = source.getImageData(0, 0, width, height);
+  if (outlined) {
+    addPlatformOutlineInset(original);
+    source.putImageData(original, 0, 0);
+    return atlas;
+  }
+
   const output = document.createElement("canvas");
   output.width = width * PLATFORM_ART_SCALE;
   output.height = height * PLATFORM_ART_SCALE;
   const ctx = output.getContext("2d");
-  if (!source || !ctx) return atlas;
+  if (!ctx) return atlas;
 
-  const input = source.getImageData(0, 0, width, height).data;
+  const input = original.data;
   const colors = new Uint8ClampedArray(input);
   const outside = (x: number, y: number) =>
     x < 0 || x >= width || y < 0 || y >= height || input[(y * width + x) * 4 + 3] < PLATFORM_OPAQUE_ALPHA;
@@ -65,6 +96,7 @@ function thinPlatformOutline(atlas: HTMLCanvasElement) {
       data[j + 3] = input[i + 3];
     }
   }
+  addPlatformOutlineInset(image);
   ctx.putImageData(image, 0, 0);
   return output;
 }
@@ -74,8 +106,8 @@ function art64Cv(key: string, src: string) {
   if (art64Cache[key] === undefined) {
     const sprite = src ? pngToCanvas(src) : null;
     const platform = key.startsWith("p:") && ART64.plat[key.slice(2)];
-    const outline = platform && !platform.outlined && !key.startsWith("p:spring") && key !== "p:bubble_pop";
-    art64Cache[key] = sprite && outline ? thinPlatformOutline(sprite) : sprite;
+    const outline = platform && !key.startsWith("p:spring") && key !== "p:bubble_pop";
+    art64Cache[key] = sprite && outline ? thinPlatformOutline(sprite, platform.outlined === true) : sprite;
   }
   return art64Cache[key];
 }
