@@ -367,7 +367,8 @@ export function createMatchPanel(game, shell) {
     const hasOpponent = room?.players.some(player => player.pid !== net.you && (player.bot || player.on));
     const waiting = room?.players.some(player => player.pid !== net.you && player.on && !player.bot && !player.ready);
     const maps = room ? shell.maps().filter(map => map.available || map.id === room.map) : [];
-    const key = JSON.stringify([shell.language(), room, net.st, net.err, maps.map(map => [map.id, map.name, map.available]), outcome]);
+    const showOtherSkins = shell.settings().showOtherPlayerSkins;
+    const key = JSON.stringify([shell.language(), room, net.st, net.err, maps.map(map => [map.id, map.name, map.available]), outcome, showOtherSkins]);
     if (signature === key) return;
     signature = key;
     screen.toggleAttribute("data-in-room", Boolean(room));
@@ -423,7 +424,10 @@ export function createMatchPanel(game, shell) {
           : player.bot || player.ready ? "net.ready" : player.on ? "net.wait" : "social.offline";
         copy.append(textNode("small", ui.text(label)));
       }
-      row.append(portrait(hero?.id || "pilot", 42), copy);
+      const id = hero?.id || "pilot";
+      const image = portrait(id, 42);
+      if (me || showOtherSkins) image.style.filter = shell.heroSkinFilter(id, player.skin);
+      row.append(image, copy);
       if (host && !me && !playing) {
         const remove = textNode("button", "×", "menu-button menu-button--compact menu-button--danger match-remove");
         remove.type = "button";

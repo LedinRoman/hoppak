@@ -1811,13 +1811,14 @@ function drawAbilityAtlasFrame(ctx: Ctx, key: StageAbilityAtlas, frame: number, 
   const bounds = measureTop ? spriteRegionBox(image, sx, sy, sw, sh) : null;
   return cellY + height * (bounds?.minY ?? 0) / sh;
 }
-function drawRobotOverload(ctx: Ctx, p: any, sy: number, tick: number, facing: number, measureTop: boolean) {
+function drawRobotOverload(ctx: Ctx, p: any, sy: number, tick: number, facing: number, measureTop: boolean, showSkin: boolean) {
   if (p.kind !== 3 || !p.alive) return;
+  const skin = showSkin ? p.look.skinStyle : undefined;
   const elapsed = tick - p.robotMorphAt;
   const x = p.x + PW / 2, foot = sy + PH, alpha = ctx.globalAlpha;
   if (p.robotOverloadT > 0) {
     if (elapsed < 50) return drawAbilityAtlasFrame(ctx, "robotMorph", Math.floor(elapsed * 30 / 50),
-      x, foot, 76, alpha, facing, true, measureTop, p.look.skinStyle);
+      x, foot, 76, alpha, facing, true, measureTop, skin);
     // Both strips follow the actual velocity. The directional strip has a forward knee and arm drive.
     const directional = Math.abs(p.vx) > 0.55;
     const bounceTick = clamp(Math.floor(7 - p.squash), 0, 6);
@@ -1826,10 +1827,10 @@ function drawRobotOverload(ctx: Ctx, p: any, sy: number, tick: number, facing: n
       : 14 + Math.round(3 * clamp(p.vy / 5.55, 0, 1));
     const direction = directional ? Math.sign(p.vx) : facing;
     return drawAbilityAtlasFrame(ctx, "robotJump", frame + (directional ? 24 : 0),
-      x, foot, 76, alpha, direction, true, measureTop, p.look.skinStyle);
+      x, foot, 76, alpha, direction, true, measureTop, skin);
   }
   if (elapsed < 35) return drawAbilityAtlasFrame(ctx, "robotMorph", 30 + Math.floor(elapsed * 25 / 35),
-    x, foot, 76, alpha, facing, true, measureTop, p.look.skinStyle);
+    x, foot, 76, alpha, facing, true, measureTop, skin);
 }
 function drawRobotBoost(ctx: Ctx, p: RobotBoostState & { kind: number; alive: boolean; x: number }, sy: number, tick: number) {
   if (p.kind !== 3 || !p.alive || p.robotOverloadT > 0) return;

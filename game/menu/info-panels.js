@@ -266,7 +266,9 @@ export function createResultsPanel(game, shell) {
     find("results-player-list").replaceChildren(...(showStandings ? run.standings.map(player => {
       const row = textNode("li", "", "results-player");
       row.toggleAttribute("data-own", player.own);
-      row.append(textNode("span", ui.number(player.place), "results-place"), portrait(player.hero, 36),
+      const image = portrait(player.hero, 36);
+      image.style.filter = shell.heroSkinFilter(player.hero, player.skin);
+      row.append(textNode("span", ui.number(player.place), "results-place"), image,
         textNode("span", player.own ? ui.text("lobby.you") : player.name, "results-player-name"),
         textNode("span", ui.meters(player.meters), "results-distance"));
       return row;
