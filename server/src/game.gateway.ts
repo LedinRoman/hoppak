@@ -215,7 +215,8 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     ws.sess.accountId = identity.id;
     ws.sess.sessionId = identity.sessionId;
     await queue.enter({ ws, id: identity.id, session: identity.sessionId,
-      name: this.roomName(identity, d), kind: RoomsService.cleanKind(d?.kind) }, gen);
+      name: queue === this.duels ? identity.name : this.roomName(identity, d),
+      kind: RoomsService.cleanKind(d?.kind) }, gen);
   }
 
   @SubscribeMessage('ranked_cancel')
