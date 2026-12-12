@@ -131,6 +131,8 @@ function warmStageSprites() {
   if (stageSprites) return stageSprites;
   const jobs = [
     () => art64Cv("coin", ART64.coin.src),
+    () => art64Cv("runCoin", ART64.runCoin.src),
+    () => bonus64Sheet("bigcoin"),
     ...Object.keys(ART64.plat).map(key => () => art64Cv("p:" + key, ART64.plat[key].src)),
     ...Object.keys(MOB_SPRITES).filter(key => !MOB_SPRITES[key].src?.startsWith("art64/"))
       .map(key => () => mobSpriteCanvas(key)),

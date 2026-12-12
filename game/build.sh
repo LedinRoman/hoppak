@@ -59,6 +59,13 @@ if hero_slot not in art or coin_slot not in art:
 coin = {"src": png_uri(Path("menu/art/hero-selection/coin.png"))}
 parts.append(art.replace(hero_slot, '"hero":' + json.dumps(heroes, separators=(",", ":")), 1)
                 .replace(coin_slot, '"coin":' + json.dumps(coin, separators=(",", ":")), 1))
+run_coin = {"n": 8, "cw": 28, "ch": 28, "src": png_uri(art_dir / "coin-run.png")}
+parts.append("ART64.runCoin = " + json.dumps(run_coin, separators=(",", ":")) + ";")
+run_treasure = {
+    "n": 4, "fw": 42, "fh": 42, "timing": [40, 6, 6, 6], "ax": 21, "ay": 21,
+    "src": png_uri(art_dir / "treasure-run.png"),
+}
+parts.append("BONUS64.bigcoin = " + json.dumps(run_treasure, separators=(",", ":")) + ";")
 platform_dir = art_dir / "platforms-staging"
 parts.append("ART64.plat.normal_lava.src = " + json.dumps(png_uri(platform_dir / "normal_lava.png")) + ";")
 parts.append("ART64.plat.normal_lava.outlined = true;")
