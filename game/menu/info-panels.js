@@ -72,7 +72,9 @@ export function createProfilePanel(game, shell) {
 
 export function createAvatarPanel(game, shell) {
   const screen = document.getElementById("profile-avatars-screen");
-  const grid = screen.querySelector("#profile-avatar-options");
+  const defaultGrid = screen.querySelector("#profile-default-avatar-option");
+  const leagues = screen.querySelector("#profile-league-avatars");
+  const leagueGrid = leagues.querySelector("#profile-league-avatar-options");
   const duels = screen.querySelector("#profile-duel-avatars");
   const duelGrid = duels.querySelector("#profile-duel-avatar-options");
   const notice = screen.querySelector("#profile-avatar-notice");
@@ -107,10 +109,11 @@ export function createAvatarPanel(game, shell) {
     if (signature === key) return;
     signature = key;
     const focused = document.activeElement?.dataset.avatarId;
-    const options = [{ id: "profile", earned: true }, ...leagueAvatars];
-    const selected = [...options, ...duelAvatars].some(item => item.id === avatar) ? avatar : "profile";
-    grid.replaceChildren(...options.map(item => optionFor(item, selected)));
+    const selected = [...leagueAvatars, ...duelAvatars].some(item => item.id === avatar) ? avatar : "profile";
+    defaultGrid.replaceChildren(optionFor({ id: "profile", earned: true }, selected));
+    leagueGrid.replaceChildren(...leagueAvatars.map(item => optionFor(item, selected)));
     duelGrid.replaceChildren(...duelAvatars.map(item => optionFor(item, selected)));
+    leagues.hidden = !leagueAvatars.length;
     duels.hidden = !duelAvatars.length;
     if (focused) screen.querySelector('[data-avatar-id="' + CSS.escape(focused) + '"]:enabled')?.focus({ preventScroll: true });
     notice.hidden = !error;
