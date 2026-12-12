@@ -136,7 +136,7 @@ function warmStageSprites() {
     ...Object.keys(ART64.plat).map(key => () => art64Cv("p:" + key, ART64.plat[key].src)),
     ...Object.keys(MOB_SPRITES).filter(key => !MOB_SPRITES[key].src?.startsWith("art64/"))
       .map(key => () => mobSpriteCanvas(key)),
-    ...Object.keys(FX64).map(key => () => fx64Sheet(key)),
+    ...Object.keys(FX64).filter(key => !FX64[key].src?.startsWith("art64/")).map(key => () => fx64Sheet(key)),
   ];
   for (const map of MAPS) {
     const art = bg64(map.id);
@@ -926,7 +926,7 @@ function holeDarkenCanvas(cv: any, mul: number) {
   c.putImageData(img, 0, 0);
 }
 var mobLightCache: any = {};
-function lightVolcanoMob(cv: HTMLCanvasElement) {
+function lightVolcanoMob(cv: HTMLCanvasElement, frameHeight: number) {
   var out = document.createElement("canvas");
   out.width = cv.width; out.height = cv.height;
   var g = out.getContext("2d");
@@ -939,7 +939,7 @@ function lightVolcanoMob(cv: HTMLCanvasElement) {
     if (!d[i + 3]) continue;
     var luma = d[i] * 0.2126 + d[i + 1] * 0.7152 + d[i + 2] * 0.0722;
     var material = clamp((luma - 32) / 30, 0, 1) * clamp((176 - luma) / 64, 0, 1);
-    var upper = 1 - Math.floor(i / stride) / out.height;
+    var upper = 1 - Math.floor(i / stride) % frameHeight / frameHeight;
     var light = (7 + 21 * upper) * material;
     d[i] += light * 0.8;
     d[i + 1] += light;
@@ -978,7 +978,7 @@ function mobSpriteCanvas(kind: string) {
     mobSprCache[kind] = cv;
   }
   if (cv && m.lavaLight) {
-    if (!mobLightCache[kind]) mobLightCache[kind] = lightVolcanoMob(cv);
+    if (!mobLightCache[kind]) mobLightCache[kind] = lightVolcanoMob(cv, m.fh);
     cv = mobLightCache[kind];
   }
   return cv;
@@ -1125,6 +1125,95 @@ function owlFrame(tick: number) {
   if (beat < owlWingbeat.downStart || beat >= owlWingbeat.glideResume) return 1;
   return beat < owlWingbeat.recoveryStart ? 2 : 3;
 }
+type VolcanoMobPhase = "wait" | "warn" | "attack" | "recover";
+type AshrayMotion = {
+  x: number; vx: number; t: number; shootT: number; st?: VolcanoMobPhase;
+  minX?: number; maxX?: number; prevAshrayX?: number; prevAshrayDirection?: number;
+  ashrayFoldTick?: number; ashrayGlideTick?: number;
+};
+
+const ASHRAY_GLIDE_FRAME = 16;
+const ASHRAY_DASH_FRAME = 33;
+const ASHRAY_OPEN_FRAME = 46;
+const CINDER_GLOW_STEPS = 8;
+const CINDER_BURST_DECAY = 0.42;
+const HEAT_RING_CELL = 128;
+const HEAT_RING_COLUMNS = 4;
+
+function volcanoEase(progress: number) {
+  const t = clamp(progress, 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+function ashrayGlideFrame(tick: number) {
+  return ASHRAY_GLIDE_FRAME + 15 * (1 - Math.cos(tick * 2 * Math.PI / 47)) / 2;
+}
+
+function ashrayPose(mob: AshrayMotion, blend: number) {
+  const phase = mob.st || "wait";
+  const clock = VOLCANO_BEATS.swoop;
+  const elapsed = Math.max(0, clock[phase] - mob.shootT + blend - 1);
+  const glideAt = mob.ashrayGlideTick || 0;
+  if (phase === "warn") return Math.round(ashrayGlideFrame((mob.ashrayFoldTick ?? glideAt) - glideAt) * (1 - volcanoEase(elapsed / (clock.warn - 2))));
+  if (phase === "attack") return Math.round(ASHRAY_DASH_FRAME + 12 * volcanoEase(elapsed / 10));
+  if (phase === "recover") return Math.round(ASHRAY_OPEN_FRAME + 12 * volcanoEase(elapsed / (clock.recover - 1)));
+  return Math.round(ashrayGlideFrame(Math.max(0, mob.t - glideAt + blend - 1)));
+}
+
+function ashrayDrawView(mob: AshrayMotion, blend: number) {
+  const priorX = mob.prevAshrayX ?? mob.x;
+  const x = lerp(priorX, mob.x, blend);
+  const direction = mob.vx < 0 ? -1 : 1;
+  const frame = ashrayPose(mob, blend);
+  const {minX, maxX} = mob;
+  if (minX === undefined || maxX === undefined) return {x, lift: 0, frame, flip: direction < 0};
+  const left = x - minX < maxX - x;
+  const side = left ? -1 : 1;
+  const edge = left ? minX : maxX;
+  const radius = Math.min(6.7, (maxX - minX) * .36);
+  const near = Math.max(0, (edge - x) * side);
+  if (radius <= 0 || near >= radius * 1.9) return {x, lift: 0, frame, flip: direction < 0};
+  if (near >= radius) {
+    const neutral = 1 - volcanoEase((near - radius) / (radius * .9));
+    const level = Math.round(neutral * ASHRAY_BANK.fadeSteps);
+    return {x, lift: 0, frame: ASHRAY_BANK.neutralFrames[frame][level], flip: direction < 0};
+  }
+  const progressAt = (sampleX: number, facing: number) => {
+    const amount = 1 - clamp((edge - sampleX) * side / radius, 0, 1);
+    return facing === side ? amount / 2 : 1 - amount / 2;
+  };
+  const progress = lerp(progressAt(priorX, mob.prevAshrayDirection || direction), progressAt(mob.x, direction), blend);
+  const rise = Math.sin(Math.PI * progress);
+  const distance = near / radius;
+  return {
+    x: edge - side * radius * distance * distance * (2 - distance),
+    lift: -3.8 * rise * rise + 1.8 * rise * Math.sin(2 * Math.PI * progress),
+    frame: ASHRAY_BANK.start + Math.round(progress * (ASHRAY_BANK.count - 1)),
+    flip: left,
+  };
+}
+
+function cinderspiritFrame(mob: {st?: VolcanoMobPhase; shootT: number}, blend: number) {
+  const phase = mob.st || "wait";
+  const clock = VOLCANO_BEATS.heat;
+  const elapsed = Math.max(0, clock[phase] - mob.shootT + blend - 1);
+  if (phase === "warn") {
+    const flash = clamp(elapsed / clock.warn, 0, 1);
+    const peak = flash < .5 ? .83 : 1;
+    return Math.round(CINDER_GLOW_STEPS * peak * Math.sin(2 * Math.PI * flash) ** 2);
+  }
+  if (phase === "attack") {
+    const progress = clamp(elapsed / (clock.attack - 1), 0, 1);
+    return CINDER_GLOW_STEPS + Math.round(CINDER_GLOW_STEPS * (1 - CINDER_BURST_DECAY * progress));
+  }
+  if (phase === "recover") {
+    const cool = clamp(elapsed / (clock.recover - 1), 0, 1);
+    const releaseEnd = CINDER_GLOW_STEPS + Math.round(CINDER_GLOW_STEPS * (1 - CINDER_BURST_DECAY));
+    return Math.round(releaseEnd * (1 - cool) ** 1.7);
+  }
+  return 0;
+}
+
 function trackedMobFrame(m: any, tick: number) {
   switch (m.kind) {
     case "penguin": return Math.floor(tick / 7) % 4;
@@ -1135,18 +1224,18 @@ function trackedMobFrame(m: any, tick: number) {
       if (m.fx < 0) return 3;
       return m.shootT <= 15 ? 1 : 0;
     case "armadillo":
-      if (m.st === "attack") return 3 + (Math.floor((VOLCANO_BEATS.roll.attack - m.shootT) / 3) % 4);
-      if (m.st === "warn") return 2;
+      if (m.st === "attack") return 3 + Math.floor((VOLCANO_BEATS.roll.attack - m.shootT) / 2) % 12;
+      if (m.st === "warn" || (m.st === "recover" && m.shootT > VOLCANO_BEATS.roll.recover - 6)) return 2;
       return Math.floor(tick / 7) % 2;
-    case "salamander":
-      return m.st === "warn" ? 1 : m.st === "attack" ? 2 : m.st === "recover" ? 3 : 0;
-    case "ashray":
-      if (m.st === "warn") return 2;
-      if (m.st === "attack") return 3;
-      return Math.floor(tick / 6) % 2;
-    case "cinderspirit":
-      if (m.st === "warn") return Math.floor((VOLCANO_BEATS.heat.warn - m.shootT) / 9) % 2;
-      return m.st === "attack" ? 2 : m.st === "recover" ? 3 : 0;
+    case "salamander": {
+      const clock = VOLCANO_BEATS.lob;
+      if (m.st === "warn") return 1 + Math.min(3, Math.floor((clock.warn - m.shootT) * 4 / clock.warn));
+      if (m.st === "attack") return 5;
+      if (m.st === "recover") return Math.min(3, Math.ceil((m.shootT - 1) * 3 / clock.recover));
+      return 0;
+    }
+    case "ashray": return ashrayPose(m, 1);
+    case "cinderspirit": return cinderspiritFrame(m, 1);
     case "crab": return Math.floor(tick / 5) % 4;
     case "ray": return Math.floor(tick / 7) % 4;
     case "bob": return Math.floor(tick / 8) % 4;
@@ -1182,7 +1271,9 @@ function heatRingArt(r: number) {
   return cv;
 }
 function drawHeatRing(ctx: Ctx, m: any, x: number, y: number) {
-  var r = heatRingRadius(m), art = heatRingArt(r);
+  const r = heatRingRadius(m);
+  const wave = m.legacyHeatWave ? null : fx64Sheet("cinderspiritWave");
+  const art = wave || heatRingArt(r);
   if (!art) return;
   var cx = x + m.w / 2, cy = y + m.h / 2;
   var progress = 1 - m.shootT / VOLCANO_BEATS.heat.attack;
@@ -1190,6 +1281,13 @@ function drawHeatRing(ctx: Ctx, m: any, x: number, y: number) {
   ctx.globalAlpha *= 1 - progress * 0.35;
   for (var shift = cx - r < 0 ? -1 : 0; shift <= (cx + r >= LW ? 1 : 0); shift++) {
     var sx = cx - shift * LW;
+    if (wave) {
+      const frame = r - HEAT_RING_MIN_RADIUS;
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(wave, frame % HEAT_RING_COLUMNS * HEAT_RING_CELL, Math.floor(frame / HEAT_RING_COLUMNS) * HEAT_RING_CELL,
+        HEAT_RING_CELL, HEAT_RING_CELL, sx - r, cy - r, 2 * r, 2 * r);
+      continue;
+    }
     ctx.drawImage(art, sx - r, cy - r);
     for (var i = 0; i < 6; i++) {
       var a = i * Math.PI / 3 + progress * 0.55;
@@ -1299,13 +1397,17 @@ function visiblePullHazard(monsters: any[], top: number, bottom: number, player:
   }
   return closest;
 }
-function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean, step = STEP) {
+function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean, step = STEP,
+  blend = 1, ashray?: ReturnType<typeof ashrayDrawView>) {
   var map = mapInfo(mapId || "city").id;
   var pal = MOBPAL[m.kind] || MOBPAL.blob;
   if (m.kind === "bob" && map === "aqua") pal = ["#ff6ec8", "#b83088", "#ffc8ec"];
   const contour = m.slimeContour || m.batContour;
-  const x = contour ? m.x : Math.round(m.x);
-  const y = contour ? m.y - cam : Math.round(m.y - cam);
+  const cinder = m.kind === "cinderspirit" && m.alive;
+  const x = contour || ashray ? m.x : Math.round(m.x);
+  const y = cinder ? (m.baseY ?? m.y) + 2 * Math.sin((m.t + blend - 1) * .045) - cam
+    : ashray ? m.y + ashray.lift - cam : contour ? m.y - cam : Math.round(m.y - cam);
+  const spriteY = m.kind === "salamander" && m.home ? y + 1.5 : y;
   const t = Math.floor(m.t);
   if (m.b === "wind" && m.alive) {
     const windY = m.baseY + m.h / 2 - cam;
@@ -1316,14 +1418,14 @@ function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean
     if (!mobInView(m, cam + viewTop() - 8, cam + viewY1() + 8)) return;
   } else if (y < -60 || y > LH + 40) return;
   if (map === "jungle" && m.kind === "frog" && (m.alive || m.squish > 0) && drawJungleFrog(ctx, m, x, y)) return;
-  var frame = trackedMobFrame(m, t);
-  var flip = m.b === "wind" || m.b === "lob" || m.b === "comet" ? m.dir < 0 : m.vx < 0;
+  const frame = ashray ? ashray.frame : cinder ? cinderspiritFrame(m, blend) : trackedMobFrame(m, t);
+  const flip = ashray ? ashray.flip : m.b === "wind" || m.b === "lob" || m.b === "comet" ? m.dir < 0 : m.vx < 0;
   if (!m.alive) {
     if (m.squish <= 0) return;
     if (frame >= 0) {
       ctx.save();
       ctx.globalAlpha *= m.squish / 10;
-      var drawn = drawMobSprite(ctx, m.kind, x, y, frame, flip);
+      var drawn = drawMobSprite(ctx, m.kind, x, spriteY, frame, flip);
       ctx.restore();
       if (drawn) return;
     }
@@ -1349,7 +1451,7 @@ function drawMob(ctx: Ctx, m: any, cam: number, mapId?: string, frozen?: boolean
     for (var dash = (Math.floor(t / 2) * m.dir) % 8; dash < LW; dash += 8) rect(ctx, dash, y + 4, 3, 1, "#ffc77d");
     ctx.restore();
   }
-  if (frame >= 0 && b !== "wind" && drawMobSprite(ctx, m.kind, x, y, frame, flip)) {
+  if (frame >= 0 && b !== "wind" && drawMobSprite(ctx, m.kind, x, spriteY, frame, flip)) {
     if (frozen) {
       ctx.globalAlpha = 0.45;
       rect(ctx, x - 1, y - 1, m.w + 2, m.h + 2, "#c8f8ff");
@@ -1637,6 +1739,20 @@ function stageMobArt(kind: string, palette: Promise<void>) {
     cmBake({ brightness: 1 }, contrast, canvas);
   });
 }
+let volcanoArt: Promise<void> | undefined;
+let volcanoArtReady = false;
+function prepareVolcanoArt(priority: "low" | "high") {
+  if (volcanoArt && priority === "low") return volcanoArt;
+  const mobs = ["armadillo", "salamander", "ashray", "cinderspirit"];
+  const effects = ["salamanderFire", "cinderspiritWave"];
+  const sources = [...mobs.map(key => MOB_SPRITES[key].src), ...effects.map(key => FX64[key].src)];
+  const loading = sources.filter(src => src.startsWith("art64/")).map(src => requestStageSprite(src, priority).ready);
+  if (!volcanoArt) {
+    volcanoArt = Promise.all(loading).then(() => { volcanoArtReady = true; });
+  }
+  return volcanoArt;
+}
+
 function stageGameArt(palette: Promise<void>) {
   if (gameArt) return gameArt;
   fx64Sheet("iceBolt");
@@ -1762,7 +1878,17 @@ function drawBullet(ctx: Ctx, b: any, cam: number) {
       ctx.restore();
     } else { rect(ctx, x - 2, y - 1, 4, 4, INK); rect(ctx, x - 1, y, 3, 3, "#7a4a20"); rect(ctx, x - 1, y, 1, 1, "#c08850"); }
   }
-  else if (b.kind === "fire") { rect(ctx, x - 2, y - 1, 4, 5, "#ff4818"); rect(ctx, x - 1, y, 2, 3, "#ffd040"); if ((b.life >> 2) % 2) rect(ctx, x - 1, y + 4, 2, 2, "#ff8030"); }
+  else if (b.kind === "fire") {
+    const art = b.sourceKind === "salamander" && b.hitRadius > 0 ? fx64Sheet("salamanderFire") : null;
+    if (art) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(Math.atan2(b.vy, b.vx));
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(art, -8.6, -SALAMANDER_FIRE.radius, 12.6, 2 * SALAMANDER_FIRE.radius);
+      ctx.restore();
+      return;
+    } rect(ctx, x - 2, y - 1, 4, 5, "#ff4818"); rect(ctx, x - 1, y, 2, 3, "#ffd040"); if ((b.life >> 2) % 2) rect(ctx, x - 1, y + 4, 2, 2, "#ff8030"); }
   else { rect(ctx, x - 1, y, 3, 5, "#ff6a2a"); rect(ctx, x, y + 1, 1, 3, "#fff0a0"); }
 }
 var ITEM_COL: any = { bigcoin: "#f0b428", shield: "#3d8ad8", magnet: "#e03848", rocket: "#ff6a3a" };

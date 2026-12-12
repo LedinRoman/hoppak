@@ -122,8 +122,10 @@ const STANDARD_SPRINGS_GEN = "1.0.14";
 const STAGE_STANDARD_SPRINGS_GEN = "1.0.15-stage";
 const PRE_STARS_WORLD_GEN = "1.0.16";
 const PRE_STARS_STAGE_GEN = "1.0.17-stage";
-var WORLD_GEN = "1.0.18";
-const STAGE_MOTION_GEN = "1.0.19-stage";
+const PRE_VOLCANO_WORLD_GEN = "1.0.18";
+const PRE_VOLCANO_STAGE_GEN = "1.0.19-stage";
+var WORLD_GEN = "1.0.20";
+const STAGE_MOTION_GEN = "1.0.21-stage";
 const STAGE_RUN_TEMPO = 1.25;
 const STAGE_JUMP_HEIGHT = 1.10;
 var INK = "#0c0818";
@@ -714,8 +716,10 @@ var fx64Cache: any = {};
 function fx64Sheet(key: string) {
   if (fx64Cache[key] !== undefined) return fx64Cache[key];
   var m = FX64[key];
-  fx64Cache[key] = (m && m.src) ? (pngToCanvas(m.src) || null) : null;
-  return fx64Cache[key];
+  const canvas = m?.src ? spriteToCanvas(m.src) : null;
+  if (!canvas && m?.src?.startsWith("art64/")) return null;
+  fx64Cache[key] = canvas;
+  return canvas;
 }
 const ROCKET_EXIT_GRACE_SECONDS = 0.3;
 var BONUSES: any[] = [
@@ -800,7 +804,12 @@ var VOLCANO_BEATS: any = {
   swoop: { warn: 18, attack: 25, recover: 16, wait: 94 },
   heat: { warn: 36, attack: 17, recover: 30, wait: 112 }
 };
-var HEAT_RING_WIDTH = 2;
+const HEAT_RING_WIDTH = 2;
+const HEAT_RING_MIN_RADIUS = 10;
+const HEAT_RING_MAX_RADIUS = 25;
+const ASHRAY_PATROL_MARGIN = 24;
+const SALAMANDER_FIRE = {reach: 16, height: 5.175, vx: 0.92, vy: -2, gravity: 0.0544, life: 125, radius: 4.7};
+const LEGACY_SALAMANDER_FIRE = {reach: 8, height: -1, vx: 1.15, vy: -2.5, gravity: 0.085, life: 100, radius: 0};
 var PUFFER_CYCLE = 170, PUFFER_INFLATE = 110, PUFFER_RELEASE = 155;
 var WHIRL_CORE = 6, WHIRL_RANGE = 36;
 var COMET_WARN_TICKS = 20, COMET_TRAVEL_TICKS = 80;
