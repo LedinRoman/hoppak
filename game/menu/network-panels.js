@@ -6,6 +6,7 @@ const duelRewardArt = { coin: "menu/art/tasks/coin.png", boost: "menu/art/shop/s
 
 export function createDuelPanel(shell) {
   const screen = document.getElementById("duels-screen");
+  const space = screen.querySelector(".duel-history-space");
   const scroll = screen.querySelector(".match-scroll");
   const track = screen.querySelector(".duel-history-track");
   const totals = screen.querySelector("#duel-totals");
@@ -31,12 +32,64 @@ export function createDuelPanel(shell) {
   let canLoadMore = false;
   let replayPosition = null;
   let openingReplay = false;
+  let settleTimer = 0;
+  let touchingHistory = false;
 
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const updateHistoryEdges = bindScrollEdges(scroll, renderHistory);
+  scroll.addEventListener("scroll", () => {
+    scroll.toggleAttribute("data-history-scrolling", true);
+    scheduleHistorySettle();
+  }, { passive: true });
+  scroll.addEventListener("scrollend", settleHistory);
+  scroll.addEventListener("touchstart", () => {
+    touchingHistory = true;
+    window.clearTimeout(settleTimer);
+  }, { passive: true });
+  const endTouch = event => {
+    touchingHistory = event.touches.length > 0;
+    scheduleHistorySettle();
+  };
+  scroll.addEventListener("touchend", endTouch, { passive: true });
+  scroll.addEventListener("touchcancel", endTouch, { passive: true });
+  new ResizeObserver(fitHistory).observe(space);
   retry.addEventListener("click", () => {
     scroll.focus({ preventScroll: true });
     shell.loadOlderDuels(renderedData?.historyCursor, true);
   });
+
+  function scheduleHistorySettle() {
+    window.clearTimeout(settleTimer);
+    if (!touchingHistory) settleTimer = window.setTimeout(settleHistory, 150);
+  }
+
+  function alignedHistoryTop(top) {
+    const last = Math.max(0, scroll.scrollHeight - scroll.clientHeight);
+    return Math.min(last, Math.max(0, Math.round(top / rowStep) * rowStep));
+  }
+
+  function settleHistory() {
+    window.clearTimeout(settleTimer);
+    if (!rowStep || screen.hidden || touchingHistory) return;
+    const top = alignedHistoryTop(scroll.scrollTop);
+    if (Math.abs(scroll.scrollTop - top) > .5) {
+      if (reducedMotion.matches) scroll.scrollTop = top;
+      else scroll.scrollTo({ top, behavior: "smooth" });
+    } else {
+      scroll.removeAttribute("data-history-scrolling");
+    }
+  }
+
+  function fitHistory() {
+    if (!rowStep || screen.hidden || !space.clientHeight) return;
+    const rows = Math.max(1, Math.floor((space.clientHeight + rowGap) / rowStep));
+    const height = (rows * rowStep - rowGap) + "px";
+    if (scroll.style.blockSize === height) return;
+    scroll.style.blockSize = height;
+    renderHistory();
+    scroll.scrollTop = alignedHistoryTop(scroll.scrollTop);
+    updateHistoryEdges();
+  }
 
   history.addEventListener("click", async event => {
     const button = event.target.closest("[data-duel-replay]");
@@ -183,6 +236,7 @@ export function createDuelPanel(shell) {
     const style = getComputedStyle(screen);
     rowGap = parseFloat(style.getPropertyValue("--duel-history-gap"));
     rowStep = parseFloat(style.getPropertyValue("--duel-history-row")) + rowGap;
+    fitHistory();
     render();
     const at = replayPosition ? (renderedData?.history?.findIndex(item => item.id === replayPosition.matchId) ?? -1) : -1;
     renderHistory();
@@ -192,10 +246,14 @@ export function createDuelPanel(shell) {
         ? Math.min(replayPosition.offset, scroll.clientHeight - rowStep + rowGap) : replayPosition.offset;
       top = at * rowStep - offset;
     }
-    scroll.scrollTop = Math.max(0, top);
+    scroll.scrollTop = alignedHistoryTop(top);
     updateHistoryEdges();
     if (replayPosition) replayControl(replayPosition.matchId)?.focus({ preventScroll: true });
     replayPosition = null;
+  }, close() {
+    window.clearTimeout(settleTimer);
+    touchingHistory = false;
+    scroll.removeAttribute("data-history-scrolling");
   }, tick: render };
 }
 

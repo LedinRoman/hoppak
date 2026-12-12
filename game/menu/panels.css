@@ -2025,7 +2025,7 @@ summary.guide-entry-row:active,
   scroll-padding-block: max(6px, var(--scroll-fade-top)) max(6px, var(--scroll-fade-bottom));
 }
 @supports (mask-composite: intersect) {
-  #duels-screen .match-scroll[data-scroll-edges] {
+  #duels-screen .match-scroll[data-scroll-edges][data-history-scrolling] {
     /* The second fade fills the checkerboard in the opaque middle of the list. */
     mask-image: var(--ceiling-mask), var(--ceiling-mask),
       repeating-conic-gradient(#000 0% 25%, #0004 0% 50%);
