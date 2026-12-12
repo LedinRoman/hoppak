@@ -27,7 +27,7 @@ import { rewardVideoCampaign } from './reward-video';
 import { registrationUtm } from './registration-utm';
 import { creditReferral, registrationReferrer } from './referral';
 import { dailyTasks, dailyRunEvents, dailyProgressForRun } from './daily-tasks';
-import { HERO_IDS, HERO_STAR_COSTS, heroStars, isHeroId, mergeHeroUpgrades, readHeroUpgradeState, type HeroStars } from './hero-upgrades';
+import { HERO_IDS, HERO_STAR_COSTS, heroStars, isHeroId, mergeHeroUpgrades, readHeroUpgradeState, type HeroStars, type HeroUpgradeRequest } from './hero-upgrades';
 import {
   DAILY_XP, LEVEL_REWARDS, grantXp, mergedXpTotal, progressionStartedAt,
   progressionSummary, readLeagueBadges, readProgression, runXp, runXpReceipt,
@@ -302,10 +302,10 @@ export class ProfileService implements OnModuleInit {
   }
 
   heroUpgradeState(player: Player) {
-    return readHeroUpgradeState(this.requireDb().manager, player.id, player.heroUpgrades);
+    return readHeroUpgradeState(this.requireDb().manager, player);
   }
 
-  async upgradeHero(player: Player, body?: { owner?: unknown; hero?: unknown; star?: unknown; progressResetAt?: unknown }) {
+  async upgradeHero(player: Player, body?: HeroUpgradeRequest) {
     if (body?.owner !== player.id) {
       throw new HttpException({ ok: false, error: 'PROFILE_CHANGED' }, HttpStatus.CONFLICT);
     }
@@ -325,24 +325,32 @@ export class ProfileService implements OnModuleInit {
       if (index > 0 && !fresh.purchases?.['char:' + index]) {
         throw new HttpException({ ok: false, error: 'HERO_LOCKED' }, HttpStatus.FORBIDDEN);
       }
-      const state = await readHeroUpgradeState(em, fresh.id, fresh.heroUpgrades);
+      const state = await readHeroUpgradeState(em, fresh);
       const current = state.stars[hero] ?? 0;
       if (star <= current) return { ok: true, state, profile: this.toPublic(fresh) };
       if (star !== current + 1 || star > state.tierLimits[hero]) {
         throw new HttpException({ ok: false, error: 'STAR_UNAVAILABLE' }, HttpStatus.CONFLICT);
       }
-      const cost = state.costs[star - 1];
+      const { fragments: fragmentCost, coins: coinCost } = HERO_STAR_COSTS[star - 1];
+      if (body.expectedCoins !== coinCost) {
+        throw new HttpException({ ok: false, error: 'HERO_UPGRADE_PRICE_CHANGED' }, HttpStatus.CONFLICT);
+      }
       const fragments = state.fragments[hero] ?? 0;
-      if (fragments < cost) {
+      if (fragments < fragmentCost) {
         throw new HttpException({ ok: false, error: 'NOT_ENOUGH_FRAGMENTS' }, HttpStatus.CONFLICT);
       }
+      if (fresh.coins < coinCost) {
+        throw new HttpException({ ok: false, error: 'NOT_ENOUGH_COINS' }, HttpStatus.CONFLICT);
+      }
+      fresh.coins -= coinCost;
       fresh.heroUpgrades = {
         ...fresh.heroUpgrades,
-        [hero]: { stars: star, spent: (fresh.heroUpgrades[hero]?.spent ?? 0) + cost },
+        [hero]: { stars: star, spent: (fresh.heroUpgrades[hero]?.spent ?? 0) + fragmentCost },
       };
-      await repo.update(fresh.id, { heroUpgrades: fresh.heroUpgrades });
+      await repo.update(fresh.id, { heroUpgrades: fresh.heroUpgrades, coins: fresh.coins });
       state.stars[hero] = star;
-      state.fragments[hero] = fragments - cost;
+      state.fragments[hero] = fragments - fragmentCost;
+      state.coins = fresh.coins;
       return { ok: true, state, profile: this.toPublic(fresh) };
     });
   }

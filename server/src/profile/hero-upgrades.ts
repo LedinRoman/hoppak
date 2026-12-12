@@ -1,12 +1,17 @@
 import type { EntityManager } from 'typeorm';
 
 export const HERO_IDS = ['pilot', 'pirate', 'ninja', 'robot', 'mage', 'knight'] as const;
-export const HERO_STAR_COSTS = [10, 30, 100] as const;
+export const HERO_STAR_COSTS = [
+  { fragments: 10, coins: 1000 },
+  { fragments: 30, coins: 5000 },
+  { fragments: 100, coins: 10000 },
+] as const;
 const HERO_TIER_LIMITS = { pilot: 3, pirate: 3, ninja: 3, robot: 2, mage: 2, knight: 1 } as const;
 
 export type HeroId = typeof HERO_IDS[number];
 export type HeroStars = Partial<Record<HeroId, number>>;
 export type HeroUpgrades = Partial<Record<HeroId, { stars: number; spent: number }>>;
+export type HeroUpgradeRequest = { owner?: unknown; hero?: unknown; star?: unknown; expectedCoins?: unknown; progressResetAt?: unknown };
 
 export function isHeroId(value: unknown): value is HeroId {
   return (HERO_IDS as readonly unknown[]).includes(value);
@@ -48,11 +53,13 @@ export async function availableHeroFragments(em: EntityManager, id: string, upgr
   return fragments;
 }
 
-export async function readHeroUpgradeState(em: EntityManager, id: string, upgrades: HeroUpgrades) {
+export async function readHeroUpgradeState(em: EntityManager, account: { id: string; coins: number; heroUpgrades: HeroUpgrades }) {
   return {
-    stars: heroStars(upgrades),
-    fragments: await availableHeroFragments(em, id, upgrades),
-    costs: HERO_STAR_COSTS,
+    stars: heroStars(account.heroUpgrades),
+    fragments: await availableHeroFragments(em, account.id, account.heroUpgrades),
+    costs: HERO_STAR_COSTS.map(tier => tier.fragments),
+    coinCosts: HERO_STAR_COSTS.map(tier => tier.coins),
+    coins: account.coins,
     tierLimits: HERO_TIER_LIMITS,
   };
 }

@@ -35,8 +35,9 @@ const state = account => api(base, account).then(data => data.state);
 const chestCall = (action, account, kind, requestId, status) =>
   api(base + '/' + action, account, { owner: account.profile.id, kind, requestId }, status);
 const upgrades = 'profile/hero-upgrades';
+const coinCosts = [1000, 5000, 10000];
 const upgrade = (account, hero, star, status) =>
-  api(upgrades, account, { owner: account.profile.id, hero, star }, status);
+  api(upgrades, account, { owner: account.profile.id, hero, star, expectedCoins: coinCosts[star - 1] }, status);
 
 function startRoom(account) {
   return new Promise((resolve, reject) => {
@@ -170,10 +171,18 @@ async function main() {
     FROM generate_series(1, $3::int) n
   `, [trainee.profile.id, hero, count]);
   assert.deepEqual((await progress()).costs, [10, 30, 100]);
+  assert.deepEqual((await progress()).coinCosts, coinCosts);
+  assert.equal((await progress()).coins, 0);
   await upgrade(trainee, 'pilot', 1, 409);
   await grantFragments('pilot', 14);
   await grantFragments('mage', 14);
   assert.equal((await progress()).fragments.pilot, 140);
+  assert.equal((await upgrade(trainee, 'pilot', 1, 409)).error, 'NOT_ENOUGH_COINS');
+  assert.equal((await progress()).fragments.pilot, 140);
+  await db.query('UPDATE player SET coins = 16000 WHERE id = $1', [trainee.profile.id]);
+  assert.equal((await api(upgrades, trainee, { owner: trainee.profile.id, hero: 'pilot', star: 1 }, 409)).error, 'HERO_UPGRADE_PRICE_CHANGED');
+  assert.equal((await api(upgrades, trainee, { owner: trainee.profile.id, hero: 'pilot', star: 1, expectedCoins: 1 }, 409)).error, 'HERO_UPGRADE_PRICE_CHANGED');
+  assert.equal((await progress()).coins, 16000);
   await upgrade(trainee, 'pilot', 2, 409);
   await upgrade(trainee, 'mage', 1, 403);
   await api(upgrades, trainee, { owner: id, hero: 'pilot', star: 1 }, 409);
@@ -182,28 +191,37 @@ async function main() {
   for (const receipt of duplicate) {
     assert.equal(receipt.state.stars.pilot, 1);
     assert.equal(receipt.state.fragments.pilot, 130);
+    assert.equal(receipt.state.coins, 15000);
+    assert.equal(receipt.profile.coins, 15000);
   }
-  assert.equal((await upgrade(trainee, 'pilot', 2)).state.fragments.pilot, 100);
-  assert.equal((await upgrade(trainee, 'pilot', 3)).state.fragments.pilot, 0);
+  const second = (await upgrade(trainee, 'pilot', 2)).state;
+  assert.equal(second.fragments.pilot, 100);
+  assert.equal(second.coins, 10000);
+  const third = (await upgrade(trainee, 'pilot', 3)).state;
+  assert.equal(third.fragments.pilot, 0);
+  assert.equal(third.coins, 0);
   assert.equal((await state(trainee)).fragments.pilot, 0);
   assert.equal((await api('profile', trainee)).profile.heroStars.pilot, 3);
   const online = await startRoom(trainee);
   assert.equal(online.players.find(player => !player.bot).stars, 3);
   assert.equal(online.players.find(player => player.bot).stars ?? 0, 0);
   assert.equal((await upgrade(trainee, 'pilot', 1)).state.stars.pilot, 3);
-  assert.equal((await upgrade(trainee, 'pilot', 3)).state.fragments.mage, 140);
+  const replayThird = (await upgrade(trainee, 'pilot', 3)).state;
+  assert.equal(replayThird.fragments.mage, 140);
+  assert.equal(replayThird.coins, 0);
 
-  await db.query("UPDATE player SET purchases = purchases || '{\"char:4\":1}'::jsonb WHERE id = $1", [trainee.profile.id]);
+  await db.query("UPDATE player SET coins = 16000, purchases = purchases || '{\"char:4\":1}'::jsonb WHERE id = $1", [trainee.profile.id]);
   assert.equal((await progress()).tierLimits.mage, 2);
   await upgrade(trainee, 'mage', 1);
   await upgrade(trainee, 'mage', 2);
   await upgrade(trainee, 'mage', 3, 409);
   assert.equal((await progress()).fragments.mage, 100);
+  assert.equal((await progress()).coins, 10000);
   const reset = await api('profile/reset-progress', trainee, { owner: trainee.profile.id, epoch: 0 });
   assert.deepEqual(reset.profile.heroStars, {});
   await upgrade(trainee, 'pilot', 1, 409);
   assert.equal((await progress()).fragments.pilot, 140);
-  console.log('PASS star costs and fragment ledger, locked and unreleased tiers, owner checks and concurrent retries');
+  console.log('PASS star prices and combined coin and fragment debits, unavailable tiers, stale prices and concurrent retries');
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {

@@ -6380,7 +6380,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         return heroShopOrder.map(index => {
           const hero = CHARS[index];
           const stars = profileHeroStars(index);
-          const starEffects = HERO_PERKS[hero.id].map((perk, tier) => t("hero.stars." + hero.id + "." + (tier + 1), {
+          const starEffects = HERO_PERKS[hero.id].map((perk, tier) => t("hero.star_effect." + hero.id + "." + (tier + 1), {
             seconds: number.format(perk.cooldownReduction || 0),
             duration: number.format(perk.wallSeconds || 0),
             meters: number.format((perk.hookRange || 0) / PX_PER_M),
