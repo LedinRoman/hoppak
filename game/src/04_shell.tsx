@@ -3672,9 +3672,17 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     btn("back", x + 26, LH - 34, 100, 22, C.navy, t('common.back'));
     drawFlash();
   }
-  var ENCY_MOBS = ["blob", "trash", "bat", "hole", "ufo", "frog", "parrot", "snake", "monkey",
+  const encyMobOrder = new Map<string, number>();
+  for (const map of MAPS) {
+    const encounters = [...(map.mobs || [])].sort((a, b) => a[1] - b[1]);
+    for (const [kind] of encounters) {
+      if (!encyMobOrder.has(kind)) encyMobOrder.set(kind, encyMobOrder.size);
+    }
+  }
+  const ENCY_MOBS = ["blob", "trash", "bat", "hole", "ufo", "frog", "parrot", "snake", "monkey",
     "penguin", "owl", "frost", "wind", "armadillo", "salamander", "ashray", "cinderspirit",
-    "crab", "ray", "bob", "puffer", "whirl", "alien", "comet"];
+    "crab", "ray", "bob", "puffer", "whirl", "alien", "comet"].sort((a, b) =>
+      (encyMobOrder.get(a) ?? encyMobOrder.size) - (encyMobOrder.get(b) ?? encyMobOrder.size));
   /* Neutral preview frames. */
   var ENCY_MOB_FRAME: any = { blob: 0, trash: 0, bat: 1, hole: 0, ufo: 0, frog: 0, parrot: 1, owl: 1 };
   var ENCY_ART = 64;
