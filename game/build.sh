@@ -156,7 +156,7 @@ if staging_art:
         for kind, hitbox in (("hole", 17), ("whirl", 14))
     }
     parts.append("Object.assign(MOB_SPRITES, " + json.dumps(hazards, separators=(",", ":")) + ");")
-parts.extend(Path(f"src/{name}.tsx").read_text(encoding="utf-8") for name in ("net", "profile", "04_tutorial", "04_feedback", "04_accessibility", "04_shell"))
+parts.extend(Path(f"src/{name}.tsx").read_text(encoding="utf-8") for name in ("net", "profile", "04_tutorial", "04_feedback", "04_accessibility", "04_duel_replay", "04_shell"))
 Path("hoppak.page.tsx").write_text("\n".join(parts), encoding="utf-8")
 I18N
 python3 - << 'PY'

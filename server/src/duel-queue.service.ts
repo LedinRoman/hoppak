@@ -2,6 +2,7 @@ import { HttpException, Injectable, Logger, OnModuleDestroy } from '@nestjs/comm
 import { randomInt, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { DUEL_MAX_RATING_GAP, DUEL_SEARCH_MAX_MS, DUEL_SEARCH_MIN_MS, duelBotRating, duelBotTier, duelSearchDelay } from './duel-rules';
+import type { DuelReplay } from './duel-replay';
 import { displayName } from './profile/display-name';
 import { DuelService, DUEL_UNLOCK_MAP, type RatedDuelFinish } from './profile/duel.service';
 import { HERO_COUNT } from './protocol';
@@ -72,9 +73,9 @@ export class DuelQueue implements OnModuleDestroy {
       !this.active.has(entry.id);
   }
 
-  private async settle(id: string, results: RatedDuelFinish[], finishedAt: number) {
+  private async settle(id: string, results: RatedDuelFinish[], finishedAt: number, replay?: DuelReplay) {
     for (let attempt = 0; ; attempt++) {
-      try { await this.duels.finish(id, results, finishedAt); return; }
+      try { await this.duels.finish(id, results, finishedAt, replay); return; }
       catch (error) {
         if (attempt >= 3 || error instanceof HttpException) throw error;
         await delay(500 * (attempt + 1), undefined, { ref: false });
@@ -119,12 +120,12 @@ export class DuelQueue implements OnModuleDestroy {
       this.active.add(player.id);
     }
     try {
-      this.rooms.startDuel(entrants, entry.gen, id, DUEL_UNLOCK_MAP, bot, async (results, finishedAt) => {
+      this.rooms.startDuel(entrants, entry.gen, id, DUEL_UNLOCK_MAP, bot, async (results, finishedAt, replay) => {
         try {
           await this.settle(id, results.map(result => {
             const first = result.id === entry.id;
             return { ...result, rating: first ? rating : opponentRating, opponentRating: first ? opponentRating : rating };
-          }), finishedAt);
+          }), finishedAt, replay);
         } finally {
           for (const player of entrants) this.active.delete(player.id);
         }
