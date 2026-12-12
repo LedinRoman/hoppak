@@ -79,7 +79,6 @@ const loaderPercent = document.getElementById("game-loading-percent");
 const loaderBar = document.getElementById("game-loading-progress");
 const loaderRetry = document.getElementById("game-loading-retry");
 let bootLoading = loader ? { done: 0, total: 1 } : null;
-let backgroundLoading = null;
 const game = window.__hoppak;
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const shell = game?.menuShell;
@@ -703,6 +702,16 @@ function warmMenuAssets() {
   shell.warmRun(lastPlayedMap);
 }
 
+function warmAssetsWhenIdle() {
+  const warm = () => {
+    if (bootLoading) return;
+    if (view === "menu") warmMenuAssets();
+    else if (view === "play" && game.getWorld()?.training) shell.warmRun("city");
+  };
+  if (typeof requestIdleCallback === "function") requestIdleCallback(warm, { timeout: 500 });
+  else window.setTimeout(warm, 80);
+}
+
 function waitForImage(image) {
   if (typeof image.decode === "function") return image.decode();
   if (image.complete) return Promise.resolve();
@@ -718,13 +727,9 @@ function loadMenuArt(path) {
   return waitForImage(image);
 }
 
-function visibleLoading() {
-  return bootLoading || (view === "play" ? null : backgroundLoading);
-}
-
 function renderLoading() {
   if (!loader) return false;
-  const progress = visibleLoading();
+  const progress = bootLoading;
   if (startScreen.inert !== Boolean(progress)) {
     startScreen.inert = Boolean(progress);
     startScreen.toggleAttribute("aria-busy", Boolean(progress));
@@ -745,22 +750,16 @@ function renderLoading() {
   return true;
 }
 
-function fullMenuArt() {
-  const assets = [...shell.bootAssets(),
+function homeMenuArt() {
+  return [...shell.bootAssets(),
     ...[...startScreen.querySelectorAll("img")].map(waitForImage),
-    loadMenuArt("ui/menu/btn_sec_idle.png")];
-  for (const id of knownMaps) {
-    assets.push(loadMenuArt("menu/art/menu-backgrounds/" + id + ".webp"), waitForImage(campaignImage(id, "high")));
-  }
-  return assets;
+    loadMenuArt("ui/menu/btn_sec_idle.png"),
+    loadMenuArt("menu/art/menu-backgrounds/" + lastPlayedMap + ".webp")];
 }
 
-async function preloadMenuArt(assets, background = false) {
+async function preloadMenuArt(assets) {
   const progress = { done: 0, total: assets.length };
-  if (loader) {
-    if (background) backgroundLoading = progress;
-    else bootLoading = progress;
-  }
+  if (loader) bootLoading = progress;
   const advance = () => { progress.done++; };
   const showRetry = () => { progress.retry = true; };
   const timer = window.setTimeout(showRetry, 15000);
@@ -782,7 +781,7 @@ async function prepareMenu() {
     loader?.removeAttribute("data-language-pending");
   });
   const training = await shell.startupTutorial();
-  const assets = [...(training ? shell.bootAssets(true) : fullMenuArt()), languageReady];
+  const assets = [...(training ? shell.bootAssets(true) : homeMenuArt()), languageReady];
   if (document.fonts) assets.push(document.fonts.load('17px "Schueler SuperHyperXP Plus"').catch(() => {}));
   if (!await preloadMenuArt(assets)) return;
   window.requestAnimationFrame(() => {
@@ -793,14 +792,7 @@ async function prepareMenu() {
     if (view === "menu" && heroViewport) drawJump(heroCanvas, heroContext, heroViewport);
     bootLoading = null;
     renderLoading();
-    if (training) {
-      window.requestAnimationFrame(async () => {
-        if (!await preloadMenuArt(fullMenuArt(), true)) return;
-        backgroundLoading = null;
-        warmMenuAssets();
-      });
-    } else if (typeof requestIdleCallback === "function") requestIdleCallback(warmMenuAssets, { timeout: 500 });
-    else window.setTimeout(warmMenuAssets, 80);
+    warmAssetsWhenIdle();
   });
 }
 
@@ -886,6 +878,7 @@ function synchronizeView() {
     syncModeAvailability();
   }
   startScreen.hidden = !isHome;
+  if (isHome && !bootLoading) warmAssetsWhenIdle();
   if (isHome && !homeActions.hidden) syncRewardBadges(true);
   campaignScreen.hidden = !isCampaign;
   heroPicker.hidden = !isHeroPicker;
@@ -1012,7 +1005,7 @@ function tick(time) {
     }
     nextPanelTick = time + 120;
   }
-  if (view === "menu") {
+  if (view === "menu" && !loading) {
     if (heroViewport) drawJump(heroCanvas, heroContext, heroViewport);
     if (!playActions.hidden) syncModeAvailability();
   }
@@ -1215,7 +1208,7 @@ if (shell && heroContext && pickerContext) {
   for (const type of ["keydown", "keyup"]) {
     document.addEventListener(type, event => {
       if (menuInvite.contains(event.target)) { event.stopPropagation(); return; }
-      if (visibleLoading()) {
+      if (bootLoading) {
         event.stopPropagation();
         return;
       }

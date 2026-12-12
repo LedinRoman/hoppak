@@ -90,8 +90,6 @@ type PlayBackdropSet = {
 };
 const playBackdrops = new Map<string, PlayBackdropSet>();
 let stageSprites: Promise<void> | null = null;
-let gameArt: Promise<void>[] | null = null;
-let gameArtReady = false;
 
 function loadPlayBackdrop(file: string, priority: "low" | "high"): PlayBackdropLayer {
   const image = new Image();
@@ -134,18 +132,8 @@ function warmStageSprites() {
     () => art64Cv("runCoin", ART64.runCoin.src),
     () => bonus64Sheet("bigcoin"),
     ...Object.keys(ART64.plat).map(key => () => art64Cv("p:" + key, ART64.plat[key].src)),
-    ...Object.keys(MOB_SPRITES).filter(key => !MOB_SPRITES[key].src?.startsWith("art64/"))
-      .map(key => () => mobSpriteCanvas(key)),
     ...Object.keys(FX64).filter(key => !FX64[key].src?.startsWith("art64/")).map(key => () => fx64Sheet(key)),
   ];
-  for (const map of MAPS) {
-    const art = bg64(map.id);
-    for (const key of Object.keys(art || {})) {
-      if (typeof art[key] === "string" && art[key].startsWith("data:image/")) {
-        jobs.push(() => art64Cv("bg:" + art.__id + key, art[key]));
-      }
-    }
-  }
 
   stageSprites = new Promise<void>(resolve => {
     let next = 0;
@@ -966,6 +954,10 @@ function cityBatOutline(sprite: HTMLCanvasElement) {
   ctx.drawImage(sprite, 0, 0);
   return outlined;
 }
+function mapMobSprite(kind: string, map = "city") {
+  if (kind === "bat" && map === "city" && MOB_SPRITES.cityBat) return "cityBat";
+  return kind === "frog" && MOB_SPRITES.jungleFrog ? "jungleFrog" : kind;
+}
 function mobSpriteCanvas(kind: string) {
   const m = MOB_SPRITES[kind];
   if (!m?.src) return null;
@@ -1698,78 +1690,82 @@ function stageAbilityAsset(key: StageAbilityAtlas, priority: "low" | "auto" | "h
 function stageAbilityIcon(hero: string) {
   return "art64/abilities-staging/" + hero + "-icon.png";
 }
-function stageAbilityArt(hero: string, palette: Promise<void>) {
+type ArtPriority = "low" | "high";
+
+function decodedStageSprite(sprite: StageSprite) {
+  return sprite.ready.then(() => {
+    if (!sprite.decoded) throw Error("Sprite art failed to decode");
+  });
+}
+function stageAbilityArt(hero: string, palette: Promise<void>, priority: ArtPriority) {
   const keys: StageAbilityAtlas[] = hero === "mage" ? ["mageRune", "mageRuneBurst"]
     : hero === "knight" ? ["knightShield", "knightImpact"] : hero === "robot" ? ["robotMorph", "robotJump"] : [];
-  const ready = (sprite: StageSprite) => sprite.ready.then(() => {
-    if (!sprite.decoded) throw Error("Ability art failed to decode");
-  });
-  const assets = [ready(requestStageSprite(stageAbilityIcon(hero), "high"))];
+  const assets = [decodedStageSprite(requestStageSprite(stageAbilityIcon(hero), priority))];
   for (const key of keys) {
-    const sprite = stageAbilityAsset(key, "high");
-    const decoded = ready(sprite);
+    const sprite = stageAbilityAsset(key, priority);
+    const decoded = decodedStageSprite(sprite);
     assets.push(hero === "robot" ? Promise.all([decoded, palette]).then(() => prepareRobotAtlas(sprite).ready) : decoded);
   }
-  if (hero === "knight") assets.push(ready(requestStageSprite(knightGuardAtlas, "high")));
+  if (hero === "knight") assets.push(decodedStageSprite(requestStageSprite(knightGuardAtlas, priority)));
   return assets;
 }
-function stageHeroArt(kind: number, playing: boolean) {
+function stageHeroArt(kind: number, playing: boolean, priority: ArtPriority = "high") {
   const hero = (CHARS[kind] || CHARS[0]).id;
   const src = heroSpriteSource(hero, playing);
-  const image = src?.startsWith("art64/") ? requestStageSprite(src, "high").ready : Promise.resolve();
+  const image = src?.startsWith("art64/") ? requestStageSprite(src, priority).ready : Promise.resolve();
   return image.then(() => { if (!heroSprite(hero, playing)) throw Error("Hero art failed to decode"); });
+}
+function stageBackdropArt(map: string, priority: ArtPriority) {
+  const { panorama } = preparePlayBackdrops(map, priority === "low");
+  return panorama.ready.then(() => {
+    if (!panorama.drawable) throw Error("Map art failed to decode");
+  });
 }
 let tutorialArt: Promise<void>[] | null = null;
 let tutorialArtReady = false;
-function stageTutorialArt() {
+function stageTutorialArt(palette: Promise<void>) {
   if (tutorialArt) return tutorialArt;
-  const city = preparePlayBackdrops("city").panorama;
-  tutorialArt = [stageHeroArt(0, true), city.ready.then(() => {
-    if (!city.drawable) throw Error("City art failed to decode");
-  })];
+  tutorialArt = [
+    stageBackdropArt("city", "high"),
+    stageHeroArt(0, true),
+    stageMobArt("blob", "city", palette, "high"),
+    ...stageAbilityArt(CHARS[0].id, palette, "high"),
+    palette.then(() => {
+      art64Cv("p:normal_city", ART64.plat.normal_city.src);
+      art64Cv("coin", ART64.coin.src);
+      art64Cv("runCoin", ART64.runCoin.src);
+    }),
+  ];
   void Promise.all(tutorialArt).then(() => { tutorialArtReady = true; }, () => {});
   return tutorialArt;
 }
-function stageMobArt(kind: string, palette: Promise<void>) {
-  const image = requestStageSprite(MOB_SPRITES[kind].src, "high");
-  return Promise.all([image.ready, palette]).then(() => {
+function stageMobArt(kind: string, map: string, palette: Promise<void>, priority: ArtPriority) {
+  const src = MOB_SPRITES[kind].src;
+  const image = src.startsWith("art64/") ? requestStageSprite(src, priority).ready : Promise.resolve();
+  return Promise.all([image, palette]).then(() => {
     const canvas = mobSpriteCanvas(kind);
     if (!canvas) throw Error("Mob art failed to decode");
-    const contrast = VISUAL_CONTRAST.mobs + 2 + (kind === "whirl" ? OCEAN_MOB_CONTRAST_BONUS : 0);
-    cmBake({ brightness: 1 }, contrast, canvas);
+    const contrast = mobContrast(map) + 2;
+    if (contrast !== 100) cmBake({ brightness: 1 }, contrast, canvas);
   });
 }
-let volcanoArt: Promise<void> | undefined;
-let volcanoArtReady = false;
-function prepareVolcanoArt(priority: "low" | "high") {
-  if (volcanoArt && priority === "low") return volcanoArt;
-  const mobs = ["armadillo", "salamander", "ashray", "cinderspirit"];
-  const effects = ["salamanderFire", "cinderspiritWave"];
-  const sources = [...mobs.map(key => MOB_SPRITES[key].src), ...effects.map(key => FX64[key].src)];
-  const loading = sources.filter(src => src.startsWith("art64/")).map(src => requestStageSprite(src, priority).ready);
-  if (!volcanoArt) {
-    volcanoArt = Promise.all(loading).then(() => { volcanoArtReady = true; });
+function stageRunArt(skin: string, kinds: number[], palette: Promise<void>, priority: ArtPriority) {
+  const map = mapInfo(skin);
+  const assets = [stageBackdropArt(map.id, priority), warmStageSprites(), palette];
+  for (const [kind] of map.mobs) {
+    const sprite = mapMobSprite(kind, map.id);
+    if (MOB_SPRITES[sprite]?.src) assets.push(stageMobArt(sprite, map.id, palette, priority));
   }
-  return volcanoArt;
-}
-
-function stageGameArt(palette: Promise<void>) {
-  if (gameArt) return gameArt;
-  fx64Sheet("iceBolt");
-  const assets = [warmStageSprites(), palette];
-  for (const map of MAPS) {
-    const backdrop = preparePlayBackdrops(map.id).panorama;
-    assets.push(backdrop.ready.then(() => { if (!backdrop.drawable) throw Error("Map art failed to decode"); }));
+  if (map.id === "lava") {
+    for (const effect of ["salamanderFire", "cinderspiritWave"]) {
+      assets.push(decodedStageSprite(requestStageSprite(FX64[effect].src, priority)));
+    }
   }
-  for (const kind of ["blob", "cityBat", "trash", "hole", "whirl", "snake", "monkey", "parrot", "penguin", "owl", "frost", "wind"] as const) assets.push(stageMobArt(kind, palette));
-  if (MOB_SPRITES.jungleFrog) assets.push(stageMobArt("jungleFrog", palette));
-  for (const [kind, { id }] of CHARS.entries()) {
-    assets.push(stageHeroArt(kind, false), ...stageAbilityArt(id, palette));
-    if (heroSpriteSource(id, false) !== heroSpriteSource(id, true)) assets.push(stageHeroArt(kind, true));
+  for (const kind of new Set(kinds)) {
+    const { id } = CHARS[kind] || CHARS[0];
+    assets.push(stageHeroArt(kind, true, priority), ...stageAbilityArt(id, palette, priority));
   }
-  gameArt = assets;
-  void Promise.all(assets).then(() => { gameArtReady = true; }, () => {});
-  return gameArt;
+  return assets;
 }
 // Render the baked Lottie frames at 30 fps through the same asset cache as the staged sprites.
 function drawAbilityAtlas(ctx: Ctx, key: StageAbilityAtlas, ticks: number, x: number, y: number,
