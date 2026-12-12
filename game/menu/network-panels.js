@@ -8,7 +8,7 @@ export function createDuelPanel(shell) {
   const screen = document.getElementById("duels-screen");
   const scroll = screen.querySelector(".match-scroll");
   const historySpace = screen.querySelector(".duel-history-space");
-  const track = screen.querySelector(".duel-history-track");
+  const anchors = screen.querySelector(".duel-history-anchors");
   const totals = screen.querySelector("#duel-totals");
   const totalPlayed = screen.querySelector("#duel-total-played");
   const totalWins = screen.querySelector("#duel-total-wins");
@@ -25,6 +25,8 @@ export function createDuelPanel(shell) {
   let renderedSecondsLeft;
   let rowStep = 0;
   let rowGap = 0;
+  let historyDither = 0;
+  let historyFrame = 0;
   let historyStart = -1;
   let historyLanguage;
   let renderedEntries = [];
@@ -33,17 +35,29 @@ export function createDuelPanel(shell) {
   let replayPosition = null;
   let openingReplay = false;
 
-  const updateHistoryEdges = bindScrollEdges(scroll, renderHistory);
+  scroll.addEventListener("scroll", () => {
+    if (historyFrame) return;
+    historyFrame = requestAnimationFrame(() => {
+      historyFrame = 0;
+      renderHistory();
+    });
+  }, { passive: true });
   const historySize = new ResizeObserver(fitHistory);
   historySize.observe(historySpace);
 
+  function alignedTop(top) {
+    const end = Math.max(0, scroll.scrollHeight - scroll.clientHeight);
+    return Math.min(end, Math.max(0, Math.round(top / rowStep) * rowStep));
+  }
+
   function fitHistory() {
     if (screen.hidden || !rowStep || !historySpace.clientHeight) return;
-    const rows = Math.max(1, Math.floor((historySpace.clientHeight + rowGap) / rowStep));
+    const room = historySpace.clientHeight - historyDither * 2;
+    const rows = Math.max(1, Math.floor((room + rowGap) / rowStep));
     const size = (rows * rowStep - rowGap) + "px";
     if (scroll.style.blockSize === size) return;
     scroll.style.blockSize = size;
-    updateHistoryEdges();
+    renderHistory();
   }
 
   retry.addEventListener("click", () => {
@@ -59,9 +73,8 @@ export function createDuelPanel(shell) {
     const matchId = button.dataset.duelReplay;
     const row = historyStart + Array.from(history.children).indexOf(button.closest("li"));
     const offset = row * rowStep - scroll.scrollTop;
-    const viewport = scroll.clientHeight;
     try {
-      if (await shell.openDuelReplay(matchId)) replayPosition = { matchId, offset, viewport };
+      if (await shell.openDuelReplay(matchId)) replayPosition = { matchId, offset };
     } finally {
       openingReplay = false;
       button.disabled = false;
@@ -142,11 +155,15 @@ export function createDuelPanel(shell) {
   function renderHistory() {
     if (!rowStep || !scroll.clientHeight || screen.hidden) return;
     const entries = renderedData?.history ?? [];
-    const size = Math.max(0, entries.length * rowStep - rowGap) + "px";
-    if (track.style.blockSize !== size) track.style.blockSize = size;
+    // Persistent snap points let the browser finish its gesture while rows come and go.
+    while (anchors.childElementCount > entries.length) anchors.lastElementChild.remove();
+    const missing = entries.length - anchors.childElementCount;
+    if (missing > 0) anchors.insertAdjacentHTML("beforeend", "<span></span>".repeat(missing));
 
     const overscan = 2;
     const top = Math.max(0, scroll.scrollTop);
+    historySpace.toggleAttribute("data-history-above", top > 1);
+    historySpace.toggleAttribute("data-history-below", scroll.scrollHeight - scroll.clientHeight - top > 1);
     const lastVisible = Math.ceil((top + scroll.clientHeight) / rowStep);
     const first = Math.max(0, Math.floor(top / rowStep) - overscan);
     const visible = entries.slice(first, lastVisible + overscan);
@@ -199,20 +216,23 @@ export function createDuelPanel(shell) {
     const style = getComputedStyle(screen);
     rowGap = parseFloat(style.getPropertyValue("--duel-history-gap"));
     rowStep = parseFloat(style.getPropertyValue("--duel-history-row")) + rowGap;
+    historyDither = parseFloat(style.getPropertyValue("--duel-history-dither"));
     render();
     fitHistory();
     const at = replayPosition ? (renderedData?.history?.findIndex(item => item.id === replayPosition.matchId) ?? -1) : -1;
     renderHistory();
     let top = 0;
     if (at >= 0) {
-      const offset = scroll.clientHeight < replayPosition.viewport
-        ? Math.min(replayPosition.offset, scroll.clientHeight - rowStep + rowGap) : replayPosition.offset;
+      const offset = Math.min(Math.max(0, replayPosition.offset), scroll.clientHeight - rowStep + rowGap);
       top = at * rowStep - offset;
     }
-    scroll.scrollTop = Math.max(0, top);
-    updateHistoryEdges();
+    scroll.scrollTop = alignedTop(top);
+    renderHistory();
     if (replayPosition) replayControl(replayPosition.matchId)?.focus({ preventScroll: true });
     replayPosition = null;
+  }, close() {
+    cancelAnimationFrame(historyFrame);
+    historyFrame = 0;
   }, tick: render };
 }
 
