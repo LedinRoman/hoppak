@@ -663,7 +663,7 @@ function bonus64Frame(kind: string, tick: number): number {
   return 0;
 }
 function drawBonusSprite(ctx: Ctx, kind: string, cx: number, cy: number, tick?: number) {
-  if (kind === "bigcoin" && typeof drawCoin64Ui === "function") return drawCoin64Ui(ctx, cx - 8, cy - 8, 16);
+  if (kind === "bigcoin" && tick === undefined && typeof drawCoin64Ui === "function") return drawCoin64Ui(ctx, cx - 8, cy - 8, 16);
   var m64 = BONUS64[kind], cv64 = m64 ? bonus64Sheet(kind) : null;
   if (m64 && cv64) {
     var fw = m64.fw, fh = m64.fh, fi = bonus64Frame(kind, tick || 0);

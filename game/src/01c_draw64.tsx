@@ -197,12 +197,17 @@ function drawCurrencyCoin(ctx: Ctx, x: number, y: number, width: number, height:
   ctx.imageSmoothingEnabled = smooth;
   return true;
 }
-/** Keep the rotating coin centred on its pickup circle. */
-function drawCoin64(ctx: Ctx, x: number, y: number, t: number): boolean {
-  const angle = t * Math.PI / 56;
-  const width = COIN_ART_SIZE * Math.hypot(Math.cos(angle), 0.27 * Math.sin(angle));
-  return drawCurrencyCoin(ctx, x + COIN_CENTER_OFFSET - width / 2,
-    y + COIN_CENTER_OFFSET - COIN_ART_SIZE / 2, width, COIN_ART_SIZE);
+function drawCoin64(ctx: Ctx, x: number, y: number, tick: number) {
+  const atlas = ART64.runCoin;
+  const cv = art64Cv("runCoin", atlas.src);
+  if (!cv) return;
+  const frame = Math.floor(tick / 7) % atlas.n;
+  const smooth = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(cv, frame * atlas.cw, 0, atlas.cw, atlas.ch,
+    x + COIN_CENTER_OFFSET - atlas.cw / 4, y + COIN_CENTER_OFFSET - atlas.ch / 4,
+    atlas.cw / 2, atlas.ch / 2);
+  ctx.imageSmoothingEnabled = smooth;
 }
 function drawCoin64Ui(ctx: Ctx, x: number, y: number, size = COIN_ART_SIZE): boolean {
   return drawCurrencyCoin(ctx, Math.round(x), Math.round(y), size, size);
