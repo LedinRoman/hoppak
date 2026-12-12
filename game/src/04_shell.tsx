@@ -4889,7 +4889,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       const spriteTop = drawHeroAt(p.wallT > 0 ? sx : wrapDrawX(sx, PW));
       if (w.mode === "squad" && (!ownLivingHero || showLocalMarker)) {
         const labelY = ownLivingHero
-          ? Math.floor(Math.min(sy - 6, spriteTop ?? sy) - 11)
+          ? Math.floor(Math.min(sy - 6, spriteTop ?? sy) - 9)
           : Math.round(sy) - 13;
         tags.push({ p: p, x: sx + 6, y: labelY });
       }
