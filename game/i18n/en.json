@@ -402,6 +402,7 @@
   "duel.total_wins": "Wins",
   "duel.avatar_goal": "Duel wins needed for avatar — {n}",
   "duel.progress_label": "Daily reward progress",
+  "duel.reset_in": "Resets in {time}",
   "duel.city_required": "Reach {n} m in City",
   "duel.search": "Find an opponent",
   "duel.rematch": "Duel",

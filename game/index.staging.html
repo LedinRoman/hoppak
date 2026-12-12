@@ -683,9 +683,10 @@
       </dl>
       <div class="duel-progress" id="duel-progress" hidden>
         <div class="duel-progress-track">
-          <progress id="duel-wins" value="0" data-menu-aria="duel.progress_label" aria-label="Прогресс наград за день"></progress>
+          <progress id="duel-wins" value="0" data-menu-aria="duel.progress_label" aria-label="Прогресс наград за день" aria-describedby="duel-reset"></progress>
           <ol class="duel-milestones" id="duel-milestones"></ol>
         </div>
+        <p class="duel-reset" id="duel-reset" role="timer" dir="auto"></p>
       </div>
       <p id="duel-status" class="duel-status" role="status"></p>
     </header>
