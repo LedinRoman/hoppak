@@ -10,6 +10,7 @@ import { DuelService } from './duel.service';
 import { RANKED_RULES, RANKED_THRESHOLDS } from '../ranked-rules';
 import type { Player } from './player.entity';
 import { UmberstatsService } from './umberstats.service';
+import type { HeroUpgradeRequest } from './hero-upgrades';
 
 @Controller('api')
 export class ProfileController {
@@ -82,6 +83,22 @@ export class ProfileController {
     const { bearer, cookie } = this.tokens(req, auth);
     const { player } = await this.profiles.playerFromRequest(bearer, cookie);
     return { ok: true, tasks: await this.profiles.dailyTasks(player) };
+  }
+
+  @Get('profile/hero-upgrades')
+  @Header('Cache-Control', 'no-store')
+  async heroUpgrades(@Req() req: Request, @Headers('authorization') auth?: string) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    return { ok: true, state: await this.profiles.heroUpgradeState(player) };
+  }
+
+  @Post('profile/hero-upgrades')
+  async upgradeHero(@Req() req: Request, @Headers('authorization') auth?: string,
+    @Body() body?: HeroUpgradeRequest) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    return this.profiles.upgradeHero(player, body);
   }
 
   @Post('profile/tutorial/resolve')

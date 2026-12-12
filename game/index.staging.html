@@ -343,7 +343,30 @@
         <img loading="lazy" class="hero-picker-chains hero-picker-chains--right" src="menu/art/hero-selection/chains-crossed.png" alt="">
         <img loading="lazy" class="hero-picker-seal-lock" src="menu/art/hero-selection/chains-lock.png" width="70" height="70" alt="">
       </div>
+      <button class="hero-stars-open" id="hero-stars-open" type="button" aria-haspopup="dialog" aria-controls="hero-stars-dialog">
+        <span class="hero-stars-label"></span>
+        <span class="hero-stars-icons" aria-hidden="true"></span>
+      </button>
     </div>
+    <dialog class="hero-stars-dialog menu-dialog" id="hero-stars-dialog" aria-labelledby="hero-stars-title">
+      <h2 id="hero-stars-title"></h2>
+      <div class="hero-stars-resources hero-stars-summary" id="hero-stars-summary" aria-live="polite" hidden></div>
+      <ol class="hero-stars-tiers" id="hero-stars-tiers"></ol>
+      <div class="hero-stars-payment" id="hero-stars-payment" hidden>
+        <span data-menu-text="hero.stars.price_label">Цена</span>
+        <div class="hero-stars-resources" id="hero-stars-price"></div>
+      </div>
+      <p class="hero-stars-status" id="hero-stars-status" role="status" hidden></p>
+      <div class="hero-stars-actions">
+        <button class="menu-button menu-button--wide" type="button" data-stars-close autofocus>
+          <span data-menu-text="common.back">Назад</span>
+        </button>
+        <button class="menu-button menu-button--wide menu-button--play" id="hero-stars-retry" type="button" hidden>
+          <span data-menu-text="shop.retry">Повторить</span>
+        </button>
+        <button class="menu-button menu-button--wide menu-button--play" id="hero-stars-upgrade" type="button" hidden></button>
+      </div>
+    </dialog>
     <nav class="menu-rail-strip hero-picker-strip" aria-label="Выбор героя">
       <button class="menu-button menu-rail-arrow menu-rail-arrow--prev" type="button" data-screen="hero-prev" aria-label="Предыдущий герой" aria-controls="hero-rail">
         <span class="hero-chevron hero-chevron--left" aria-hidden="true"></span>

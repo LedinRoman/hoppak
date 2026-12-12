@@ -5,8 +5,10 @@ const assert = require('node:assert/strict');
 const { NestFactory } = require('@nestjs/core');
 const { WsAdapter } = require('@nestjs/platform-ws');
 const { Pool } = require('pg');
+const WebSocket = require('ws');
 const { AppModule } = require('../dist/app.module');
 const { MAP_GOAL } = require('../dist/profile/limits');
+const { ACTIVE_WORLD_GEN } = require('../dist/protocol');
 
 const url = new URL(process.env.DATABASE_URL);
 assert.equal(url.hostname, '127.0.0.1');
@@ -32,6 +34,32 @@ async function api(path, account, body, status = body === undefined ? 200 : 201)
 const state = account => api(base, account).then(data => data.state);
 const chestCall = (action, account, kind, requestId, status) =>
   api(base + '/' + action, account, { owner: account.profile.id, kind, requestId }, status);
+const upgrades = 'profile/hero-upgrades';
+const coinCosts = [1000, 5000, 10000];
+const upgrade = (account, hero, star, status) =>
+  api(upgrades, account, { owner: account.profile.id, hero, star, expectedCoins: coinCosts[star - 1] }, status);
+
+function startRoom(account) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(origin.replace('http:', 'ws:') + '/ws');
+    const send = (event, data) => ws.send(JSON.stringify({ event, data }));
+    const timeout = setTimeout(() => { ws.terminate(); reject(new Error('room did not start')); }, 6000);
+    ws.on('error', error => { clearTimeout(timeout); reject(error); });
+    ws.once('open', () => send('create', { pt: account.token, kind: 0, g: ACTIVE_WORLD_GEN }));
+    ws.on('message', value => {
+      const { event, data } = JSON.parse(value);
+      if (event === 'err' || event === 'start') {
+        clearTimeout(timeout);
+        ws.close();
+        if (event === 'err') reject(new Error(data.code));
+        else resolve(data);
+      } else if (event === 'room') {
+        if (data.players.length === 1) send('bot', {});
+        else send('start', {});
+      }
+    });
+  });
+}
 
 function checkReward(reward, kind) {
   assert(reward && Number.isInteger(reward.coins) && Number.isInteger(reward.fragments));
@@ -132,6 +160,68 @@ async function main() {
   assert.equal(nextWeekly.adsLeft, 1);
   assert.equal(nextWeekly.free, false);
   console.log('PASS Volcano gate, independent limits and resets, timed ads, replay and concurrent claims, fragment and wallet balances');
+
+  const trainee = await api('profile/guest', null, {});
+  assert.deepEqual(trainee.profile.heroStars, {});
+  const progress = () => api(upgrades, trainee).then(data => data.state);
+  const grantFragments = (hero, count) => db.query(`
+    INSERT INTO player_chest_opening (player_id, request_id, kind, method, claimed_at, reward)
+    SELECT $1, 'stars-' || $2::text || '-' || n, 'week', 'free', now() - interval '30 days',
+      jsonb_build_object('hero', $2::text, 'fragments', 10)
+    FROM generate_series(1, $3::int) n
+  `, [trainee.profile.id, hero, count]);
+  assert.deepEqual((await progress()).costs, [10, 30, 100]);
+  assert.deepEqual((await progress()).coinCosts, coinCosts);
+  assert.equal((await progress()).coins, 0);
+  await upgrade(trainee, 'pilot', 1, 409);
+  await grantFragments('pilot', 14);
+  await grantFragments('mage', 14);
+  assert.equal((await progress()).fragments.pilot, 140);
+  assert.equal((await upgrade(trainee, 'pilot', 1, 409)).error, 'NOT_ENOUGH_COINS');
+  assert.equal((await progress()).fragments.pilot, 140);
+  await db.query('UPDATE player SET coins = 16000 WHERE id = $1', [trainee.profile.id]);
+  assert.equal((await api(upgrades, trainee, { owner: trainee.profile.id, hero: 'pilot', star: 1 }, 409)).error, 'HERO_UPGRADE_PRICE_CHANGED');
+  assert.equal((await api(upgrades, trainee, { owner: trainee.profile.id, hero: 'pilot', star: 1, expectedCoins: 1 }, 409)).error, 'HERO_UPGRADE_PRICE_CHANGED');
+  assert.equal((await progress()).coins, 16000);
+  await upgrade(trainee, 'pilot', 2, 409);
+  await upgrade(trainee, 'mage', 1, 403);
+  await api(upgrades, trainee, { owner: id, hero: 'pilot', star: 1 }, 409);
+  await upgrade(trainee, '__proto__', 1, 400);
+  const duplicate = await Promise.all([upgrade(trainee, 'pilot', 1), upgrade(trainee, 'pilot', 1)]);
+  for (const receipt of duplicate) {
+    assert.equal(receipt.state.stars.pilot, 1);
+    assert.equal(receipt.state.fragments.pilot, 130);
+    assert.equal(receipt.state.coins, 15000);
+    assert.equal(receipt.profile.coins, 15000);
+  }
+  const second = (await upgrade(trainee, 'pilot', 2)).state;
+  assert.equal(second.fragments.pilot, 100);
+  assert.equal(second.coins, 10000);
+  const third = (await upgrade(trainee, 'pilot', 3)).state;
+  assert.equal(third.fragments.pilot, 0);
+  assert.equal(third.coins, 0);
+  assert.equal((await state(trainee)).fragments.pilot, 0);
+  assert.equal((await api('profile', trainee)).profile.heroStars.pilot, 3);
+  const online = await startRoom(trainee);
+  assert.equal(online.players.find(player => !player.bot).stars, 3);
+  assert.equal(online.players.find(player => player.bot).stars ?? 0, 0);
+  assert.equal((await upgrade(trainee, 'pilot', 1)).state.stars.pilot, 3);
+  const replayThird = (await upgrade(trainee, 'pilot', 3)).state;
+  assert.equal(replayThird.fragments.mage, 140);
+  assert.equal(replayThird.coins, 0);
+
+  await db.query("UPDATE player SET coins = 16000, purchases = purchases || '{\"char:4\":1}'::jsonb WHERE id = $1", [trainee.profile.id]);
+  assert.equal((await progress()).tierLimits.mage, 2);
+  await upgrade(trainee, 'mage', 1);
+  await upgrade(trainee, 'mage', 2);
+  await upgrade(trainee, 'mage', 3, 409);
+  assert.equal((await progress()).fragments.mage, 100);
+  assert.equal((await progress()).coins, 10000);
+  const reset = await api('profile/reset-progress', trainee, { owner: trainee.profile.id, epoch: 0 });
+  assert.deepEqual(reset.profile.heroStars, {});
+  await upgrade(trainee, 'pilot', 1, 409);
+  assert.equal((await progress()).fragments.pilot, 140);
+  console.log('PASS star prices and combined coin and fragment debits, unavailable tiers, stale prices and concurrent retries');
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {
