@@ -211,7 +211,6 @@ html[data-telegram-desktop-frame] #c {
   --edge: 4px 4px 5px 4px;
   --highlight-lightness: 1.05;
   --tone: grayscale(1) brightness(var(--lightness));
-  --pressed-skin: url("../ui/menu/btn_sec_pressed.png");
   position: relative;
   isolation: isolate;
   display: flex;
@@ -312,7 +311,7 @@ a.menu-button { text-decoration: none; }
   --lightness: var(--highlight-lightness);
   z-index: 1;
 }
-.menu-button:is(:enabled, [href]):is(:active, [data-pressed], [data-pointer-held]) { --skin: var(--pressed-skin); --lightness: .71; }
+.menu-button:is(:enabled, [href]):is(:active, [data-pressed], [data-pointer-held]) { --lightness: .71; }
 .menu-button:is(:enabled, [href]):is(:active, [data-pressed], [data-pointer-held]) > * { translate: 0 2px; }
 
 .menu-backdrop h1[tabindex="-1"]:focus-visible { outline: none; }
