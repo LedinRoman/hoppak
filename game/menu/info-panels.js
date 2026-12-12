@@ -1,11 +1,5 @@
 import { createResultsReward } from "./results-reward.js";
-import { bindScrollEdges, panelUI, portrait, stageArtUrl, textNode } from "./panel-ui.js";
-
-function avatarArt(id) {
-  if (id.startsWith("duel:")) return stageArtUrl("menu/art/profile/duel-" + id.slice(5) + ".png");
-  if (id.startsWith("league:")) return stageArtUrl("menu/art/leagues/cup-" + id.slice(7) + ".png");
-  return stageArtUrl("menu/art/profile/default-avatar.png");
-}
+import { avatarArt, bindScrollEdges, panelUI, portrait, textNode } from "./panel-ui.js";
 
 function avatarLabel(ui, { id, goal }) {
   if (goal != null) return ui.text("duel.avatar_goal", { n: ui.number(goal) });

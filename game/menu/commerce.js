@@ -1,4 +1,4 @@
-import { panelUI, stageArtUrl, textNode } from "./panel-ui.js";
+import { panelUI, portrait, stageArtUrl, textNode } from "./panel-ui.js";
 import { createRewardAdPlayer } from "./reward-ad-dialog.js";
 
 export function createShopPanel(game, shell) {
@@ -303,7 +303,21 @@ export function createTasksPanel(game, shell) {
   const retry = screen.querySelector("#tasks-retry");
   const notice = screen.querySelector("#tasks-announcement");
   const template = document.getElementById("task-card-template");
-  const icons = { height: "tasks/trophy.png", collect_coins: "hero-selection/coin.png" };
+  const icons = {
+    height: "menu/art/tasks/trophy.png",
+    collect_coins: "menu/art/hero-selection/coin.png",
+    kill_mobs: "menu/art/profile/duel-1.png",
+    kill_mob: "menu/art/profile/duel-1.png",
+    ranked_runs: "menu/art/shop/league-ticket.png",
+    ability_uses: "art64/abilities-staging/pilot-icon.png",
+    ability_kills: "art64/abilities-staging/mage-icon.png",
+    use_booster: "menu/art/shop/coolant.png",
+  };
+  const boosterIcons = {
+    "item:second-life": "menu/art/shop/second-life.png",
+    "item:start-boost": "menu/art/shop/start-boost.png",
+    "item:coolant": "menu/art/shop/coolant.png",
+  };
   let signature = "";
   let reloading = 0;
 
@@ -331,11 +345,18 @@ export function createTasksPanel(game, shell) {
       const runScope = ui.text("daily.run");
       const repeatsScope = task.title.toLocaleLowerCase(shell.language()).includes(runScope.toLocaleLowerCase(shell.language()));
       row.querySelector(".task-scope").textContent = task.scope === "run" && !repeatsScope ? runScope : "";
-      const art = icons[task.objective];
       const icon = row.querySelector(".task-symbol img");
-      icon.src = stageArtUrl("menu/art/" + (art || "menu-icons/tasks.png"));
-      icon.width = art ? 32 : 28;
-      icon.toggleAttribute("data-placeholder", !art);
+      if (task.objective === "hero_runs") {
+        icon.replaceWith(portrait(task.hero_id || "pilot", 32));
+      } else {
+        const booster = task.objective === "use_booster" ? boosterIcons[task.booster_key] : undefined;
+        icon.src = stageArtUrl(booster || icons[task.objective] || icons.height);
+        if (task.objective === "kill_mob" && task.mob_id) {
+          shell.guideIcon("mobs", task.mob_id, { map: task.map_id }).then(sprite => {
+            if (sprite && icon.isConnected) icon.src = sprite.toDataURL();
+          }).catch(() => {});
+        }
+      }
       row.querySelector(".task-reward span").textContent = "+" + ui.number(task.reward_coins);
       row.querySelector(".task-counter").textContent = ui.taskProgress(task);
       const progress = row.querySelector("progress");

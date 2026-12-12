@@ -1,4 +1,4 @@
-import { bindCenteredRail, bindCopy, bindScrollEdges, panelUI, portrait, stageArtUrl, textNode } from "./panel-ui.js";
+import { avatarArt, bindCenteredRail, bindCopy, bindScrollEdges, panelUI, portrait, stageArtUrl, textNode } from "./panel-ui.js";
 
 const botTiers = ["wood", "stone", "copper", "silver", "gold", "diamond"];
 const duelOutcomes = { win: "duel.victory", loss: "duel.defeat", draw: "duel.draw" };
@@ -484,6 +484,7 @@ export function createFriendsPanel(game, shell) {
   function friendRow(peer, busy) {
     const row = template.content.firstElementChild.cloneNode(true);
     row.querySelector(".friend-name").textContent = peer.name;
+    row.querySelector(".friend-avatar img").src = avatarArt(peer.avatar ?? "profile");
     const status = peer.kind === "incoming" ? "social.row_incoming" : peer.kind === "outgoing"
       ? "social.row_outgoing" : peer.online ? "social.online" : "social.offline";
     row.querySelector(".friend-note").textContent = ui.text(status);

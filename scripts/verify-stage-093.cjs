@@ -97,6 +97,8 @@ async function main() {
   await api('run/start', host.token, run);
   await api('run/finish', host.token, run);
   assert.deepEqual((await api('profile/stats', host.token)).stats, { runs: 1, best: 0, longestMs: 20 });
+  const { profile } = await api('profile/avatar', guest.token, { owner: guest.profile.id, avatar: 'profile' });
+  assert.equal(profile.avatar, 'profile');
   const code = (await api('profile/social', guest.token)).social.code;
   await api('profile/social/request', host.token, { code });
   await api('profile/social/accept', guest.token, { peer: host.profile.id });
@@ -107,7 +109,9 @@ async function main() {
   await api('profile/social/invites', null, undefined, 401);
   const social = await waitOnline(host, guest);
   assert.equal(social.limit, 100);
-  assert.deepEqual(social.friends.map(({ id, online }) => [id, online]), [[guest.profile.id, true], [offline.profile.id, false]]);
+  assert.deepEqual(social.friends.map(({ id, online, avatar }) => [id, online, avatar]), [
+    [guest.profile.id, true, 'profile'], [offline.profile.id, false, null],
+  ]);
   console.log('PASS staging API: active run stats, friend request and acceptance, online friends first');
   for (const suffix of ['', '/blue', '/green']) await checkRooms(suffix, host, guest);
 }
