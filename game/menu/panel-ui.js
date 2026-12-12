@@ -105,6 +105,12 @@ export function portrait(id, width) {
   return image;
 }
 
+export function heroFragmentIcon() {
+  const icon = textNode("span", "", "hero-fragment-icon");
+  icon.setAttribute("aria-hidden", "true");
+  return icon;
+}
+
 function horizontalCenter(element) {
   const box = element.getBoundingClientRect();
   return box.left + box.width / 2;

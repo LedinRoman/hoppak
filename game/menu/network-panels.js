@@ -1,4 +1,4 @@
-import { avatarArt, bindCenteredRail, bindCopy, bindScrollEdges, panelUI, portrait, stageArtUrl, textNode } from "./panel-ui.js";
+import { avatarArt, bindCenteredRail, bindCopy, bindScrollEdges, heroFragmentIcon, panelUI, portrait, stageArtUrl, textNode } from "./panel-ui.js";
 
 const botTiers = ["wood", "stone", "copper", "silver", "gold", "diamond"];
 const duelOutcomes = { win: "duel.victory", loss: "duel.defeat", draw: "duel.draw" };
@@ -153,11 +153,14 @@ export function createDuelPanel(shell) {
     milestones.replaceChildren(...goals.map(({ goal, icon, reached }) => {
       const item = document.createElement("li");
       const art = duelRewardArt[icon];
-      const symbol = art ? new Image(34, 34) : textNode("span", "?", "duel-fragment");
+      const symbol = art ? new Image(34, 34) : heroFragmentIcon();
       if (art) {
         symbol.src = stageArtUrl(art);
         symbol.alt = "";
-      } else symbol.setAttribute("aria-hidden", "true");
+      } else {
+        symbol.classList.add("duel-fragment");
+        symbol.append(textNode("span", "?"));
+      }
       item.append(symbol, textNode("span", ui.number(goal), "duel-goal"));
       item.dataset.rewardIcon = icon || "mystery";
       item.style.left = (100 * goal / finalGoal) + "%";

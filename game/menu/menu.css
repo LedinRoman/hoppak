@@ -39,6 +39,24 @@ html[data-telegram-desktop-frame] #c {
 .menu-backdrop, .menu-backdrop *, .menu-backdrop *::before, .menu-backdrop *::after {
   box-sizing: border-box;
 }
+.hero-fragment-icon {
+  --fragment-icon-size: 24px;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--fragment-icon-size);
+  block-size: var(--fragment-icon-size);
+}
+.hero-fragment-icon::before {
+  content: "";
+  grid-area: 1 / 1;
+  inline-size: 51%;
+  block-size: 62%;
+  border: 1px solid #d3a3ef;
+  background: conic-gradient(from 18deg, #efd6ff, #a66ce3, #623997, #c594ee, #efd6ff);
+  box-shadow: 0 0 6px #b272e77a, inset 0 0 2px #f9deff;
+  transform: rotate(39deg) skewY(12deg);
+}
 .menu-backdrop :is(canvas, img) { display: block; image-rendering: pixelated; }
 .menu-backdrop button { -webkit-tap-highlight-color: transparent; }
 .start-actions .menu-button span { white-space: normal; }
