@@ -384,7 +384,7 @@
   "league.minimums": "Rating grenser",
   "league.rules_title": "Ligaregler",
   "league.rules_start": "Du starter i Treligaen med {n} ratingpoeng.",
-  "league.rules_cycle": "Hver gruppe har {n} plasser. Boter fyller ledige plasser. Ligaene oppdateres hver {days}. dag.",
+  "league.rules_cycle": "Hver gruppe har {n} plasser. Ligaene oppdateres hver {days}. dag.",
   "league.rules_maps": "Kampen spilles på et kart alle deltakerne har låst opp.",
   "league.rules_zones": "For opprykk må du ende i opprykkssonen og nå minsteratingen i neste liga. I nedrykkssonen rykker du ned uansett rating.",
   "league.match_points": "Poeng per kamp",

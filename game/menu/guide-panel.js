@@ -108,7 +108,6 @@ export function createGuidePanel(game, shell) {
     if (section === "mobs") intro = list.length
       ? ui.text("ency.opened", { n: list.length, total: catalog.length })
       : ui.text("ency.meet");
-    if (section === "leagues") intro = shell.leagueRules() ? "" : shell.leagueCityRequirement();
     title.textContent = button.querySelector("[data-menu-text]").textContent;
     description.textContent = intro;
     description.hidden = !intro;
@@ -130,7 +129,7 @@ export function createGuidePanel(game, shell) {
     if (rules) {
       description.hidden = true;
       const panel = textNode("div", "", "league-rules");
-      showLeagueRules(panel, ui, rules, shell.leagueCityRequirement());
+      showLeagueRules(panel, ui, rules);
       entries.replaceChildren(panel);
     } else entries.replaceChildren(...catalog.map(entry => makeCard(entry, "leagues")));
   }

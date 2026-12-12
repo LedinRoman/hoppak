@@ -386,7 +386,7 @@
   "league.minimums": "Ratingové hranice",
   "league.rules_title": "Pravidlá líg",
   "league.rules_start": "Začínaš v Drevenej lige s hodnotením {n}.",
-  "league.rules_cycle": "Každá skupina má {n} miest. Voľné miesta dopĺňajú boti. Ligy sa prepočítavajú každé {days} dni.",
+  "league.rules_cycle": "Každá skupina má {n} miest. Ligy sa prepočítavajú každé {days} dni.",
   "league.rules_maps": "Hrá sa na mape, ktorú majú odomknutú všetci účastníci.",
   "league.rules_zones": "Na postup skonči v postupovej zóne a dosiahni minimum nasledujúcej ligy. Zo zostupovej zóny zostúpiš bez ohľadu na hodnotenie.",
   "league.match_points": "Body za zápas",

@@ -385,7 +385,7 @@
   "league.minimums": "Limites de classificação",
   "league.rules_title": "Regras das ligas",
   "league.rules_start": "Você começa na Madeira com {n} pontos de classificação.",
-  "league.rules_cycle": "Cada grupo tem {n} vagas. Bots ocupam as vagas livres. As ligas são atualizadas a cada {days} dias.",
+  "league.rules_cycle": "Cada grupo tem {n} vagas. As ligas são atualizadas a cada {days} dias.",
   "league.rules_maps": "A partida acontece num mapa liberado para todos os participantes.",
   "league.rules_zones": "Para subir, termine na zona de promoção e atinja a pontuação mínima da próxima liga. Na zona de rebaixamento, você desce com qualquer pontuação.",
   "league.match_points": "Pontos por partida",

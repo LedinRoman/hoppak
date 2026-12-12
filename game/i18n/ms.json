@@ -383,7 +383,7 @@
   "league.minimums": "Batas Penilaian",
   "league.rules_title": "Peraturan liga",
   "league.rules_start": "Kamu bermula dalam Liga Kayu dengan penarafan {n}.",
-  "league.rules_cycle": "Setiap kumpulan ada {n} tempat. Bot mengisi tempat kosong. Liga dikemas kini setiap {days} hari.",
+  "league.rules_cycle": "Setiap kumpulan ada {n} tempat. Liga dikemas kini setiap {days} hari.",
   "league.rules_maps": "Perlawanan berlangsung pada peta yang telah dibuka oleh semua pemainnya.",
   "league.rules_zones": "Untuk naik, tamat dalam zon kenaikan dan capai penarafan minimum liga seterusnya. Zon bawah turun tanpa mengira penarafan.",
   "league.match_points": "Mata perlawanan",

@@ -385,7 +385,7 @@
   "league.minimums": "Рејтинг границе",
   "league.rules_title": "Pravila liga",
   "league.rules_start": "Počinješ u Drvenoj ligi sa {n} poena rejtinga.",
-  "league.rules_cycle": "Svaka grupa ima {n} mesta. Botovi popunjavaju slobodna mesta. Lige se ažuriraju na svaka {days} dana.",
+  "league.rules_cycle": "Svaka grupa ima {n} mesta. Lige se ažuriraju na svaka {days} dana.",
   "league.rules_maps": "Igra se na mapi koju su otključali svi učesnici.",
   "league.rules_zones": "Za napredovanje završi u gornjoj zoni i dostigni minimalni rejting sledeće lige. Iz donje zone ispadaš bez obzira na rejting.",
   "league.match_points": "Poeni po meču",

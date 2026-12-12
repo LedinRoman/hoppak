@@ -384,7 +384,7 @@
   "league.minimums": "Rating határértékek",
   "league.rules_title": "A ligák szabályai",
   "league.rules_start": "A Faligában kezdesz {n} rangponttal.",
-  "league.rules_cycle": "Minden csoportban {n} hely van. A szabad helyeket botok töltik fel. A ligákat {days} naponta értékeljük újra.",
+  "league.rules_cycle": "Minden csoportban {n} hely van. A ligákat {days} naponta értékeljük újra.",
   "league.rules_maps": "Olyan pályán játszol, amelyet minden résztvevő feloldott.",
   "league.rules_zones": "A feljutáshoz végezz a feljutó helyeken, és érd el a következő liga ponthatárát. A kieső helyekről a pontszámtól függetlenül visszaesel.",
   "league.match_points": "Pontok meccsenként",

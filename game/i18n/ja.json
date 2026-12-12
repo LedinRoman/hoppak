@@ -383,7 +383,7 @@
   "league.minimums": "評価限界",
   "league.rules_title": "リーグのルール",
   "league.rules_start": "ウッドリーグからレート {n} でスタートします。",
-  "league.rules_cycle": "各グループは {n} 枠です。空き枠はボットが埋めます。リーグの集計は {days} 日ごとです。",
+  "league.rules_cycle": "各グループは {n} 枠です。リーグの集計は {days} 日ごとです。",
   "league.rules_maps": "対戦は全員が解放済みのマップで行われます。",
   "league.rules_zones": "昇格には昇格圏の順位と次のリーグの最低レートが必要です。降格圏ではレートに関係なく降格します。",
   "league.match_points": "対戦の得点",

@@ -385,7 +385,7 @@
   "league.minimums": "Les seuils de notation",
   "league.rules_title": "Règles des ligues",
   "league.rules_start": "Tu débutes en ligue Bois avec {n} points de classement.",
-  "league.rules_cycle": "Chaque groupe compte {n} places. Les bots occupent les places libres. Les ligues sont recalculées tous les {days} jours.",
+  "league.rules_cycle": "Chaque groupe compte {n} places. Les ligues sont recalculées tous les {days} jours.",
   "league.rules_maps": "Une partie se joue sur une carte débloquée par tous les participants.",
   "league.rules_zones": "Pour monter, entre dans la zone de promotion et atteins le score minimum de la ligue suivante. Dans la zone de relégation, tu descends quel que soit ton score.",
   "league.match_points": "Points par partie",
