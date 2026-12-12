@@ -89,17 +89,21 @@ parts.append("FX64.startBoost = { src: " + json.dumps(png_uri(art_dir / "start-b
 parts.append("FX64.coolant = { src: " + json.dumps(png_uri(art_dir / "coolant.png")) + " };")
 parts.extend(Path(f"src/{name}.tsx").read_text(encoding="utf-8")
              for name in ("01c_draw64", "01d_hudfont", "01e_ency_text", "01f_slime_shapes", "01g_bat_hitboxes", "02_world", "03_draw"))
+def volcano_sprite(filename):
+    path = art_dir / "volcano" / filename
+    return path.as_posix() if staging_art else png_uri(path)
+
 volcano_frames = {
-    "armadillo": (48, 40, 7, -5, -9),
-    "salamander": (54, 36, 4, -6, -8),
-    "ashray": (68, 40, 4, -11, -6.5),
-    "cinderspirit": (40, 42, 4, -4, -4.5),
+    "armadillo": dict(fw=192, fh=160, n=15, cols=5, ox=-5, oy=-9, scale=0.125, lavaLight=True),
+    "salamander": dict(fw=324, fh=216, n=6, cols=3, ox=-14.775, oy=-19.7, scale=0.1375, lavaLight=True),
+    "ashray": dict(fw=256, fh=176, n=84, cols=8, ox=-18.815628692, oy=-13.8965232068, scale=0.191873417722, smooth=True),
+    "cinderspirit": dict(fw=224, fh=224, n=17, cols=5, ox=-7.86, oy=-7.055625, scale=0.12375, smooth=True),
 }
-volcano = {
-    kind: dict(src=png_uri(art_dir / "volcano" / f"{kind}.png"), fw=fw, fh=fh, n=n, ox=ox, oy=oy, scale=0.5, lavaLight=True)
-    for kind, (fw, fh, n, ox, oy) in volcano_frames.items()
-}
+volcano = {kind: dict(src=volcano_sprite(f"{kind}.png"), **frame) for kind, frame in volcano_frames.items()}
 parts.append("Object.assign(MOB_SPRITES, " + json.dumps(volcano, separators=(",", ":")) + ");")
+for effect, filename in (("salamanderFire", "salamander-fire.png"), ("cinderspiritWave", "cinderspirit-wave.png")):
+    parts.append(f"FX64.{effect} = " + json.dumps(dict(src=volcano_sprite(filename))) + ";")
+parts.append("const ASHRAY_BANK = " + (art_dir / "volcano" / "ashray-bank.json").read_text() + ";")
 ocean_frames = {
     "crab": (48, 30, -5, -7),
     "ray": (54, 36, -5.5, -5),
@@ -247,6 +251,8 @@ PYHTML
     mkdir -p site/i18n site/art64
     cp i18n/*.json site/i18n/
     cp -R art64/heroes-staging art64/hazards-staging art64/mobs-staging site/art64/
+    mkdir -p site/art64/volcano
+    cp art64/volcano/*.png site/art64/volcano/
     mkdir -p site/art64/abilities-staging
     cp art64/abilities-staging/*.png site/art64/abilities-staging/
     cp art64/platforms-staging/normal_city.png site/menu/art/platform.png
@@ -263,7 +269,7 @@ if asset_marker in html:
     assets = {}
     for folder in ("menu/art/menu-backgrounds", "menu/art/map-previews/panoramas",
                    "menu/art/shop", "menu/art/chests", "menu/art/profile", "menu/art/hero-selection", "menu/art/leagues", "backgrounds", "art64/heroes-staging",
-                   "art64/hazards-staging", "art64/mobs-staging", "art64/abilities-staging", "i18n"):
+                   "art64/hazards-staging", "art64/mobs-staging", "art64/abilities-staging", "art64/volcano", "i18n"):
         for path in sorted((site / folder).iterdir()):
             if path.suffix not in (".png", ".webp", ".json", ".js") or path.name == "locales.json":
                 continue
