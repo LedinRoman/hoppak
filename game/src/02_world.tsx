@@ -1029,7 +1029,7 @@ function revivePlayer(w: any, p: any, fromShadow = false) {
   w.secondLifeX = center;
   w.secondLifeY = feet;
   w.secondLifeViewShift = VIEW_SHIFT;
-  w.secondLifeFlash = w.tick + 55;
+  w.secondLifeFlash = w.tick + Math.round(55 * SECOND_LIFE_TIME_SCALE);
   w.shake = 0;
   hopSfx("shield");
 }
@@ -1608,33 +1608,42 @@ function throwShuriken(w: any, p: any, mo: any, delay: number) {
   killMob(w, mo, p, true, true, delay + duration);
   return shot;
 }
-/* Pirate hook: take the highest visible mob above the hero, then try platforms. */
+const PIRATE_HOOK_MOB_BAND = 10 * PX_PER_M;
+
 function hookTarget(w: any, p: any) {
-  var cx = p.x + PW / 2, cy = p.y + PH / 2;
+  const cx = p.x + PW / 2;
   const visibleTop = p.camY + (p.isBot ? 0 : VIEW_SHIFT + viewY0());
   const top = visibleTop - (p.perks?.hookRange || 0);
+  const bottom = p.camY + (p.isBot ? LH : VIEW_SHIFT + viewY1());
   if (top < visibleTop) generateUntil(w, top - 24);
-  var bot = p.camY + (p.isBot ? LH : VIEW_SHIFT + viewY1());
-  var best: any = null, bd = Infinity, bestY = cy, i;
-  for (i = 0; i < w.monsters.length; i++) {
-    var mo = w.monsters[i];
-    if (!isTargetableMob(mo) || mo.y + mo.h <= top || mo.y >= bot) continue;
-    var mobY = mo.y + mo.h / 2;
-    if (mobY >= cy || mobY > bestY) continue;
-    var dx = Math.abs(wrapDx(mo.x + mo.w / 2 - cx));
-    if (mobY < bestY || dx < bd) { bestY = mobY; bd = dx; best = mo; }
+
+  const mobBottom = Math.min(bottom, p.y + PH / 2);
+  let mob = null, bestY = Infinity, bestDx = Infinity;
+  for (const candidate of w.monsters) {
+    const y = candidate.y + candidate.h / 2;
+    if (!isTargetableMob(candidate) || y < top || y > top + PIRATE_HOOK_MOB_BAND || y >= mobBottom) continue;
+    const dx = Math.abs(wrapDx(candidate.x + candidate.w / 2 - cx));
+    if (y < bestY || (y === bestY && dx < bestDx)) {
+      mob = candidate;
+      bestY = y;
+      bestDx = dx;
+    }
   }
-  const highestMob = best;
-  if (highestMob && (top === visibleTop || bestY < visibleTop)) return { mob: highestMob, pl: null };
-  best = null; bd = Infinity;
-  for (i = 0; i < w.platforms.length; i++) {
-    var pl = w.platforms[i];
-    if (pl.broken || pl.y < top || pl.y >= bot || (pl.owner != null && pl.owner !== p.id)) continue;
-    var dist = Math.abs(wrapDx(pl.x + pl.w / 2 - cx));
-    if (!best || pl.y < best.y || (pl.y === best.y && dist < bd)) { bd = dist; best = pl; }
+  if (mob) return { mob, pl: null };
+
+  const platformBottom = Math.min(bottom, p.y + PH);
+  let platform = null;
+  bestDx = Infinity;
+  for (const candidate of w.platforms) {
+    if (candidate.broken || candidate.y < top || candidate.y >= platformBottom ||
+        (candidate.owner != null && candidate.owner !== p.id)) continue;
+    const dx = Math.abs(wrapDx(candidate.x + candidate.w / 2 - cx));
+    if (!platform || candidate.y < platform.y || (candidate.y === platform.y && dx < bestDx)) {
+      platform = candidate;
+      bestDx = dx;
+    }
   }
-  if (highestMob && (!best || best.y >= visibleTop)) return { mob: highestMob, pl: null };
-  return best ? { mob: null, pl: best } : null;
+  return platform ? { mob: null, pl: platform } : null;
 }
 function updateHookDestination(p: any) {
   var target = p.hookMob || p.hookPl;
