@@ -4,9 +4,10 @@ import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
 import { DataSource, type EntityManager } from 'typeorm';
 import type { DuelReplay } from '../duel-replay';
-import { DUEL_AVATARS, DUEL_DAILY_REWARDS, DUEL_DAY_TIME_ZONE, DUEL_INITIAL_RATING, duelRatingDelta, type DuelFinish } from '../duel-rules';
+import { DUEL_AVATARS, DUEL_DAILY_REWARDS, DUEL_DAY_TIME_ZONE, DUEL_INITIAL_RATING, duelRatingDelta, type DuelDailyReward, type DuelFinish } from '../duel-rules';
 import { displayName } from './display-name';
-import { MAP_GOAL, MAP_IDS } from './limits';
+import { rollHeroFragments, type HeroUpgrades } from './hero-upgrades';
+import { MAP_GOAL, MAP_IDS, WALLET_COINS_MAX } from './limits';
 
 export const DUEL_UNLOCK_MAP = MAP_IDS[0];
 export type RatedDuelFinish = DuelFinish & { rating: number; opponentRating: number };
@@ -69,8 +70,8 @@ export class DuelService {
           SELECT date_trunc('day', now() AT TIME ZONE $2) AS day
         )
         SELECT count(DISTINCT result.match_id)::int AS total_duels,
-          count(*) FILTER (WHERE result.outcome = 1)::int AS total_wins,
-          count(*) FILTER (WHERE result.outcome = 1
+          count(DISTINCT result.match_id) FILTER (WHERE result.outcome = 1)::int AS total_wins,
+          count(DISTINCT result.match_id) FILTER (WHERE result.outcome = 1
             AND result.finished_at >= (clock.day AT TIME ZONE $2)
             AND result.finished_at < ((clock.day + interval '1 day') AT TIME ZONE $2))::int AS wins,
           ((clock.day + interval '1 day') AT TIME ZONE $2) AS resets_at
@@ -109,7 +110,7 @@ export class DuelService {
       wins, resetsAt: resets_at.getTime(),
       totals: { duels: total_duels, wins: total_wins },
       avatarRewards: DUEL_AVATARS.map(avatar => ({ ...avatar, earned: total_wins >= avatar.goal })),
-      milestones: DUEL_DAILY_REWARDS.map(({ goal, icon }) => ({ goal, icon, reached: wins >= goal, reward: null })),
+      milestones: DUEL_DAILY_REWARDS.map(milestone => ({ ...milestone, reached: wins >= milestone.goal })),
       history: history.map(item => ({
         id: item.match_id,
         outcome: DUEL_OUTCOME[item.outcome],
@@ -136,25 +137,67 @@ export class DuelService {
     return row.recording;
   }
 
-  async finish(matchId: string, results: RatedDuelFinish[], finishedAt: number, replay?: DuelReplay) {
+  private async awardDailyMilestones(em: EntityManager, winner: string, matchId: string, finishedAt: Date) {
+    const [account] = await em.query<{
+      id: string; coins: number; purchases: Record<string, number>; heroUpgrades: HeroUpgrades;
+    }[]>(`
+      SELECT target.id, target.coins, target.purchases, target.hero_upgrades AS "heroUpgrades"
+      FROM player source JOIN player target ON target.id = COALESCE(source.merged_into, source.id)
+      WHERE source.id = $1 AND target.merged_into IS NULL FOR NO KEY UPDATE OF target`, [winner]);
+    if (!account) throw new Error('Duel winner account changed during settlement');
+
+    const [progress] = await em.query<{ day: string; wins: number; claimed: number[] }[]>(`
+      WITH clock AS (SELECT ($2::timestamptz AT TIME ZONE $3)::date AS day),
+        accounts AS (SELECT $1::uuid AS id UNION ALL SELECT id FROM player WHERE merged_into = $1)
+      SELECT day::text AS day,
+        (SELECT count(DISTINCT match_id)::int FROM duel_result
+          WHERE player_id IN (SELECT id FROM accounts) AND outcome = 1
+            AND finished_at >= (day::timestamp AT TIME ZONE $3)
+            AND finished_at < ((day + 1)::timestamp AT TIME ZONE $3)) AS wins,
+        ARRAY(SELECT goal FROM duel_daily_reward
+          WHERE player_id IN (SELECT id FROM accounts) AND reward_day = day) AS claimed
+      FROM clock`, [account.id, finishedAt, DUEL_DAY_TIME_ZONE]);
+    for (const { goal, reward } of DUEL_DAILY_REWARDS) {
+      if (!reward || progress.wins < goal || progress.claimed.includes(goal)) continue;
+      const coins = Math.min(reward.coins, WALLET_COINS_MAX - account.coins);
+      const fragments = reward.fragments ? await rollHeroFragments(em, account, reward.fragments) : {};
+      const inserted = await em.query<{ goal: number }[]>(`
+        INSERT INTO duel_daily_reward (player_id, reward_day, goal, match_id, coins, fragments)
+        VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING RETURNING goal`,
+      [account.id, progress.day, goal, matchId, coins, fragments]);
+      if (inserted.length && coins > 0) {
+        await em.query('UPDATE player SET coins = coins + $2 WHERE id = $1', [account.id, coins]);
+        account.coins += coins;
+      }
+    }
+  }
+
+  async finish(matchId: string, results: RatedDuelFinish[], finishedAt: number, replay?: DuelReplay): Promise<DuelDailyReward[]> {
     const ordered = results.slice().sort((a, b) => a.id.localeCompare(b.id));
+    const finished = new Date(finishedAt);
     const recording = replay && ordered.length ? await compressReplay(JSON.stringify({ ok: true, replay })) : null;
-    await this.database().transaction(async em => {
+    return this.database().transaction(async em => {
+      let winner: string | null = null;
       for (const result of ordered) {
         const outcome = 2 * result.score - 1;
         const inserted: { player_id: string }[] = await em.query(`
           INSERT INTO duel_result (match_id, player_id, outcome, finished_at, height, opponent_height, player_pid)
           VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING RETURNING player_id`,
-        [matchId, result.id, outcome, new Date(finishedAt), result.height, result.opponentHeight, result.pid]);
+        [matchId, result.id, outcome, finished, result.height, result.opponentHeight, result.pid]);
         if (!inserted.length) continue;
+        if (result.score === 1) winner = result.id;
         const delta = duelRatingDelta(result.rating, result.opponentRating, result.score);
         await em.query(`
           INSERT INTO duel_rating (player_id, rating) VALUES ($1, GREATEST(0, $2::int + $3::int))
           ON CONFLICT (player_id) DO UPDATE SET rating = GREATEST(0, duel_rating.rating + $3::int)`,
         [result.id, result.rating, delta]);
       }
+      if (winner) await this.awardDailyMilestones(em, winner, matchId, finished);
       if (recording) await em.query(`
         INSERT INTO duel_replay (match_id, recording) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [matchId, recording]);
+      if (!results.some(result => result.score === 1)) return [];
+      return em.query<DuelDailyReward[]>(`
+        SELECT goal, coins, fragments FROM duel_daily_reward WHERE match_id = $1 ORDER BY goal`, [matchId]);
     });
   }
 }
