@@ -80,12 +80,13 @@ export function createShopPanel(game, shell) {
       action.toggleAttribute("data-unaffordable", unaffordable || Boolean(product.unavailable));
       action.firstElementChild.textContent = product.price ? ui.number(product.price) : "—";
       const ad = row.querySelector(".shop-ad");
-      ad.hidden = !ready || busy || !adAvailable || product.unavailable || !product.price || !unaffordable;
+      const eligibleForAd = Boolean(product.price) && !product.unavailable && unaffordable;
+      ad.hidden = !ready || busy || !adAvailable || (!eligibleForAd && product.id !== "league-ticket");
       if (!ad.hidden) {
         const remaining = quota?.remaining[product.id];
         const count = (remaining == null ? "—" : ui.number(remaining)) + " / " + ui.number(quota?.limit ?? 3);
         ad.dataset.shopAd = product.id;
-        ad.disabled = adBusy || !(remaining > 0);
+        ad.disabled = adBusy || !eligibleForAd || !(remaining > 0);
         ad.querySelector(".shop-ad-quota").textContent = count;
         ad.setAttribute("aria-label", ui.text("shop.watch_ad") + " · " + product.title + ", " + count);
       }
