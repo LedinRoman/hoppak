@@ -138,6 +138,8 @@ img[src*="menu/art/hero-selection/coin.png"] { image-rendering: auto; }
   --scene-light: #54304482;
   --opening-duration: 890ms;
   width: min(348px, calc(100% - 26px));
+  max-block-size: calc(var(--menu-viewport-height, 100svh) - 24px);
+  overflow-y: auto;
   padding: 14px;
   border: 2px solid #947152;
   background: radial-gradient(ellipse at 50% 25%, var(--scene-light), transparent 67%), #251b36;

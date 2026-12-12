@@ -69,7 +69,10 @@ export function createDuelPanel(shell) {
     const finalGoal = goals.at(-1)?.goal || 1;
     progress.hidden = !goals.length;
     wins.max = finalGoal;
-    wins.value = Math.min(data?.wins ?? 0, finalGoal);
+    const filled = Math.min(data?.wins ?? 0, finalGoal);
+    wins.value = filled;
+    const coinGoal = goals.find(milestone => milestone.icon === "coin")?.goal ?? 0;
+    wins.style.setProperty("--duel-green-stop", Math.min(100, 100 * coinGoal / Math.max(1, filled)) + "%");
     milestones.replaceChildren(...goals.map(({ goal, icon, reached }) => {
       const item = document.createElement("li");
       const art = duelRewardArt[icon];

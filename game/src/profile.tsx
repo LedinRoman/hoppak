@@ -629,9 +629,9 @@ var PROFILE: any = (function () {
     }).finally(function () { P.takingOver = false; });
   };
   /* Refresh remote credits and account state without overwriting an in-flight wallet update. */
-  P.recheck = function (foreground = false) {
+  P.recheck = function (foreground = false, immediate = false) {
     var nowMs = Date.now();
-    if ((isLocked() && !foreground) || nowMs - (P.lastCheck || 0) < 3000) return;
+    if ((isLocked() && !foreground) || (!immediate && nowMs - (P.lastCheck || 0) < 3000)) return;
     P.lastCheck = nowMs;
     return enqueue(function () {
       if (isLocked()) return foreground && !P.takingOver ? bootstrapProfile(null) : null;

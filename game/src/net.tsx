@@ -384,7 +384,10 @@ var NET: any = (function () {
       N.events.push(d);
     } else if (ev === "results") {
       N.results = d;
-      if (d.duel) N.api?.refreshDuels?.();
+      if (d.duel) {
+        N.api?.refreshDuels?.();
+        if (d.dailyRewards?.length) PROFILE.recheck(false, true);
+      }
       if (!d.ranked && !d.duel) noteResults(d);
     } else if (ev === "err") {
       if (N.rankedSearching) N.rankedSearching = false;
@@ -973,6 +976,7 @@ var NET: any = (function () {
     }
     if (N.results && N.results.round === w.netRound && w.phase === "play") {
       var R = N.results.ranking;
+      if (w.netDuel) w.duelDailyRewards = N.results.dailyRewards ?? [];
       w.eliminatedAt = R.find((row: any) => row.pid === me0.pid)?.eliminatedAt;
       for (var r = 0; r < R.length; r++) { var pp = byPid(w, R[r].pid); if (pp) pp.maxH = Math.max(pp.maxH, R[r].m * PX_PER_M); }
       finish(w);

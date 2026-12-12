@@ -6,7 +6,7 @@ import { bearerToken, cookieToken } from './auth';
 import { CONSUMABLE_KEYS, MAP_GOAL, sanitizeRunId, WALLET_COINS_MAX, type Campaign } from './limits';
 import { Player } from './player.entity';
 import { ProfileService } from './profile.service';
-import { availableHeroFragments, HERO_IDS, type HeroId, type HeroUpgrades } from './hero-upgrades';
+import { availableHeroFragments, HERO_IDS, heroFragmentNeeds, rollHeroFragments, type HeroFragments, type HeroId, type HeroUpgrades } from './hero-upgrades';
 import { rewardVideoCampaign } from './reward-video';
 
 const CHESTS = {
@@ -20,7 +20,7 @@ const PLAYER_ACCOUNT = '(SELECT $1::uuid AS id UNION ALL SELECT id FROM player W
 
 type Kind = typeof KINDS[number];
 type Method = 'free' | 'ad';
-type ChestReward = { coins: number; hero: HeroId; fragments: number; booster: string | null };
+type ChestReward = { coins: number; hero: HeroId; fragments: number; heroFragments?: HeroFragments; booster: string | null };
 type ChestAccount = { id: string; coins: number; campaign?: Campaign | null; purchases?: Record<string, number> | null; heroUpgrades: HeroUpgrades };
 type ChestBody = { owner?: unknown; kind?: unknown; requestId?: unknown };
 type ClaimCount = { kind: Kind; method: Method; count: number; latest: Date };
@@ -86,6 +86,7 @@ export class ChestsController {
       GROUP BY kind, method
     `, [account.id, clock.day_start, weekStart]);
     const fragments = await availableHeroFragments(em, account.id, account.heroUpgrades);
+    const missing = heroFragmentNeeds(account, fragments).reduce((sum, hero) => sum + hero.missing, 0);
     const campaign = await rewardVideoCampaign(em, 'shop_video_reward');
     const limit = (kind: Kind) => {
       const rules = CHESTS[kind];
@@ -100,7 +101,7 @@ export class ChestsController {
         freeResetAt: reset(free),
         adResetAt: reset(ad),
         coins: rules.coins,
-        fragments: rules.fragments,
+        fragments: rules.fragments.map(count => Math.min(count, missing)),
         boost: kind === 'week',
       };
     };
@@ -140,10 +141,13 @@ export class ChestsController {
   private async grant(em: EntityManager, account: ChestAccount, kind: Kind, method: Method, requestId: string) {
     const { coins, fragments } = CHESTS[kind];
     const booster = kind === 'week' ? CONSUMABLE_KEYS[randomInt(CONSUMABLE_KEYS.length)] : null;
+    const heroFragments = await rollHeroFragments(em, account, randomInt(fragments[0], fragments[1] + 1));
+    const hero = HERO_IDS.find(id => heroFragments[id]) ?? 'pilot';
     const reward: ChestReward = {
       coins: randomInt(coins[0], coins[1] + 1),
-      hero: HERO_IDS[randomInt(HERO_IDS.length)],
-      fragments: randomInt(fragments[0], fragments[1] + 1),
+      hero,
+      fragments: heroFragments[hero] ?? 0,
+      heroFragments,
       booster: booster?.slice('item:'.length) ?? null,
     };
     if (account.coins + reward.coins > WALLET_COINS_MAX) {
