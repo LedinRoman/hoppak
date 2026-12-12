@@ -16,6 +16,7 @@ function duel(t) {
   const rooms = new RoomsService();
   t.after(() => rooms.onModuleDestroy());
   const players = [entrant('first'), entrant('second')];
+  players[0].heroStars = { pilot: 3 };
   const settlements = [];
   rooms.startDuel(players, STAGE_MOTION_GEN, 'match', 'city', undefined, async (results, finishedAt, replay) => {
     settlements.push({ results, finishedAt, replay });
@@ -50,6 +51,7 @@ test('a fall below the remaining player settles the duel exactly once', async t 
   assert.equal(replay.seed, room.seed);
   assert.equal(replay.duration, 4000);
   assert.ok(replay.players.every(player => player.samples.length > 0));
+  assert.equal(replay.players.find(player => player.pid === seats[0].pid).stars, 3);
   assert.equal(replay.players.find(player => player.pid === seats[1].pid).samples.at(-1)[6], 0);
   assert.deepEqual(replay.events.map(([, event]) => event.e), ['dead']);
 });

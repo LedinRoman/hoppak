@@ -117,8 +117,10 @@ const MAP_DIFFICULTY_GEN = "1.0.12";
 const STAGE_MAP_DIFFICULTY_GEN = "1.0.13-stage";
 const STANDARD_SPRINGS_GEN = "1.0.14";
 const STAGE_STANDARD_SPRINGS_GEN = "1.0.15-stage";
-var WORLD_GEN = "1.0.16";
-const STAGE_MOTION_GEN = "1.0.17-stage";
+const PRE_STARS_WORLD_GEN = "1.0.16";
+const PRE_STARS_STAGE_GEN = "1.0.17-stage";
+var WORLD_GEN = "1.0.18";
+const STAGE_MOTION_GEN = "1.0.19-stage";
 const STAGE_RUN_TEMPO = 1.25;
 const STAGE_JUMP_HEIGHT = 1.10;
 var INK = "#0c0818";
@@ -179,6 +181,7 @@ const ROBOT_OVERLOAD_GRAVITY = ROBOT_OVERLOAD_LAUNCH ** 2 * JUMP_H /
 const ROBOT_OVERLOAD_PLATFORM_RESTORE = 3 / STEP;
 const MAGE_RUNE_M = 70, MAGE_RUNE_RADIUS = 84, MAGE_RUNE_COOLDOWN = 14;
 const KNIGHT_GUARD_SECONDS = 5, KNIGHT_RAM_M = 100, KNIGHT_GUARD_COOLDOWN = 18;
+const CAPTAIN_DASH_SPEED = 6.6, NINJA_WALL_SECONDS = 6, PIRATE_EXTRA_HOOK_RANGE = LH;
 const STALL_SCROLL_SECONDS = 5;
 /* Heroes: look + ability. Each ability has its own TYPE (no repeats) and its own CHARGE:
    charge: time (ticks, 50/s) | coins (coins picked) | height (metres climbed) | kills (mobs stomped) */
@@ -186,10 +189,36 @@ var CHARS: any[] = [
   { id: "pilot", get name() { return t('hero.pilot.name'); }, hood: "#2c3a5c", price: 0, ab: "dash", get abName() { return t('hero.pilot.ability'); }, get type() { return t('hero.pilot.type'); }, get abDesc() { return [t('hero.pilot.description1'), t('hero.pilot.description2')]; }, charge: "time", need: 6 / STEP },
   { id: "pirate", get name() { return t('hero.pirate.name'); }, hood: "#a8282c", price: 750, ab: "hook", get abName() { return t('hero.pirate.ability'); }, get type() { return t('hero.pirate.type'); }, get abDesc() { return [t('hero.pirate.hook_mob'), t('hero.pirate.hook_platform')]; }, charge: "time", need: 8 / STEP },
   { id: "ninja", get name() { return t('hero.ninja.name'); }, hood: "#26305a", price: 1250, ab: "wall", get abName() { return t('hero.ninja.ability'); }, get type() { return t('hero.ninja.type'); }, get abDesc() { return [t('hero.ninja.description1'), t('hero.ninja.description2')]; }, charge: "time", need: 400 },
-  { id: "robot", get name() { return t('hero.robot.name'); }, hood: "#d8dce8", price: 2000, ab: "overload", get abName() { return t('hero.robot.overload'); }, get type() { return t('hero.robot.overload_type'); }, get abDesc() { return [t('hero.robot.overload_time', { n: ROBOT_OVERLOAD_SECONDS }), t('hero.robot.overload_platforms')]; }, charge: "time", need: ROBOT_OVERLOAD_COOLDOWN / STEP },
-  { id: "mage", get name() { return t('hero.mage.name'); }, hood: "#7a3ac8", price: 2000, ab: "tele", get abName() { return t('hero.mage.rune'); }, get type() { return t('hero.mage.type'); }, get abDesc() { return [t('hero.mage.rune_rise', { n: MAGE_RUNE_M }), t('hero.mage.rune_burst')]; }, charge: "time", need: MAGE_RUNE_COOLDOWN / STEP },
+  { id: "robot", get name() { return t('hero.robot.name'); }, hood: "#d8dce8", price: 2000, ab: "overload", get abName() { return t('hero.robot.overload'); }, get type() { return t('hero.robot.overload_type'); }, get abDesc() { return [t('hero.robot.overload_time', { n: ROBOT_OVERLOAD_SECONDS })]; }, charge: "time", need: ROBOT_OVERLOAD_COOLDOWN / STEP },
+  { id: "mage", get name() { return t('hero.mage.name'); }, hood: "#7a3ac8", price: 2000, ab: "tele", get abName() { return t('hero.mage.rune'); }, get type() { return t('hero.mage.type'); }, get abDesc() { return [t('hero.mage.rune_rise', { n: MAGE_RUNE_M }), t('hero.mage.rune_platform')]; }, charge: "time", need: MAGE_RUNE_COOLDOWN / STEP },
   { id: "knight", get name() { return t('hero.knight.name'); }, hood: "#c02a2a", price: 2000, ab: "pound", get abName() { return t('hero.knight.shield_ram'); }, get type() { return t('hero.knight.type'); }, get abDesc() { return [t('hero.knight.guard_time', { n: KNIGHT_GUARD_SECONDS }), t('hero.knight.guard_release', { n: KNIGHT_RAM_M })]; }, charge: "time", need: KNIGHT_GUARD_COOLDOWN / STEP }
 ];
+
+type HeroPerks = {
+  cooldownReduction?: number;
+  dashSpeed?: number;
+  charges?: number;
+  hookRange?: number;
+  oceanWard?: boolean;
+  shurikens?: boolean;
+  wallSeconds?: number;
+  shadowRevive?: boolean;
+  fireballs?: boolean;
+  overloadBreak?: boolean;
+};
+
+const HERO_PERKS: Record<string, HeroPerks[]> = {
+  pilot: [{ dashSpeed: 7.6 }, { cooldownReduction: 1.5 }, { charges: 2 }],
+  pirate: [{ cooldownReduction: 2 }, { hookRange: PIRATE_EXTRA_HOOK_RANGE }, { oceanWard: true }],
+  ninja: [{ shurikens: true }, { cooldownReduction: 1, wallSeconds: 1 }, { shadowRevive: true }],
+  robot: [{ overloadBreak: true }, { cooldownReduction: 5 }],
+  mage: [{ fireballs: true }, { cooldownReduction: 3 }],
+  knight: [{ cooldownReduction: 1 }],
+};
+
+function heroPerks(id: string, stars: number): HeroPerks {
+  return Object.assign({}, ...(HERO_PERKS[id] || []).slice(0, Number.isInteger(stars) && stars > 0 ? stars : 0));
+}
 /* Hero sprite sheets (made by /workspace/jumper/sprites_tool: make_sheet.py + unify.py).
    One row of 7 cells: idle, squash (landing), up, fall, ability, ko, blink. Facing RIGHT, hard alpha.
    Cell = 36x32 game px stored at 1.5 art px per game px (54x48 px), drawn x2 nearest on the x3 canvas.

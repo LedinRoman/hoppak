@@ -1117,6 +1117,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (info.ranked && currentLeagueTheme()) leagueData.activeMatch = true;
     startRun(info.seed, info.map, bonuses, info);
   }
+  function profileHeroStars(kind: number): number {
+    return PROFILE.confirmedProfile()?.heroStars?.[CHARS[kind].id] || 0;
+  }
   function startRun(seed?: number, mapId?: string, bonuses?: RunBonuses, netInfo?: any, training = false) {
     if (sessionNote) return;
     cancelRunPreparation?.();
@@ -1126,8 +1129,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     /* Menus may be taller than 346 on tall phones; the field is always FIELD_W×346 before the world exists. */
     phase = "play"; fieldLocked = false; resize();
     var s = seed != null ? seed : ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
-    world = createWorld(s, mode, training ? 0 : save.char, training ? makeLook(0, "base", "none") : lookNow(),
-      mapId || (mode === "squad" ? lobbyMap : save.bg), netInfo ? netInfo.g || "" : WORLD_GEN, !!netInfo);
+    const seat = netInfo?.players?.find((player: { pid: number }) => player.pid === NET.you);
+    const kind = training ? 0 : seat?.kind ?? save.char;
+    const stars = training ? 0 : netInfo ? seat?.stars || 0 : profileHeroStars(kind);
+    world = createWorld(s, mode, kind, makeLook(kind, save.color, save.hat),
+      mapId || (mode === "squad" ? lobbyMap : save.bg), netInfo ? netInfo.g || "" : WORLD_GEN, !!netInfo, stars);
     world.training = training;
     if (stagingPlayArt) preparePlayBackdrops(world.map);
     if (netInfo) NET.attachWorld(world, netInfo);
@@ -1153,7 +1159,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     if (!world.netDuel && typeof PROFILE !== "undefined" && PROFILE && PROFILE.beginRun) {
       var friendlyRoom = netInfo && !netInfo.ranked ? NET.room?.instance : undefined;
-      world.runId = PROFILE.beginRun(world.map, save.char, friendlyRoom, netInfo?.round);
+      world.runId = PROFILE.beginRun(world.map, kind, friendlyRoom, netInfo?.round);
     }
     stampRunMode(world);
     prepareRunBonuses(world, bonuses);
@@ -4761,6 +4767,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         sy = lerp(soloRender.y, p.y, blend) - cam;
       }
       if (sy < screenTop - 22 || sy > viewY1() + 10) continue;
+      const shadowAge = w.tick - p.shadowReviveAt;
+      if (p.alive && shadowAge >= 0 && shadowAge < SECOND_LIFE_ANIM) {
+        drawShadowRevive(p, wrapDrawX(p.x, PW), sy, shadowAge);
+        continue;
+      }
       if (p.id === 0 && p.alive && reviveAge >= 0 && reviveAge < SECOND_LIFE_ANIM) {
         drawSecondLifeHero(p, wrapDrawX(p.x, PW), sy, reviveAge);
         continue;
@@ -4977,6 +4988,35 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (px < viewX0() - 8 || px > LW + VIEW_PAD + 8 || py < viewY0() - 8 || py > viewY1() + 8) continue;
       rect(ctx, px, py, sx * sx > 0.5 ? 2 : 5, sx * sx > 0.5 ? 5 : 2, i % 3 ? "#ffc774" : "#fff0bf");
       rect(ctx, px - sx * 6, py - sy * 6, 2, 2, "#cd8259");
+    }
+    ctx.restore();
+  }
+  function drawShadowRevive(p: any, x: number, y: number, elapsed: number) {
+    const cx = x + PW / 2, feet = y + PH;
+    const reveal = clamp((elapsed - 5) / (SECOND_LIFE_WINDUP - 5), 0, 1);
+    const fade = 1 - clamp((elapsed - SECOND_LIFE_WINDUP) / (SECOND_LIFE_ANIM - SECOND_LIFE_WINDUP), 0, 1);
+    const radius = Math.min(1, elapsed / 7) * fade;
+    ctx.save();
+    if (radius > 0) {
+      ctx.globalAlpha = 0.82 * fade;
+      ctx.fillStyle = "#24132e";
+      ctx.beginPath();
+      ctx.ellipse(cx, feet + 2, 23 * radius, 5 * radius, 0, 0, Math.PI * 2);
+      ctx.fill();
+      for (let i = 0; i < 10; i++) {
+        const angle = i * Math.PI / 5 + elapsed * .13;
+        const dx = Math.cos(angle) * (9 + 12 * (1 - reveal));
+        const dy = Math.sin(angle) * 5 - (i % 4 + 1) * elapsed * .6;
+        rect(ctx, cx + dx, feet + dy, i % 3 ? 2 : 3, 2, i % 2 ? "#6d498c" : "#b99ae1");
+      }
+    }
+    ctx.globalAlpha = 1;
+    if (reveal > 0) {
+      ctx.beginPath();
+      ctx.rect(cx - 30, feet - 40 * reveal, 60, 40 * reveal + 3);
+      ctx.clip();
+      const pose = elapsed < 16 ? "crouch" : elapsed < SECOND_LIFE_WINDUP ? "ability" : "up";
+      drawJumper(ctx, x, y + 8 * (1 - reveal), p.look, p.face, pose, false, true, 1, "play");
     }
     ctx.restore();
   }
@@ -5312,8 +5352,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       me.wallT > 0 || me.domeT > 0 || me.knightGuardT > 0 || me.robotOverloadT > 0 ||
       me.teleN > 0 || me.abilityRise || (H.ab === "dome" && me.abFx > 0));
     const refusal = rs.refuse ?? abDenyT;
-    const charges = abCharges(H);
-    const progress = clamp(rs.f ?? me.abCharge / abChargeCap(H, me.abNeed), 0, 1);
+    const charges = me.abMaxCharges;
+    const progress = clamp(rs.f ?? me.abCharge / abChargeCap(me), 0, 1);
     const pressed = pressId === "ab";
     const x = startX + abilityHudIconSize + abilityHudIconGap;
     const iconX = startX + (refusal > 0 ? (refusal % 4 < 2 ? 1 : -1) : 0);
@@ -5329,7 +5369,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       else if (me.knightGuardT > 0) activeRatio = me.knightGuardT * world.step / (me.legacyBalance ? 4 : KNIGHT_GUARD_SECONDS);
       else if (me.abilityRise?.kind === "ram") activeRatio = 0;
     }
-    const fillRatio = activeRatio ?? (refusal > 0 || active || (ready && charges === 1) ? 1 : progress);
+    const fillRatio = activeRatio ?? (charges === 1 && (refusal > 0 || active || ready) ? 1 : progress);
     const fill = Math.round((width - 4) * clamp(fillRatio, 0, 1));
     if (fill > 0) {
       const color = refusal > 0 ? "#f3968d" : active ? "#ffe08b" : ready ? "#6fe5bb" : me.coolant ? "#a4faee" : "#87bef2";
@@ -6336,13 +6376,22 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       setBackHandler: function (handler: () => boolean) { menuBackHandler = handler; },
       setResultsHandler: function (handler: () => void) { menuResultsHandler = handler; },
       heroes: function () {
+        const number = new Intl.NumberFormat(gameLanguage());
         return heroShopOrder.map(index => {
           const hero = CHARS[index];
+          const stars = profileHeroStars(index);
+          const starEffects = HERO_PERKS[hero.id].map((perk, tier) => t("hero.stars." + hero.id + "." + (tier + 1), {
+            seconds: number.format(perk.cooldownReduction || 0),
+            duration: number.format(perk.wallSeconds || 0),
+            meters: number.format((perk.hookRange || 0) / PX_PER_M),
+            charges: number.format(perk.charges || 1),
+          }));
           return {
             index, id: hero.id, name: hero.name, ability: hero.abName, price: hero.price,
             abilityIcon: stageArtUrl(stageAbilityIcon(hero.id)),
             description: encyBlurbText("hero", hero.id),
-            cooldown: heroCooldownText(hero),
+            cooldown: heroCooldownText(hero, stars),
+            stars, starEffects,
             available: heroOwned(index),
           };
         });

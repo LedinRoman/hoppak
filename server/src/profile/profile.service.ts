@@ -27,6 +27,7 @@ import { rewardVideoCampaign } from './reward-video';
 import { registrationUtm } from './registration-utm';
 import { creditReferral, registrationReferrer } from './referral';
 import { dailyTasks, dailyRunEvents, dailyProgressForRun } from './daily-tasks';
+import { HERO_IDS, HERO_STAR_COSTS, heroStars, isHeroId, mergeHeroUpgrades, readHeroUpgradeState, type HeroStars } from './hero-upgrades';
 import {
   DAILY_XP, LEVEL_REWARDS, grantXp, mergedXpTotal, progressionStartedAt,
   progressionSummary, readLeagueBadges, readProgression, runXp, runXpReceipt,
@@ -56,6 +57,7 @@ export type PublicProfile = {
   coins: number;
   best: number;
   purchases: Record<string, number>;
+  heroStars: HeroStars;
   secondLifePrice: number;
   startBoostPrice: number;
   coolantPrice: number;
@@ -141,6 +143,7 @@ export class ProfileService implements OnModuleInit {
       coins: p.coins,
       best: p.best || 0,
       purchases: p.purchases || {},
+      heroStars: heroStars(p.heroUpgrades),
       avatar: p.avatar ?? null,
       avatarNotices: p.avatarNotices ?? [],
       secondLifePrice: SECOND_LIFE_PRICE,
@@ -298,6 +301,52 @@ export class ProfileService implements OnModuleInit {
     });
   }
 
+  heroUpgradeState(player: Player) {
+    return readHeroUpgradeState(this.requireDb().manager, player.id, player.heroUpgrades);
+  }
+
+  async upgradeHero(player: Player, body?: { owner?: unknown; hero?: unknown; star?: unknown; progressResetAt?: unknown }) {
+    if (body?.owner !== player.id) {
+      throw new HttpException({ ok: false, error: 'PROFILE_CHANGED' }, HttpStatus.CONFLICT);
+    }
+    const { hero, star } = body;
+    if (!isHeroId(hero) || typeof star !== 'number' || !Number.isInteger(star) || star < 1 || star > HERO_STAR_COSTS.length) {
+      throw new HttpException({ ok: false, error: 'INVALID_HERO_UPGRADE' }, HttpStatus.BAD_REQUEST);
+    }
+    return this.requireDb().manager.transaction(async em => {
+      await this.armFinishTx(em);
+      const repo = em.getRepository(Player);
+      const fresh = await this.loadLocked(repo, player.id, true);
+      if (!fresh || fresh.mergedInto) {
+        throw new HttpException({ ok: false, error: 'PROFILE_CHANGED' }, HttpStatus.CONFLICT);
+      }
+      this.requireCurrentProgress(fresh, body.progressResetAt);
+      const index = HERO_IDS.indexOf(hero);
+      if (index > 0 && !fresh.purchases?.['char:' + index]) {
+        throw new HttpException({ ok: false, error: 'HERO_LOCKED' }, HttpStatus.FORBIDDEN);
+      }
+      const state = await readHeroUpgradeState(em, fresh.id, fresh.heroUpgrades);
+      const current = state.stars[hero] ?? 0;
+      if (star <= current) return { ok: true, state, profile: this.toPublic(fresh) };
+      if (star !== current + 1 || star > state.tierLimits[hero]) {
+        throw new HttpException({ ok: false, error: 'STAR_UNAVAILABLE' }, HttpStatus.CONFLICT);
+      }
+      const cost = state.costs[star - 1];
+      const fragments = state.fragments[hero] ?? 0;
+      if (fragments < cost) {
+        throw new HttpException({ ok: false, error: 'NOT_ENOUGH_FRAGMENTS' }, HttpStatus.CONFLICT);
+      }
+      fresh.heroUpgrades = {
+        ...fresh.heroUpgrades,
+        [hero]: { stars: star, spent: (fresh.heroUpgrades[hero]?.spent ?? 0) + cost },
+      };
+      await repo.update(fresh.id, { heroUpgrades: fresh.heroUpgrades });
+      state.stars[hero] = star;
+      state.fragments[hero] = fragments - cost;
+      return { ok: true, state, profile: this.toPublic(fresh) };
+    });
+  }
+
   async resetProgress(player: Player, owner: unknown, epoch: unknown): Promise<PublicProfile> {
     if (owner !== player.id || typeof epoch !== 'number' || !Number.isSafeInteger(epoch) || epoch < 0) {
       throw new HttpException({ ok: false, error: 'PROFILE_CHANGED' }, HttpStatus.CONFLICT);
@@ -310,6 +359,7 @@ export class ProfileService implements OnModuleInit {
 
       fresh.coins = 0;
       fresh.purchases = {};
+      fresh.heroUpgrades = {};
       fresh.best = 0;
       fresh.campaign = emptyCampaign();
       fresh.campaignEpoch++;
@@ -967,6 +1017,7 @@ export class ProfileService implements OnModuleInit {
       if (stock) purchases[key] = stock;
     }
     target.purchases = purchases;
+    target.heroUpgrades = mergeHeroUpgrades(target.heroUpgrades, guest.heroUpgrades);
     target.campaign = mergeCampaign(target.campaign, guest.campaign);
     target.encyclopediaMobs = Array.from(new Set([...target.encyclopediaMobs, ...guest.encyclopediaMobs]));
     let top = target.best || 0;
@@ -1274,14 +1325,14 @@ export class ProfileService implements OnModuleInit {
   }
 
   /** null = unknown token (offline guest); { replaced: true } = a token that a newer login has rotated out. */
-  async identityForToken(token: string | null, viaCookie = false): Promise<{ id: string; name: string; sessionId: string } | { replaced: true } | null> {
+  async identityForToken(token: string | null, viaCookie = false): Promise<{ id: string; name: string; sessionId: string; heroStars: HeroStars } | { replaced: true } | null> {
     if (!token || !this.players) return null;
     try {
       const p = await this.requireByToken(token, { viaCookie });
       let first: string | null = null;
       let user: string | null = null;
       if (p.tg) { first = p.tg.firstName; user = p.tg.username; }
-      return { id: p.id, name: displayName(first, user, p.id), sessionId: hashToken(token) };
+      return { id: p.id, name: displayName(first, user, p.id), sessionId: hashToken(token), heroStars: heroStars(p.heroUpgrades) };
     } catch (err) {
       if (err instanceof HttpException) {
         if (err.getStatus() === HttpStatus.CONFLICT) return { replaced: true };
