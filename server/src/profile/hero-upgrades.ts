@@ -7,7 +7,7 @@ export const HERO_STAR_COSTS = [
   { fragments: 30, coins: 5000 },
   { fragments: 100, coins: 10000 },
 ] as const;
-const HERO_TIER_LIMITS = { pilot: 3, pirate: 3, ninja: 3, robot: 2, mage: 2, knight: 1 } as const;
+const HERO_TIER_LIMITS = { pilot: 3, pirate: 3, ninja: 3, robot: 3, mage: 2, knight: 2 } as const;
 
 export type HeroId = typeof HERO_IDS[number];
 export type HeroStars = Partial<Record<HeroId, number>>;

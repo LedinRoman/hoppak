@@ -24,8 +24,8 @@ test('daily milestones settle with the match, credit owned heroes and reset at M
       [player, { 'char:3': 1, 'char:5': 1 }, upgrades]);
     await db.query('INSERT INTO player (id, merged_into) VALUES ($1, $2)', [guest, player]);
     await db.query(`INSERT INTO player_chest_opening (player_id, request_id, kind, method, claimed_at, reward) VALUES
-      ($1, 'robot', 'day', 'free', now(), '{"hero":"robot","fragments":38}'),
-      ($2, 'knight', 'day', 'free', now(), '{"hero":"knight","fragments":7}')`, [player, guest]);
+      ($1, 'robot', 'day', 'free', now(), '{"hero":"robot","fragments":138}'),
+      ($2, 'knight', 'day', 'free', now(), '{"hero":"knight","fragments":37}')`, [player, guest]);
     const [clock] = await db.query(`
       SELECT (date_trunc('day', now() AT TIME ZONE 'Europe/Moscow') AT TIME ZONE 'Europe/Moscow') AS start,
         ((date_trunc('day', now() AT TIME ZONE 'Europe/Moscow') + interval '1 day') AT TIME ZONE 'Europe/Moscow') AS reset`);
@@ -49,7 +49,7 @@ test('daily milestones settle with the match, credit owned heroes and reset at M
       SELECT gen_random_uuid(), $1, 1, $2 FROM generate_series(1, 13)`, [player, new Date(today)]);
     assert.equal((await duels.status(player)).wins, 19);
     assert.deepEqual(await finish(randomUUID()), [{ goal: 20, coins: 0, fragments: { robot: 2, knight: 3 } }]);
-    assert.deepEqual(await availableHeroFragments(db.manager, player, upgrades), { robot: 30, knight: 10 });
+    assert.deepEqual(await availableHeroFragments(db.manager, player, upgrades), { robot: 130, knight: 40 });
     assert.deepEqual(await finish(randomUUID()), []);
 
     const tomorrow = clock.reset.getTime();
