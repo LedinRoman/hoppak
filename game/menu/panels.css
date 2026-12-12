@@ -1379,6 +1379,15 @@ summary.guide-entry-row:active,
 /* Leagues */
 .league-screen[hidden],
 .league-screen [hidden] { display: none; }
+.league-screen.menu-stacked {
+  grid-template-rows: auto minmax(4.5rem, 1fr) auto;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.league-header {
+  display: grid;
+  gap: 14px;
+}
 .league-cover {
   position: absolute;
   inset: 0;
@@ -1393,7 +1402,7 @@ summary.guide-entry-row:active,
 .league-board,
 .league-status { background: #211831f5; }
 .league-overview {
-  margin-block-end: 10px;
+  margin-inline: 2px;
   padding: 11px 12px;
   border-block-start: 1px solid var(--league-accent);
 }
@@ -1452,7 +1461,7 @@ summary.guide-entry-row:active,
   --list-bottom-fade: #000 100%;
 }
 .menu-stacked .league-scroll {
-  padding-block-end: 13px;
+  padding-block: 0 13px;
   mask-image: linear-gradient(to bottom, #000 0 calc(100% - 9px), transparent 100%);
 }
 .league-board { border-block: 1px solid #8a759267; }
