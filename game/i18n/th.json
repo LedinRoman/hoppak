@@ -352,7 +352,7 @@
   "shop.category.animations": "แอนิเมชัน",
   "shop.category.other": "อื่น ๆ",
   "shop.fragments_title": "ชิ้นส่วนฮีโร่",
-  "shop.fragments_description": "ชิ้นส่วนสุ่ม {n} ชิ้น ซื้อด้วยเหรียญได้ครั้งเดียว และรับได้วันละหนึ่งชุดจากการดูโฆษณา",
+  "shop.fragments_description": "ชิ้นส่วน {n} ชิ้น ซื้อด้วยเหรียญได้ครั้งเดียว และรับได้วันละหนึ่งชุดจากการดูโฆษณา",
   "shop.fragments_reward": "ได้รับชิ้นส่วนแล้ว",
   "shop.fragments_done": "เสร็จสิ้น",
   "shop.looks_heroes": "ฮีโร่สำหรับเลือกสกิน",

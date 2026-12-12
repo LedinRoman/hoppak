@@ -355,7 +355,7 @@
   "shop.category.animations": "Animácie",
   "shop.category.other": "Ostatné",
   "shop.fragments_title": "Úlomky hrdinov",
-  "shop.fragments_description": "Náhodné úlomky ×{n}. Jeden nákup za mince a jeden balíček denne za pozretie reklamy.",
+  "shop.fragments_description": "{n} úlomkov. Jeden nákup za mince a jeden balíček denne za pozretie reklamy.",
   "shop.fragments_reward": "Úlomky získané",
   "shop.fragments_done": "Hotovo",
   "shop.looks_heroes": "Hrdinovia na výber vzhľadu",

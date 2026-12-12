@@ -5,7 +5,7 @@ import {
   STALE_MS, HERO_COUNT, MAPS, MAX_PLAYERS, NET_LW, Phase, PlayerInfo, RECONNECT_GRACE_MS, ROOM_IDLE_MS, SNAP_HZ, START_DELAY_MS, BREAK_RESTORE_MS, ROBOT_OVERLOAD_RESTORE_MS,
   ACTIVE_WORLD_GEN, MOB_RESTORE_MS, PEER_GUARD_T, PICKUP_RESTORE_MS, POSE_LIMITS, COIN_BOOST_WORLD_GEN, PULL_FIELD_WORLD_GEN,
   MAP_DIFFICULTY_GEN, RESPAWN_WORLD_GEN, SHARED_DIFFICULTY_GEN, STANDARD_SPRINGS_GEN, TUNED_PULL_WORLD_GEN,
-  LONG_HOOK_POSE_LIMITS, PEER_ROBOT_BOOST_T, PEER_ROBOT_BOOST_X, PEER_ROBOT_BOOST_Y, PEER_SHADOW_T,
+  LONG_HOOK_POSE_LIMITS, PEER_ROBOT_BOOST_T, PEER_ROBOT_BOOST_X, PEER_ROBOT_BOOST_Y, PEER_ROBOT_CHARGE_T, PEER_SHADOW_T,
   OCEAN_ONLY_WORLD_GEN, PRE_OCEAN_WORLD_GEN, PRE_ROBOT_BOOST_WORLD_GEN, PRE_STARS_WORLD_GEN, PRE_VOLCANO_WORLD_GEN, WORLD_GEN, WORLD_TICK_MS,
   isStageMotionGen, supportsHeroStars, worldTickMs,
 } from './protocol';
@@ -484,7 +484,7 @@ export class RoomsService implements OnModuleDestroy {
         if (i === PEER_GUARD_T) limit = Math.round(limit * WORLD_TICK_MS / worldTickMs(r.gen));
         if (who.kind === 1 && stars >= 2) limit = LONG_HOOK_POSE_LIMITS[i] ?? limit;
         if (i === PEER_SHADOW_T && (who.kind !== 2 || stars < 3)) return 0;
-        if (i >= PEER_ROBOT_BOOST_T && i <= PEER_ROBOT_BOOST_Y && (who.kind !== 3 || stars < 3)) return 0;
+        if (i >= PEER_ROBOT_BOOST_T && i <= PEER_ROBOT_CHARGE_T && (who.kind !== 3 || stars < 3)) return 0;
         const signed = i === 11 || i === 12 || i === 15 || i === PEER_ROBOT_BOOST_X || i === PEER_ROBOT_BOOST_Y;
         return Math.round(num(value, signed ? -limit : 0, limit) || 0);
       }) : undefined;

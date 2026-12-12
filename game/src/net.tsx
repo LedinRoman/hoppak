@@ -781,6 +781,7 @@ var NET: any = (function () {
       p.shadowReviveAt = shadowTime > 0 ? w.tick - (SECOND_LIFE_ANIM - shadowTime) : -Infinity;
     }
     if (p.kind === 3) {
+      p.robotChargeT = peerTimer(a, b, now, tickMs, PEER_ROBOT_CHARGE_T, ROBOT_CHARGE_ANIM);
       p.robotBoostT = peerTimer(a, b, now, tickMs, PEER_ROBOT_BOOST_T, ROBOT_BOOST_ANIM);
       if (p.robotBoostT > 0) {
         const before = a.fx?.[PEER_ROBOT_BOOST_T] || 0;

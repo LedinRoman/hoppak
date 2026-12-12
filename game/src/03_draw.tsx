@@ -1642,6 +1642,7 @@ const stageAbilityAtlases = {
   knightShield: { src: "art64/abilities-staging/knight-shield.png", frames: 24, anchorY: 0.5 },
   knightImpact: { src: "art64/abilities-staging/knight-impact.png", frames: 18, anchorY: 0.5 },
   robotBoost: { src: "art64/abilities-staging/robot-boost.png", frames: 12, anchorY: 32 / 48 },
+  robotCharge: { src: "art64/abilities-staging/robot-charge.png", frames: 10, anchorY: 0.5 },
   robotMorph: { src: "art64/abilities-staging/robot-overload-transform.png",
     androidSrc: "art64/abilities-staging/robot-overload-transform-android.png", frames: 55, anchorY: 320 / 404 },
   robotJump: { src: "art64/abilities-staging/robot-overload-jump.png",
@@ -1712,7 +1713,8 @@ function decodedStageSprite(sprite: StageSprite) {
 }
 function stageAbilityArt(hero: string, palette: Promise<void>, priority: ArtPriority) {
   const keys: StageAbilityAtlas[] = hero === "mage" ? ["mageRune", "mageRuneBurst"]
-    : hero === "knight" ? ["knightShield", "knightImpact"] : hero === "robot" ? ["robotMorph", "robotJump", "robotBoost"] : [];
+    : hero === "knight" ? ["knightShield", "knightImpact"]
+    : hero === "robot" ? ["robotMorph", "robotJump", "robotBoost", "robotCharge"] : [];
   const assets = [decodedStageSprite(requestStageSprite(stageAbilityIcon(hero), priority))];
   for (const key of keys) {
     const sprite = stageAbilityAsset(key, priority);
@@ -1842,8 +1844,13 @@ function drawRobotOverload(ctx: Ctx, p: any, sy: number, tick: number, facing: n
   if (elapsed < 35) return drawAbilityAtlasFrame(ctx, "robotMorph", 30 + Math.floor(elapsed * 25 / 35),
     x, foot, 76, alpha, facing, true, measureTop, skin);
 }
-function drawRobotBoost(ctx: Ctx, p: RobotBoostState & { kind: number; alive: boolean }, cam: number) {
-  if (p.kind !== 3 || !p.alive || p.robotBoostT <= 0) return;
+function drawRobotBoost(ctx: Ctx, p: RobotBoostState & { kind: number; alive: boolean }, sy: number, cam: number) {
+  if (p.kind !== 3 || !p.alive) return;
+  if (p.robotChargeT > 0 && p.robotOverloadT <= 0) {
+    const frame = (1 - p.robotChargeT / ROBOT_CHARGE_ANIM) * stageAbilityAtlases.robotCharge.frames;
+    drawAbilityAtlasFrame(ctx, "robotCharge", frame, p.x + PW / 2, sy + PH / 2, 56, ctx.globalAlpha, 1, true);
+  }
+  if (p.robotBoostT <= 0) return;
   const progress = 1 - p.robotBoostT / ROBOT_BOOST_ANIM;
   const frame = progress * stageAbilityAtlases.robotBoost.frames;
   drawAbilityAtlasFrame(ctx, "robotBoost", frame, p.robotBoostX, p.robotBoostY - cam, 72, ctx.globalAlpha, 1, true);
