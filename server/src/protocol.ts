@@ -100,8 +100,9 @@ export const PEER_SHADOW_T = 17;
 export const PEER_ROBOT_BOOST_T = 18;
 export const PEER_ROBOT_BOOST_X = 19;
 export const PEER_ROBOT_BOOST_Y = 20;
+export const PEER_ROBOT_CHARGE_T = 21;
 /** Bounds for optional visual timers, offsets and anchors in a player snapshot. */
-export const POSE_LIMITS = [16, 8, 100, 14, 22, 22, 8, 10, 10, 18, 24, 180, 400, 50, 10, 1e7, 250, 61, 20, 200, 1e7] as const;
+export const POSE_LIMITS = [16, 8, 100, 14, 22, 22, 8, 10, 10, 18, 24, 180, 400, 50, 10, 1e7, 250, 61, 20, 200, 1e7, 16] as const;
 export const LONG_HOOK_POSE_LIMITS: Partial<Record<number, number>> = { 4: 80, 5: 80, 12: 960 };
 export const MAX_PLAYERS = 4;
 export const SNAP_HZ = 20;

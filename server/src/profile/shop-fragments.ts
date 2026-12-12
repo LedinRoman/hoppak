@@ -3,7 +3,7 @@ import type { EntityManager } from 'typeorm';
 import { HERO_IDS, type HeroId } from './hero-upgrades';
 
 export const FRAGMENT_AD_OFFER = 'hero-fragments';
-export const FRAGMENT_PACK = { count: 3, price: 1000, adLimit: 1 } as const;
+export const FRAGMENT_PACK = { minCount: 3, maxCount: 5, price: 1000, adLimit: 1 } as const;
 export type FragmentReward = Partial<Record<HeroId, number>>;
 type PackMethod = 'coins' | 'ad';
 
@@ -16,7 +16,8 @@ export async function fragmentPackReceipt(em: EntityManager, owner: string, meth
 
 export async function grantFragmentPack(em: EntityManager, owner: string, method: PackMethod, requestId: string, day: string) {
   const reward: FragmentReward = {};
-  for (let i = 0; i < FRAGMENT_PACK.count; i++) {
+  const count = randomInt(FRAGMENT_PACK.minCount, FRAGMENT_PACK.maxCount + 1);
+  for (let i = 0; i < count; i++) {
     const hero = HERO_IDS[randomInt(HERO_IDS.length)];
     reward[hero] = (reward[hero] ?? 0) + 1;
   }

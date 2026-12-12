@@ -61,7 +61,7 @@ export class ShopAnalyticsController {
         repeatable: REPEATABLE_AD_LIMITS,
         remaining,
         resetSeconds: today.reset_seconds,
-        fragmentPack: { ...FRAGMENT_PACK, coinAvailable: !today.fragments_bought },
+        fragmentPack: { ...FRAGMENT_PACK, count: FRAGMENT_PACK.minCount, coinAvailable: !today.fragments_bought },
       },
     };
   }

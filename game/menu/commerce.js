@@ -64,11 +64,15 @@ export function createShopPanel(game, shell) {
     }
     if (section === "other") {
       const pack = quota?.fragmentPack;
+      const minCount = pack?.minCount ?? pack?.count;
+      const amount = pack?.maxCount > minCount
+        ? ui.number(minCount) + "–" + ui.number(pack.maxCount)
+        : ui.number(minCount);
       return { coins, products: [
         { id: "league-ticket", title: ui.text("shop.league_ticket"),
           description: ui.text("shop.league_ticket_description"), price: offer?.coins || 500, unavailable: !offer },
         { id: FRAGMENT_PACK_ID, title: ui.text("shop.fragments_title"),
-          description: pack ? ui.text("shop.fragments_description", { n: ui.number(pack.count) }) : "",
+          description: pack ? ui.text("shop.fragments_description", { n: amount }) : "",
           price: pack?.price || 0, sold: pack?.coinAvailable === false, adLimit: pack?.adLimit },
       ] };
     }

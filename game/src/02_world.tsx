@@ -800,7 +800,7 @@ function newPlayer(i: number, kind: number, look: any, x: number, isBot: boolean
     legacyBalance, perks, abNeed, abMaxCharges, abCharge: abNeed * abMaxCharges, abFx: 0, hookT: 0, hookN: 0, hookFx: 0, hx0: 0, hy0: 0, htx: 0, hty: 0, hookPl: null, hookMob: null,
     teleT: 0, teleN: 0, knightGuardT: 0, abilityRise: null,
     robotOverloadT: 0, robotMorphAt: -Infinity, robotPoweredJump: false, robotJumps: 0,
-    robotPassiveJump: false, robotBoostT: 0, robotBoostX: 0, robotBoostY: 0,
+    robotPassiveJump: false, robotChargeT: 0, robotBoostT: 0, robotBoostX: 0, robotBoostY: 0,
     shadowReviveAt: -Infinity,
     domeT: 0, domeSave: false, kills: 0, shieldT: 0, magnetT: 0, rocketT: 0, invT: 0, freezeT: 0, grabT: 0, grabMob: null, dashT: 0, poundT: 0, wallT: 0, wall: 0, teleFx: 0, ramFx: 0, stallT: 0, stallH: 0
   };
@@ -810,6 +810,7 @@ function newPlayer(i: number, kind: number, look: any, x: number, isBot: boolean
 const PEER_RISE_T = 13, PEER_LAND_AGE = 14, PEER_LAND_Y = 15, PEER_GUARD_T = 16, PEER_SHADOW_T = 17;
 const PEER_ROBOT_BOOST_T = 18;
 const PEER_ROBOT_BOOST_X = 19, PEER_ROBOT_BOOST_Y = 20;
+const PEER_ROBOT_CHARGE_T = 21;
 const PEER_LAND_WINDOW = 10;
 
 function peerPosePacket(p: any, tick: number) {
@@ -827,8 +828,10 @@ function peerPosePacket(p: any, tick: number) {
     Math.max(0, SECOND_LIFE_ANIM - (tick - (p.shadowReviveAt ?? -Infinity))),
     p.robotBoostT,
   ];
-  if (p.robotBoostT > 0) {
-    pose.push(Math.round(p.robotBoostX), Math.round(p.robotBoostY));
+  const boost = p.robotBoostT > 0;
+  if (boost || p.robotChargeT > 0) {
+    pose.push(boost ? Math.round(p.robotBoostX) : 0, boost ? Math.round(p.robotBoostY) : 0);
+    if (p.robotChargeT > 0) pose.push(p.robotChargeT);
     return pose;
   }
   while (pose.length && !pose[pose.length - 1]) pose.pop();
@@ -1135,6 +1138,7 @@ function revivePlayer(w: any, p: any, fromShadow = false) {
   p.robotMorphAt = -Infinity;
   p.robotPoweredJump = false;
   p.robotPassiveJump = false;
+  p.robotChargeT = 0;
   p.robotBoostT = 0;
   p.abilityRise = null;
   p.hookPl = p.hookMob = p.grabMob = null;
@@ -1255,6 +1259,7 @@ type RobotBoostState = {
   robotOverloadT: number;
   robotJumps: number;
   robotPassiveJump: boolean;
+  robotChargeT: number;
   robotBoostT: number;
   robotBoostX: number;
   robotBoostY: number;
@@ -1265,8 +1270,10 @@ function robotPoweredTakeoff(w: { sixthRobotBounce: boolean }, p: RobotBoostStat
   const interval = p.perks?.robotBoostEvery;
   if (!interval) return false;
   p.robotJumps = (p.robotJumps + 1) % (w.sixthRobotBounce ? interval : 4);
+  if (w.sixthRobotBounce && p.robotJumps === interval - 1) p.robotChargeT = ROBOT_CHARGE_ANIM;
   if (p.robotJumps) return false;
   p.robotPassiveJump = w.sixthRobotBounce;
+  p.robotChargeT = 0;
   p.robotBoostT = ROBOT_BOOST_ANIM;
   p.robotBoostX = p.x + PW / 2;
   p.robotBoostY = p.y + PH;
@@ -2336,6 +2343,7 @@ function tickWorld(w: any, inputs: any) {
     addCharge(p, "time", 1);
     if (p.knightGuardT > 0 && --p.knightGuardT === 0) beginAbilityRise(w, p, "ram");
     if (p.robotOverloadT > 0 && --p.robotOverloadT === 0) p.robotMorphAt = w.tick;
+    if (p.robotChargeT > 0) p.robotChargeT--;
     if (p.robotBoostT > 0) p.robotBoostT--;
     if (p.domeT > 0) p.domeT--;
     if (p.abFx > 0) p.abFx--;
