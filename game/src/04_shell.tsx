@@ -159,7 +159,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   /* Tab/grid/portrait files live in game/ui/{tab,grid,portrait}. Replacing an icon is replacing that file. */
   var photoSlot: any = { url: "", cv: null, fail: false };
   var tgInsetBound = false;
-  var unbindAudioActivation: (() => void) | null = null;
+  var unbindTgLifecycle: (() => void) | null = null;
   var paused = false;
   var netLW = 0;
   function where(i: number) { return [() => t('map.city.location'), () => t('map.jungle.location'), () => t('map.ice.location'), () => t('map.lava.location'), () => t('map.aqua.location'), () => t('map.space.location')][i](); }
@@ -1214,6 +1214,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
   }
   function enterResults() {
+    closeLeaveMatchDialog();
     payout();
     phase = "results";
     menuResultsHandler?.();
@@ -1233,6 +1234,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     resize();
   }
   function goMenu() {
+    closeLeaveMatchDialog();
     cancelRunPreparation?.();
     NET.cancelRanked();
     NET.cancelDuel();
@@ -1392,10 +1394,51 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     dialog.addEventListener("close", function () {
       dialog.remove();
       if (activeDialog === dialog) activeDialog = null;
-      if (running) (opener instanceof HTMLElement && opener.isConnected ? opener : canvas).focus({ preventScroll: true });
+      if (running && document.hasFocus()) (opener instanceof HTMLElement && opener.isConnected ? opener : canvas).focus({ preventScroll: true });
     }, { once: true });
     document.body.append(dialog);
     dialog.showModal();
+  }
+
+  function openLeaveMatchDialog() {
+    if (activeDialog?.open || document.hidden) return;
+    const match = world;
+    const title = t(match.netDuel ? "duel.leave_confirm" : "league.leave_confirm");
+    const dialog = createGameDialog(title);
+    dialog.id = "leave-match-dialog";
+    if (STAGING_UI_FONT) {
+      dialog.removeAttribute("style");
+      dialog.className = "play-prompt menu-dialog";
+    }
+    const heading = document.createElement("h1");
+    heading.textContent = title;
+    const actions = document.createElement("form");
+    actions.method = "dialog";
+    actions.className = "play-prompt-actions";
+    const stay = document.createElement("button");
+    stay.type = "submit";
+    stay.value = "stay";
+    stay.autofocus = true;
+    stay.className = "menu-button menu-button--wide menu-button--play";
+    stay.textContent = menuLabel(t("play.resume"));
+    const leave = document.createElement("button");
+    leave.type = "submit";
+    leave.value = "leave";
+    leave.className = "menu-button menu-button--wide menu-button--danger";
+    leave.textContent = menuLabel(t("lobby.leave"));
+    actions.append(stay, leave);
+    dialog.append(heading, actions);
+    dialog.addEventListener("close", () => {
+      if (dialog.returnValue !== "leave" || phase !== "play" || world !== match || match.phase !== "play") return;
+      NET.leave();
+      goMenu();
+    }, { once: true });
+    releasePlayInputs();
+    openGameDialog(dialog);
+  }
+
+  function closeLeaveMatchDialog() {
+    if (activeDialog?.id === "leave-match-dialog" && activeDialog.open) activeDialog.close();
   }
 
   function activate(id: string | null) {
@@ -1591,7 +1634,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (id === "go") { chooseRunBonuses(t('lobby.start'), function (bonuses) { startSquad(undefined, bonuses); }); return; }
     if (id === "pause") {
       if (phase === "play" && (world.netRanked || world.netDuel)) {
-        if (window.confirm(t(world.netDuel ? 'duel.leave_confirm' : 'league.leave_confirm'))) { NET.leave(); goMenu(); }
+        openLeaveMatchDialog();
       } else if (phase === "play" && !paused && !world.secondLifePending && !world.startBonusesPending && !world.startBonusesRetry) {
         paused = true; manualPause = true; lastAbilityTap = null; acc = 0; uiAcc = 0; lastT = -1;
       }
@@ -1920,7 +1963,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (k === "ArrowLeft" || k === "a" || k === "A" || k === "ф" || k === "Ф") { held.kl = down; e.preventDefault(); return; }
     if (k === "ArrowRight" || k === "d" || k === "D" || k === "в" || k === "В") { held.kr = down; e.preventDefault(); return; }
     if (!down) return;
-    const pauseKey = k === "Escape" || (e.code === "KeyP" && !e.metaKey && !e.ctrlKey && !e.altKey && !world?.netRanked && !world?.netDuel);
+    const shortcut = !e.metaKey && !e.ctrlKey && !e.altKey && document.hasFocus();
+    const pauseKey = shortcut && (k === "Escape" || (e.code === "KeyP" && !world?.netRanked && !world?.netDuel));
     if (phase === "play" && paused && (k === " " || k === "Enter" || pauseKey)) {
       if (!e.repeat && (landPause || resumeCd <= 0)) startResumeCountdown();
       e.preventDefault(); return;
@@ -6025,14 +6069,27 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     };
     profileStartup = PROFILE.init(profileApi).then(profileReady, profileReady);
   } else { NET.tryResume(netApi); offerTutorial(); }
+  function releasePlayInputs() {
+    held.left = held.right = held.kl = held.kr = false;
+    pointers = {};
+    pressId = null;
+    abTap = false;
+    lastAbilityTap = null;
+  }
+  function onGameBlur() {
+    releasePlayInputs();
+    closeLeaveMatchDialog();
+  }
   function onVis() {
     acc = 0; uiAcc = 0; lastT = -1; fpsSince = 0;
     androidPlayLateFrames = 0;
     soloRender.tick = -1;
     lastAbilityTap = null;
     audioForeground();
-    if (document.hidden && phase === "play" && !world.netRanked && !world.netDuel) paused = true;
-    if (!document.hidden) {
+    if (document.hidden) {
+      onGameBlur();
+      if (phase === "play" && world && !world.netRanked && !world.netDuel) paused = true;
+    } else {
       syncTgChrome();
       if (phase === "league" && !NET.rankedSearching) loadLeague();
       if (!socialMissing) refreshFriends(false, phase !== "menu" && phase !== "friends");
@@ -6136,7 +6193,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         tg.onEvent("viewportChanged", bump);
         tg.onEvent("activated", bump);
         tg.onEvent("activated", audioForeground);
-        unbindAudioActivation = () => tg.offEvent?.("activated", audioForeground);
+        tg.onEvent("deactivated", onGameBlur);
+        unbindTgLifecycle = () => {
+          tg.offEvent?.("activated", audioForeground);
+          tg.offEvent?.("deactivated", onGameBlur);
+        };
       }
     } catch (_e) {}
     try {
@@ -6192,6 +6253,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   window.addEventListener("keydown", onKD);
   window.addEventListener("keyup", onKU);
   document.addEventListener("visibilitychange", onVis);
+  window.addEventListener("blur", onGameBlur);
   window.addEventListener("pageshow", audioForeground);
   window.addEventListener("focus", audioForeground);
   if (isWebsite) {
@@ -6247,6 +6309,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       window.removeEventListener("keydown", onKD);
       window.removeEventListener("keyup", onKU);
       document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("blur", onGameBlur);
       window.removeEventListener("pageshow", audioForeground);
       window.removeEventListener("focus", audioForeground);
       if (isWebsite) {
@@ -6258,7 +6321,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         page.removeAttribute("data-telegram-desktop-frame");
         page.style.removeProperty("--website-backdrop");
       }
-      unbindAudioActivation?.();
+      unbindTgLifecycle?.();
       document.removeEventListener("touchmove", noScroll);
       document.removeEventListener("gesturestart", noScroll);
       document.removeEventListener("selectstart", noScroll);
