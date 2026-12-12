@@ -2,7 +2,7 @@
 .campaign-card [hidden] { display: none; }
 
 :where(.campaign-screen, .shop-screen, .tasks-screen, .profile-screen, .guide-screen,
-       .settings-screen, .match-screen, .results-screen, .friends-screen, .bonuses-screen, .records-screen, .league-screen) {
+       .settings-screen, .match-screen, .results-screen, .friends-screen, .bonuses-screen, .records-screen, .league-screen, .chests-screen) {
   --menu-list-gutter: clamp(16px, 5vw, 22px);
   --title-top: max(16px, var(--menu-safe-top, env(safe-area-inset-top)));
   --title-height: clamp(55px, 8.2svh, 70px);
@@ -23,7 +23,7 @@
 .campaign-screen { --card-height: clamp(88px, 13svh, 112px); }
 
 :where(.campaign-title, .shop-title, .tasks-title, .profile-title, .guide-title,
-       .settings-title, .match-title, .results-title, .friends-title, .bonuses-title, .records-title, .league-title) {
+       .settings-title, .match-title, .results-title, .friends-title, .bonuses-title, .records-title, .league-title, .chests-title) {
   position: absolute;
   z-index: 2;
   isolation: isolate;
@@ -44,7 +44,7 @@
 }
 
 :where(.campaign-scroll, .shop-scroll, .tasks-scroll, .profile-scroll, .guide-scroll,
-       .settings-scroll, .match-scroll, .results-scroll, .friends-scroll, .bonuses-scroll, .records-scroll, .league-scroll) {
+       .settings-scroll, .match-scroll, .results-scroll, .friends-scroll, .bonuses-scroll, .records-scroll, .league-scroll, .chests-scroll) {
   --ceiling-mask: linear-gradient(
     to bottom,
     transparent,
@@ -83,7 +83,7 @@
   padding-block: 7px 10px;
   text-wrap: balance;
 }
-.menu-stacked :is(.match-scroll, .results-scroll, .records-scroll, .league-scroll) {
+.menu-stacked :is(.match-scroll, .results-scroll, .records-scroll, .league-scroll, .chests-scroll) {
   min-block-size: 0;
   padding: 4px 2px 6px;
   scroll-padding-block: 6px;
@@ -279,7 +279,7 @@
 }
 
 :where(.campaign-footer, .shop-footer, .tasks-footer, .profile-footer, .guide-footer,
-       .settings-footer, .match-footer, .results-footer, .friends-footer, .bonuses-footer, .records-footer, .league-footer) {
+       .settings-footer, .match-footer, .results-footer, .friends-footer, .bonuses-footer, .records-footer, .league-footer, .chests-footer) {
   position: absolute;
   z-index: 1;
   inset: auto var(--menu-list-gutter) max(25px, var(--menu-safe-bottom, env(safe-area-inset-bottom)));
@@ -288,7 +288,7 @@
   pointer-events: none;
 }
 :where(.campaign-footer, .shop-footer, .tasks-footer, .profile-footer, .guide-footer,
-       .settings-footer, .match-footer, .results-footer, .friends-footer, .bonuses-footer, .records-footer, .league-footer) .menu-button {
+       .settings-footer, .match-footer, .results-footer, .friends-footer, .bonuses-footer, .records-footer, .league-footer, .chests-footer) .menu-button {
   pointer-events: auto;
   inline-size: min(100%, 292px);
   min-block-size: 46px;

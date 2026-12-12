@@ -23,6 +23,7 @@ import { SocialService } from './social.service';
 import { RankedService } from './ranked.service';
 import { DuelService } from './duel.service';
 import { ShopAnalyticsController } from './shop-analytics.controller';
+import { ChestsController } from './chests.controller';
 import { UmberstatsService } from './umberstats.service';
 
 const ENTITIES = [Player, PlayerRun, PlayerTelegram, PlayerGeo, RunStart, ConsumablePurchase, RulesPlausibility, SuspiciousRun, PlayerAuth, PlayerStats, PlayerPresence, OnlineSnapshot, GameSetting];
@@ -30,7 +31,7 @@ const ENTITIES = [Player, PlayerRun, PlayerTelegram, PlayerGeo, RunStart, Consum
 @Module({})
 export class ProfileModule {
   static forRoot(): DynamicModule {
-    const controllers = [ProfileController, TelemetryController, VisualConfigController, SocialController, ShopAnalyticsController];
+    const controllers = [ProfileController, TelemetryController, VisualConfigController, SocialController, ShopAnalyticsController, ChestsController];
     const providers = [ProfileService, OnlineService, SocialService, RankedService, DuelService, UmberstatsService];
     if (!process.env.DATABASE_URL) {
       return {

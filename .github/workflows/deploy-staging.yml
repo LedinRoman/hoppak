@@ -90,7 +90,7 @@ jobs:
         if: ${{ env.DEPLOY_PROFILE == 'true' }}
         run: |
           set -e
-          for path in stats social; do
+          for path in stats social chests; do
             code=$(curl -sS -m 20 -o /dev/null -w '%{http_code}' \
               "https://staging.76-13-250-251.sslip.io/api/profile/$path")
             test "$code" = 401

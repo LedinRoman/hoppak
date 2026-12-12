@@ -53,9 +53,12 @@ heroes = {name: (hero_dir / f"{name}.png").as_posix() if staging_art else png_ur
           for name in hero_ids}
 art = Path("src/01b_art64.tsx").read_text(encoding="utf-8")
 hero_slot = '"hero":{}'
-if hero_slot not in art:
-    raise ValueError("Missing hero atlas slot in src/01b_art64.tsx")
-parts.append(art.replace(hero_slot, '"hero":' + json.dumps(heroes, separators=(",", ":")), 1))
+coin_slot = '"coin":{}'
+if hero_slot not in art or coin_slot not in art:
+    raise ValueError("Missing hero or coin atlas slot in src/01b_art64.tsx")
+coin = {"src": png_uri(Path("menu/art/hero-selection/coin.png"))}
+parts.append(art.replace(hero_slot, '"hero":' + json.dumps(heroes, separators=(",", ":")), 1)
+                .replace(coin_slot, '"coin":' + json.dumps(coin, separators=(",", ":")), 1))
 if staging_art:
     platform_dir = art_dir / "platforms-staging"
     platform_names = (
@@ -228,7 +231,7 @@ PYHTML
   cp tg-boot.js site/tg-boot.js
   if [ "$MODERN_SITE" = 1 ]; then
     mkdir -p site/menu
-    for style in menu campaign heroes panels; do cp "menu/$style.css" site/menu/; done
+    for style in menu campaign heroes panels chests; do cp "menu/$style.css" site/menu/; done
     cp -R menu/art site/menu/
     "$ESB" menu/menu.js --bundle --format=iife --target=es2017 --outfile=site/menu/menu.js --log-level=warning
     cp -R staging/backgrounds site/
@@ -250,7 +253,7 @@ asset_marker = "/* stage asset URLs */ {}"
 if asset_marker in html:
     assets = {}
     for folder in ("menu/art/menu-backgrounds", "menu/art/map-previews/panoramas",
-                   "menu/art/shop", "menu/art/profile", "menu/art/hero-selection", "menu/art/leagues", "backgrounds", "art64/heroes-staging",
+                   "menu/art/shop", "menu/art/chests", "menu/art/profile", "menu/art/hero-selection", "menu/art/leagues", "backgrounds", "art64/heroes-staging",
                    "art64/hazards-staging", "art64/mobs-staging", "art64/abilities-staging", "i18n"):
         for path in sorted((site / folder).iterdir()):
             if path.suffix not in (".png", ".webp", ".json", ".js") or path.name == "locales.json":
@@ -279,7 +282,7 @@ def stamp(html, name, file):
 html = stamp(html, "tg-boot.js", "site/tg-boot.js")
 html = stamp(html, "hoppak.js", "site/hoppak.js")
 if 'href="menu/menu.css"' in html:
-    for name in ("menu/menu.css", "menu/campaign.css", "menu/heroes.css", "menu/panels.css", "menu/menu.js"):
+    for name in ("menu/menu.css", "menu/campaign.css", "menu/heroes.css", "menu/panels.css", "menu/chests.css", "menu/menu.js"):
         html = stamp(html, name, "site/" + name)
 html_path.write_text(html, encoding="utf-8")
 PY
