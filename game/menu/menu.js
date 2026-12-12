@@ -1,4 +1,5 @@
 import { createHeroUnlock } from "./hero-unlock.js";
+import { createHeroStars } from "./hero-stars.js";
 import { bindCenteredRail, createHeroCooldownLine, stageArtUrl } from "./panel-ui.js";
 import { createBonusesPanel, createShopPanel, createTasksPanel } from "./commerce.js";
 import { createChestsPanel } from "./chests.js";
@@ -81,6 +82,7 @@ let backgroundLoading = null;
 const game = window.__hoppak;
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const shell = game?.menuShell;
+const heroStars = shell ? createHeroStars(game, shell) : null;
 const menuInvite = document.getElementById("menu-invite");
 const inviteCopy = document.getElementById("menu-invite-copy");
 const inviteSender = document.getElementById("menu-invite-sender");
@@ -317,7 +319,9 @@ function heroText(value) {
 
 function heroKey() {
   const save = game.getSave();
-  return [locale, save.char, ...Array.from({ length: 6 }, (_, index) => Boolean(save.owned["char:" + index]))].join("|");
+  const profile = game.profile.confirmedProfile();
+  return [locale, save.char, profile?.id, profile?.progressResetAt, ...Object.entries(profile?.heroStars || {}),
+    ...Array.from({ length: 6 }, (_, index) => Boolean(save.owned["char:" + index]))].join("|");
 }
 
 function updateHeroPickerWallet(hero) {
@@ -368,6 +372,7 @@ function previewHero(index, immediate = false) {
   previewHeroIndex = next;
   const hero = heroRoster[previewHeroIndex];
   const upcoming = Boolean(hero.upcoming);
+  heroStars.update(hero, heroPickerInMatch);
   const locked = !hero.available && !upcoming;
   heroPickerCopy.hidden = !hero.available;
   heroPickerName.textContent = hero.available ? hero.name : "";
@@ -846,7 +851,10 @@ function synchronizeView() {
   heroPickerInMatch = matchPicker;
   activePanel = panel;
   previousPanel?.close?.();
-  if (previous === "heroes") stopHeroUnlock();
+  if (previous === "heroes") {
+    heroStars.close();
+    stopHeroUnlock();
+  }
   shell.cancelPurchase();
   const isHome = next === "menu";
   const isCampaign = next === "camp";

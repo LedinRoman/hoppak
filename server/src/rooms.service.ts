@@ -5,15 +5,17 @@ import {
   STALE_MS, HERO_COUNT, MAPS, MAX_PLAYERS, NET_LW, Phase, PlayerInfo, RECONNECT_GRACE_MS, ROOM_IDLE_MS, SNAP_HZ, START_DELAY_MS, BREAK_RESTORE_MS, ROBOT_OVERLOAD_RESTORE_MS,
   ACTIVE_WORLD_GEN, MOB_RESTORE_MS, PEER_GUARD_T, PICKUP_RESTORE_MS, POSE_LIMITS, COIN_BOOST_WORLD_GEN, PULL_FIELD_WORLD_GEN,
   MAP_DIFFICULTY_GEN, RESPAWN_WORLD_GEN, SHARED_DIFFICULTY_GEN, STANDARD_SPRINGS_GEN, TUNED_PULL_WORLD_GEN,
-  WORLD_GEN, WORLD_TICK_MS, isStageMotionGen, worldTickMs,
+  LONG_HOOK_POSE_LIMITS, PEER_SHADOW_T, PRE_STARS_WORLD_GEN, WORLD_GEN, WORLD_TICK_MS,
+  isStageMotionGen, supportsHeroStars, worldTickMs,
 } from './protocol';
 import { setAccountKick } from './session-kick';
 import { RANKED_CUT_MS, RANKED_DURATION_MS, RANKED_SEATS, RANKED_START_DELAY_MS, RANKED_TIERS, type RankedFinishEntry } from './ranked-rules';
 import type { RankedBot, RankedBotResult } from './ranked-bots';
 import { DUEL_SEATS, duelWinner, type DuelFinish } from './duel-rules';
 import { DuelReplayRecorder, type DuelReplay } from './duel-replay';
+import { HERO_IDS, type HeroStars } from './profile/hero-upgrades';
 
-export type RankedEntrant = { ws: WebSocket & { sess: Sess }; id: string; session: string; name: string; kind: number };
+export type RankedEntrant = { ws: WebSocket & { sess: Sess }; id: string; session: string; name: string; kind: number; heroStars?: HeroStars };
 type RankingRow = { pid: number; name: string; kind: number; m: number; place: number; points?: number; eliminatedAt?: number };
 type PlatformKind = 'break' | 'lava' | 'bubble' | 'overload';
 type RankedWorldEvent = { e: 'mob'; id: string; pid: number; fxAt?: number } | { e: 'coin' | 'item'; i: number; seq: number; pid: number };
@@ -33,6 +35,7 @@ export interface Player {
   slot: number;
   name: string;
   kind: number;
+  heroStars?: HeroStars;
   ready: boolean;
   token: string;
   ws: WebSocket | null;
@@ -132,8 +135,12 @@ export class RoomsService implements OnModuleDestroy {
     const n = Number(k);
     return Number.isInteger(n) && n >= 0 && n < HERO_COUNT ? n : 0;
   }
+  private stars(p: Player) {
+    return p.heroStars?.[HERO_IDS[p.kind]] ?? 0;
+  }
   info(p: Player, showBot = true): PlayerInfo {
     return { pid: p.pid, slot: p.slot, name: p.name, kind: p.kind, ready: p.ready, on: p.bot || !p.offSince,
+      stars: this.stars(p) || undefined,
       bot: (showBot && p.bot) || undefined, botTier: showBot ? p.botTier : undefined };
   }
   roomView(r: Room, p: Player) {
@@ -355,6 +362,7 @@ export class RoomsService implements OnModuleDestroy {
         if ('ws' in entry) {
           const p = this.addPlayer(r, entry.ws, entry.name, entry.kind, entry.id);
           p.sessionId = entry.session;
+          p.heroStars = entry.heroStars;
           entry.ws.sess.room = r;
           entry.ws.sess.player = p;
         } else {
@@ -378,7 +386,7 @@ export class RoomsService implements OnModuleDestroy {
     r.phase = 'play';
     r.round++;
     r.seed = randomInt(1, 0x7fffffff);
-    if (isStageMotionGen(r.gen) || [WORLD_GEN, STANDARD_SPRINGS_GEN, MAP_DIFFICULTY_GEN, SHARED_DIFFICULTY_GEN, TUNED_PULL_WORLD_GEN,
+    if (isStageMotionGen(r.gen) || [WORLD_GEN, PRE_STARS_WORLD_GEN, STANDARD_SPRINGS_GEN, MAP_DIFFICULTY_GEN, SHARED_DIFFICULTY_GEN, TUNED_PULL_WORLD_GEN,
       COIN_BOOST_WORLD_GEN, PULL_FIELD_WORLD_GEN, RESPAWN_WORLD_GEN].includes(r.gen)) {
       r.depleted = new Map();
     }
@@ -396,7 +404,8 @@ export class RoomsService implements OnModuleDestroy {
       this.pushRoom(r);
       r.ranked.timer = setInterval(() => this.stepRanked(r), worldTickMs(r.gen));
     } else if (r.duel) {
-      r.duel.recording = new DuelReplayRecorder({ seed: r.seed, map: r.map, g: r.gen, lw: r.lw }, r.startAt, r.players);
+      r.duel.recording = new DuelReplayRecorder({ seed: r.seed, map: r.map, g: r.gen, lw: r.lw }, r.startAt,
+        r.players.map(player => this.info(player, false)));
       this.pushRoom(r);
       r.duel.timer = setInterval(() => this.stepDuel(r), worldTickMs(r.gen));
     }
@@ -455,10 +464,14 @@ export class RoomsService implements OnModuleDestroy {
     if (m < who.m) m = who.m; // height can't go down
     who.m = Math.max(who.m, Math.floor(m / 8));
     who.st = [Math.round(x * 10) / 10, Math.round(y * 10) / 10, Math.round(vx * 100) / 100, Math.round(vy * 100) / 100, f, a, Math.round(m), (Number(d.ps) | 0) & 0xffff];
+    const modernAbilities = supportsHeroStars(r.gen);
+    const stars = modernAbilities ? this.stars(who) : 0;
     who.fx = r.depleted && a && Array.isArray(d.fx)
       ? d.fx.slice(0, POSE_LIMITS.length).map((value: unknown, i: number) => {
-        const limit = i === PEER_GUARD_T
-          ? Math.round(POSE_LIMITS[i] * WORLD_TICK_MS / worldTickMs(r.gen)) : POSE_LIMITS[i];
+        let limit = POSE_LIMITS[i] as number;
+        if (i === PEER_GUARD_T) limit = Math.round(limit * WORLD_TICK_MS / worldTickMs(r.gen));
+        if (who.kind === 1 && stars >= 2) limit = LONG_HOOK_POSE_LIMITS[i] ?? limit;
+        if (i === PEER_SHADOW_T && (who.kind !== 2 || stars < 3)) return 0;
         return Math.round(num(value, i === 11 || i === 12 || i === 15 ? -limit : 0, limit) || 0);
       }) : undefined;
     who.stDirty = true;
@@ -506,6 +519,7 @@ export class RoomsService implements OnModuleDestroy {
       const delay = r.depleted && Number.isInteger(d.delay) ? Math.min(32, Math.max(0, d.delay)) : 0;
       this.shareWorldObject(r, { pid: p.pid, e, id: d.id, fxAt: delay ? Date.now() + delay * worldTickMs(r.gen) : undefined }, p.pid);
     } else if (e === 'shuriken' && r.depleted && p.kind === 2 && !p.dead && Array.isArray(d.shots)) {
+      if (supportsHeroStars(r.gen) && this.stars(p) < 1) return;
       const shots = d.shots.slice(0, 20).filter((shot: unknown) =>
         Array.isArray(shot) && shot.length === 6 && shot.every(Number.isFinite) &&
         shot[0] >= 0 && shot[0] <= r.lw && Math.abs(shot[1]) <= 1e7 &&
@@ -527,7 +541,7 @@ export class RoomsService implements OnModuleDestroy {
       if (kind === 'overload') {
         const robot = d.b == null ? p : !r.ranked && !r.duel && r.host === p.pid
           ? r.players.find(q => q.bot && q.pid === d.b) : undefined;
-        if (robot?.kind !== 3) return;
+        if (robot?.kind !== 3 || (supportsHeroStars(r.gen) && this.stars(robot) < 1)) return;
       }
       this.breakPlatform(r, id, kind, p.pid);
     }
