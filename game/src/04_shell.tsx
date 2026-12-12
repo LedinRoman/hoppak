@@ -4703,13 +4703,13 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         if (by2 > viewY0() + 8 && by2 < viewY1() - 8) { showFirstTimeToast("break"); break; }
       }
     }
+    const coinTick = replaying ? w.peerRenderTime / (w.step * 1000) : w.tick + clamp(acc / w.step, 0, 1);
     applyCoinContrast(ctx, function () {
-    for (i = 0; i < w.coins.length; i++) {
-      var cn = w.coins[i];
-      if (!cn.taken && cn.y > worldTop - 8 && cn.y < viewEnd + 4) {
-        withWrapX(cn.x, 14, function (xx: number) { drawCoin64(ctx, xx, Math.round(cn.y - cam), w.tick + i * 3); });
+      for (const coin of w.coins) {
+        if (!coin.taken && coin.y > worldTop - 8 && coin.y < viewEnd + 4) {
+          withWrapX(coin.x, 14, (x: number) => drawCoin64(ctx, x, coin.y - cam, coinTick + coin.seq * 3));
+        }
       }
-    }
     });
     for (i = 0; i < w.items.length; i++) {
       var it = w.items[i];
