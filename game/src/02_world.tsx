@@ -1128,7 +1128,7 @@ function landOn(w: any, p: any, pl: any) {
     spawnParts(w, p.x + 6, pl.y - 4, 8, "#fff0a0", 2.6, 0.05);
   } else if (pl.type === "bounce") {
     p.vy = -7.3;
-    pl.springT = 9;
+    pl.springT = BOUNCE_SQUASH_TICKS;
     spawnParts(w, p.x + 6, pl.y - 2, 8, "#8af860", 2.4, 0.04);
   } else if (pl.type === "lava") {
     p.vy = -6.7;

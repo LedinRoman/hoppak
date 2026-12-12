@@ -7,7 +7,8 @@ const PLATFORM_ART_SCALE = 2;
 const PLATFORM_OPAQUE_ALPHA = 128;
 const PLATFORM_OLD_EDGE_WIDTH = 2;
 const PLATFORM_EDGE_COLOR = [16, 13, 18] as const;
-const PLATFORM_INNER_EDGE_OPACITY = 0.25;
+const PLATFORM_INNER_EDGE_OPACITY = 0.4;
+const BOUNCE_MAX_SQUASH_PX = 0.75;
 
 function platformLegacyInk(pixels: Uint8ClampedArray, i: number) {
   const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
@@ -117,6 +118,10 @@ function art64Plat(p: any, map: string) {
   if (t === "break" || t === "move" || t === "bounce" || t === "ice" || t === "lava" || t === "bubble" || t === "grav" || t === "cloud") return t;
   return "normal_" + (ART64.plat["normal_" + map] ? map : "city");
 }
+function bouncePlatformSquash(springT: number) {
+  const remaining = clamp((springT || 0) / BOUNCE_SQUASH_TICKS, 0, 1);
+  return BOUNCE_MAX_SQUASH_PX * remaining * remaining;
+}
 /** Preserve the end caps and align the landing row to the platform's top y. */
 function drawPlat64(ctx: Ctx, p: any, x: number, y: number, w: number, map: string, dy: number,
                     key = art64Plat(p, map)): boolean {
@@ -127,10 +132,11 @@ function drawPlat64(ctx: Ctx, p: any, x: number, y: number, w: number, map: stri
   var aw = w * 2, cap = 8, mid = m.w - cap * 2;
   const sourceScale = cv.width / m.w, sourceCap = cap * sourceScale;
   var fitted = ART64.stagedPlatforms && key !== "cloud";
-  var height = fitted && key === "bounce" && dy > 0 ? Math.round(m.h * 0.75) : m.h;
+  const squash = key === "bounce" ? bouncePlatformSquash(p.springT) : 0;
+  const height = m.h - squash * 2;
   ctx.save();
   ctx.imageSmoothingEnabled = false;
-  ctx.translate(x, y + dy - m.land * 0.5);
+  ctx.translate(x, y + dy + squash - m.land * 0.5);
   ctx.scale(0.5, 0.5);
   if (key === "move" && p.vx > 0) { ctx.translate(aw, 0); ctx.scale(-1, 1); }
   ctx.drawImage(cv, 0, 0, sourceCap, cv.height, 0, 0, cap, height);
@@ -140,7 +146,7 @@ function drawPlat64(ctx: Ctx, p: any, x: number, y: number, w: number, map: stri
   } else {
     for (var ax = cap; ax < aw - cap; ax += mid) {
       var cw = Math.min(mid, aw - cap - ax);
-      ctx.drawImage(cv, sourceCap, 0, cw * sourceScale, cv.height, ax, 0, cw, m.h);
+      ctx.drawImage(cv, sourceCap, 0, cw * sourceScale, cv.height, ax, 0, cw, height);
     }
   }
   ctx.drawImage(cv, cv.width - sourceCap, 0, sourceCap, cv.height, aw - cap, 0, cap, height);

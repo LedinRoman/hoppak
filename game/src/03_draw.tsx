@@ -725,7 +725,7 @@ function drawPlatform(ctx: Ctx, p: any, cam: number, mapId?: string, tick?: numb
     }
     return;
   }
-  if (drawPlat64(ctx, p, x, y, w, map, p.type === "bounce" && p.springT > 0 ? 1 : 0)) {
+  if (drawPlat64(ctx, p, x, y, w, map, 0)) {
     if (p.spring && drawSpring64(ctx, p, x, y, w)) return;
   } else {
   if (p.type !== "break") rect(ctx, x + 1, y + 6, w - 1, 1, "rgba(0,0,0,0.28)");
@@ -752,11 +752,11 @@ function drawPlatform(ctx: Ctx, p: any, cam: number, mapId?: string, tick?: numb
     }
   } else if (p.type === "bounce") {
     /* Jungle bouncy mushroom-vine pad */
-    var dy = p.springT > 0 ? 1 : 0;
-    rect(ctx, x, y + dy, w, 5, "#6ad850"); rect(ctx, x, y + 4 + dy, w, 2, "#2a7838");
-    rect(ctx, x + 1, y - 1 + dy, w - 2, 2, "#ff6848");
-    rect(ctx, x + 2, y - 2 + dy, w - 4, 1, "#ffa858");
-    for (i = 3; i < w - 3; i += 6) rect(ctx, x + i, y - 1 + dy, 2, 1, "#fff6d0");
+    const squash = bouncePlatformSquash(p.springT);
+    rect(ctx, x, y + squash, w, 5 - squash, "#6ad850"); rect(ctx, x, y + 4, w, 2, "#2a7838");
+    rect(ctx, x + 1, y - 1 + squash, w - 2, 2, "#ff6848");
+    rect(ctx, x + 2, y - 2 + squash, w - 4, 1, "#ffa858");
+    for (i = 3; i < w - 3; i += 6) rect(ctx, x + i, y - 1 + squash, 2, 1, "#fff6d0");
   } else if (p.type === "ice") {
     /* Glacier ice platform */
     rect(ctx, x, y, w, 5, "#8ef4ff"); rect(ctx, x, y + 4, w, 2, "#46a8dc");
