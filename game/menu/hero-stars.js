@@ -4,7 +4,7 @@ const STAR_SLOTS = 3;
 const COIN_ART = "menu/art/hero-selection/coin.png";
 const PORTRAIT_ART = "menu/art/hero-portraits/large/";
 
-function paintStars(element, filled, slots = STAR_SLOTS) {
+function paintStars(element, filled, slots) {
   const stars = [];
   for (let index = 0; index < slots; index++) {
     const star = document.createElement("span");
@@ -39,7 +39,7 @@ export function createHeroStars(game, shell) {
   const count = () => state?.stars[hero.id] ?? hero.stars;
 
   function paintTrigger(level) {
-    paintStars(trigger.querySelector(".hero-stars-icons"), level);
+    trigger.dataset.stars = String(level);
     trigger.setAttribute("aria-label", ui.text("hero.stars.rating", { hero: hero.name, n: level }));
   }
 
