@@ -130,14 +130,14 @@ export class RoomsService implements OnModuleDestroy {
     const n = Number(k);
     return Number.isInteger(n) && n >= 0 && n < HERO_COUNT ? n : 0;
   }
-  info(p: Player): PlayerInfo {
+  info(p: Player, showBot = true): PlayerInfo {
     return { pid: p.pid, slot: p.slot, name: p.name, kind: p.kind, ready: p.ready, on: p.bot || !p.offSince,
-      bot: p.bot || undefined, botTier: p.botTier };
+      bot: (showBot && p.bot) || undefined, botTier: showBot ? p.botTier : undefined };
   }
   roomView(r: Room, p: Player) {
     return {
       code: r.code, instance: r.instance, you: p.pid, token: p.token, host: r.host, phase: r.phase, map: r.map, lw: r.lw, round: r.round,
-      players: r.players.map((q) => this.info(q)),
+      players: r.players.map(q => this.info(q, !r.duel)),
       ranked: r.ranked ? true : undefined,
       duel: r.duel ? true : undefined,
     };
@@ -404,7 +404,8 @@ export class RoomsService implements OnModuleDestroy {
   startView(r: Room) {
     const ranked = r.ranked && { id: r.ranked.id, tier: r.ranked.tier, endsAt: r.ranked.endsAt, nextCutAt: this.nextRankedCut(r, r.ranked) };
     const depleted = r.depleted && [...r.depleted.values()].map(({ event }) => event);
-    return { round: r.round, seed: r.seed, map: r.map, lw: r.lw, at: r.startAt, g: r.gen, players: r.players.map((q) => this.info(q)), ranked,
+    return { round: r.round, seed: r.seed, map: r.map, lw: r.lw, at: r.startAt, g: r.gen,
+      players: r.players.map(q => this.info(q, !r.duel)), ranked,
       duel: r.duel ? true : undefined, depleted };
   }
 

@@ -1424,7 +1424,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (id === "duel:open") { openDuels(); return; }
     if (phase === "duels") {
       if (id === "duel:back") { goMenu(); return; }
-      if (id === "duel:cancel") { NET.cancelDuel(); return; }
+      if (id === "duel:cancel") {
+        if (NET.room?.duel) NET.leave();
+        else NET.cancelDuel();
+        return;
+      }
       if (id === "duel:search") { NET.searchDuel(); return; }
     }
     if (id === "results:share" && phase === "results") {
@@ -1914,7 +1918,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (k === "Escape" && phase !== "menu" && phase !== "play") {
       const onlineBack = NET.sub === "code" ? "net:home" : NET.room ? "net:leave" : "net:back";
       const back: Record<string, string> = {
-        results: "menu", league: "league:back", duels: "duel:back", leaderboard: "board:back", friends: "friend:back", net: onlineBack,
+        results: "menu", league: "league:back", duels: duelSearchActive() ? "duel:cancel" : "duel:back",
+        leaderboard: "board:back", friends: "friend:back", net: onlineBack,
         progression: "progression:back"
       };
       activate(back[phase] || "back");
@@ -2499,11 +2504,23 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     leagueScroll = 0;
     loadLeague();
   }
-  type DuelProgress = { wins: number; resetsAt: number; milestones: { goal: number; reached: boolean; reward: null }[] };
+  type DuelAvatar = { id: string; goal: number; earned: boolean };
+  type DuelProgress = {
+    wins: number;
+    resetsAt: number;
+    totals?: { duels: number; wins: number };
+    milestones: { goal: number; reached: boolean; reward: null }[];
+    history?: { outcome: "win" | "loss" | "draw"; opponent: string; finishedAt: number }[];
+    avatarRewards?: DuelAvatar[];
+  };
   let duelData: DuelProgress | null = null;
   let duelLoading = false;
+  let duelRefreshPending = false;
   let duelOwner = "";
   let duelError = "";
+  function duelSearchActive() {
+    return NET.duelSearching || (NET.room?.duel && !NET.startInfo);
+  }
   function openDuels() {
     if (!canOpenDuels()) { say(duelRequirement()); return false; }
     showProf = showSet = false;
@@ -2517,6 +2534,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   async function loadDuels() {
     if (!initialProfileReady || duelLoading) return;
     const owner = profileOwner();
+    if (duelOwner !== owner) { duelData = null; duelError = ""; }
     duelOwner = owner;
     duelLoading = true;
     try {
@@ -2528,6 +2546,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (owner === profileOwner()) duelError = t('duel.progress_unavailable');
     } finally {
       duelLoading = false;
+      if (duelRefreshPending) { duelRefreshPending = false; loadDuels(); }
     }
   }
   function currentLeagueTheme() {
@@ -4736,7 +4755,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       const isBot = tg.p.bot || tg.p.isBot;
       const watchedPeer = !me0.alive && w.watchP === tg.p && !isBot;
       var label = !tg.p.alive ? t('play.eliminated') : isMe ? "▼" :
-        w.netRanked || watchedPeer ? tgNm.slice(0, 12) :
+        w.netRanked || w.netDuel || watchedPeer ? tgNm.slice(0, 12) :
         stagingPlayArt && isBot ? t('lobby.bot_named', { n: gameBotNumber(tg.p) }) :
         /^(?:БОТ|BOT) \d$/.test(tgNm) ? tgNm : tgNm.slice(0, 3);
       const peerName = !isMe && tg.p.alive;
@@ -5799,6 +5818,10 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (leagueLoading) leagueRefreshPending = true;
       else loadLeague();
     },
+    refreshDuels: function () {
+      if (duelLoading) duelRefreshPending = true;
+      else loadDuels();
+    },
     sessionReplaced: onSessionReplaced,
     sessionOk: onSessionOk,
     bg: function () { drawMenuBackdrop(menuMap()); dimView(ctx, "rgba(18,14,44,0.32)"); },
@@ -6147,6 +6170,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         if (sessionNote) return "notice";
         if (phoneLand && phase !== "play") return "orientation";
         if (phase === "league" && NET.rankedSearching) return "league-search";
+        if (phase === "duels" && duelSearchActive()) return "duel-search";
         if (bonusPicker && phase !== "league") return "bonuses";
         if (phase !== "menu") return phase;
         if (showProf) return avatarPage ? "profile-avatars" : "profile";
@@ -6203,7 +6227,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         if (phase === "duels" && !duelError && (!data || Date.now() >= data.resetsAt)) loadDuels();
         return {
           data, loading: duelLoading || !initialProfileReady,
-          searching: Boolean(NET.duelSearching || NET.room?.duel && !NET.startInfo),
+          search: duelSearchActive() ? { elapsed: NET.duelTime(), seats: NET.room?.players.length ?? 1 } : null,
           error: NET.err || duelError,
         };
       },
@@ -6426,10 +6450,13 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       account: function () {
         const state = PROFILE.getState();
         const profile = state.profile;
+        const owner = profileOwner();
         const linked = telegramLinked();
         const leagueUnlocked = state.verified && canOpenLeagues();
-        if (leagueUnlocked && (leagueOwner !== profileOwner() || Date.now() >= leagueRefreshAt)) loadLeague();
-        const league = leagueUnlocked && leagueOwner === profileOwner() ? leagueData : null;
+        if (leagueUnlocked && (leagueOwner !== owner || Date.now() >= leagueRefreshAt)) loadLeague();
+        const league = leagueUnlocked && leagueOwner === owner ? leagueData : null;
+        if (avatarPage && state.verified && (duelOwner !== owner || (!duelError && !duelData))) loadDuels();
+        const duelAvatars = duelOwner === owner ? duelData?.avatarRewards ?? [] : [];
         const avatarTier = profile?.avatar?.startsWith("league:") ? profile.avatar.slice(7) : "";
         const earned = new Set([...(careerForOwner()?.badges || []), ...(league?.badges || []), avatarTier]);
         const tiers = Object.keys(leagueThemes).filter(tier => earned.has(tier));
@@ -6438,15 +6465,27 @@ function startHoppak(canvas: HTMLCanvasElement): any {
           reconnect: state.plainBrowser && linked && !state.verified,
           progression: profileCareer(),
           league: league && { tier: league.tier, rating: league.rating },
-          avatarTier: tiers.includes(avatarTier) ? avatarTier : "",
-          avatars: Object.keys(leagueThemes).map(tier => ({ tier, earned: tiers.includes(tier) })),
+          avatar: profile?.avatar ?? "profile",
+          leagueAvatars: Object.keys(leagueThemes).map(tier => ({ id: "league:" + tier, earned: tiers.includes(tier) })),
+          duelAvatars,
           login: telegramLoginAvailable(), logout: webLogoutAvailable() };
       },
       chooseAvatar: function (avatar: string) {
-        if (phase !== "menu" || !showProf || !avatarPage || !PROFILE.live ||
-            (avatar !== "profile" && !Object.keys(leagueThemes).some(tier => avatar === "league:" + tier))) return false;
+        if (phase !== "menu" || !showProf || !avatarPage || !PROFILE.live) return false;
         return PROFILE.setAvatar(avatar);
       },
+      avatarNotices: function (view: string) {
+        const owner = profileOwner();
+        const seen = new Set(PROFILE.profile?.avatarNotices ?? []);
+        let avatars: { id: string; goal?: number }[] = [];
+        if (view === "league" && leagueOwner === owner) {
+          avatars = (leagueData?.badges ?? []).map((tier: string) => ({ id: "league:" + tier }));
+        } else if (duelOwner === owner && (view === "duels" || (view === "results" && world?.netDuel))) {
+          avatars = (duelData?.avatarRewards ?? []).filter(item => item.earned);
+        }
+        return { owner, avatars: avatars.filter(item => !seen.has(item.id)) };
+      },
+      acknowledgeAvatars: PROFILE.acknowledgeAvatars,
       leaderboard: function () {
         return { map: boardMap ? MAPS[boardMap - 1].id : "", loading: boardLoading,
           data: boardOwner === profileOwner() ? boardData : null };
@@ -6497,9 +6536,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
           newBest: !!world.newBest, earned: world.earned || 0, balance: save.coins,
           limit: limitLabel(world.limited), squad: world.mode === "squad", ranked, duel,
           standings: world.players.slice().sort((a: any, b: any) => a.place - b.place).map((entry: any) => ({
-            place: entry.place, name: duel && entry.bot && Number.isInteger(entry.botTier)
-              ? t("duel.bot_level", { level: t("league." + Object.keys(leagueThemes)[entry.botTier]) })
-              : !ranked && (entry.bot || entry.isBot) ? t("lobby.bot_named", { n: gameBotNumber(entry) }) : entry.name,
+            place: entry.place, name: !ranked && !duel && (entry.bot || entry.isBot)
+              ? t("lobby.bot_named", { n: gameBotNumber(entry) }) : entry.name,
             own: entry === player, hero: CHARS[entry.kind].id, meters: runResultMeters(entry),
           })),
           daily: (duel ? [] : resultDailyTasks(world)).map((task: any) => ({

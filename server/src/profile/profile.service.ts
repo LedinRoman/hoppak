@@ -19,7 +19,9 @@ import { kickAccount } from '../session-kick';
 import { publishAccountKick } from '../account-kick-bus';
 import { randomInt, randomUUID } from 'crypto';
 import { parseRunMode } from './run-mode';
+import { DUEL_AVATARS } from '../duel-rules';
 import { RANKED_TIERS } from '../ranked-rules';
+import { readDuelWins } from './duel.service';
 import { SocialService } from './social.service';
 import { rewardVideoCampaign } from './reward-video';
 import { registrationUtm } from './registration-utm';
@@ -43,6 +45,7 @@ const ENCYCLOPEDIA_MOBS = new Set([
 ]);
 
 const STARTING_BONUS_KEYS = [START_BOOST_KEY, COOLANT_KEY] as const;
+const EARNED_AVATAR_IDS = new Set([...RANKED_TIERS.map(tier => 'league:' + tier), ...DUEL_AVATARS.map(avatar => avatar.id)]);
 
 function encyclopediaOf(player: Player) {
   return { mobs: Object.fromEntries(player.encyclopediaMobs.map(kind => [kind, 1])) };
@@ -67,6 +70,7 @@ export type PublicProfile = {
   telegramId: string | null;
   displayName: string;
   avatar: string | null;
+  avatarNotices: string[];
   progression?: ReturnType<typeof progressionSummary>;
   /** How this profile is signed in. Client must use this, not Telegram.WebApp. */
   auth: 'telegram' | 'guest';
@@ -138,6 +142,7 @@ export class ProfileService implements OnModuleInit {
       best: p.best || 0,
       purchases: p.purchases || {},
       avatar: p.avatar ?? null,
+      avatarNotices: p.avatarNotices ?? [],
       secondLifePrice: SECOND_LIFE_PRICE,
       startBoostPrice: START_BOOST_PRICE,
       coolantPrice: COOLANT_PRICE,
@@ -215,20 +220,43 @@ export class ProfileService implements OnModuleInit {
     return this.requireDb();
   }
 
+  private async requireEarnedAvatars(em: EntityManager, playerId: string, avatars: Set<string>) {
+    const tiers = RANKED_TIERS.filter(tier => avatars.has('league:' + tier));
+    const goal = Math.max(0, ...DUEL_AVATARS.filter(avatar => avatars.has(avatar.id)).map(avatar => avatar.goal));
+    const leagueBadges = tiers.length ? await readLeagueBadges(em, playerId) : [];
+    if ((tiers.length && tiers.some(tier => !leagueBadges.includes(tier))) || (goal && (await readDuelWins(em, playerId)) < goal)) {
+      throw new HttpException({ ok: false, error: 'AVATAR_NOT_EARNED' }, HttpStatus.FORBIDDEN);
+    }
+  }
+
   async setAvatar(player: Player, input: unknown) {
-    const tier = RANKED_TIERS.find(league => input === 'league:' + league);
-    if (typeof input !== 'string' || (!tier && !['profile', 'pilot', 'pirate', 'ninja', 'robot', 'mage', 'knight'].includes(input))) {
+    if (typeof input !== 'string' || (!EARNED_AVATAR_IDS.has(input) && !['profile', 'pilot', 'pirate', 'ninja', 'robot', 'mage', 'knight'].includes(input))) {
       throw new HttpException({ ok: false, error: 'INVALID_AVATAR' }, HttpStatus.BAD_REQUEST);
     }
     return this.requireDb().manager.transaction(async em => {
       const repo = em.getRepository(Player);
       const fresh = await this.loadLocked(repo, player.id);
       if (!fresh || fresh.mergedInto) throw new HttpException('PROFILE_UNAVAILABLE', HttpStatus.CONFLICT);
-      if (tier && !(await readLeagueBadges(em, fresh.id)).includes(tier)) {
-        throw new HttpException({ ok: false, error: 'AVATAR_NOT_EARNED' }, HttpStatus.FORBIDDEN);
-      }
+      await this.requireEarnedAvatars(em, fresh.id, new Set([input]));
       fresh.avatar = input;
       await repo.update(fresh.id, { avatar: fresh.avatar });
+      return { ok: true, profile: this.toPublic(fresh) };
+    });
+  }
+
+  async acknowledgeAvatars(player: Player, input: unknown) {
+    if (!Array.isArray(input) || !input.length || input.length > EARNED_AVATAR_IDS.size ||
+      input.some(id => typeof id !== 'string' || !EARNED_AVATAR_IDS.has(id))) {
+      throw new HttpException({ ok: false, error: 'INVALID_AVATAR' }, HttpStatus.BAD_REQUEST);
+    }
+    const avatars = new Set<string>(input);
+    return this.requireDb().manager.transaction(async em => {
+      const repo = em.getRepository(Player);
+      const fresh = await this.loadLocked(repo, player.id);
+      if (!fresh || fresh.mergedInto) throw new HttpException('PROFILE_UNAVAILABLE', HttpStatus.CONFLICT);
+      await this.requireEarnedAvatars(em, fresh.id, avatars);
+      fresh.avatarNotices = [...new Set([...(fresh.avatarNotices ?? []), ...avatars])];
+      await repo.update(fresh.id, { avatarNotices: fresh.avatarNotices });
       return { ok: true, profile: this.toPublic(fresh) };
     });
   }
@@ -928,6 +956,7 @@ export class ProfileService implements OnModuleInit {
   private applyMerge(target: Player, guest: Player): number {
     target.tutorialResolvedAt ??= guest.tutorialResolvedAt;
     target.avatar ??= guest.avatar;
+    target.avatarNotices = [...new Set([...(target.avatarNotices ?? []), ...(guest.avatarNotices ?? [])])];
     const balance = target.coins || 0;
     const incoming = Math.min(Math.max(0, guest.coins || 0), Math.max(0, WALLET_COINS_MAX - balance));
     target.coins = balance + incoming;

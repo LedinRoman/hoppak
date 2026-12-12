@@ -109,6 +109,16 @@ export class ProfileController {
     return this.profiles.setAvatar(player, body.avatar);
   }
 
+  @Post('profile/avatar/seen')
+  @Header('Cache-Control', 'no-store')
+  async acknowledgeAvatars(@Req() req: Request, @Headers('authorization') auth?: string,
+    @Body() body?: { owner?: string; avatars?: string[] }) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    if (body?.owner !== player.id) throw new HttpException({ ok: false, error: 'PROFILE_CHANGED' }, HttpStatus.CONFLICT);
+    return this.profiles.acknowledgeAvatars(player, body.avatars);
+  }
+
   @Get('profile/run-video')
   @Header('Cache-Control', 'no-store')
   async runVideo(@Req() req: Request, @Headers('authorization') auth?: string) {

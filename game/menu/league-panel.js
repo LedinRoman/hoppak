@@ -4,7 +4,6 @@ import { loadLottie, panelUI, stageArtUrl, textNode } from "./panel-ui.js";
 import { showLeagueRules } from "./league-rules.js";
 
 const searchCover = "menu/art/leagues/search.webp";
-const lobbySize = 4;
 let searchAssets;
 let searchImage;
 
@@ -220,11 +219,14 @@ export function createLeaguePanel(game, shell) {
   };
 }
 
-export function createLeagueSearchPanel(shell) {
-  const screen = document.getElementById("league-search-screen");
-  const find = id => screen.querySelector("#league-search-" + id);
+export function createMatchSearchPanel(shell, mode) {
+  const screen = document.getElementById(mode + "-search-screen");
+  const find = id => screen.querySelector("#" + mode + "-search-" + id);
   const slots = [...screen.querySelectorAll(".league-search-slot")];
   const orbitNode = find("orbit");
+  const tier = find("tier");
+  const count = find("count");
+  const time = find("elapsed");
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const ui = panelUI(shell);
   const bursts = new Map();
@@ -257,16 +259,14 @@ export function createLeagueSearchPanel(shell) {
   }
 
   function render() {
-    const { data, search } = shell.league();
+    const { data, search } = mode === "duel" ? shell.duels() : shell.league();
     if (!search) return;
     const key = JSON.stringify([shell.language(), data?.tier, search]);
     if (signature === key) return;
     signature = key;
-    find("tier").textContent = data ? ui.text("league." + data.tier) : "";
-    const count = find("count");
-    const countText = ui.number(search.seats) + " / " + ui.number(lobbySize);
+    if (tier) tier.textContent = data ? ui.text("league." + data.tier) : "";
+    const countText = ui.number(search.seats) + " / " + ui.number(slots.length);
     if (count.textContent !== countText) count.textContent = countText;
-    const time = find("elapsed");
     const elapsed = search.elapsed;
     time.dateTime = "PT" + elapsed + "S";
     time.textContent = ui.number(Math.floor(elapsed / 60)) + ":" +

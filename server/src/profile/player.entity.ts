@@ -23,6 +23,9 @@ export class Player {
   @Column({ name: 'profile_avatar', type: 'text', nullable: true })
   avatar: string | null;
 
+  @Column({ name: 'avatar_notices', type: 'text', array: true, default: () => "'{}'::text[]" })
+  avatarNotices: string[];
+
   @Column({ type: 'jsonb', default: () => "'{}'", comment: 'JSONB купленных предметов. Ключи hero:/char:/map:, значение 1. Открытия карт хранятся здесь, не в player_stats.campaign. Пишется buy(), мерджем и миграцией сейва (карты из сейва не импортируются).' })
   purchases: Record<string, number>;
 

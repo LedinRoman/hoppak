@@ -549,26 +549,50 @@
     </footer>
   </section>
   <section class="match-screen menu-backdrop menu-stacked" id="duels-screen" aria-labelledby="duels-title" hidden>
-    <h1 class="match-title menu-plaque" id="duels-title" tabindex="-1" data-menu-text="duel.title">Дуэли</h1>
-    <div class="match-scroll" data-menu-aria="duel.title" aria-label="Дуэли" role="region" tabindex="0">
-      <p class="duel-intro" data-menu-text="duel.intro">Одна трасса на двоих. Кто заберётся выше?</p>
-      <section class="match-panel duel-progress" id="duel-progress" aria-labelledby="duel-wins-title" hidden>
-        <h2 id="duel-wins-title"></h2>
+    <header class="duel-header">
+      <h1 class="match-title menu-plaque" id="duels-title" tabindex="-1" data-menu-text="duel.title">Дуэли</h1>
+      <dl class="duel-totals" id="duel-totals" hidden>
+        <div><dt data-menu-text="duel.total_played">Всего дуэлей</dt><dd id="duel-total-played"></dd></div>
+        <div><dt data-menu-text="duel.total_wins">Побед</dt><dd id="duel-total-wins"></dd></div>
+      </dl>
+      <div class="duel-progress" id="duel-progress" hidden>
+        <progress id="duel-wins" value="0" data-menu-aria="duel.progress_label" aria-label="Прогресс наград за день"></progress>
         <ol class="duel-milestones" id="duel-milestones"></ol>
-        <small data-menu-text="duel.reward_placeholder">Награды появятся позже</small>
-      </section>
-      <p id="duel-status" class="duel-status" role="status" hidden></p>
+      </div>
+      <p id="duel-status" class="duel-status" role="status"></p>
+    </header>
+    <div class="match-scroll" aria-labelledby="duels-title" role="region" tabindex="0">
+      <ol class="duel-history" id="duel-history"></ol>
     </div>
-    <footer class="match-footer">
-      <button class="menu-button menu-button--wide menu-button--play" type="button" data-screen="duel-search">
-        <span data-menu-text="duel.search">Найти соперника</span>
-      </button>
-      <button class="menu-button menu-button--wide" type="button" data-screen="duel-cancel" hidden>
-        <span data-menu-text="league.cancel">Отмена</span>
-      </button>
+    <footer class="match-footer duel-footer">
       <button class="menu-button menu-button--wide" type="button" data-screen="duel-back">
         <span data-menu-text="common.back">Назад</span>
       </button>
+      <button class="menu-button menu-button--wide menu-button--play" type="button" data-screen="duel-search">
+        <span data-menu-text="duel.search">Найти соперника</span>
+      </button>
+    </footer>
+  </section>
+  <section class="league-search-screen duel-search-screen menu-backdrop" id="duel-search-screen" aria-labelledby="duel-search-title" hidden>
+    <img class="league-cover" id="duel-search-cover" alt="">
+    <header class="league-search-head">
+      <h1 id="duel-search-title" tabindex="-1" data-menu-text="duel.searching">Ищем соперника…</h1>
+    </header>
+    <div class="league-search-content">
+      <div class="league-search-orbit" id="duel-search-orbit" aria-hidden="true"></div>
+      <div class="league-search-progress">
+        <div class="league-search-slots" aria-hidden="true">
+          <div class="league-search-slot"><i></i><div class="league-search-burst"></div></div>
+          <div class="league-search-slot"><i></i><div class="league-search-burst"></div></div>
+        </div>
+        <div class="league-search-caption">
+          <p role="status"><span data-menu-text="lobby.participants">Участники</span> <strong id="duel-search-count"></strong></p>
+          <time id="duel-search-elapsed" datetime="PT0S">0:00</time>
+        </div>
+      </div>
+    </div>
+    <footer class="league-search-footer">
+      <button class="menu-button menu-button--wide" type="button" data-screen="duel-cancel"><span data-menu-text="league.cancel">Отмена</span></button>
     </footer>
   </section>
   <section class="league-screen menu-backdrop menu-stacked" id="league-screen" aria-labelledby="league-title" hidden>
@@ -872,10 +896,14 @@
       <button class="menu-button menu-button--wide" type="button" data-screen="profile-back"><span data-menu-text="common.back">Назад</span></button>
     </footer>
   </section>
-  <section class="profile-screen profile-avatars-screen menu-backdrop" id="profile-avatars-screen" aria-labelledby="profile-avatars-title" hidden>
+  <section class="profile-screen profile-avatars-screen menu-backdrop menu-stacked" id="profile-avatars-screen" aria-labelledby="profile-avatars-title" hidden>
     <h1 class="profile-title menu-plaque" id="profile-avatars-title" tabindex="-1" data-menu-text="profile.avatar">Аватар</h1>
     <div class="profile-scroll" role="region" aria-labelledby="profile-avatars-title" tabindex="0">
       <div class="profile-avatar-options" id="profile-avatar-options"></div>
+      <section class="profile-duel-avatars" id="profile-duel-avatars" aria-labelledby="profile-duel-avatars-title" hidden>
+        <h2 id="profile-duel-avatars-title" data-menu-text="duel.title">Дуэли</h2>
+        <div class="profile-avatar-options" id="profile-duel-avatar-options"></div>
+      </section>
       <p class="profile-avatar-notice" id="profile-avatar-notice" role="status" hidden></p>
     </div>
     <footer class="profile-footer">
@@ -980,6 +1008,11 @@
     <img loading="lazy" class="level-reward-art" src="menu/art/tasks/trophy.png" width="64" height="64" alt="">
     <ul class="level-reward-list" id="level-reward-list"></ul>
     <button class="menu-button menu-button--wide menu-button--play" type="button"><span data-menu-text="social.accept">Принять</span></button>
+  </dialog>
+  <dialog class="friends-dialog menu-dialog avatar-unlock" id="avatar-unlock" aria-labelledby="avatar-unlock-title">
+    <h2 id="avatar-unlock-title"></h2>
+    <ul class="avatar-unlock-items" id="avatar-unlock-items"></ul>
+    <button class="menu-button menu-button--wide menu-button--play" type="button" autofocus><span data-menu-text="common.close">Закрыть</span></button>
   </dialog>
   <output id="fps-counter" aria-live="off" hidden>— FPS</output>
   <script defer src="tg-boot.js"></script>

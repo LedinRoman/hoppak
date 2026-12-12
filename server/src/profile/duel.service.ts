@@ -1,11 +1,31 @@
 import { HttpException, HttpStatus, Injectable, Optional } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource } from 'typeorm';
-import { DUEL_DAILY_WIN_GOALS, DUEL_DAY_TIME_ZONE, DUEL_INITIAL_RATING, duelRatingDelta, type DuelFinish } from '../duel-rules';
+import { DataSource, type EntityManager } from 'typeorm';
+import { DUEL_AVATARS, DUEL_DAILY_WIN_GOALS, DUEL_DAY_TIME_ZONE, DUEL_INITIAL_RATING, duelRatingDelta, type DuelFinish } from '../duel-rules';
+import { displayName } from './display-name';
 import { MAP_GOAL, MAP_IDS } from './limits';
 
 export const DUEL_UNLOCK_MAP = MAP_IDS[0];
 export type RatedDuelFinish = DuelFinish & { rating: number; opponentRating: number };
+
+const DUEL_HISTORY_LIMIT = 20;
+const DUEL_OUTCOME = { '-1': 'loss', 0: 'draw', 1: 'win' } as const;
+type HistoryRow = {
+  match_id: string;
+  outcome: keyof typeof DUEL_OUTCOME;
+  finished_at: Date;
+  opponent_id: string | null;
+  first_name: string | null;
+  username: string | null;
+};
+
+export async function readDuelWins(db: EntityManager, playerId: string) {
+  const [{ wins }]: { wins: number }[] = await db.query(`
+    SELECT count(*)::int AS wins
+    FROM player p JOIN duel_result result ON result.player_id = p.id
+    WHERE (p.id = $1 OR p.merged_into = $1) AND result.outcome = 1`, [playerId]);
+  return wins;
+}
 
 function duelError(error: string, status: HttpStatus): never {
   throw new HttpException({ ok: false, error }, status);
@@ -35,18 +55,56 @@ export class DuelService {
   }
 
   async status(id: string) {
-    const [{ wins, resets_at }]: { wins: number; resets_at: Date }[] = await this.database().query(`
-      WITH clock AS (SELECT (now() AT TIME ZONE $2)::date AS day)
-      SELECT count(result.match_id)::int AS wins, ((clock.day + 1)::timestamp AT TIME ZONE $2) AS resets_at
-      FROM clock
-      LEFT JOIN player p ON p.id = $1 OR p.merged_into = $1
-      LEFT JOIN duel_result result ON result.player_id = p.id AND result.outcome = 1
-        AND result.finished_at >= (clock.day::timestamp AT TIME ZONE $2)
-        AND result.finished_at < ((clock.day + 1)::timestamp AT TIME ZONE $2)
-      GROUP BY clock.day`, [id, DUEL_DAY_TIME_ZONE]);
+    const db = this.database();
+    const [[totals], history] = await Promise.all([
+      db.query<{ wins: number; total_duels: number; total_wins: number; resets_at: Date }[]>(`
+        WITH clock AS (
+          SELECT date_trunc('day', now() AT TIME ZONE $2) AS day
+        )
+        SELECT count(DISTINCT result.match_id)::int AS total_duels,
+          count(*) FILTER (WHERE result.outcome = 1)::int AS total_wins,
+          count(*) FILTER (WHERE result.outcome = 1
+            AND result.finished_at >= (clock.day AT TIME ZONE $2)
+            AND result.finished_at < ((clock.day + interval '1 day') AT TIME ZONE $2))::int AS wins,
+          ((clock.day + interval '1 day') AT TIME ZONE $2) AS resets_at
+        FROM clock
+        LEFT JOIN player p ON p.id = $1 OR p.merged_into = $1
+        LEFT JOIN duel_result result ON result.player_id = p.id
+        GROUP BY clock.day`, [id, DUEL_DAY_TIME_ZONE]),
+      db.query<HistoryRow[]>(`
+        WITH per_match AS (
+          SELECT DISTINCT ON (result.match_id) result.match_id, p.id AS player_id, result.outcome, result.finished_at
+          FROM player p
+          CROSS JOIN LATERAL (
+            SELECT match_id, outcome, finished_at
+            FROM duel_result WHERE player_id = p.id
+            ORDER BY finished_at DESC, match_id DESC LIMIT $2
+          ) result
+          WHERE p.id = $1 OR p.merged_into = $1
+          ORDER BY result.match_id, (p.id = $1) DESC, p.id
+        ), recent AS (
+          SELECT * FROM per_match ORDER BY finished_at DESC, match_id DESC LIMIT $2
+        )
+        SELECT recent.match_id, recent.outcome, recent.finished_at, opponent.id AS opponent_id,
+          tg.first_name, tg.username
+        FROM recent
+        LEFT JOIN duel_result rival ON rival.match_id = recent.match_id AND rival.player_id <> recent.player_id
+        LEFT JOIN player peer ON peer.id = rival.player_id
+        LEFT JOIN player opponent ON opponent.id = COALESCE(NULLIF(peer.merged_into, $1), rival.player_id)
+        LEFT JOIN player_telegram tg ON tg.player_id = opponent.id
+        ORDER BY recent.finished_at DESC, recent.match_id DESC`, [id, DUEL_HISTORY_LIMIT]),
+    ]);
+    const { wins, total_duels, total_wins, resets_at } = totals;
     return {
       wins, resetsAt: resets_at.getTime(),
+      totals: { duels: total_duels, wins: total_wins },
+      avatarRewards: DUEL_AVATARS.map(avatar => ({ ...avatar, earned: total_wins >= avatar.goal })),
       milestones: DUEL_DAILY_WIN_GOALS.map(goal => ({ goal, reached: wins >= goal, reward: null })),
+      history: history.map(item => ({
+        outcome: DUEL_OUTCOME[item.outcome],
+        opponent: displayName(item.first_name, item.username, item.opponent_id ?? item.match_id),
+        finishedAt: item.finished_at.getTime(),
+      })),
     };
   }
 

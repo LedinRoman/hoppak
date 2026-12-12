@@ -383,6 +383,7 @@ var NET: any = (function () {
       N.events.push(d);
     } else if (ev === "results") {
       N.results = d;
+      if (d.duel) N.api?.refreshDuels?.();
       if (!d.ranked && !d.duel) noteResults(d);
     } else if (ev === "err") {
       if (N.rankedSearching) N.rankedSearching = false;
@@ -543,6 +544,7 @@ var NET: any = (function () {
     if (N.room) N.leave();
     N.err = "";
     N.duelSearching = true;
+    N.duelSince = now();
     N.connect(function (ok: boolean) {
       if (!N.duelSearching) return;
       if (ok && send("duel_join", me())) watchDuelSearch(5000);
@@ -554,6 +556,7 @@ var NET: any = (function () {
     stopDuelSearch();
     send("duel_cancel", {});
   };
+  N.duelTime = function () { return N.duelSince ? Math.max(0, Math.floor((now() - N.duelSince) / 1000)) : 0; };
   N.isHost = function () { return !!N.room && N.room.host === N.you; };
   N.chooseBotTier = function (pid: number, tier: number) {
     if (N.isHost() && N.room?.phase === "lobby" && N.st === "online") send("botTier", { pid, tier });
@@ -953,7 +956,7 @@ var NET: any = (function () {
       var tgt = watchOf(w);
       w.watchP = tgt;
       w.watchName = tgt?.name || "";
-      w.watchBot = tgt && !w.netRanked && (tgt.bot || tgt.isBot) ? gameBotNumber(tgt) : null;
+      w.watchBot = tgt && !w.netRanked && !w.netDuel && (tgt.bot || tgt.isBot) ? gameBotNumber(tgt) : null;
       w.watchM = tgt ? metersOf(tgt) : 0;
       if (tgt) {
         w.cameraY = tgt.camY;

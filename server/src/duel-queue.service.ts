@@ -2,6 +2,7 @@ import { HttpException, Injectable, Logger, OnModuleDestroy } from '@nestjs/comm
 import { randomInt, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { DUEL_MAX_RATING_GAP, DUEL_SEARCH_MAX_MS, DUEL_SEARCH_MIN_MS, duelBotRating, duelBotTier, duelSearchDelay } from './duel-rules';
+import { displayName } from './profile/display-name';
 import { DuelService, DUEL_UNLOCK_MAP, type RatedDuelFinish } from './profile/duel.service';
 import { HERO_COUNT } from './protocol';
 import { RoomsService, type RankedEntrant } from './rooms.service';
@@ -110,9 +111,9 @@ export class DuelQueue implements OnModuleDestroy {
 
     const entrants = opponent ? [entry, opponent] : [entry];
     const tier = duelBotTier(rating);
-    const bot = opponent ? undefined : { tier, name: 'БОТ 1', kind: randomInt(HERO_COUNT), rating: duelBotRating(tier) };
-    const opponentRating = opponent?.rating ?? duelBotRating(tier);
     const id = randomUUID();
+    const bot = opponent ? undefined : { tier, name: displayName(null, null, id), kind: randomInt(HERO_COUNT), rating: duelBotRating(tier) };
+    const opponentRating = opponent?.rating ?? duelBotRating(tier);
     for (const player of entrants) {
       this.remove(player);
       this.active.add(player.id);

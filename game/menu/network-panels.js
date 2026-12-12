@@ -1,39 +1,73 @@
 import { bindCenteredRail, bindCopy, bindScrollEdges, panelUI, portrait, stageArtUrl, textNode } from "./panel-ui.js";
 
 const botTiers = ["wood", "stone", "copper", "silver", "gold", "diamond"];
+const duelOutcomes = { win: "duel.victory", loss: "duel.defeat", draw: "duel.draw" };
 
 export function createDuelPanel(shell) {
   const screen = document.getElementById("duels-screen");
   const scroll = screen.querySelector(".match-scroll");
+  const totals = screen.querySelector("#duel-totals");
+  const totalPlayed = screen.querySelector("#duel-total-played");
+  const totalWins = screen.querySelector("#duel-total-wins");
   const progress = screen.querySelector("#duel-progress");
+  const wins = screen.querySelector("#duel-wins");
   const milestones = screen.querySelector("#duel-milestones");
+  const history = screen.querySelector("#duel-history");
   const status = screen.querySelector("#duel-status");
-  const search = screen.querySelector('[data-screen="duel-search"]');
-  const cancel = screen.querySelector('[data-screen="duel-cancel"]');
   const ui = panelUI(shell);
-  let signature = "";
+  let renderedData;
+  let renderedLanguage;
 
   function render() {
-    const state = shell.duels();
-    const key = JSON.stringify([shell.language(), state]);
-    if (key === signature) return;
-    signature = key;
-    search.hidden = state.searching;
-    cancel.hidden = !state.searching;
-    const message = state.searching ? ui.text("duel.searching") : state.error;
-    status.textContent = message;
-    status.hidden = !message;
-    progress.hidden = !state.data;
-    if (!state.data) return;
-    progress.querySelector("h2").textContent = ui.text("duel.today_wins", { n: ui.number(state.data.wins) });
-    milestones.replaceChildren(...state.data.milestones.map(({ goal, reached }) => {
-      const item = textNode("li", ui.number(goal));
+    const { data, loading, error } = shell.duels();
+    const language = shell.language();
+    const entries = data?.history ?? [];
+    const message = error || (data && !entries.length ? ui.text("duel.history_empty") : "");
+    if (status.textContent !== message) status.textContent = message;
+    if (scroll.getAttribute("aria-busy") !== String(loading)) scroll.setAttribute("aria-busy", String(loading));
+    if (data === renderedData && language === renderedLanguage) return;
+    renderedData = data;
+    renderedLanguage = language;
+
+    totals.hidden = !data?.totals;
+    totalPlayed.textContent = ui.number(data?.totals?.duels);
+    totalWins.textContent = ui.number(data?.totals?.wins);
+    const goals = data?.milestones ?? [];
+    const finalGoal = goals.at(-1)?.goal || 1;
+    progress.hidden = !goals.length;
+    wins.max = finalGoal;
+    wins.value = Math.min(data?.wins ?? 0, finalGoal);
+    milestones.replaceChildren(...goals.map(({ goal, reached }) => {
+      const item = document.createElement("li");
+      const chest = document.createElement("img");
+      chest.src = stageArtUrl("menu/art/rewards/duel-chest.png");
+      chest.width = 31;
+      chest.height = 28;
+      chest.alt = "";
+      item.append(chest, textNode("span", ui.number(goal)));
+      item.style.left = (100 * goal / finalGoal) + "%";
       item.setAttribute("aria-label", ui.text(reached ? "duel.goal_reached" : "duel.goal", { n: ui.number(goal) }));
       item.toggleAttribute("data-reached", reached);
       return item;
     }));
+
+    const format = new Intl.DateTimeFormat(language, {
+      month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Moscow",
+    });
+    history.replaceChildren(...entries.map(({ outcome, opponent, finishedAt }) => {
+      const row = document.createElement("li");
+      const result = textNode("strong", ui.text(duelOutcomes[outcome]), "duel-history-outcome");
+      const name = textNode("span", opponent, "duel-history-opponent");
+      name.dir = "auto";
+      const date = new Date(finishedAt);
+      const time = textNode("time", format.format(date));
+      time.dateTime = date.toISOString();
+      row.dataset.outcome = outcome;
+      row.append(result, name, time);
+      return row;
+    }));
   }
-  return { screen, open() { signature = ""; scroll.scrollTop = 0; render(); }, tick: render };
+  return { screen, open() { scroll.scrollTop = 0; render(); }, tick: render };
 }
 
 export function createMatchPanel(game, shell) {

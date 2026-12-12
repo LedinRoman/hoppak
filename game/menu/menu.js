@@ -2,8 +2,8 @@ import { createHeroUnlock } from "./hero-unlock.js";
 import { bindCenteredRail, createHeroCooldownLine, stageArtUrl } from "./panel-ui.js";
 import { createBonusesPanel, createShopPanel, createTasksPanel } from "./commerce.js";
 import { createMatchPanel, createFriendsPanel, createDuelPanel } from "./network-panels.js";
-import { createLeaguePanel, createLeagueSearchPanel } from "./league-panel.js";
-import { createAvatarPanel, createProfilePanel, createResultsPanel, createRecordsPanel, createSessionPanel, createLevelRewardDialog } from "./info-panels.js";
+import { createLeaguePanel, createMatchSearchPanel } from "./league-panel.js";
+import { createAvatarPanel, createAvatarUnlockDialog, createProfilePanel, createResultsPanel, createRecordsPanel, createSessionPanel, createLevelRewardDialog } from "./info-panels.js";
 import { createGuidePanel } from "./guide-panel.js";
 import { createSettingsPanel } from "./settings-panel.js";
 
@@ -97,11 +97,13 @@ const panels = shell ? new Map([
   ["settings", createSettingsPanel(game, shell)],
   ["net", createMatchPanel(game, shell)],
   ["duels", createDuelPanel(shell)],
+  ["duel-search", createMatchSearchPanel(shell, "duel")],
   ["league", createLeaguePanel(game, shell)],
-  ["league-search", createLeagueSearchPanel(shell)],
+  ["league-search", createMatchSearchPanel(shell, "league")],
   ["results", createResultsPanel(game, shell)],
 ]) : new Map();
 const showLevelReward = shell ? createLevelRewardDialog(shell) : null;
+const showAvatarUnlock = shell ? createAvatarUnlockDialog(shell) : null;
 const localizedMenu = document.querySelectorAll("[data-menu-text]");
 const localizedAria = document.querySelectorAll("[data-menu-aria]");
 let activePanel = null;
@@ -110,7 +112,7 @@ const panelBackActions = {
   items: "back", daily: "back", friends: "friend:back", profile: "prof:close",
   ency: "back", settings: "set", net: "net:back", results: "menu", bonuses: "bonus:cancel",
   "profile-avatars": "prof:avatars:back", leaderboard: "board:back", league: "league:back", "league-search": "league:cancel",
-  duels: "duel:back",
+  duels: "duel:back", "duel-search": "duel:cancel",
 };
 const upcomingHeroes = [
   ["hood", "menu.coming_hood"],
@@ -522,7 +524,7 @@ function syncTelegramBack() {
   const button = app?.BackButton;
   if (!button) return;
   const show = desktopPlay || pauseDialog.open || tutorialDialog.open || playBonusRetry.open ||
-    (Boolean(activePanel) && view !== "notice" && view !== "league-search") || view === "heroes" || view === "camp" ||
+    (Boolean(activePanel) && view !== "notice" && view !== "league-search" && view !== "duel-search") || view === "heroes" || view === "camp" ||
     (view === "menu" && !playActions.hidden);
   if (show === backShown) return;
   backShown = show;
@@ -957,7 +959,10 @@ function tick(time) {
   if (time >= nextPanelTick) {
     syncInvite();
     activePanel?.tick?.();
-    if (!loading) showLevelReward?.(view);
+    if (!loading) {
+      showAvatarUnlock?.(view);
+      showLevelReward?.(view);
+    }
     nextPanelTick = time + 120;
   }
   if (view === "menu") {
