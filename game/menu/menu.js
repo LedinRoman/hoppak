@@ -1,5 +1,5 @@
 import { createHeroUnlock } from "./hero-unlock.js";
-import { angleText, bindCenteredRail, createHeroCooldownLine, stageArtUrl } from "./panel-ui.js";
+import { bindCenteredRail, createHeroCooldownLine, stageArtUrl } from "./panel-ui.js";
 import { createBonusesPanel, createShopPanel, createTasksPanel } from "./commerce.js";
 import { createMatchPanel, createFriendsPanel } from "./network-panels.js";
 import { createLeaguePanel, createLeagueSearchPanel } from "./league-panel.js";
@@ -290,7 +290,7 @@ function campaignImage(id, priority) {
 }
 
 function heroText(value) {
-  return angleText(value, locale || undefined);
+  return shell.label(value);
 }
 
 function heroKey() {

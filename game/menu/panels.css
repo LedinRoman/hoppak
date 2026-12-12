@@ -750,7 +750,6 @@ html[data-menu-shell][data-friend-dialog] body { overflow: hidden; overscroll-be
   background: #171126;
   color: #fff0cf;
   font: 400 20px/1 var(--hoppak-ui-family);
-  text-transform: uppercase;
 }
 .friends-dialog input:focus-visible {
   outline: 2px solid #ffe0a2;

@@ -591,7 +591,7 @@ var NET: any = (function () {
     for (var i2 = 0; i2 < fit; i2++) {
       var pid = pids[off + i2], nm = drawableChars(String(S.names[pid] || t('lobby.player'))).slice(0, 10);
       var lineY = y + 12 + i2 * 9;
-      drawText(ctx, nm || "HOPP", x + 6, lineY, C.cream, 1, "left");
+      drawText(ctx, nm || "Hopp", x + 6, lineY, C.cream, 1, "left");
       drawText(ctx, t('results.summary', { wins: (S.wins[pid] || 0), meters: (S.best[pid] || 0) }), x + 146, lineY, C.cream, 1, "right");
     }
     if (maxOff > 0 && N.api && N.api.btn) {
@@ -1189,7 +1189,7 @@ var NET: any = (function () {
       if (api.markBox) api.markBox("slot" + i, x, y, 152, slotH);
       if (inviteH) drawPortraitCrop(ctx, p.kind, x + 4, y + 2, 26);
       else drawPortrait(ctx, p.kind, x + 2, y + 2, 1);
-      var heroNm = (CHARS[p.kind] && CHARS[p.kind].name || "").toUpperCase();
+      var heroNm = CHARS[p.kind]?.name || "";
       var slotLab = p.bot ? slotLabel(p.name || t('lobby.bot'), heroNm, host ? 84 : 104) : slotLabel(p.name, heroNm, host && !isMe ? 84 : 104);
       drawText(ctx, slotLab, x + 40, y + Math.floor((slotH - 7) / 2), C.cream, 1, "left");
       if (host && !isMe) api.btn("net:kick" + p.pid, x + 128, y + Math.floor((slotH - 15) / 2), 18, 15, "#1a1430", "X", C.cream);
@@ -1201,7 +1201,7 @@ var NET: any = (function () {
     }
     box(ctx, x + 22, my, 108, 18, C.navy, C.cream);
     drawText(ctx, t('lobby.map', { name: mapInfo(R.map).name }), LW / 2, my + 6, C.gold, 1, "center");
-    api.btn("net:hero", x, my + 22, 152, 18, "#1a1430", t('lobby.hero', { name: CHARS[api.save().char].name.toUpperCase() }), C.cream, 1, C.gold);
+    api.btn("net:hero", x, my + 22, 152, 18, "#1a1430", t('lobby.hero', { name: CHARS[api.save().char].name }), C.cream, 1, C.gold);
     var leaveY = LH - 26;
     var by = leaveY - 30;
     if (N.session && N.session.rounds && N.session.rounds.length && my + 44 < by - 16) N.drawEvening(ctx, x, my + 44, by - 2);
@@ -1226,7 +1226,7 @@ var NET: any = (function () {
     var room = maxW - textWidth(suffix, 1);
     var nm = drawableChars(String(name || ""));
     while (nm.length > 1 && textWidth(nm, 1) > room) nm = nm.slice(0, -1);
-    if (!nm) nm = "HOPP";
+    if (!nm) nm = "Hopp";
     return nm + suffix;
   }
   function watchOf(w: any) {
