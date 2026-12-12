@@ -11,6 +11,7 @@ import { setAccountKick } from './session-kick';
 import { RANKED_CUT_MS, RANKED_DURATION_MS, RANKED_SEATS, RANKED_START_DELAY_MS, RANKED_TIERS, type RankedFinishEntry } from './ranked-rules';
 import type { RankedBot, RankedBotResult } from './ranked-bots';
 import { DUEL_SEATS, duelWinner, type DuelFinish } from './duel-rules';
+import { DuelReplayRecorder, type DuelReplay } from './duel-replay';
 
 export type RankedEntrant = { ws: WebSocket & { sess: Sess }; id: string; session: string; name: string; kind: number };
 type RankingRow = { pid: number; name: string; kind: number; m: number; place: number; points?: number; eliminatedAt?: number };
@@ -82,7 +83,8 @@ export interface Room {
   };
   duel?: CompetitiveRound & {
     results?: { round: number; ranking: RankingRow[]; duel: true };
-    settle: (entries: DuelFinish[], finishedAt: number) => Promise<void>;
+    recording?: DuelReplayRecorder;
+    settle: (entries: DuelFinish[], finishedAt: number, replay?: DuelReplay) => Promise<void>;
   };
 }
 
@@ -149,6 +151,7 @@ export class RoomsService implements OnModuleDestroy {
     ws.send(s);
   }
   broadcast(r: Room, event: string, data: unknown, exceptPid = -1) {
+    if (event === 'ev') r.duel?.recording?.event(data, Date.now());
     for (const p of r.players) if (p.pid !== exceptPid) this.send(p.ws, event, data);
   }
   /** Each player gets the room view with its own `you`/`token`. */
@@ -393,6 +396,7 @@ export class RoomsService implements OnModuleDestroy {
       this.pushRoom(r);
       r.ranked.timer = setInterval(() => this.stepRanked(r), worldTickMs(r.gen));
     } else if (r.duel) {
+      r.duel.recording = new DuelReplayRecorder({ seed: r.seed, map: r.map, g: r.gen, lw: r.lw }, r.startAt, r.players);
       this.pushRoom(r);
       r.duel.timer = setInterval(() => this.stepDuel(r), worldTickMs(r.gen));
     }
@@ -569,6 +573,7 @@ export class RoomsService implements OnModuleDestroy {
     this.restoreWorldObjects(r);
     const s: any[] = [];
     for (const p of r.players) if (p.st && p.stDirty) {
+      r.duel?.recording?.sample(p, p.lastStAt);
       s.push([p.pid, ...p.st, p.fx ?? null, p.lastStAt || Date.now()]);
       p.stDirty = false;
     }
@@ -691,11 +696,17 @@ export class RoomsService implements OnModuleDestroy {
       pid: p.pid, name: p.name, kind: p.kind, m: p.m, place: winner === null ? 1 : i + 1, eliminatedAt: p.eliminatedAt,
     }));
     const entries = ordered.flatMap<DuelFinish>(p => p.accountId
-      ? [{ id: p.accountId, score: winner === null ? 0.5 : winner === p.pid ? 1 : 0 }] : []);
+      ? [{
+        id: p.accountId, pid: p.pid, height: p.m, opponentHeight: (p === first ? second : first).m,
+        score: winner === null ? 0.5 : winner === p.pid ? 1 : 0,
+      }] : []);
+    for (const p of ordered) duel.recording?.sample(p, now, true);
+    const replay = duel.recording?.finish(now);
+    duel.recording = undefined;
     r.phase = 'results';
     r.touched = now;
     this.stopTimers(r);
-    void duel.settle(entries, now).catch(error => this.log.error(error)).then(() => {
+    void duel.settle(entries, now, replay).catch(error => this.log.error(error)).then(() => {
       duel.results = { round: r.round, ranking, duel: true };
       this.broadcast(r, 'results', duel.results);
     });
