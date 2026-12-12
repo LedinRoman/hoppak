@@ -354,7 +354,7 @@
   "shop.category.animations": "Animații",
   "shop.category.other": "Altele",
   "shop.fragments_title": "Fragmente de eroi",
-  "shop.fragments_description": "Fragmente aleatorii ×{n}. O singură achiziție cu monede și un pachet pe zi pentru vizionarea unei reclame.",
+  "shop.fragments_description": "{n} fragmente. O singură achiziție cu monede și un pachet pe zi pentru vizionarea unei reclame.",
   "shop.fragments_reward": "Fragmente primite",
   "shop.fragments_done": "Gata",
   "shop.looks_heroes": "Eroi pentru alegerea aspectului",

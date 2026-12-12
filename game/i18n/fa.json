@@ -353,7 +353,7 @@
   "shop.category.animations": "انیمیشن‌ها",
   "shop.category.other": "سایر",
   "shop.fragments_title": "قطعه‌های قهرمان",
-  "shop.fragments_description": "{n} قطعهٔ تصادفی. یک بار با سکه بخر یا هر روز با تماشای تبلیغ یک بسته بگیر.",
+  "shop.fragments_description": "{n} قطعه. یک بار با سکه بخر یا هر روز با تماشای تبلیغ یک بسته بگیر.",
   "shop.fragments_reward": "قطعه‌ها دریافت شدند",
   "shop.fragments_done": "تمام",
   "shop.looks_heroes": "قهرمان‌ها برای انتخاب ظاهر",

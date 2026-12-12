@@ -353,7 +353,7 @@
   "shop.category.animations": "Анимация",
   "shop.category.other": "Басқа",
   "shop.fragments_title": "Кейіпкер бөлшектері",
-  "shop.fragments_description": "{n} кездейсоқ бөлшек. Тиынға бір рет сатып алуға және жарнама көріп күніне бір жиынтық алуға болады.",
+  "shop.fragments_description": "{n} бөлшек. Тиынға бір рет сатып алуға және жарнама көріп күніне бір жиынтық алуға болады.",
   "shop.fragments_reward": "Бөлшектер алынды",
   "shop.fragments_done": "Дайын",
   "shop.looks_heroes": "Образ таңдайтын кейіпкерлер",

@@ -1,11 +1,14 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const { mock } = require('node:test');
 const { NestFactory } = require('@nestjs/core');
 const { WsAdapter } = require('@nestjs/platform-ws');
 const { Pool } = require('pg');
 const { AppModule } = require('../dist/app.module');
 const { HERO_IDS } = require('../dist/profile/hero-upgrades');
+const { grantFragmentPack } = require('../dist/profile/shop-fragments');
 
 const database = new URL(process.env.DATABASE_URL);
 assert.equal(database.hostname, '127.0.0.1');
@@ -26,15 +29,37 @@ async function api(path, guest, body, expected = body === undefined ? 200 : 201)
   return data;
 }
 
-function expectPack(reward) {
-  assert.equal(Object.values(reward).reduce((sum, value) => sum + value, 0), 3);
+function expectPack(reward, expectedCount) {
+  const count = Object.values(reward).reduce((sum, value) => sum + value, 0);
+  if (expectedCount === undefined) assert.ok(count >= 3 && count <= 5, 'pack contains 3–5 fragments');
+  else assert.equal(count, expectedCount);
   for (const [hero, count] of Object.entries(reward)) {
     assert.ok(HERO_IDS.includes(hero));
     assert.ok(Number.isInteger(count) && count > 0);
   }
 }
 
+async function checkPackSizes() {
+  for (const count of [3, 4, 5]) {
+    const random = mock.method(crypto, 'randomInt', (min, max) => {
+      if (max === undefined) return 0;
+      assert.deepEqual([min, max], [3, 6]);
+      return count;
+    });
+    try {
+      let stored;
+      const em = { async query(_sql, params) { stored = params[4]; } };
+      const reward = await grantFragmentPack(em, 'test-owner', 'coins', 'test-pack', '2026-12-12');
+      expectPack(reward, count);
+      assert.deepEqual(stored, reward);
+    } finally {
+      random.mock.restore();
+    }
+  }
+}
+
 async function main() {
+  await checkPackSizes();
   app = await NestFactory.create(AppModule, { logger: ['error'] });
   app.useWebSocketAdapter(new WsAdapter(app));
   await app.listen(0, '127.0.0.1');
@@ -47,7 +72,7 @@ async function main() {
   const stock = () => api('hero-upgrades', guest).then(reply => reply.state.fragments);
 
   const initial = await quota();
-  assert.deepEqual(initial.fragmentPack, { price: 1000, count: 3, coinAvailable: true, adLimit: 1 });
+  assert.deepEqual(initial.fragmentPack, { price: 1000, count: 3, minCount: 3, maxCount: 5, coinAvailable: true, adLimit: 1 });
   assert.equal(initial.remaining[offer], 1);
   assert.equal((await buy('insufficient-coins')).claimed, false);
   await db.query('UPDATE player SET coins = 3000 WHERE id = $1', [owner]);
@@ -81,7 +106,7 @@ async function main() {
   await db.query("UPDATE shop_fragment_pack SET claim_day = claim_day - 1 WHERE player_id = $1 AND method = 'ad'", [owner]);
   assert.equal((await quota()).remaining[offer], 1);
   assert.equal((await quota()).fragmentPack.coinAvailable, false);
-  console.log('PASS three fragments per pack, one coin purchase, one ad per day, retries and actual upgrade balance');
+  console.log('PASS 3–5 fragments per pack, one coin purchase, one ad per day, retries and actual upgrade balance');
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {

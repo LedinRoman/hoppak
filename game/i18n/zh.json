@@ -352,7 +352,7 @@
   "shop.category.animations": "动画",
   "shop.category.other": "其他",
   "shop.fragments_title": "英雄碎片",
-  "shop.fragments_description": "随机获得 {n} 个碎片。金币限购一次，观看广告每天可领一份。",
+  "shop.fragments_description": "获得 {n} 个碎片。金币限购一次，观看广告每天可领一份。",
   "shop.fragments_reward": "已领取碎片",
   "shop.fragments_done": "完成",
   "shop.looks_heroes": "选择外观的英雄",

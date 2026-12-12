@@ -357,7 +357,7 @@
   "shop.category.animations": "الحركات",
   "shop.category.other": "أخرى",
   "shop.fragments_title": "شظايا الأبطال",
-  "shop.fragments_description": "شظايا عشوائية ×{n}. شراء مرة واحدة، وحزمة يومية مقابل مشاهدة إعلان.",
+  "shop.fragments_description": "شظايا ×{n}. شراء مرة واحدة، وحزمة يومية مقابل مشاهدة إعلان.",
   "shop.fragments_reward": "تم استلام الشظايا",
   "shop.fragments_done": "تم",
   "shop.looks_heroes": "الأبطال لاختيار المظهر",
