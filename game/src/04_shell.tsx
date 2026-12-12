@@ -10,6 +10,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   const page = document.documentElement;
   const isWebsite = typeof PROFILE === "undefined" || PROFILE.isPlainBrowser();
   const useWebsiteFrame = stagingPlayArt && isWebsite;
+  let telegramDesktopFrame = false;
   const stagePauseDialog = document.getElementById("pause-screen") as HTMLDialogElement | null;
   const stageTutorialDialog = document.getElementById("tutorial-screen") as HTMLDialogElement | null;
   let menuBackHandler: (() => boolean) | null = null;
@@ -173,7 +174,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   function syncBackdrop(mapId: string) {
     if (!wrap) return;
-    const desktopFrame = useWebsiteFrame && isWide;
+    const desktopFrame = (useWebsiteFrame && isWide) || telegramDesktopFrame;
     const theme = !desktopFrame && phase === "league" ? currentLeagueTheme() : null;
     const backdropKey = desktopFrame ? "website:" + mapId : theme?.base ?? mapId;
     if (backdropKey === lastBackdropMap) return;
@@ -407,10 +408,15 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var dpr = Math.max(1, window.devicePixelRatio || 1);
     /* Phone = coarse/touch AND the short side is below ~540. Width alone
        would treat a landscape phone (844×390) as a desktop. */
-    isPhone = isCoarsePointer() && Math.min(cssW, cssH) < 540;
+    const coarsePointer = isCoarsePointer();
+    isPhone = coarsePointer && Math.min(cssW, cssH) < 540;
     isWide = cssW >= 540 && !isPhone;
-    if (useWebsiteFrame) page.toggleAttribute("data-website-frame", isWide);
     var tgPlatform = (window as any).Telegram?.WebApp?.platform;
+    const telegramDesktop = tgPlatform === "tdesktop" || tgPlatform === "macos" ||
+      (!coarsePointer && !/^(ios|android|android_x)$/.test(tgPlatform || ""));
+    telegramDesktopFrame = stagingPlayArt && !isWebsite && isWide && telegramDesktop;
+    if (useWebsiteFrame) page.toggleAttribute("data-website-frame", isWide);
+    if (stagingPlayArt && !isWebsite) page.toggleAttribute("data-telegram-desktop-frame", telegramDesktopFrame);
     androidCanvas = !isWide && (tgPlatform === "android" || /\bAndroid\b/i.test(navigator.userAgent));
     if (androidCanvas) dpr = Math.min(dpr, androidDprLimit);
     phoneLand = isPhone && cssW > cssH;
@@ -443,8 +449,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       canvas.style.position = "";
       canvas.style.left = "";
       canvas.style.top = "";
-      canvas.style.boxShadow = "0 0 0 2px #f6ecd0, 0 0 0 6px #162040, 0 20px 60px rgba(0,0,0,0.7)";
-      canvas.style.borderRadius = "4px";
+      canvas.style.boxShadow = telegramDesktopFrame ? "" : "0 0 0 2px #f6ecd0, 0 0 0 6px #162040, 0 20px 60px rgba(0,0,0,0.7)";
+      canvas.style.borderRadius = telegramDesktopFrame ? "" : "4px";
       pScaleY = pScale;
     } else {
       /* Phone / narrow, 0.56 fractional nearest-neighbor. Menu/shop still fit
@@ -534,7 +540,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (hintEl) {
       var deskHasAb = !!(CHARS[save.char] && CHARS[save.char].ab);
       hintEl.textContent = deskHasAb ? t('play.desktop_ability_hint') : t('play.desktop_hint');
-      hintEl.style.display = (isWide && !cinemaOn && (cssH - LH * cssScale) >= 34) ? "block" : "none";
+      hintEl.style.display = (isWebsite && isWide && !cinemaOn && (cssH - LH * cssScale) >= 34) ? "block" : "none";
     }
     ensureCinemaBtn();
     applyCanvasTransform();
@@ -6045,8 +6051,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         window.removeEventListener("pointerup", audioUnlock, true);
         canvas.style.removeProperty("filter");
       }
-      if (useWebsiteFrame) {
+      if (stagingPlayArt) {
         page.removeAttribute("data-website-frame");
+        page.removeAttribute("data-telegram-desktop-frame");
         page.style.removeProperty("--website-backdrop");
       }
       unbindAudioActivation?.();
