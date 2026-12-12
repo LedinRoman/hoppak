@@ -786,13 +786,7 @@ var PROFILE: any = (function () {
     if (marker > previousMarker) discardObsoleteProgress(prof.id, marker);
     else if (sameOwner) {
       confirmEncy(prof, previous.encyclopedia);
-      if (previous.heroStars && Object.keys(previous.heroStars).length) {
-        const stars = Object.assign(Object.create(null), prof.heroStars);
-        for (const [hero, level] of Object.entries(previous.heroStars)) {
-          if (typeof level === "number" && level > (stars[hero] || 0)) stars[hero] = level;
-        }
-        prof.heroStars = stars;
-      }
+      if (prof.heroStars == null && previous.heroStars) prof.heroStars = previous.heroStars;
     }
     confirmEncy(prof, prof.encyclopedia);
     P.profile = prof;
@@ -1740,13 +1734,16 @@ var PROFILE: any = (function () {
     }
     return response;
   };
-  P.claimShopAd = async function (offer: string, requestId: string) {
+  P.claimShopAd = function (offer: string, requestId: string) {
     const owner = profileId();
-    const claim = () => profileFeature("/api/profile/shop/ad-claim", { owner, offer, requestId });
-    let result = await claim();
-    if (!result.ok && (!("status" in result) || !result.status) && owner === profileId()) result = await claim();
-    if (result.ok && result.data?.profile?.id === owner && owner === profileId()) applyProfile(result.data.profile);
-    return result;
+    return enqueue(async function () {
+      if (!owner || owner !== profileId()) return { ok: false, data: null };
+      const claim = () => profileFeature("/api/profile/shop/ad-claim", { owner, offer, requestId });
+      let result = await claim();
+      if (!result.ok && (!("status" in result) || !result.status) && owner === profileId()) result = await claim();
+      if (result.ok && result.data?.profile?.id === owner && owner === profileId()) applyProfile(result.data.profile);
+      return result;
+    });
   };
   P.buyShopFragmentPack = function () {
     const owner = profileId(), requestId = makeRunId();

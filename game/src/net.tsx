@@ -309,7 +309,8 @@ var NET: any = (function () {
     } else if (ev === "hello") {
       if (N.helloTimer) { N.helloTimer.cancel(); N.helloTimer = 0; }
       if (d.v !== NET_PROTO) { rejectVersion(); return; }
-      N.roomGen = [STAGE_MOTION_GEN, WORLD_GEN, PRE_OCEAN_STAGE_GEN, PRE_OCEAN_WORLD_GEN,
+      N.roomGen = [STAGE_MOTION_GEN, WORLD_GEN, ROBOT_BOOST_STAGE_GEN, ROBOT_BOOST_WORLD_GEN,
+        OCEAN_STAGE_GEN, OCEAN_WORLD_GEN, PRE_OCEAN_STAGE_GEN, PRE_OCEAN_WORLD_GEN,
         PRE_VOLCANO_STAGE_GEN, PRE_VOLCANO_WORLD_GEN, PRE_STARS_STAGE_GEN, PRE_STARS_WORLD_GEN,
         STAGE_STANDARD_SPRINGS_GEN, STANDARD_SPRINGS_GEN, STAGE_MAP_DIFFICULTY_GEN, MAP_DIFFICULTY_GEN,
         STAGE_SHARED_DIFFICULTY_GEN, SHARED_DIFFICULTY_GEN, TUNED_PULL_WORLD_GEN,
@@ -779,7 +780,17 @@ var NET: any = (function () {
       const shadowTime = peerTimer(a, b, now, tickMs, PEER_SHADOW_T, SECOND_LIFE_ANIM);
       p.shadowReviveAt = shadowTime > 0 ? w.tick - (SECOND_LIFE_ANIM - shadowTime) : -Infinity;
     }
-    if (p.kind === 3) p.robotBoostT = peerTimer(a, b, now, tickMs, PEER_ROBOT_BOOST_T, ROBOT_BOOST_ANIM);
+    if (p.kind === 3) {
+      p.robotBoostT = peerTimer(a, b, now, tickMs, PEER_ROBOT_BOOST_T, ROBOT_BOOST_ANIM);
+      if (p.robotBoostT > 0) {
+        const before = a.fx?.[PEER_ROBOT_BOOST_T] || 0;
+        const after = b?.fx?.[PEER_ROBOT_BOOST_T] || 0;
+        const start = after > before ? b.t - (ROBOT_BOOST_ANIM - after) * tickMs : -Infinity;
+        const launch = start > a.t - tickMs && now >= start ? b : a;
+        p.robotBoostX = launch.fx?.[PEER_ROBOT_BOOST_X] ?? p.x + PW / 2;
+        p.robotBoostY = launch.fx?.[PEER_ROBOT_BOOST_Y] ?? p.y + PH;
+      }
+    }
     const teleFx = peerTimer(a, b, now, tickMs, 9, 18);
     if (p.alive && p.kind === 4 && p.teleFx <= 0 && teleFx > 0 && (w.legacyHeroAbilities || p.perks?.fireballs)) {
       w.abilityShots.push({ kind: "mageRuneBurst", x: p.x + PW / 2, y: p.y + PH / 2,

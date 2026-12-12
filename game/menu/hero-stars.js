@@ -73,18 +73,26 @@ export function createHeroStars(game, shell) {
     if (state) summary.replaceChildren(resource("fragments", balance), resource("coins", coins));
     const rows = [];
     for (let tier = 1; tier <= STAR_SLOTS; tier++) {
+      const unlocked = tier <= level;
       const row = document.createElement("li");
-      row.toggleAttribute("data-unlocked", tier <= level);
+      row.toggleAttribute("data-unlocked", unlocked);
       row.toggleAttribute("data-unavailable", tier > tierLimit);
       row.toggleAttribute("data-next", tier === level + 1 && tier <= tierLimit);
       const rating = document.createElement("span");
       rating.className = "hero-stars-icons";
       rating.setAttribute("role", "img");
-      rating.setAttribute("aria-label", ui.text(tier <= level ? "hero.stars.unlocked" : "hero.stars.tier", { n: tier }));
-      paintStars(rating, tier <= level ? tier : 0, tier);
+      rating.setAttribute("aria-label", ui.text(unlocked ? "hero.stars.unlocked" : "hero.stars.tier", { n: tier }));
+      paintStars(rating, unlocked ? tier : 0, tier);
       const effect = document.createElement("span");
       effect.className = "hero-stars-effect";
-      effect.textContent = hero.starEffects[tier - 1] || ui.text("hero.stars.coming_soon");
+      if (unlocked && hero.starEffects[tier - 1]) {
+        effect.textContent = hero.starEffects[tier - 1];
+      } else {
+        effect.setAttribute("data-spoiler", "");
+        effect.setAttribute("role", "img");
+        effect.setAttribute("aria-label", ui.text("hero.stars.hidden"));
+        effect.textContent = "???";
+      }
       row.append(rating, effect);
       rows.push(row);
     }
