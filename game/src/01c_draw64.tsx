@@ -8,6 +8,7 @@ const PLATFORM_OPAQUE_ALPHA = 128;
 const PLATFORM_OLD_EDGE_WIDTH = 2;
 const PLATFORM_EDGE_COLOR = [16, 13, 18] as const;
 const PLATFORM_INNER_EDGE_OPACITY = 0.4;
+const COIN_INNER_EDGE_OPACITY = 0.58;
 const BOUNCE_MAX_SQUASH_PX = 0.75;
 
 function platformLegacyInk(pixels: Uint8ClampedArray, i: number) {
@@ -15,7 +16,7 @@ function platformLegacyInk(pixels: Uint8ClampedArray, i: number) {
   return Math.max(r, g, b) <= 66 && 3 * r + 6 * g + b <= 360;
 }
 
-function addPlatformOutlineInset(image: ImageData) {
+function addSpriteOutlineInset(image: ImageData, opacity: number) {
   const { width, height, data } = image;
   const outside = (x: number, y: number) =>
     x < 0 || x >= width || y < 0 || y >= height || data[(y * width + x) * 4 + 3] < PLATFORM_OPAQUE_ALPHA;
@@ -31,19 +32,19 @@ function addPlatformOutlineInset(image: ImageData) {
       const i = (y * width + x) * 4;
       for (let channel = 0; channel < PLATFORM_EDGE_COLOR.length; channel++) {
         const color = data[i + channel];
-        data[i + channel] = color + (PLATFORM_EDGE_COLOR[channel] - color) * PLATFORM_INNER_EDGE_OPACITY;
+        data[i + channel] = color + (PLATFORM_EDGE_COLOR[channel] - color) * opacity;
       }
     }
   }
 }
 
-function thinSpriteOutline(atlas: HTMLCanvasElement, outlined: boolean) {
+function thinSpriteOutline(atlas: HTMLCanvasElement, outlined: boolean, insetOpacity: number) {
   const width = atlas.width, height = atlas.height;
   const source = atlas.getContext("2d");
   if (!source) return atlas;
   const original = source.getImageData(0, 0, width, height);
   if (outlined) {
-    addPlatformOutlineInset(original);
+    addSpriteOutlineInset(original, insetOpacity);
     source.putImageData(original, 0, 0);
     return atlas;
   }
@@ -97,7 +98,7 @@ function thinSpriteOutline(atlas: HTMLCanvasElement, outlined: boolean) {
       data[j + 3] = input[i + 3];
     }
   }
-  addPlatformOutlineInset(image);
+  addSpriteOutlineInset(image, insetOpacity);
   ctx.putImageData(image, 0, 0);
   return output;
 }
@@ -107,8 +108,10 @@ function art64Cv(key: string, src: string) {
   if (art64Cache[key] === undefined) {
     const sprite = src ? pngToCanvas(src) : null;
     const platform = key.startsWith("p:") && ART64.plat[key.slice(2)];
-    const outline = key === "runCoin" || (platform && !key.startsWith("p:spring") && key !== "p:bubble_pop");
-    art64Cache[key] = sprite && outline ? thinSpriteOutline(sprite, platform?.outlined === true) : sprite;
+    const runCoin = key === "runCoin";
+    const outline = runCoin || (platform && !key.startsWith("p:spring") && key !== "p:bubble_pop");
+    const insetOpacity = runCoin ? COIN_INNER_EDGE_OPACITY : PLATFORM_INNER_EDGE_OPACITY;
+    art64Cache[key] = sprite && outline ? thinSpriteOutline(sprite, platform?.outlined === true, insetOpacity) : sprite;
   }
   return art64Cache[key];
 }
