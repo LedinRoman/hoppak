@@ -1736,9 +1736,12 @@ function applyPlatContrast(ctx: Ctx, fn: any, mapId?: string) {
   applyContrast(ctx, VISUAL_CONTRAST.platforms + (mapId === "lava" ? LAVA_CONTRAST_BONUS : 0), fn);
 }
 function applyHeroContrast<T>(ctx: Ctx, fn: () => T): T { return applyContrast(ctx, VISUAL_CONTRAST.hero, fn, 0.93); }
-function applyMobContrast(ctx: Ctx, fn: any, mapId?: string) {
+function mobContrast(mapId?: string) {
   var bonus = mapId === "lava" ? LAVA_CONTRAST_BONUS : mapId === "aqua" ? OCEAN_MOB_CONTRAST_BONUS : 0;
-  applyContrast(ctx, VISUAL_CONTRAST.mobs + bonus, fn);
+  return VISUAL_CONTRAST.mobs + bonus;
+}
+function applyMobContrast(ctx: Ctx, fn: any, mapId?: string) {
+  applyContrast(ctx, mobContrast(mapId), fn);
 }
 const COIN_GOLD_CONTRAST_BOOST = 6;
 const COIN_GOLD_BRIGHTNESS = 1.03;

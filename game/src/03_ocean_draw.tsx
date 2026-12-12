@@ -2,17 +2,12 @@ const OCEAN_MOB_ART: Record<string, string> = {
   crab: "oceanCrab", ray: "oceanRay", bob: "oceanJellyfish", puffer: "oceanPuffer", whirl: "oceanWhirlpool",
 };
 
-let oceanArt: Promise<void> | undefined;
-let oceanArtReady = false;
-function prepareOceanArt(priority: "low" | "high") {
-  if (oceanArt && priority === "low") return oceanArt;
+function stageOceanArt(priority: ArtPriority) {
   const sources = [
     ...Object.values(OCEAN_MOB_ART).map(key => MOB_SPRITES[key].src),
     ...["oceanWhirlCurrent", "oceanLift", "oceanLiftBurst"].map(key => FX64[key].src),
   ];
-  const loading = sources.filter(src => src.startsWith("art64/")).map(src => requestStageSprite(src, priority).ready);
-  if (!oceanArt) oceanArt = Promise.all(loading).then(() => { oceanArtReady = true; });
-  return oceanArt;
+  return sources.filter(src => src.startsWith("art64/")).map(src => decodedStageSprite(requestStageSprite(src, priority)));
 }
 
 type OceanMob = {
