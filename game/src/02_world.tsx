@@ -799,7 +799,8 @@ function newPlayer(i: number, kind: number, look: any, x: number, isBot: boolean
     bias: [0, -14, 14, 6][i], react: [1, 3, 4, 5][i], tgt: null, botDir: 0,
     legacyBalance, perks, abNeed, abMaxCharges, abCharge: abNeed * abMaxCharges, abFx: 0, hookT: 0, hookN: 0, hookFx: 0, hx0: 0, hy0: 0, htx: 0, hty: 0, hookPl: null, hookMob: null,
     teleT: 0, teleN: 0, knightGuardT: 0, abilityRise: null,
-    robotOverloadT: 0, robotMorphAt: -Infinity, robotPoweredJump: false, robotJumps: 0, robotBoostT: 0,
+    robotOverloadT: 0, robotMorphAt: -Infinity, robotPoweredJump: false, robotJumps: 0,
+    robotPassiveJump: false, robotBoostT: 0, robotBoostX: 0, robotBoostY: 0,
     shadowReviveAt: -Infinity,
     domeT: 0, domeSave: false, kills: 0, shieldT: 0, magnetT: 0, rocketT: 0, invT: 0, freezeT: 0, grabT: 0, grabMob: null, dashT: 0, poundT: 0, wallT: 0, wall: 0, teleFx: 0, ramFx: 0, stallT: 0, stallH: 0
   };
@@ -808,6 +809,7 @@ function newPlayer(i: number, kind: number, look: any, x: number, isBot: boolean
 /* Optional render state after the position snapshot. Timers use the room's simulation ticks. */
 const PEER_RISE_T = 13, PEER_LAND_AGE = 14, PEER_LAND_Y = 15, PEER_GUARD_T = 16, PEER_SHADOW_T = 17;
 const PEER_ROBOT_BOOST_T = 18;
+const PEER_ROBOT_BOOST_X = 19, PEER_ROBOT_BOOST_Y = 20;
 const PEER_LAND_WINDOW = 10;
 
 function peerPosePacket(p: any, tick: number) {
@@ -825,6 +827,10 @@ function peerPosePacket(p: any, tick: number) {
     Math.max(0, SECOND_LIFE_ANIM - (tick - (p.shadowReviveAt ?? -Infinity))),
     p.robotBoostT,
   ];
+  if (p.robotBoostT > 0) {
+    pose.push(Math.round(p.robotBoostX), Math.round(p.robotBoostY));
+    return pose;
+  }
   while (pose.length && !pose[pose.length - 1]) pose.pop();
   return pose.length ? pose : undefined;
 }
@@ -849,8 +855,10 @@ function stampRunMode(w: any) {
   w.runMode = classifyRunMode(w.players);
 }
 function createWorld(seed: number, mode: string, humanKind: number, humanLook: any, mapId?: string, generation = WORLD_GEN, online = false, stars = 0) {
-  const stageMotion = [STAGE_MOTION_GEN, PRE_OCEAN_STAGE_GEN, PRE_VOLCANO_STAGE_GEN, PRE_STARS_STAGE_GEN, STAGE_STANDARD_SPRINGS_GEN, STAGE_MAP_DIFFICULTY_GEN, STAGE_SHARED_DIFFICULTY_GEN].includes(generation);
-  const currentOcean = generation === WORLD_GEN || generation === STAGE_MOTION_GEN;
+  const stageMotion = [STAGE_MOTION_GEN, PRE_ROBOT_BOOST_STAGE_GEN, PRE_OCEAN_STAGE_GEN, PRE_VOLCANO_STAGE_GEN,
+    PRE_STARS_STAGE_GEN, STAGE_STANDARD_SPRINGS_GEN, STAGE_MAP_DIFFICULTY_GEN, STAGE_SHARED_DIFFICULTY_GEN].includes(generation);
+  const sixthRobotBounce = generation === WORLD_GEN || generation === STAGE_MOTION_GEN;
+  const currentOcean = sixthRobotBounce || generation === PRE_ROBOT_BOOST_WORLD_GEN || generation === PRE_ROBOT_BOOST_STAGE_GEN;
   const modernVolcano = currentOcean || generation === PRE_OCEAN_WORLD_GEN || generation === PRE_OCEAN_STAGE_GEN;
   const legacyHeroAbilities = !modernVolcano && generation !== PRE_VOLCANO_WORLD_GEN && generation !== PRE_VOLCANO_STAGE_GEN;
   const currentGeneration = !legacyHeroAbilities || generation === PRE_STARS_WORLD_GEN || generation === PRE_STARS_STAGE_GEN;
@@ -869,7 +877,7 @@ function createWorld(seed: number, mode: string, humanKind: number, humanLook: a
     slimePlatformInset: currentGeneration ? SLIME_PLATFORM_INSET : 0,
     modernCityMobs: currentGeneration && map.id === "city",
     modernJungleMobs: currentGeneration && map.id === "jungle",
-    modernVolcano, modernOcean: currentOcean && map.id === "aqua",
+    modernVolcano, modernOcean: currentOcean && map.id === "aqua", sixthRobotBounce,
     coinBoostRng: boostedCoins ? mulberry32(seed ^ 0x2bacb8d5) : null,
     platforms: [], monsters: [], bullets: [], coins: [], items: [], particles: [], abilityShots: [],
     nextY: -24, rowN: 1, platSeq: 0, coinSeq: 0, itemSeq: 0, netBreaks: {}, lastKind: "", lastMobRow: {}, lastWindY: null, lastPullY: null, cameraY: -LH + 70, tick: 0, shake: 0,
@@ -1125,6 +1133,7 @@ function revivePlayer(w: any, p: any, fromShadow = false) {
   p.robotOverloadT = 0;
   p.robotMorphAt = -Infinity;
   p.robotPoweredJump = false;
+  p.robotPassiveJump = false;
   p.robotBoostT = 0;
   p.abilityRise = null;
   p.hookPl = p.hookMob = p.grabMob = null;
@@ -1239,18 +1248,27 @@ function popBubbleLift(w: any, p: any) {
   p.bubblePopY = p.y + PH + 8;
 }
 type RobotBoostState = {
+  x: number;
+  y: number;
   perks?: Pick<HeroPerks, "robotBoostEvery">;
   robotOverloadT: number;
   robotJumps: number;
+  robotPassiveJump: boolean;
   robotBoostT: number;
+  robotBoostX: number;
+  robotBoostY: number;
 };
-function robotPoweredTakeoff(p: RobotBoostState) {
+function robotPoweredTakeoff(w: { sixthRobotBounce: boolean }, p: RobotBoostState) {
+  p.robotPassiveJump = false;
   if (p.robotOverloadT > 0) return true;
   const interval = p.perks?.robotBoostEvery;
   if (!interval) return false;
-  p.robotJumps = (p.robotJumps + 1) % interval;
+  p.robotJumps = (p.robotJumps + 1) % (w.sixthRobotBounce ? interval : 4);
   if (p.robotJumps) return false;
+  p.robotPassiveJump = w.sixthRobotBounce;
   p.robotBoostT = ROBOT_BOOST_ANIM;
+  p.robotBoostX = p.x + PW / 2;
+  p.robotBoostY = p.y + PH;
   return true;
 }
 function landOn(w: any, p: any, pl: any) {
@@ -1315,7 +1333,8 @@ function landOn(w: any, p: any, pl: any) {
     spawnParts(w, p.x + 6, pl.y, 14, "#ffd046", 3, 0.1, 2);
   }
   if (!p.bubbleLiftT) p.vy *= w.jumpScale;
-  p.robotPoweredJump = !p.bubbleLiftT && robotPoweredTakeoff(p);
+  p.robotPassiveJump = false;
+  p.robotPoweredJump = !p.bubbleLiftT && robotPoweredTakeoff(w, p);
   if (p.robotPoweredJump) p.vy *= ROBOT_OVERLOAD_LAUNCH;
   if (overloadBreak) {
     pl.overloadBreak = pl.broken = true;
@@ -1456,7 +1475,7 @@ function killMob(w: any, mo: any, p: any, noBounce?: boolean, abilityKill = fals
   defeatMob(w, mo, visualDelay);
   if (!noBounce) {
     p.y = bounceY - PH;
-    p.robotPoweredJump = robotPoweredTakeoff(p);
+    p.robotPoweredJump = robotPoweredTakeoff(w, p);
     let launch = STOMP_V;
     if (p.robotPoweredJump) launch = JUMP_V * ROBOT_OVERLOAD_LAUNCH;
     else if (p.perks?.stompHeightBonus) {
@@ -2441,9 +2460,11 @@ function tickWorld(w: any, inputs: any) {
       }
     }
     if (!p.alive) continue;
-    var grav = gravity * (p.gravT > 0 ? 0.72 : 1) * (p.robotPoweredJump ? ROBOT_OVERLOAD_GRAVITY : 1);
+    const passiveAscent = p.robotPassiveJump && p.vy < 0;
+    const poweredJump = p.robotPoweredJump && (!p.robotPassiveJump || passiveAscent);
+    const grav = gravity * (p.gravT > 0 ? 0.72 : 1) * (poweredJump ? ROBOT_OVERLOAD_GRAVITY : 1);
     const fallLimit = 6.5 * w.jumpScale;
-    const jumpStep = p.robotPoweredJump && p.rocketT <= 0 && p.bubbleLiftT <= 0 && p.poundT <= 0
+    const jumpStep = poweredJump && p.rocketT <= 0 && p.bubbleLiftT <= 0 && p.poundT <= 0
       ? ROBOT_OVERLOAD_JUMP_RATE : 1;
     if (p.dashT > 0 && w.tick % 2 === 0) spawnParts(w, p.x + 6 - p.face * 4, p.y + PH, 2, w.tick % 4 ? "#7ad8ff" : "#d8f8ff", 1.2, 0.08, 2);
     if (p.rocketT > 0) {
@@ -2454,7 +2475,13 @@ function tickWorld(w: any, inputs: any) {
       if (w.tick % 2 === 0) spawnParts(w, p.x + 6, p.y + PH + 2, 2, w.tick % 4 ? "#ffd046" : "#ff7830", 1.2, 0.1, 2);
     } else if (p.bubbleLiftT > 0) p.vy = -BUBBLE_LIFT_SPEED;
     else if (p.poundT > 0) p.vy = Math.max(p.vy, 7.5);
-    else p.vy = Math.min(p.vy + grav * jumpStep, fallLimit);
+    else {
+      p.vy = Math.min(p.vy + grav * jumpStep, fallLimit);
+      if (p.robotPassiveJump && p.vy >= 0) {
+        if (passiveAscent) p.vy = 0;
+        p.robotPassiveJump = p.robotPoweredJump = false;
+      }
+    }
     const fromX = p.x;
     p.x += p.vx * jumpStep;
     p.y += p.vy * jumpStep;
@@ -2475,7 +2502,7 @@ function tickWorld(w: any, inputs: any) {
       popBubbleLift(w, p);
       p.vy = p.bubbleJumpV * w.jumpScale;
       if (p.bubbleJumpV < JUMP_V) p.ramFx = 20;
-      if (p.robotOverloadT <= 0 && robotPoweredTakeoff(p)) {
+      if (p.robotOverloadT <= 0 && robotPoweredTakeoff(w, p)) {
         p.robotPoweredJump = true;
         p.vy *= ROBOT_OVERLOAD_LAUNCH;
       }

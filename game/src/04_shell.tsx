@@ -4947,7 +4947,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
             ctx.shadowColor = "rgba(255, 54, 75, .72)";
             ctx.shadowBlur = 4 * pScale;
           }
-          drawRobotBoost(ctx, p, sy, w.tick);
+          drawRobotBoost(ctx, p, cam);
           spriteTop = drawRobotOverload(ctx, p, sy, w.tick, faceDraw, measureTop, showSkin) ??
             drawJumper(ctx, p.x, sy, p.look, faceDraw, pose, blink, p.alive, 1, "play", false, p.freezeT, measureTop, showSkin);
         }

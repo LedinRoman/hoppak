@@ -126,8 +126,10 @@ const PRE_VOLCANO_WORLD_GEN = "1.0.18";
 const PRE_VOLCANO_STAGE_GEN = "1.0.19-stage";
 const PRE_OCEAN_WORLD_GEN = "1.0.20";
 const PRE_OCEAN_STAGE_GEN = "1.0.21-stage";
-var WORLD_GEN = "1.0.22";
-const STAGE_MOTION_GEN = "1.0.23-stage";
+const PRE_ROBOT_BOOST_WORLD_GEN = "1.0.22";
+const PRE_ROBOT_BOOST_STAGE_GEN = "1.0.23-stage";
+var WORLD_GEN = "1.0.24";
+const STAGE_MOTION_GEN = "1.0.25-stage";
 const STAGE_RUN_TEMPO = 1.25;
 const STAGE_JUMP_HEIGHT = 1.10;
 var INK = "#0c0818";
@@ -221,7 +223,7 @@ const HERO_PERKS: Record<string, HeroPerks[]> = {
   pilot: [{ dashSpeed: 7.6 }, { cooldownReduction: 1.5 }, { charges: 2 }],
   pirate: [{ cooldownReduction: 2 }, { hookRange: PIRATE_EXTRA_HOOK_RANGE }, { oceanWard: true }],
   ninja: [{ shurikens: true }, { cooldownReduction: 1, wallSeconds: 1 }, { shadowRevive: true }],
-  robot: [{ overloadBreak: true }, { cooldownReduction: 5 }, { robotBoostEvery: 4 }],
+  robot: [{ overloadBreak: true }, { cooldownReduction: 5 }, { robotBoostEvery: 6 }],
   mage: [{ fireballs: true }, { cooldownReduction: 3 }],
   knight: [{ cooldownReduction: 3 }, { stompHeightBonus: 30 }],
 };
