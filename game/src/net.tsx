@@ -776,6 +776,7 @@ var NET: any = (function () {
       const shadowTime = peerTimer(a, b, now, tickMs, PEER_SHADOW_T, SECOND_LIFE_ANIM);
       p.shadowReviveAt = shadowTime > 0 ? w.tick - (SECOND_LIFE_ANIM - shadowTime) : -Infinity;
     }
+    if (p.kind === 3) p.robotBoostT = peerTimer(a, b, now, tickMs, PEER_ROBOT_BOOST_T, ROBOT_BOOST_ANIM);
     const teleFx = peerTimer(a, b, now, tickMs, 9, 18);
     if (p.alive && p.kind === 4 && p.teleFx <= 0 && teleFx > 0 && (w.legacyHeroAbilities || p.perks?.fireballs)) {
       w.abilityShots.push({ kind: "mageRuneBurst", x: p.x + PW / 2, y: p.y + PH / 2,

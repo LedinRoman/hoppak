@@ -707,13 +707,15 @@ function newPlayer(i: number, kind: number, look: any, x: number, isBot: boolean
     bias: [0, -14, 14, 6][i], react: [1, 3, 4, 5][i], tgt: null, botDir: 0,
     legacyBalance, perks, abNeed, abMaxCharges, abCharge: abNeed * abMaxCharges, abFx: 0, hookT: 0, hookN: 0, hookFx: 0, hx0: 0, hy0: 0, htx: 0, hty: 0, hookPl: null, hookMob: null,
     teleT: 0, teleN: 0, knightGuardT: 0, abilityRise: null,
-    robotOverloadT: 0, robotMorphAt: -Infinity, robotPoweredJump: false, shadowReviveAt: -Infinity,
+    robotOverloadT: 0, robotMorphAt: -Infinity, robotPoweredJump: false, robotJumps: 0, robotBoostT: 0,
+    shadowReviveAt: -Infinity,
     domeT: 0, domeSave: false, kills: 0, shieldT: 0, magnetT: 0, rocketT: 0, invT: 0, freezeT: 0, grabT: 0, grabMob: null, dashT: 0, poundT: 0, wallT: 0, wall: 0, teleFx: 0, ramFx: 0, stallT: 0, stallH: 0
   };
 }
 
 /* Optional render state after the position snapshot. Timers use the room's simulation ticks. */
 const PEER_RISE_T = 13, PEER_LAND_AGE = 14, PEER_LAND_Y = 15, PEER_GUARD_T = 16, PEER_SHADOW_T = 17;
+const PEER_ROBOT_BOOST_T = 18;
 const PEER_LAND_WINDOW = 10;
 
 function peerPosePacket(p: any, tick: number) {
@@ -729,6 +731,7 @@ function peerPosePacket(p: any, tick: number) {
     p.abilityRise ? p.abilityRise.duration - p.abilityRise.tick : 0,
     landing ? landAge + 1 : 0, landing ? Math.round(p.landY) : 0, p.knightGuardT,
     Math.max(0, SECOND_LIFE_ANIM - (tick - (p.shadowReviveAt ?? -Infinity))),
+    p.robotBoostT,
   ];
   while (pose.length && !pose[pose.length - 1]) pose.pop();
   return pose.length ? pose : undefined;
@@ -1024,6 +1027,7 @@ function revivePlayer(w: any, p: any, fromShadow = false) {
   p.robotOverloadT = 0;
   p.robotMorphAt = -Infinity;
   p.robotPoweredJump = false;
+  p.robotBoostT = 0;
   p.abilityRise = null;
   p.hookPl = p.hookMob = p.grabMob = null;
   p.whirlReleaseUntil = 0;
@@ -1134,15 +1138,29 @@ function popBubbleLift(w: any, p: any) {
   p.bubblePopX = p.x + PW / 2;
   p.bubblePopY = p.y + PH + 8;
 }
+type RobotBoostState = {
+  perks?: Pick<HeroPerks, "robotBoostEvery">;
+  robotOverloadT: number;
+  robotJumps: number;
+  robotBoostT: number;
+};
+function robotPoweredTakeoff(p: RobotBoostState) {
+  if (p.robotOverloadT > 0) return true;
+  const interval = p.perks?.robotBoostEvery;
+  if (!interval) return false;
+  p.robotJumps = (p.robotJumps + 1) % interval;
+  if (p.robotJumps) return false;
+  p.robotBoostT = ROBOT_BOOST_ANIM;
+  return true;
+}
 function landOn(w: any, p: any, pl: any) {
   p.y = pl.y - PH;
   p.baseY = pl.y;
   p.landY = p.y;
   p.landTick = w.tick;
   p.squash = 7;
-  var overload = p.robotOverloadT > 0;
+  const overload = p.robotOverloadT > 0;
   const overloadBreak = overload && (w.legacyHeroAbilities || p.perks?.overloadBreak);
-  p.robotPoweredJump = overload;
   var spr = pl.spring && overlapsX(p.x + LAND_PAD_X, PW - LAND_PAD_X * 2, pl.x + pl.w / 2 - 5, 10);
   if (spr) {
     p.vy = SPRING_V;
@@ -1197,7 +1215,8 @@ function landOn(w: any, p: any, pl: any) {
     spawnParts(w, p.x + 6, pl.y, 14, "#ffd046", 3, 0.1, 2);
   }
   if (!p.bubbleLiftT) p.vy *= w.jumpScale;
-  if (overload) p.vy *= ROBOT_OVERLOAD_LAUNCH;
+  p.robotPoweredJump = !p.bubbleLiftT && robotPoweredTakeoff(p);
+  if (p.robotPoweredJump) p.vy *= ROBOT_OVERLOAD_LAUNCH;
   if (overloadBreak) {
     pl.overloadBreak = pl.broken = true;
     pl.breakT = 14;
@@ -1337,8 +1356,14 @@ function killMob(w: any, mo: any, p: any, noBounce?: boolean, abilityKill = fals
   defeatMob(w, mo, visualDelay);
   if (!noBounce) {
     p.y = bounceY - PH;
-    p.robotPoweredJump = p.robotOverloadT > 0;
-    p.vy = (p.robotPoweredJump ? JUMP_V * ROBOT_OVERLOAD_LAUNCH : STOMP_V) * w.jumpScale;
+    p.robotPoweredJump = robotPoweredTakeoff(p);
+    let launch = STOMP_V;
+    if (p.robotPoweredJump) launch = JUMP_V * ROBOT_OVERLOAD_LAUNCH;
+    else if (p.perks?.stompHeightBonus) {
+      // The integrator applies gravity before displacement. Scale the height at that midpoint.
+      launch = (STOMP_V + GRAVITY / 2) * Math.sqrt(1 + p.perks.stompHeightBonus / 100) - GRAVITY / 2;
+    }
+    p.vy = launch * w.jumpScale;
     if (p.robotPoweredJump) p.squash = 7;
   }
   p.kills++;
@@ -2166,6 +2191,7 @@ function tickWorld(w: any, inputs: any) {
     addCharge(p, "time", 1);
     if (p.knightGuardT > 0 && --p.knightGuardT === 0) beginAbilityRise(w, p, "ram");
     if (p.robotOverloadT > 0 && --p.robotOverloadT === 0) p.robotMorphAt = w.tick;
+    if (p.robotBoostT > 0) p.robotBoostT--;
     if (p.domeT > 0) p.domeT--;
     if (p.abFx > 0) p.abFx--;
     if (p.shieldT > 0) p.shieldT--;
@@ -2324,6 +2350,10 @@ function tickWorld(w: any, inputs: any) {
       popBubbleLift(w, p);
       p.vy = p.bubbleJumpV * w.jumpScale;
       if (p.bubbleJumpV < JUMP_V) p.ramFx = 20;
+      if (p.robotOverloadT <= 0 && robotPoweredTakeoff(p)) {
+        p.robotPoweredJump = true;
+        p.vy *= ROBOT_OVERLOAD_LAUNCH;
+      }
       if (p.id === 0) hopSfx("jump");
     }
     const { contactWidth, contactHeight } = heroHitboxes(p);
