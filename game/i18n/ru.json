@@ -404,6 +404,7 @@
   "duel.total_wins": "Побед",
   "duel.avatar_goal": "Побед в дуэлях для аватарки — {n}",
   "duel.progress_label": "Прогресс наград за день",
+  "duel.reset_in": "Сброс через {time}",
   "duel.city_required": "Достигни {n} м в Городе",
   "duel.search": "Найти соперника",
   "duel.rematch": "Дуэль",
