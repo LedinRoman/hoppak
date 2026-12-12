@@ -24,6 +24,7 @@ function pair(a: string, b: string): [string, string] {
 
 type Edge = { player_a: string; player_b: string; requested_by: string; created_at: Date; accepted_at: Date | null };
 type Peer = { id: string; name: string };
+type FriendPeer = Peer & { avatar: string | null };
 
 @Injectable()
 export class SocialService {
@@ -73,7 +74,7 @@ export class SocialService {
     const em = this.db(), id = player.id;
     const [code, edges, invites] = await Promise.all([
       this.code(em, id),
-      em.query(`SELECT peer.id, f.requested_by, f.accepted_at, t.first_name, t.username, COALESCE(o.is_online, false) AS online
+      em.query(`SELECT peer.id, peer.profile_avatar AS avatar, f.requested_by, f.accepted_at, t.first_name, t.username, COALESCE(o.is_online, false) AS online
         FROM player_friend f
         JOIN player peer ON peer.id = CASE WHEN f.player_a = $1 THEN f.player_b ELSE f.player_a END
         LEFT JOIN player_telegram t ON t.player_id = peer.id
@@ -82,9 +83,9 @@ export class SocialService {
         ORDER BY online DESC, f.created_at DESC, peer.id`, [id]),
       this.invites(player),
     ]);
-    const friends: (Peer & { online: boolean })[] = [], incoming: Peer[] = [], outgoing: Peer[] = [];
+    const friends: (FriendPeer & { online: boolean })[] = [], incoming: FriendPeer[] = [], outgoing: FriendPeer[] = [];
     for (const row of edges) {
-      const item = { id: row.id, name: displayName(row.first_name, row.username, row.id) };
+      const item = { id: row.id, name: displayName(row.first_name, row.username, row.id), avatar: row.avatar };
       if (row.accepted_at) friends.push({ ...item, online: row.online });
       else if (row.requested_by === id) outgoing.push(item);
       else incoming.push(item);

@@ -2,6 +2,12 @@ export function stageArtUrl(path) {
   return window.hoppakArt?.[path] || path;
 }
 
+export function avatarArt(id) {
+  if (id.startsWith("duel:")) return stageArtUrl("menu/art/profile/duel-" + id.slice(5) + ".png");
+  if (id.startsWith("league:")) return stageArtUrl("menu/art/leagues/cup-" + id.slice(7) + ".png");
+  return stageArtUrl("menu/art/profile/default-avatar.png");
+}
+
 export function createHeroCooldownLine(text, label) {
   const line = document.createElement("p");
   line.className = "hero-cooldown";
