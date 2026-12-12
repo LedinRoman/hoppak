@@ -300,7 +300,7 @@ export function createTasksPanel(game, shell) {
   const retry = screen.querySelector("#tasks-retry");
   const notice = screen.querySelector("#tasks-announcement");
   const template = document.getElementById("task-card-template");
-  const icons = { height: "tasks/trophy.png", collect_coins: "tasks/coin.png" };
+  const icons = { height: "tasks/trophy.png", collect_coins: "hero-selection/coin.png" };
   let signature = "";
   let reloading = 0;
 
@@ -330,7 +330,7 @@ export function createTasksPanel(game, shell) {
       row.querySelector(".task-scope").textContent = task.scope === "run" && !repeatsScope ? runScope : "";
       const art = icons[task.objective];
       const icon = row.querySelector(".task-symbol img");
-      icon.src = "menu/art/" + (art || "menu-icons/tasks.png");
+      icon.src = stageArtUrl("menu/art/" + (art || "menu-icons/tasks.png"));
       icon.width = art ? 32 : 28;
       icon.toggleAttribute("data-placeholder", !art);
       row.querySelector(".task-reward span").textContent = "+" + ui.number(task.reward_coins);

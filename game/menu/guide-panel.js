@@ -1,4 +1,4 @@
-import { createHeroCooldownLine, panelUI, textNode } from "./panel-ui.js";
+import { createHeroCooldownLine, panelUI, stageArtUrl, textNode } from "./panel-ui.js";
 import { showLeagueRules } from "./league-rules.js";
 
 export function createGuidePanel(game, shell) {
@@ -62,12 +62,14 @@ export function createGuidePanel(game, shell) {
       else if (section === "maps") {
         art.classList.add("guide-entry-art--map");
         image.src = "menu/art/map-previews/panoramas/" + entry.id + ".webp";
-      } else if (entry.id === "bigcoin") image.src = "menu/art/tasks/coin.png";
+      } else if (entry.id === "bigcoin") image.src = stageArtUrl("menu/art/hero-selection/coin.png");
       else image.src = placeholder;
       art.append(image);
     }
 
-    if (entry.open && (section === "mobs" || section === "bonuses")) showSprite(art, section, entry.id);
+    if (entry.open && (section === "mobs" || (section === "bonuses" && entry.id !== "bigcoin"))) {
+      showSprite(art, section, entry.id);
+    }
     const label = document.createElement("span");
     label.textContent = entry.open ? ui.sentence(entry.title) : ui.text("shop.unavailable_short");
     row.append(art, label);

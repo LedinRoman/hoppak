@@ -1,5 +1,5 @@
 /* v1.0 wave 1: draw helpers for the 64 px art (ART64 from 01b_art64.tsx).
-   One art pixel = 0.5 game px everywhere (hero sheets, platforms, spring, coin), so these share one pixel grid.
+   One art pixel = 0.5 game px on the original character and platform sheets.
    Map backgrounds (city, jungle) are 1 px = 1 game px (= 2 art px): the studio has no 320-grid version yet.
    Pure drawing: no physics, hitbox, spawn or balance data is read or written here. */
 var art64Cache: any = {};
@@ -76,34 +76,26 @@ function drawSpring64(ctx: Ctx, p: any, x: number, y: number, w: number): boolea
   ctx.restore();
   return true;
 }
-/** The 14×14 world sprite and the pickup circle share the same centre. */
+const COIN_ART_SIZE = 14;
+function drawCurrencyCoin(ctx: Ctx, x: number, y: number, width: number, height: number): boolean {
+  const cv = art64Cv("coin", ART64.coin.src);
+  if (!cv) return false;
+  const smooth = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(cv, Math.round(x), Math.round(y), width, height);
+  ctx.imageSmoothingEnabled = smooth;
+  return true;
+}
+/** Keep the rotating coin centred on the unchanged pickup circle. */
 function drawCoin64(ctx: Ctx, x: number, y: number, t: number): boolean {
-  var m = ART64.coin, cv = art64Cv("coin", m.src);
-  if (!cv) return false;
-  var f = Math.floor(t / 7) % m.n;
-  var smooth = ctx.imageSmoothingEnabled;
-  if (smooth) ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(cv, f * m.cw, 0, m.cw, m.ch, x + COIN_CENTER_OFFSET - m.cw / 4,
-    y + COIN_CENTER_OFFSET - m.ch / 4, m.cw / 2, m.ch / 2);
-  if (smooth) ctx.imageSmoothingEnabled = true;
-  return true;
+  const width = Math.round(COIN_ART_SIZE * (0.27 + 0.73 * Math.abs(Math.cos(t * Math.PI / 56))));
+  return drawCurrencyCoin(ctx, x + COIN_CENTER_OFFSET - width / 2,
+    y + COIN_CENTER_OFFSET - COIN_ART_SIZE / 2, width, COIN_ART_SIZE);
 }
-/** UI coin: front face of the 64 px sprite at 0.5 (14×14 game px), never the edge-on frame that looks like "!". */
-function drawCoin64Ui(ctx: Ctx, x: number, y: number, size?: number): boolean {
-  var m = ART64.coin, cv = art64Cv("coin", m.src);
-  if (!cv) return false;
-  var dw = size || m.cw * 0.5, dh = m.ch * dw / m.cw;
-  ctx.save();
-  ctx.imageSmoothingEnabled = false;
-  if ((ctx as any).webkitImageSmoothingEnabled !== undefined) (ctx as any).webkitImageSmoothingEnabled = false;
-  ctx.drawImage(cv, 0, 0, m.cw, m.ch, Math.round(x), Math.round(y), dw, dh);
-  ctx.restore();
-  return true;
+function drawCoin64Ui(ctx: Ctx, x: number, y: number, size = COIN_ART_SIZE): boolean {
+  return drawCurrencyCoin(ctx, x, y, size, size);
 }
-function coinUiSize() {
-  var m = ART64 && ART64.coin;
-  return m && m.cw ? m.cw * 0.5 : 6;
-}
+function coinUiSize() { return COIN_ART_SIZE; }
 function bg64(map: string) { return (ART64 && ART64.bg && ART64.bg[map]) ? ART64.bg[map] : null; }
 var bgStripTailCache: any = {};
 function bgStripTail(cv: HTMLCanvasElement, key: string, color: string) {

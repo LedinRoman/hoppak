@@ -1583,6 +1583,22 @@ var PROFILE: any = (function () {
     });
   }
 
+  P.chestOwner = profileId;
+  P.chestRequestId = makeRunId;
+  P.chestState = function () { return profileFeature("/api/profile/chests"); };
+  P.chestAction = function (action: "open" | "ad-start" | "ad-claim", kind: "day" | "week", owner: string, requestId: string) {
+    return enqueue(async function () {
+      if (!owner || owner !== profileId()) return { ok: false, data: null };
+      const send = () => profileFeature("/api/profile/chests/" + action, { owner, kind, requestId });
+      let response = await send();
+      if (!response.ok && (!("status" in response) || !response.status) && owner === profileId()) response = await send();
+      if (response.ok && response.data?.profile?.id === owner && owner === profileId()) {
+        applyProfile(response.data.profile);
+      }
+      return response;
+    });
+  };
+
   P.resetProgressTarget = function () {
     const profile = P.profile;
     return profile && { owner: profile.id, epoch: profile.campaignEpoch || 0 };

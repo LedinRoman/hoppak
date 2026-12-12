@@ -612,6 +612,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function mapGoalMet(i: number) { return i > 0 && mapOpen(i - 1) && mapBest(i - 1) >= MAPS[i - 1].goal; }
   function canOpenLeagues() { return mapGoalMet(mapIdx("ice") + 1); }
   function canOpenDuels() { return mapGoalMet(mapIdx("city") + 1); }
+  function canOpenChests() { return mapGoalMet(mapIdx("lava") + 1); }
   /* Campaign goal markers and results progress are solo-only. */
   function showRunGoal() { return mode !== "squad" && !(world && world.net); }
   function openMaps() { var o: string[] = []; for (var i = 0; i < MAPS.length; i++) if (mapOpen(i)) o.push(MAPS[i].id); return o; }
@@ -674,11 +675,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var w = tw + cw + gap;
     var x0 = Math.round(align === "right" ? x - w : align === "center" ? x - w / 2 : x);
     var cy = Math.round(y + hudTextCenterOffset() - cw / 2);
-    if (phase === "menu" && uiImgReady("menu_icon_wallet")) {
-      drawUiPx(ctx, "menu_icon_wallet", x0, cy, 1);
-    } else if (!(typeof drawCoin64Ui === "function" && drawCoin64Ui(ctx, x0, cy))) {
-      drawCoin(ctx, x0 + Math.round((cw - 6) / 2), y, 0);
-    }
+    drawCoin64Ui(ctx, x0, cy);
     drawTextO(ctx, s, x0 + cw + gap, y, TYPECOL.accent, "left", "#1a1030");
   }
   function hudTextCenterOffset() { return STAGING_UI_FONT ? STAGING_UI_FONT_SIZE * .43 : 3.5; }
@@ -931,7 +928,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     var left = Math.round(align === "right" ? x - width : x - width / 2);
     if (prefix) drawText(ctx, prefix, left, y, color, TYPE.M, "left");
-    if (!drawCoin64Ui(ctx, left + prefixW, y - 2, coin)) drawCoin(ctx, left + prefixW + 3, y, 0);
+    drawCoin64Ui(ctx, left + prefixW, y - 2, coin);
     drawText(ctx, num, left + prefixW + coin + 2, y, color, TYPE.M, "left");
     if (suffix) drawText(ctx, suffix, left + width - suffixW + 4, y, color, TYPE.M, "left");
   }
@@ -1506,6 +1503,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
     if (id === "ency:league-retry") { loadLeagueThresholds(); return; }
     if (id.indexOf("ency:card:") === 0) { var ei = parseInt(id.slice(10), 10); if (!isNaN(ei)) encyCard = ei; return; }
+    if (id === "chests" && phase === "menu") { phase = "chests"; return; }
     if (id === "daily") {
       phase = "daily";
       if (dailyOwner !== profileOwner() || !dailyExpires || Date.now() >= dailyExpires) dailyRows = [];
@@ -4645,7 +4643,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     for (i = 0; i < w.coins.length; i++) {
       var cn = w.coins[i];
       if (!cn.taken && cn.y > worldTop - 8 && cn.y < viewEnd + 4) {
-        withWrapX(cn.x, 14, function (xx: number) { if (!drawCoin64(ctx, xx, Math.round(cn.y - cam), w.tick + i * 3)) drawCoin(ctx, xx, Math.round(cn.y - cam), w.tick + i * 3); });
+        withWrapX(cn.x, 14, function (xx: number) { drawCoin64(ctx, xx, Math.round(cn.y - cam), w.tick + i * 3); });
       }
     }
     });
@@ -5240,7 +5238,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (pre) drawText(ctx, pre, x0, y, col, TYPE.M, "left");
     var ix = x0 + textWidth(pre, TYPE.M);
     if (ic === "time") icoClock(ix, y, col);
-    else if (ic === "coins") { if (!(typeof drawCoin64Ui === "function" && drawCoin64Ui(ctx, ix, Math.round(y + 3.5 - 7)))) drawCoin(ctx, ix + 4, y + 1, 0); }
+    else if (ic === "coins") drawCoin64Ui(ctx, ix, Math.round(y + 3.5 - 7));
     else if (ic === "height") drawText(ctx, "↑", ix, y, TYPECOL.mint, TYPE.M, "left");
     else icoSkull(ix, y, col);
     drawText(ctx, chg, ix + iw + gap, y, col, TYPE.M, "left");
@@ -6221,6 +6219,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       },
       canOpenLeagues,
       canOpenDuels,
+      canOpenChests,
       duelRequirement,
       duels: function () {
         const data = duelOwner === profileOwner() ? duelData : null;

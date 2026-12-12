@@ -1,6 +1,7 @@
 import { createHeroUnlock } from "./hero-unlock.js";
 import { bindCenteredRail, createHeroCooldownLine, stageArtUrl } from "./panel-ui.js";
 import { createBonusesPanel, createShopPanel, createTasksPanel } from "./commerce.js";
+import { createChestsPanel } from "./chests.js";
 import { createMatchPanel, createFriendsPanel, createDuelPanel } from "./network-panels.js";
 import { createLeaguePanel, createMatchSearchPanel } from "./league-panel.js";
 import { createAvatarPanel, createAvatarUnlockDialog, createProfilePanel, createResultsPanel, createRecordsPanel, createSessionPanel, createLevelRewardDialog } from "./info-panels.js";
@@ -8,6 +9,7 @@ import { createGuidePanel } from "./guide-panel.js";
 import { createSettingsPanel } from "./settings-panel.js";
 
 const startScreen = document.getElementById("start-screen");
+const chestShortcut = startScreen.querySelector('[data-screen="chests"]');
 const homeActions = document.getElementById("start-actions");
 const playActions = document.getElementById("play-actions");
 const playButton = homeActions.querySelector('[data-screen="play"]');
@@ -88,6 +90,7 @@ const panels = shell ? new Map([
   ["items", createShopPanel(game, shell)],
   ["bonuses", createBonusesPanel(game, shell)],
   ["daily", createTasksPanel(game, shell)],
+  ["chests", createChestsPanel(game, shell)],
   ["friends", createFriendsPanel(game, shell)],
   ["profile", createProfilePanel(game, shell)],
   ["profile-avatars", createAvatarPanel(game, shell)],
@@ -109,7 +112,7 @@ const localizedAria = document.querySelectorAll("[data-menu-aria]");
 let activePanel = null;
 let nextPanelTick = 0;
 const panelBackActions = {
-  items: "back", daily: "back", friends: "friend:back", profile: "prof:close",
+  items: "back", daily: "back", chests: "back", friends: "friend:back", profile: "prof:close",
   ency: "back", settings: "set", net: "net:back", results: "menu", bonuses: "bonus:cancel",
   "profile-avatars": "prof:avatars:back", leaderboard: "board:back", league: "league:back", "league-search": "league:cancel",
   duels: "duel:back", "duel-search": "duel:cancel",
@@ -124,6 +127,7 @@ const upcomingHeroes = [
 const screens = {
   shop: "shop",
   tasks: "daily",
+  chests: "chests",
   profile: "acct",
   friends: "tab:friends",
   encyclopedia: "ency",
@@ -678,6 +682,7 @@ function warmMenuAssets() {
   const connection = navigator.connection;
   if (connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType || "")) return;
   panels.get("items")?.warm();
+  panels.get("chests")?.warm();
   campaignImage("city", "low");
   if (lastPlayedMap !== "city") campaignImage(lastPlayedMap, "low");
   shell.warmRun(lastPlayedMap);
@@ -812,6 +817,7 @@ function notice(message) {
 
 function synchronizeView() {
   const gameView = shell.screen();
+  if (gameView === "menu") chestShortcut.toggleAttribute("data-locked", !shell.canOpenChests());
   const navigation = window.history.state;
   const room = game.net.room;
   const matchPicker = gameView === "net" && room?.phase === "lobby" &&

@@ -43,6 +43,7 @@
       }
       preload("menu/art/menu-backgrounds/" + map + ".webp", "high");
       preload("art64/heroes-staging/" + hero + ".png", "auto");
+      preload("menu/art/hero-selection/coin.png", "auto");
       if (language && language !== "en" && language !== "ru") {
         const path = assets["i18n/" + language + ".json"];
         if (path) {
@@ -182,6 +183,7 @@
   <link rel="stylesheet" href="menu/campaign.css">
   <link rel="stylesheet" href="menu/heroes.css">
   <link rel="stylesheet" href="menu/panels.css">
+  <link rel="stylesheet" href="menu/chests.css">
 </head>
 <body>
   <section id="game-loading" data-active data-language-pending>
@@ -247,6 +249,9 @@
         <canvas id="menu-hero" width="264" height="280"></canvas>
         <img class="hero-platform" src="menu/art/platform.png" alt="" width="96" height="17">
       </div>
+      <button class="chest-shortcut" type="button" data-screen="chests" aria-controls="chests-screen" aria-label="Сундуки" data-menu-aria="chest.title" data-locked>
+        <img src="menu/art/chests/day.webp" width="42" height="42" alt="">
+      </button>
     </header>
     <div class="menu-actions">
       <nav id="start-actions" class="start-actions" aria-label="Главное меню">
@@ -373,6 +378,87 @@
         </span>
         <span class="campaign-map-chevron" aria-hidden="true"></span>
       </button>
+    </li>
+  </template>
+  <section class="chests-screen menu-backdrop menu-stacked" id="chests-screen" aria-labelledby="chests-title" hidden>
+    <h1 class="chests-title menu-plaque" id="chests-title" tabindex="-1" data-menu-text="chest.title">Сундуки</h1>
+    <div class="chests-scroll" role="region" data-menu-aria="chest.title" aria-label="Сундуки" tabindex="0">
+      <p class="chest-volcano-lock" hidden>
+        <img src="menu/art/menu-icons/league-lock@2x.png" width="22" height="22" alt="">
+        <span data-menu-text="chest.locked">Сундуки откроются после прохождения Вулкана</span>
+      </p>
+      <ul class="chest-list" id="chest-list"></ul>
+      <p class="chest-status" id="chest-status" role="status" hidden></p>
+      <button class="menu-button menu-button--wide" id="chest-retry" type="button" hidden><span data-menu-text="shop.retry">Повторить</span></button>
+    </div>
+    <footer class="chests-footer menu-wallet-footer">
+      <div class="menu-wallet" data-menu-aria="menu.balance" aria-label="Баланс">
+        <span id="chest-balance">—</span>
+        <img src="menu/art/hero-selection/coin.png" width="19" height="19" alt="">
+      </div>
+      <button class="menu-button menu-button--wide" type="button" data-screen="chests-back"><span data-menu-text="common.back">Назад</span></button>
+    </footer>
+    <dialog class="chest-reward menu-dialog" id="chest-reward" aria-label="Награда сундука" data-menu-aria="chest.reward">
+      <div class="chest-opening-stage" aria-hidden="true">
+        <div class="chest-opening-shadow"></div>
+        <div class="chest-opening-model">
+          <span class="chest-opening-closed"></span>
+          <span class="chest-opening-ajar"></span>
+          <span class="chest-opening-open"></span>
+        </div>
+        <div class="chest-opening-light"></div>
+        <div class="chest-opening-sparks">
+          <span style="--x: -78px; --y: -68px; --turn: 137deg; --size: 4px"></span>
+          <span style="--x: -51px; --y: -94px; --turn: 199deg; --size: 5px"></span>
+          <span style="--x: -19px; --y: -111px; --turn: -71deg; --size: 3px"></span>
+          <span style="--x: 11px; --y: -99px; --turn: 228deg; --size: 4px"></span>
+          <span style="--x: 44px; --y: -110px; --turn: 81deg; --size: 3px"></span>
+          <span style="--x: 69px; --y: -81px; --turn: 165deg; --size: 5px"></span>
+          <span style="--x: 88px; --y: -55px; --turn: -195deg; --size: 4px"></span>
+          <span style="--x: 73px; --y: -32px; --turn: 117deg; --size: 3px"></span>
+          <span style="--x: -89px; --y: -36px; --turn: 172deg; --size: 3px"></span>
+        </div>
+      </div>
+      <ul class="chest-reward-items">
+        <li data-reward="coins"><img src="menu/art/hero-selection/coin.png" width="49" height="49" alt=""><strong></strong><span data-menu-text="chest.coins">Монеты</span></li>
+        <li data-reward="fragments"><img width="49" height="49" alt=""><strong></strong><span></span></li>
+        <li data-reward="boost" hidden><img width="49" height="49" alt=""><strong>+1</strong><span></span></li>
+      </ul>
+      <button type="button" class="menu-button menu-button--wide menu-button--play" data-chest-done><span data-menu-text="chest.done">Готово</span></button>
+    </dialog>
+    <dialog id="chest-ad-dialog" class="menu-dialog ad-dialog" aria-labelledby="chest-ad-title">
+      <h2 class="ad-title" id="chest-ad-title" data-menu-text="shop.watch_ad">Смотреть рекламу</h2>
+      <div class="ad-placeholder" data-video-placeholder hidden>
+        <p data-menu-text="results.reward_demo_ad">Демо рекламы</p>
+        <output data-video-countdown aria-live="off" hidden></output>
+      </div>
+      <video playsinline muted preload="metadata" hidden></video>
+      <div class="results-video-actions">
+        <button class="menu-button menu-button--wide menu-button--play" type="button" data-video-play hidden><span data-menu-text="results.reward_play">Воспроизвести</span></button>
+        <button class="menu-button menu-button--wide menu-button--compact ad-close" type="button" data-video-close aria-label="Закрыть" data-menu-aria="common.close" autofocus>×</button>
+      </div>
+    </dialog>
+  </section>
+  <template id="chest-card-template">
+    <li class="chest-card">
+      <div class="chest-summary">
+        <img class="chest-illustration" width="108" height="104" alt="">
+        <div class="chest-copy">
+          <h2></h2>
+          <p class="chest-condition"></p>
+        </div>
+      </div>
+      <ul class="chest-contents">
+        <li><img src="menu/art/hero-selection/coin.png" width="19" height="19" alt=""><span data-chest-coins></span></li>
+        <li><i class="chest-fragment" aria-hidden="true"></i><span data-chest-fragments></span></li>
+        <li data-chest-boost hidden><img src="menu/art/shop/start-boost.png" width="19" height="19" alt=""><span></span></li>
+      </ul>
+      <div class="chest-open-actions">
+        <button class="menu-button menu-button--wide menu-button--play" type="button" data-chest-action="open" aria-haspopup="dialog" disabled><span></span></button>
+        <button class="menu-button menu-button--wide chest-ad-button" type="button" data-chest-action="ad-start" aria-haspopup="dialog" disabled>
+          <img src="menu/art/rewards/video.png" width="19" height="19" alt=""><span data-chest-ad-label></span><bdi class="chest-ad-count"></bdi>
+        </button>
+      </div>
     </li>
   </template>
   <section class="shop-screen menu-backdrop" id="shop-screen" aria-labelledby="shop-title" hidden>
