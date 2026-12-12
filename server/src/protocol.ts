@@ -52,20 +52,14 @@ export const MAP_DIFFICULTY_GEN = '1.0.12';
 export const STAGE_MAP_DIFFICULTY_GEN = '1.0.13-stage';
 export const STANDARD_SPRINGS_GEN = '1.0.14';
 export const STAGE_STANDARD_SPRINGS_GEN = '1.0.15-stage';
-export const PRE_STARS_WORLD_GEN = '1.0.16';
-export const PRE_STARS_STAGE_GEN = '1.0.17-stage';
-export const WORLD_GEN = '1.0.18';
-export const STAGE_MOTION_GEN = '1.0.19-stage';
+export const WORLD_GEN = '1.0.16';
+export const STAGE_MOTION_GEN = '1.0.17-stage';
 export const ACTIVE_WORLD_GEN = process.env.HOP_STAGE_MOTION === '1' ? STAGE_MOTION_GEN : WORLD_GEN;
 export const WORLD_TICK_MS = 20;
 
 export function isStageMotionGen(gen: string) {
-  return gen === STAGE_MOTION_GEN || gen === PRE_STARS_STAGE_GEN || gen === STAGE_STANDARD_SPRINGS_GEN ||
+  return gen === STAGE_MOTION_GEN || gen === STAGE_STANDARD_SPRINGS_GEN ||
     gen === STAGE_MAP_DIFFICULTY_GEN || gen === STAGE_SHARED_DIFFICULTY_GEN;
-}
-
-export function supportsHeroStars(gen: string) {
-  return gen === WORLD_GEN || gen === STAGE_MOTION_GEN;
 }
 
 export function worldTickMs(gen: string) {
@@ -83,10 +77,8 @@ export const ROBOT_OVERLOAD_RESTORE_MS = 3000;
 export const MOB_RESTORE_MS = 11_000;
 export const PICKUP_RESTORE_MS = 5_000;
 export const PEER_GUARD_T = 16;
-export const PEER_SHADOW_T = 17;
 /** Bounds for the optional visual timers and hook offsets in a player snapshot. */
-export const POSE_LIMITS = [16, 8, 100, 14, 22, 22, 8, 10, 10, 18, 24, 180, 400, 50, 10, 1e7, 250, 47] as const;
-export const LONG_HOOK_POSE_LIMITS: Partial<Record<number, number>> = { 4: 80, 5: 80, 12: 960 };
+export const POSE_LIMITS = [16, 8, 100, 14, 22, 22, 8, 10, 10, 18, 24, 180, 400, 50, 10, 1e7, 250] as const;
 export const MAX_PLAYERS = 4;
 export const SNAP_HZ = 20;
 export const RECONNECT_GRACE_MS = 10_000;
@@ -108,7 +100,6 @@ export interface PlayerInfo {
   slot: number;
   name: string;
   kind: number;
-  stars?: number;
   ready: boolean;
   on: boolean;
   bot?: boolean;

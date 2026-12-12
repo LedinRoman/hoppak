@@ -4,7 +4,6 @@ import { PlayerAuth } from './player-auth.entity';
 import { PlayerStats } from './player-stats.entity';
 import { PlayerTelegram } from './player-telegram.entity';
 import { PlayerPresence } from './player-presence.entity';
-import type { HeroUpgrades } from './hero-upgrades';
 
 /**
  * Core row: wallet and purchases. Everything else is a 1:1 table keyed by player_id:
@@ -29,9 +28,6 @@ export class Player {
 
   @Column({ type: 'jsonb', default: () => "'{}'", comment: 'JSONB купленных предметов. Ключи hero:/char:/map:, значение 1. Открытия карт хранятся здесь, не в player_stats.campaign. Пишется buy(), мерджем и миграцией сейва (карты из сейва не импортируются).' })
   purchases: Record<string, number>;
-
-  @Column({ name: 'hero_upgrades', type: 'jsonb', default: () => "'{}'" })
-  heroUpgrades: HeroUpgrades;
 
   @Column({ name: 'migrated_at', type: 'timestamptz', nullable: true, comment: 'timestamptz одноразовой миграции локального сейва (POST /api/profile/migrate). NULL, если ещё не было. Повтор не меняет данные.' })
   migratedAt: Date | null;
@@ -119,7 +115,6 @@ export class Player {
     p.id = randomUUID();
     p.coins = 0;
     p.purchases = {};
-    p.heroUpgrades = {};
     p.ensureAuth().tokenHash = init.guestTokenHash;
     p.auth!.tokenIssuedAt = new Date();
     p.ensureStats();

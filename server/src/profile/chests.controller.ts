@@ -6,7 +6,6 @@ import { bearerToken, cookieToken } from './auth';
 import { CONSUMABLE_KEYS, MAP_GOAL, sanitizeRunId, WALLET_COINS_MAX, type Campaign } from './limits';
 import { Player } from './player.entity';
 import { ProfileService } from './profile.service';
-import { availableHeroFragments, HERO_IDS, type HeroId, type HeroUpgrades } from './hero-upgrades';
 import { rewardVideoCampaign } from './reward-video';
 
 const CHESTS = {
@@ -14,14 +13,15 @@ const CHESTS = {
   week: { ads: 1, coins: [100, 200], fragments: [3, 10] },
 } as const;
 const KINDS = ['day', 'week'] as const;
+const HEROES = ['pilot', 'pirate', 'ninja', 'robot', 'mage', 'knight'] as const;
 const UNLOCK_MAP = 'lava';
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const PLAYER_ACCOUNT = '(SELECT $1::uuid AS id UNION ALL SELECT id FROM player WHERE merged_into = $1)';
 
 type Kind = typeof KINDS[number];
 type Method = 'free' | 'ad';
-type ChestReward = { coins: number; hero: HeroId; fragments: number; booster: string | null };
-type ChestAccount = { id: string; coins: number; campaign?: Campaign | null; purchases?: Record<string, number> | null; heroUpgrades: HeroUpgrades };
+type ChestReward = { coins: number; hero: typeof HEROES[number]; fragments: number; booster: string | null };
+type ChestAccount = { id: string; coins: number; campaign?: Campaign | null; purchases?: Record<string, number> | null };
 type ChestBody = { owner?: unknown; kind?: unknown; requestId?: unknown };
 type ClaimCount = { kind: Kind; method: Method; count: number; latest: Date };
 type ChestOpening = {
@@ -62,7 +62,7 @@ export class ChestsController {
     return this.database().transaction(async em => {
       await em.query("SET LOCAL lock_timeout = '1000'");
       const [account]: ChestAccount[] = await em.query(`
-        SELECT p.id, p.coins, p.purchases, p.hero_upgrades AS "heroUpgrades", stats.campaign
+        SELECT p.id, p.coins, p.purchases, stats.campaign
         FROM player p LEFT JOIN player_stats stats ON stats.player_id = p.id
         WHERE p.id = $1 AND p.merged_into IS NULL FOR NO KEY UPDATE OF p
       `, [id]);
@@ -85,7 +85,11 @@ export class ChestsController {
         AND ((kind = 'day' AND claimed_at >= $2) OR (kind = 'week' AND claimed_at > $3))
       GROUP BY kind, method
     `, [account.id, clock.day_start, weekStart]);
-    const fragments = await availableHeroFragments(em, account.id, account.heroUpgrades);
+    const shards: { hero: string; count: number }[] = await em.query(`
+      SELECT reward->>'hero' AS hero, sum((reward->>'fragments')::int)::int AS count
+      FROM player_chest_opening WHERE player_id IN ${PLAYER_ACCOUNT} AND claimed_at IS NOT NULL
+      GROUP BY reward->>'hero'
+    `, [account.id]);
     const campaign = await rewardVideoCampaign(em, 'shop_video_reward');
     const limit = (kind: Kind) => {
       const rules = CHESTS[kind];
@@ -110,7 +114,7 @@ export class ChestsController {
         adAvailable: Boolean(campaign),
         coins: account.coins,
         chests: { day: limit('day'), week: limit('week') },
-        fragments,
+        fragments: Object.fromEntries(shards.map(row => [row.hero, row.count])),
       },
       campaign,
     };
@@ -142,7 +146,7 @@ export class ChestsController {
     const booster = kind === 'week' ? CONSUMABLE_KEYS[randomInt(CONSUMABLE_KEYS.length)] : null;
     const reward: ChestReward = {
       coins: randomInt(coins[0], coins[1] + 1),
-      hero: HERO_IDS[randomInt(HERO_IDS.length)],
+      hero: HEROES[randomInt(HEROES.length)],
       fragments: randomInt(fragments[0], fragments[1] + 1),
       booster: booster?.slice('item:'.length) ?? null,
     };

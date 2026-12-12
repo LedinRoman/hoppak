@@ -784,16 +784,7 @@ var PROFILE: any = (function () {
     const marker = prof.progressResetAt || "";
     if (marker < previousMarker) return;
     if (marker > previousMarker) discardObsoleteProgress(prof.id, marker);
-    else if (sameOwner) {
-      confirmEncy(prof, previous.encyclopedia);
-      if (previous.heroStars && Object.keys(previous.heroStars).length) {
-        const stars = Object.assign(Object.create(null), prof.heroStars);
-        for (const [hero, level] of Object.entries(previous.heroStars)) {
-          if (typeof level === "number" && level > (stars[hero] || 0)) stars[hero] = level;
-        }
-        prof.heroStars = stars;
-      }
-    }
+    else if (sameOwner) confirmEncy(prof, previous.encyclopedia);
     confirmEncy(prof, prof.encyclopedia);
     P.profile = prof;
     P.live = true;
@@ -1602,29 +1593,6 @@ var PROFILE: any = (function () {
       let response = await send();
       if (!response.ok && (!("status" in response) || !response.status) && owner === profileId()) response = await send();
       if (response.ok && response.data?.profile?.id === owner && owner === profileId()) {
-        applyProfile(response.data.profile);
-      }
-      return response;
-    });
-  };
-
-  P.heroUpgradeState = function () {
-    const owner = profileId();
-    return enqueue(function () {
-      if (!owner || owner !== profileId()) return { ok: false, data: null };
-      return profileFeature("/api/profile/hero-upgrades");
-    });
-  };
-
-  P.upgradeHero = function (hero: string, star: number) {
-    const owner = profileId();
-    const progressResetAt = progressMarker();
-    return enqueue(async function () {
-      if (!owner || owner !== profileId() || progressResetAt !== progressMarker()) return { ok: false, data: null };
-      const send = () => profileFeature("/api/profile/hero-upgrades", { owner, hero, star, progressResetAt });
-      let response = await send();
-      if (!response.ok && !response.status && owner === profileId()) response = await send();
-      if (!applyProgressConflict(response) && response.ok && response.data?.profile?.id === owner) {
         applyProfile(response.data.profile);
       }
       return response;

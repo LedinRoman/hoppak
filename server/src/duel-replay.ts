@@ -1,4 +1,4 @@
-import { SNAP_HZ, type PlayerInfo } from './protocol';
+import { SNAP_HZ } from './protocol';
 import type { Player } from './rooms.service';
 
 const TRACK_LIMIT = 12_000;
@@ -7,7 +7,7 @@ const WORLD_EVENTS = new Set(['brk', 'rst', 'mob', 'coin', 'item', 'shuriken', '
 
 type Sample = [ms: number, x: number, y: number, vx: number, vy: number, face: number,
   alive: number, height: number, flags: number, pose: number[] | null];
-type ReplayPlayer = Pick<PlayerInfo, 'pid' | 'slot' | 'name' | 'kind' | 'stars'> & { samples: Sample[] };
+type ReplayPlayer = Pick<Player, 'pid' | 'slot' | 'name' | 'kind'> & { samples: Sample[] };
 type ReplayEvent = [ms: number, data: Record<string, unknown>];
 type ReplayWorld = { seed: number; map: string; g: string; lw: number };
 export type DuelReplay = ReplayWorld & { version: 1; duration: number; players: ReplayPlayer[]; events: ReplayEvent[] };
@@ -16,9 +16,9 @@ export class DuelReplayRecorder {
   private readonly tracks = new Map<number, { entry: ReplayPlayer; interval: number }>();
   private readonly events: ReplayEvent[] = [];
 
-  constructor(private readonly world: ReplayWorld, private readonly startAt: number, players: PlayerInfo[]) {
-    for (const { pid, slot, name, kind, stars } of players) {
-      this.tracks.set(pid, { entry: { pid, slot, name, kind, stars, samples: [] }, interval: 0 });
+  constructor(private readonly world: ReplayWorld, private readonly startAt: number, players: Player[]) {
+    for (const { pid, slot, name, kind } of players) {
+      this.tracks.set(pid, { entry: { pid, slot, name, kind, samples: [] }, interval: 0 });
     }
   }
 

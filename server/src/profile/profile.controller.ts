@@ -84,22 +84,6 @@ export class ProfileController {
     return { ok: true, tasks: await this.profiles.dailyTasks(player) };
   }
 
-  @Get('profile/hero-upgrades')
-  @Header('Cache-Control', 'no-store')
-  async heroUpgrades(@Req() req: Request, @Headers('authorization') auth?: string) {
-    const { bearer, cookie } = this.tokens(req, auth);
-    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
-    return { ok: true, state: await this.profiles.heroUpgradeState(player) };
-  }
-
-  @Post('profile/hero-upgrades')
-  async upgradeHero(@Req() req: Request, @Headers('authorization') auth?: string,
-    @Body() body?: { owner?: unknown; hero?: unknown; star?: unknown; progressResetAt?: unknown }) {
-    const { bearer, cookie } = this.tokens(req, auth);
-    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
-    return this.profiles.upgradeHero(player, body);
-  }
-
   @Post('profile/tutorial/resolve')
   async resolveTutorial(@Req() req: Request, @Headers('authorization') auth?: string, @Body() body?: { owner?: string }) {
     const { bearer, cookie } = this.tokens(req, auth);

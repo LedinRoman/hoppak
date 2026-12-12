@@ -684,28 +684,26 @@ function botKinds(human: number) {
   for (var k = 0; k < CHARS.length && out.length < 3; k++) if (k !== human) out.push(k);
   return out;
 }
-function newPlayer(i: number, kind: number, look: any, x: number, isBot: boolean, legacyBalance = false, step = STEP, stars = 0) {
+function newPlayer(i: number, kind: number, look: any, x: number, isBot: boolean, legacyBalance = false, step = STEP) {
   const hero = CHARS[kind];
-  const perks = heroPerks(hero.id, stars);
   const baseCharge = legacyBalance && (kind === 1 || kind === 5) ? 10 / STEP
     : legacyBalance && kind === 4 ? 8 / STEP : hero.need;
-  const abNeed = hero.charge === "time" ? Math.round((baseCharge * STEP - (perks.cooldownReduction || 0)) / step) : baseCharge;
-  const abMaxCharges = perks.charges || hero.charges || 1;
+  const abNeed = hero.charge === "time" ? Math.round(baseCharge * STEP / step) : baseCharge;
   return {
     id: i, kind: kind, name: CHARS[kind].name, look: look,
     x: x, y: -PH, vx: 0, vy: 0, prevY: -PH, alive: true, maxH: 0, isBot: isBot,
     face: 1, squash: 0, landTick: -Infinity, landY: 0, iceT: 0, gravT: 0, camY: -LH + 70, place: 0, why: "",
     bubbleLiftT: 0, bubbleJumpV: JUMP_V, bubblePopTick: -BUBBLE.popTicks, bubblePopX: 0, bubblePopY: 0,
     bias: [0, -14, 14, 6][i], react: [1, 3, 4, 5][i], tgt: null, botDir: 0,
-    legacyBalance, perks, abNeed, abMaxCharges, abCharge: abNeed * abMaxCharges, abFx: 0, hookT: 0, hookN: 0, hookFx: 0, hx0: 0, hy0: 0, htx: 0, hty: 0, hookPl: null, hookMob: null,
+    legacyBalance, abNeed, abCharge: abChargeCap(hero, abNeed), abFx: 0, hookT: 0, hookN: 0, hookFx: 0, hx0: 0, hy0: 0, htx: 0, hty: 0, hookPl: null, hookMob: null,
     teleT: 0, teleN: 0, knightGuardT: 0, abilityRise: null,
-    robotOverloadT: 0, robotMorphAt: -Infinity, robotPoweredJump: false, shadowReviveAt: -Infinity,
+    robotOverloadT: 0, robotMorphAt: -Infinity, robotPoweredJump: false,
     domeT: 0, domeSave: false, kills: 0, shieldT: 0, magnetT: 0, rocketT: 0, invT: 0, freezeT: 0, grabT: 0, grabMob: null, dashT: 0, poundT: 0, wallT: 0, wall: 0, teleFx: 0, ramFx: 0, stallT: 0, stallH: 0
   };
 }
 
 /* Optional render state after the position snapshot. Timers use the room's simulation ticks. */
-const PEER_RISE_T = 13, PEER_LAND_AGE = 14, PEER_LAND_Y = 15, PEER_GUARD_T = 16, PEER_SHADOW_T = 17;
+const PEER_RISE_T = 13, PEER_LAND_AGE = 14, PEER_LAND_Y = 15, PEER_GUARD_T = 16;
 const PEER_LAND_WINDOW = 10;
 
 function peerPosePacket(p: any, tick: number) {
@@ -720,7 +718,6 @@ function peerPosePacket(p: any, tick: number) {
     hook ? Math.round(p.hty - p.y + (p.hookMob ? p.hookMob.h / 2 : 0)) : 0,
     p.abilityRise ? p.abilityRise.duration - p.abilityRise.tick : 0,
     landing ? landAge + 1 : 0, landing ? Math.round(p.landY) : 0, p.knightGuardT,
-    Math.max(0, SECOND_LIFE_ANIM - (tick - (p.shadowReviveAt ?? -Infinity))),
   ];
   while (pose.length && !pose[pose.length - 1]) pose.pop();
   return pose.length ? pose : undefined;
@@ -745,10 +742,9 @@ function stampRunMode(w: any) {
   if (!w) return;
   w.runMode = classifyRunMode(w.players);
 }
-function createWorld(seed: number, mode: string, humanKind: number, humanLook: any, mapId?: string, generation = WORLD_GEN, online = false, stars = 0) {
-  const stageMotion = [STAGE_MOTION_GEN, PRE_STARS_STAGE_GEN, STAGE_STANDARD_SPRINGS_GEN, STAGE_MAP_DIFFICULTY_GEN, STAGE_SHARED_DIFFICULTY_GEN].includes(generation);
-  const legacyHeroAbilities = generation !== WORLD_GEN && generation !== STAGE_MOTION_GEN;
-  const currentGeneration = !legacyHeroAbilities || generation === PRE_STARS_WORLD_GEN || generation === PRE_STARS_STAGE_GEN;
+function createWorld(seed: number, mode: string, humanKind: number, humanLook: any, mapId?: string, generation = WORLD_GEN, online = false) {
+  const stageMotion = [STAGE_MOTION_GEN, STAGE_STANDARD_SPRINGS_GEN, STAGE_MAP_DIFFICULTY_GEN, STAGE_SHARED_DIFFICULTY_GEN].includes(generation);
+  const currentGeneration = generation === WORLD_GEN || generation === STAGE_MOTION_GEN;
   const standardPlatformSprings = currentGeneration || generation === STANDARD_SPRINGS_GEN || generation === STAGE_STANDARD_SPRINGS_GEN;
   const mapDifficulty = standardPlatformSprings || generation === MAP_DIFFICULTY_GEN || generation === STAGE_MAP_DIFFICULTY_GEN;
   const step = stageMotion ? STEP / STAGE_RUN_TEMPO : STEP;
@@ -768,7 +764,7 @@ function createWorld(seed: number, mode: string, humanKind: number, humanLook: a
     platforms: [], monsters: [], bullets: [], coins: [], items: [], particles: [], abilityShots: [],
     nextY: -24, rowN: 1, platSeq: 0, coinSeq: 0, itemSeq: 0, netBreaks: {}, lastKind: "", lastMobRow: {}, lastWindY: null, lastPullY: null, cameraY: -LH + 70, tick: 0, shake: 0,
     reachFrom: [{ x: 8, w: LW - 16 }], reachGap: 24,
-    legacyBalance, legacyHeroAbilities, modernWorld, balancedCourse: modernWorld || generation === BALANCED_WORLD_GEN, pullFields, tunedPullFields,
+    legacyBalance, modernWorld, balancedCourse: modernWorld || generation === BALANCED_WORLD_GEN, pullFields, tunedPullFields,
     step, jumpScale: stageMotion ? STAGE_JUMP_HEIGHT : 1,
     netObjects: online && modernWorld ? new Map<string, NetWorldObject>() : null,
     phase: "play", players: [], finishWait: 0, activeTicks: 0, runCoins: 0, bonusCoins: 0, paid: false, freezeMobT: 0, toast: "", toastT: 0, nextBonusM: 0, fallWarn: 0, liftWarn: 0, warnSfxT: 0
@@ -802,7 +798,7 @@ function createWorld(seed: number, mode: string, humanKind: number, humanLook: a
     rememberSnakeTerrain(w, startRow, 0);
   }
   var xs = mode === "squad" ? [74, 22, 124, 48] : [Math.round(LW / 2) - 6];
-  w.players.push(newPlayer(0, humanKind, humanLook, xs[0], false, legacyBalance, step, legacyHeroAbilities ? 0 : stars));
+  w.players.push(newPlayer(0, humanKind, humanLook, xs[0], false, legacyBalance, step));
   if (mode === "squad") {
     var bk = botKinds(humanKind);
     for (var i = 1; i < 4; i++) {
@@ -984,9 +980,9 @@ function clearSecondLifeThreats(w: any, p: any, cam: number) {
     return false;
   });
 }
-function revivePlayer(w: any, p: any, fromShadow = false) {
+function revivePlayer(w: any, p: any) {
   var cam = w.cameraY + VIEW_SHIFT;
-  if (!fromShadow) clearSecondLifeThreats(w, p, cam);
+  clearSecondLifeThreats(w, p, cam);
   var center = LW / 2, x = center - PW / 2;
   /* The hero sprite is anchored at its feet, PH pixels below its visual centre. */
   var feet = Math.round(cam + reviveScreenCenterY() + PH);
@@ -998,7 +994,6 @@ function revivePlayer(w: any, p: any, fromShadow = false) {
     var platform = mkPlat(center - width / 2, feet, width, "normal", -1);
     platform.seq = -1;
     platform.lifeT = 180;
-    if (fromShadow && w.net) platform.owner = p.id;
     w.platforms.push(platform);
   }
   p.alive = true;
@@ -1023,8 +1018,7 @@ function revivePlayer(w: any, p: any, fromShadow = false) {
   p.stallT = 0;
   p.stallH = p.maxH;
   w.finishWait = w.fallWarn = w.liftWarn = 0;
-  w.secondLifeAt = fromShadow ? -Infinity : w.tick;
-  if (fromShadow) p.shadowReviveAt = w.tick;
+  w.secondLifeAt = w.tick;
   w.secondLifeLaunch = w.tick + SECOND_LIFE_WINDUP;
   w.secondLifeX = center;
   w.secondLifeY = feet;
@@ -1040,10 +1034,6 @@ function killPlayer(w: any, p: any, why: string, shotMob?: string) {
   p.why = why;
   p.shotMob = shotMob;
   p.grabT = 0; p.wallT = 0; p.wall = 0; p.bubbleLiftT = 0;
-  if (p.id === 0 && p.perks?.shadowRevive && p.shadowReviveAt === -Infinity) {
-    revivePlayer(w, p, true);
-    return;
-  }
   if (p.id === 0 && w.useSecondLife) {
     var claim = w.useSecondLife();
     w.useSecondLife = null;
@@ -1074,8 +1064,6 @@ function useShield(w: any, p: any) {
 /* any harmful touch: shield absorbs one hit, otherwise KO */
 function hurt(w: any, p: any, why: string, mo: any, shotMob?: string) {
   const mobHit = why === "mob" || why.startsWith("mob:");
-  if (p.perks?.oceanWard && w.map === "aqua" && (mobHit || why === "shot") &&
-      mo?.kind !== "whirl" && why !== "mob:whirl" && shotMob !== "whirl") return;
   if (!p.alive || ((mobHit || why === "shot") ? enemyInvuln(p) : invuln(p)) ||
       (p.knightGuardT > 0 && mobHit)) return;
   if (useShield(w, p)) {
@@ -1131,7 +1119,6 @@ function landOn(w: any, p: any, pl: any) {
   p.landTick = w.tick;
   p.squash = 7;
   var overload = p.robotOverloadT > 0;
-  const overloadBreak = overload && (w.legacyHeroAbilities || p.perks?.overloadBreak);
   p.robotPoweredJump = overload;
   var spr = pl.spring && overlapsX(p.x + LAND_PAD_X, PW - LAND_PAD_X * 2, pl.x + pl.w / 2 - 5, 10);
   if (spr) {
@@ -1145,7 +1132,7 @@ function landOn(w: any, p: any, pl: any) {
     spawnParts(w, p.x + 6, pl.y - 2, 8, "#8af860", 2.4, 0.04);
   } else if (pl.type === "lava") {
     p.vy = -6.7;
-    if (!overloadBreak) {
+    if (!overload) {
       pl.broken = true;
       pl.breakT = 14;
       if (w.net) { pl.netTell = 1; pl.netKind = "lava"; }
@@ -1187,8 +1174,8 @@ function landOn(w: any, p: any, pl: any) {
     spawnParts(w, p.x + 6, pl.y, 14, "#ffd046", 3, 0.1, 2);
   }
   if (!p.bubbleLiftT) p.vy *= w.jumpScale;
-  if (overload) p.vy *= ROBOT_OVERLOAD_LAUNCH;
-  if (overloadBreak) {
+  if (overload) {
+    p.vy *= ROBOT_OVERLOAD_LAUNCH;
     pl.overloadBreak = pl.broken = true;
     pl.breakT = 14;
     pl.restoreT = 0;
@@ -1582,14 +1569,15 @@ function mobEnv(mo: any) {
   if (b === "comet" || b === "wind") return [0, mo.baseY, LW, mo.baseY + mo.h];
   return [mo.x, mo.y, mo.x + mo.w, mo.y + mo.h];
 }
-function abChargeCap(p: any) { return p.abNeed * p.abMaxCharges; }
+function abCharges(H: any) { return (H && H.charges > 1) ? (H.charges | 0) : 1; }
+function abChargeCap(H: any, need = H.need) { return need * abCharges(H); }
 function abReady(p: any) { return !p.knightGuardT && !p.abilityRise && !p.robotOverloadT && p.abCharge >= p.abNeed; }
 function addCharge(p: any, kind: string, n: number) {
   var H = CHARS[p.kind];
   if (H.ab === "wall" && p.wallT > 0) return;
   if (H.ab === "pound" && (p.knightGuardT || p.abilityRise)) return;
   if (p.robotOverloadT > 0) return;
-  if (H.charge === kind) p.abCharge = Math.min(abChargeCap(p), p.abCharge + n * (p.coolant ? 2 : 1));
+  if (H.charge === kind) p.abCharge = Math.min(abChargeCap(H, p.abNeed), p.abCharge + n * (p.coolant ? 2 : 1));
 }
 function abilityTargets(w: any, p: any, cam: number) {
   var top = cam + (p.isBot ? 0 : viewY0());
@@ -1611,9 +1599,7 @@ function throwShuriken(w: any, p: any, mo: any, delay: number) {
 /* Pirate hook: take the highest visible mob above the hero, then try platforms. */
 function hookTarget(w: any, p: any) {
   var cx = p.x + PW / 2, cy = p.y + PH / 2;
-  const visibleTop = p.camY + (p.isBot ? 0 : VIEW_SHIFT + viewY0());
-  const top = visibleTop - (p.perks?.hookRange || 0);
-  if (top < visibleTop) generateUntil(w, top - 24);
+  var top = p.camY + (p.isBot ? 0 : VIEW_SHIFT + viewY0());
   var bot = p.camY + (p.isBot ? LH : VIEW_SHIFT + viewY1());
   var best: any = null, bd = Infinity, bestY = cy, i;
   for (i = 0; i < w.monsters.length; i++) {
@@ -1624,16 +1610,13 @@ function hookTarget(w: any, p: any) {
     var dx = Math.abs(wrapDx(mo.x + mo.w / 2 - cx));
     if (mobY < bestY || dx < bd) { bestY = mobY; bd = dx; best = mo; }
   }
-  const highestMob = best;
-  if (highestMob && (top === visibleTop || bestY < visibleTop)) return { mob: highestMob, pl: null };
-  best = null; bd = Infinity;
+  if (best) return { mob: best, pl: null };
   for (i = 0; i < w.platforms.length; i++) {
     var pl = w.platforms[i];
     if (pl.broken || pl.y < top || pl.y >= bot || (pl.owner != null && pl.owner !== p.id)) continue;
     var dist = Math.abs(wrapDx(pl.x + pl.w / 2 - cx));
     if (!best || pl.y < best.y || (pl.y === best.y && dist < bd)) { bd = dist; best = pl; }
   }
-  if (highestMob && (!best || best.y >= visibleTop)) return { mob: highestMob, pl: null };
   return best ? { mob: null, pl: best } : null;
 }
 function updateHookDestination(p: any) {
@@ -1653,8 +1636,8 @@ function beginAbilityRise(w: any, p: any, kind: "rune" | "ram") {
       duration: 30, linger: 0, tick: w.tick });
   }
 }
-function mageFireballBurst(w: any, p: any, x: number, y: number) {
-  var radius = MAGE_RUNE_RADIUS;
+function mageRuneArrival(w: any, p: any) {
+  var x = p.x + PW / 2, y = p.y + PH / 2, radius = MAGE_RUNE_RADIUS;
   generateUntil(w, y - radius - 24);
   for (var mob of w.monsters) {
     if (!isTargetableMob(mob)) continue;
@@ -1673,10 +1656,6 @@ function mageFireballBurst(w: any, p: any, x: number, y: number) {
     if (Math.hypot(bullet.x - x, bullet.y - y) <= radius) bullet.life = 0;
   }
   w.abilityShots.push({ kind: "mageRuneBurst", x, y, duration: 40, linger: 0, tick: w.tick });
-}
-function mageRuneArrival(w: any, p: any) {
-  var x = p.x + PW / 2, y = p.y + PH / 2;
-  if (w.legacyHeroAbilities || p.perks?.fireballs) mageFireballBurst(w, p, x, y);
   var width = 32;
   var pad = mkPlat(clamp(x - width / 2, 0, LW - width), p.y + PH, width, "normal", -1);
   pad.lifeT = 100;
@@ -1712,7 +1691,6 @@ function useAbility(w: any, p: any) {
     updateHookDestination(p);
     var hd = Math.hypot(p.htx - p.x, p.hty - p.y);
     p.hookN = Math.round(clamp(hd / 5, 10, 22));
-    if (p.perks?.hookRange) p.hookN = Math.max(p.hookN, Math.ceil(hd / 12));
     p.grabT = 0; p.poundT = 0;
   }
   else if (H.ab === "tele") {
@@ -1721,21 +1699,13 @@ function useAbility(w: any, p: any) {
     p.teleT = 0; p.teleN = 10;
   }
   else if (H.ab === "wall") {
-    const baseStep = w.legacyHeroAbilities ? STEP : w.step;
-    p.wallT = Math.round((NINJA_WALL_SECONDS + (p.perks?.wallSeconds || 0)) / baseStep); p.wall = 0;
+    p.wallT = 300; p.wall = 0;
     spawnParts(w, p.x + 6, p.y + 8, 10, "#d82a2a", 2, 0, 1);
-    if (w.legacyHeroAbilities || p.perks?.shurikens) {
-      var targets = abilityTargets(w, p, p.camY + (p.isBot ? 0 : VIEW_SHIFT));
-      const shots = targets.map((mo, i) => throwShuriken(w, p, mo, i % 3));
-      if (w.netObjects && !p.isBot && shots.length) (w.netShurikens ||= []).push(...shots);
-    }
+    var targets = abilityTargets(w, p, p.camY + (p.isBot ? 0 : VIEW_SHIFT));
+    const shots = targets.map((mo, i) => throwShuriken(w, p, mo, i % 3));
+    if (w.netObjects && !p.isBot && shots.length) (w.netShurikens ||= []).push(...shots);
   }
-  else if (H.ab === "dash") {
-    p.vy = Math.min(p.vy, -(p.perks?.dashSpeed || CAPTAIN_DASH_SPEED) * w.jumpScale);
-    p.vx = clamp(p.vx + p.face * 1.6, -MAX_VX * 1.3, MAX_VX * 1.3);
-    p.dashT = 14; p.grabT = 0;
-    spawnParts(w, p.x + 6, p.y + PH, 12, "#7ad8ff", 2.4, 0.08, 2);
-  }
+  else if (H.ab === "dash") { p.vy = Math.min(p.vy, -6.6 * w.jumpScale); p.vx = clamp(p.vx + p.face * 1.6, -MAX_VX * 1.3, MAX_VX * 1.3); p.dashT = 14; p.grabT = 0; spawnParts(w, p.x + 6, p.y + PH, 12, "#7ad8ff", 2.4, 0.08, 2); }
   else if (H.ab === "dome" || H.ab === "shield") { giveBonus(w, p, "shield", true); }
   else if (H.ab === "overload") {
     p.robotOverloadT = Math.round((p.legacyBalance ? 10 : ROBOT_OVERLOAD_SECONDS) / w.step);
