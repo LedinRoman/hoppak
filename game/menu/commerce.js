@@ -1,5 +1,8 @@
 import { panelUI, portrait, stageArtUrl, textNode } from "./panel-ui.js";
 import { createRewardAdPlayer } from "./reward-ad-dialog.js";
+import { createShopLooks } from "./shop-looks.js";
+
+const FRAGMENT_PACK_ID = "hero-fragments";
 
 export function createShopPanel(game, shell) {
   const screen = document.getElementById("shop-screen");
@@ -15,8 +18,11 @@ export function createShopPanel(game, shell) {
   const pay = find("shop-purchase-pay");
   const status = find("shop-status");
   const template = document.getElementById("shop-product-template");
-  const upcoming = document.getElementById("shop-upcoming-template");
-  const upcomingIds = ["coming-soon-a", "coming-soon-b"];
+  const categories = [...screen.querySelectorAll("[data-shop-section]")];
+  const looks = createShopLooks(screen, shell, game.profile, render);
+  const fragmentReward = find("shop-fragment-reward");
+  const fragmentResults = fragmentReward.querySelector("ul");
+  let section = "boosts";
   const images = new Map();
   let offer = null;
   let active = null;
@@ -40,27 +46,71 @@ export function createShopPanel(game, shell) {
       image.alt = "";
       image.decoding = "async";
       image.fetchPriority = priority;
-      image.src = stageArtUrl("menu/art/shop/" + id + ".png");
+      const art = id === FRAGMENT_PACK_ID ? "menu/art/hero-selection/hero-stars-flask.png" : "menu/art/shop/" + id + ".png";
+      image.src = stageArtUrl(art);
+      if (id === FRAGMENT_PACK_ID) image.dataset.fragmentPack = "";
       images.set(id, image);
     } else if (priority === "high") image.fetchPriority = priority;
     return image;
   }
 
-  function state() {
-    const { coins, products } = shell.shop();
-    for (const product of products) {
-      product.title = ui.sentence(product.title);
-      product.description = ui.sentence(product.description);
+  function state({ coins, products } = shell.shop()) {
+    if (section === "boosts") {
+      for (const product of products) {
+        product.title = ui.sentence(product.title);
+        product.description = ui.sentence(product.description);
+      }
+      return { coins, products };
     }
-    products.push({ id: "league-ticket", title: shell.text("shop.league_ticket"),
-      description: shell.text("shop.league_ticket_description"), price: offer?.coins || 500, unavailable: !offer });
-    return { coins, products };
+    if (section === "other") {
+      const pack = quota?.fragmentPack;
+      return { coins, products: [
+        { id: "league-ticket", title: ui.text("shop.league_ticket"),
+          description: ui.text("shop.league_ticket_description"), price: offer?.coins || 500, unavailable: !offer },
+        { id: FRAGMENT_PACK_ID, title: ui.text("shop.fragments_title"),
+          description: pack ? ui.text("shop.fragments_description", { n: ui.number(pack.count) }) : "",
+          price: pack?.price || 0, sold: pack?.coinAvailable === false, adLimit: pack?.adLimit },
+      ] };
+    }
+    return { coins, products: [] };
+  }
+
+  function selectSection(next) {
+    section = next;
+    status.textContent = "";
+    for (const tab of categories) {
+      const selected = tab.dataset.shopSection === section;
+      tab.setAttribute("aria-pressed", String(selected));
+      tab.classList.toggle("menu-button--play", selected);
+    }
+    scroll.scrollTop = 0;
+    render();
+  }
+
+  for (const tab of categories) tab.addEventListener("click", () => selectSection(tab.dataset.shopSection));
+  fragmentReward.querySelector("[data-fragments-done]").addEventListener("click", () => fragmentReward.close());
+
+  function showFragmentReward(reward) {
+    const heroes = shell.heroes();
+    fragmentResults.replaceChildren(...Object.entries(reward).map(([id, count]) => {
+      const hero = heroes.find(item => item.id === id);
+      const item = document.createElement("li");
+      const image = new Image(36, 36);
+      image.alt = "";
+      image.src = stageArtUrl("menu/art/hero-portraits/large/" + id + "@2x.png");
+      item.append(image, textNode("span", hero?.name || id), textNode("strong", "+" + ui.number(count)));
+      return item;
+    }));
+    fragmentReward.showModal();
   }
 
   function render() {
-    const { coins, products } = state();
+    const shop = shell.shop();
+    const { coins, products } = state(shop);
     const ready = shell.ready();
-    const next = JSON.stringify([coins, products, busy, ready, shell.language(), quota, adBusy, adAvailable]);
+    looks.render(section, shop, ready);
+    list.hidden = section === "looks" || section === "animations";
+    const next = JSON.stringify([section, coins, products, busy, ready, shell.language(), quota, adBusy, adAvailable]);
     if (signature === next) return;
     signature = next;
     ui.balance(find("shop-balance"), coins);
@@ -74,19 +124,21 @@ export function createShopPanel(game, shell) {
       stock.hidden = product.stock === undefined;
       if (!stock.hidden) stock.textContent = ui.text("shop.in_stock", { n: ui.number(product.stock) });
       const action = row.querySelector(".shop-price");
+      const ad = row.querySelector(".shop-ad");
       action.dataset.shopItem = product.id;
       const unaffordable = !product.pending && coins < product.price;
-      action.disabled = !ready || busy || product.unavailable || !product.price || unaffordable;
+      action.disabled = !ready || busy || product.unavailable || product.sold || !product.price || unaffordable;
       action.toggleAttribute("data-unaffordable", unaffordable || Boolean(product.unavailable));
-      action.firstElementChild.textContent = product.price ? ui.number(product.price) : "—";
-      const ad = row.querySelector(".shop-ad");
-      const repeatableLimit = quota?.repeatable?.[product.id];
-      const eligibleForAd = Boolean(product.price) && !product.unavailable && (unaffordable || Boolean(repeatableLimit));
+      action.firstElementChild.textContent = product.sold ? ui.text("daily.claimed") : product.price ? ui.number(product.price) : "—";
+      action.toggleAttribute("data-sold", Boolean(product.sold));
+      if (product.sold) action.querySelector("img").remove();
+      const adLimit = product.adLimit ?? quota?.repeatable?.[product.id];
+      const eligibleForAd = Boolean(product.price) && !product.unavailable && (unaffordable || Boolean(adLimit));
       ad.hidden = !ready || busy || !adAvailable || (!eligibleForAd && product.id !== "league-ticket");
       if (!ad.hidden) {
         const remaining = quota?.remaining?.[product.id];
-        const limit = repeatableLimit ?? quota?.limit ?? 3;
-        const separator = repeatableLimit ? "/" : " / ";
+        const limit = adLimit ?? quota?.limit ?? 3;
+        const separator = adLimit ? "/" : " / ";
         const count = (remaining == null ? "—" : ui.number(remaining)) + separator + ui.number(limit);
         ad.dataset.shopAd = product.id;
         ad.disabled = adBusy || !eligibleForAd || !(remaining > 0);
@@ -95,12 +147,6 @@ export function createShopPanel(game, shell) {
       }
       return row;
     });
-    for (const id of upcomingIds) {
-      const row = upcoming.content.firstElementChild.cloneNode(true);
-      row.querySelector(".shop-art img").replaceWith(illustration(id, "auto"));
-      row.querySelector("h3").textContent = ui.text("menu.coming_soon");
-      rows.push(row);
-    }
     const focus = document.activeElement?.dataset;
     const focused = focus?.shopItem || focus?.shopAd;
     const position = scroll.scrollTop;
@@ -118,18 +164,20 @@ export function createShopPanel(game, shell) {
     const { coins, products } = state();
     const product = products.find(candidate => candidate.id === active);
     if (!product) return;
-    const single = product.id === "league-ticket";
+    const single = product.id === "league-ticket" || product.id === FRAGMENT_PACK_ID;
     const max = single ? 1 : Math.max(1, Math.floor(coins / product.price));
     const retryQuantity = product.pending?.quantity;
     quantity = retryQuantity || Math.min(max, quantity);
-    find("shop-purchase-art").src = stageArtUrl("menu/art/shop/" + product.id + ".png");
+    const art = find("shop-purchase-art");
+    art.src = illustration(product.id, "high").src;
+    art.toggleAttribute("data-fragment-pack", product.id === FRAGMENT_PACK_ID);
     find("shop-purchase-title").textContent = product.title;
     find("shop-purchase-description").textContent = product.description;
     find("shop-quantity").value = ui.number(quantity);
     dialog.querySelector(".shop-quantity-row").hidden = single;
     less.disabled = busy || !!retryQuantity || quantity <= 1;
     more.disabled = busy || !!retryQuantity || quantity >= max;
-    pay.disabled = busy || product.unavailable || !product.price || (!retryQuantity && coins < quantity * product.price);
+    pay.disabled = busy || product.unavailable || product.sold || !product.price || (!retryQuantity && coins < quantity * product.price);
     find("shop-purchase-total").textContent = busy ? ui.text("shop.wait") : ui.number(quantity * product.price);
   }
 
@@ -146,7 +194,7 @@ export function createShopPanel(game, shell) {
   function applyQuota(response) {
     if (response?.ok && response.data?.quota) {
       quota = response.data.quota;
-      adAvailable = response.data.available !== false;
+      if (typeof response.data.available === "boolean") adAvailable = response.data.available;
       quotaRefreshAt = Date.now() + (quota.resetSeconds + 1) * 1000;
     } else {
       quotaRefreshAt = Date.now() + 10000;
@@ -171,7 +219,7 @@ export function createShopPanel(game, shell) {
     adBusy = false;
     applyQuota(response);
     if (response?.ok && response.data?.opened) {
-      if (offerId !== "league-ticket") game.tap("shop:ad:items:" + offerId);
+      if (offerId !== "league-ticket" && offerId !== FRAGMENT_PACK_ID) game.tap("shop:ad:items:" + offerId);
       status.textContent = "";
       adProduct = offerId;
       adViewing = { offer: offerId, requestId: response.data.requestId };
@@ -212,6 +260,7 @@ export function createShopPanel(game, shell) {
     if (response.ok && response.data?.claimed) {
       status.textContent = ui.text("daily.claimed");
       if (viewing.offer === "league-ticket") refreshOffer();
+      if (viewing.offer === FRAGMENT_PACK_ID && response.data.reward && !screen.hidden) showFragmentReward(response.data.reward);
     } else {
       status.textContent = ui.text("shop.ads_soon");
     }
@@ -244,9 +293,16 @@ export function createShopPanel(game, shell) {
     busy = true;
     details();
     render();
-    let ok = false;
+    let ok = false, reward;
     try {
-      ok = item === "league-ticket" ? await shell.buyTicket(purchase) : await shell.buyItem(item, quantity);
+      if (item === FRAGMENT_PACK_ID) {
+        const receipt = await game.profile.buyShopFragmentPack();
+        applyQuota(receipt);
+        ok = Boolean(receipt.ok && receipt.data?.claimed);
+        reward = receipt.data?.reward;
+      } else {
+        ok = item === "league-ticket" ? await shell.buyTicket(purchase) : await shell.buyItem(item, quantity);
+      }
     } catch {
       ok = false;
     } finally {
@@ -259,6 +315,7 @@ export function createShopPanel(game, shell) {
     if (ok) {
       if (dialog.open) dialog.close();
       status.textContent = ui.text("shop.purchased");
+      if (reward && !screen.hidden) showFragmentReward(reward);
     } else {
       find("shop-purchase-notice").textContent = ui.text("shop.item_buy_failed");
     }
@@ -267,7 +324,7 @@ export function createShopPanel(game, shell) {
   });
   return { screen, warm() {
     const ids = shell.shop().products.map(product => product.id);
-    for (const id of [...ids, "league-ticket", ...upcomingIds]) illustration(id, "low");
+    for (const id of [...ids, "league-ticket", FRAGMENT_PACK_ID]) illustration(id, "low");
   }, open() {
     status.textContent = "";
     scroll.scrollTop = 0;
@@ -275,13 +332,8 @@ export function createShopPanel(game, shell) {
     quota = null;
     adAvailable = true;
     adBusy = false;
-    render();
+    selectSection(shell.shop().fromLeague ? "other" : "boosts");
     void refreshQuota();
-    if (shell.shop().fromLeague) {
-      const ticket = list.querySelector('[data-product="league-ticket"]').getBoundingClientRect();
-      const viewport = scroll.getBoundingClientRect();
-      scroll.scrollTop += ticket.top - viewport.top + (ticket.height - scroll.clientHeight) / 2;
-    }
     refreshOffer();
   }, tick() {
     if (!adBusy && Date.now() >= quotaRefreshAt) void refreshQuota();
@@ -291,6 +343,8 @@ export function createShopPanel(game, shell) {
     ++adRevision;
     if (dialog.open) dialog.close();
     if (adDialog.open) adDialog.close();
+    if (fragmentReward.open) fragmentReward.close();
+    looks.close();
   } };
 }
 

@@ -3,7 +3,7 @@
 .shop-purchase-notice:empty,
 .shop-status:empty { display: none; }
 
-.shop-screen { --shop-money-size: 18px; }
+.shop-screen { --shop-money-size: 18px; --shop-tab-height: 38px; }
 .shop-screen :is(.shop-price, .shop-pay, #shop-balance) {
   --hoppak-ui-size: var(--shop-money-size);
   --hoppak-ui-weight: 700;
@@ -13,6 +13,10 @@
 }
 
 .shop-scroll {
+  --shop-list-start: calc(var(--title-clearance) + var(--shop-tab-height) + 10px);
+  padding-block-start: var(--shop-list-start);
+  scroll-padding-block-start: var(--shop-list-start);
+  --ceiling-mask: linear-gradient(transparent calc(var(--shop-list-start) - 6px), #000 var(--shop-list-start), var(--list-bottom-fade));
   --list-bottom-fade: #000 calc(100% - var(--footer-clearance)),
     transparent calc(100% - var(--footer-clearance) + 40px);
   touch-action: pan-y;
@@ -2608,3 +2612,118 @@ summary.guide-entry-row:active,
 .league-rules-table :is(th, td) { border: 1px solid #5a496f; padding: 4px 3px; text-align: center; }
 .league-rules-table thead th { color: #edd4ac; font-weight: 500; overflow-wrap: anywhere; }
 .league-rules-table tbody th { text-align: start; font-weight: 400; }
+
+.shop-categories {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: var(--title-clearance);
+  inset-inline: calc(var(--menu-list-gutter) + 2px) calc(var(--menu-list-gutter) - 2px);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.shop-categories .menu-button {
+  block-size: var(--shop-tab-height);
+  padding-inline: 2px;
+  font-size: clamp(11px, 3.55vw, 15px);
+}
+[data-product="hero-fragments"] { --shop-accent: #deb4ff; }
+.shop-art img[data-fragment-pack] {
+  inline-size: auto;
+  block-size: 60px;
+  aspect-ratio: 156 / 200;
+  object-fit: cover;
+  object-position: right center;
+}
+.shop-preview-dialog h2,
+.shop-fragment-reward h2 { margin: 0 0 10px; text-align: center; }
+.shop-preview-dialog canvas {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  background: radial-gradient(ellipse at 50% 45%, #59416e, #252037 72%);
+}
+.shop-fragment-results {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.shop-fragment-results li {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  color: #edcbff;
+}
+.shop-fragment-results img { inline-size: 36px; block-size: 36px; object-fit: contain; }
+.shop-fragment-reward > .menu-button { inline-size: 100%; min-block-size: 44px; }
+.shop-screen .shop-price[data-sold] {
+  --hoppak-ui-size: 14px;
+  flex: 0 0 auto;
+  inline-size: max-content;
+  min-inline-size: 80px;
+  padding-inline: 10px;
+  font-size: var(--hoppak-ui-size);
+}
+
+.shop-hero-strip {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: calc(var(--title-clearance) + var(--shop-tab-height) + 4px);
+  inset-inline: 0;
+}
+
+.shop-hero-strip .menu-rail-arrow { padding: 0 0 2px; }
+.shop-hero-strip .hero-portrait:disabled { cursor: not-allowed; }
+.shop-hero-strip .hero-portrait:focus-visible { outline: 2px solid #ffdd9a; outline-offset: -2px; }
+.shop-hero-strip [data-shop-hero="common"] {
+  grid-template-rows: 38px auto;
+  padding-block: 2px;
+  color: #f6e5cf;
+  font: 400 12px/1 var(--hoppak-ui-family);
+}
+.shop-hero-strip [data-shop-hero="common"] .hero-portrait-art { inline-size: 39px; block-size: 39px; }
+
+.shop-hero-strip[hidden],
+#shop-products[hidden],
+#shop-look-products[hidden],
+.shop-appearance-empty[hidden] { display: none; }
+
+.shop-screen[data-shop-appearance] .shop-scroll { --shop-list-start: calc(var(--title-clearance) + var(--shop-tab-height) + 96px); }
+.shop-look { --shop-accent: #efce9a; }
+.shop-look[data-equipped] { border-color: #a88763; }
+
+.shop-look-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+.shop-look-actions .menu-button {
+  flex: 0 0 auto;
+  min-inline-size: 87px;
+  block-size: 39px;
+  gap: 4px;
+  padding-inline: 8px;
+  font-size: 14px;
+}
+
+.shop-appearance-empty {
+  margin: 0;
+  padding: 12px 10px;
+  border: 2px solid #645574;
+  background: #261c36ee;
+  color: #eee2d8;
+  font-size: 15px;
+  text-align: center;
+}
+
+.shop-preview-dialog > .menu-button { inline-size: 100%; min-block-size: 44px; margin-block-start: 12px; }
+.shop-look-purchase h2 { margin: 0 0 4px; color: #ffe1aa; --hoppak-ui-size: 24px; }
+.shop-look-purchase [data-look-name] { margin: 0; }
+
+@media (max-width: 365px) {
+  .shop-look-actions { grid-column: 1 / -1; }
+}

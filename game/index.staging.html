@@ -503,8 +503,27 @@
   </template>
   <section class="shop-screen menu-backdrop" id="shop-screen" aria-labelledby="shop-title" hidden>
     <h1 class="shop-title menu-plaque" id="shop-title" tabindex="-1" data-menu-text="shop.title">Магазин</h1>
+    <nav class="shop-categories" aria-label="Категории магазина" data-menu-aria="shop.categories">
+      <button class="menu-button menu-button--play" type="button" data-shop-section="boosts" aria-controls="shop-products" aria-pressed="true"><span data-menu-text="shop.category.boosts">Усиления</span></button>
+      <button class="menu-button" type="button" data-shop-section="looks" aria-controls="shop-appearance-content" aria-pressed="false"><span data-menu-text="shop.category.looks">Образы</span></button>
+      <button class="menu-button" type="button" data-shop-section="animations" aria-controls="shop-appearance-content" aria-pressed="false"><span data-menu-text="shop.category.animations">Анимации</span></button>
+      <button class="menu-button" type="button" data-shop-section="other" aria-controls="shop-products" aria-pressed="false"><span data-menu-text="shop.category.other">Остальное</span></button>
+    </nav>
+    <nav class="menu-rail-strip shop-hero-strip" hidden>
+      <button class="menu-button menu-rail-arrow menu-rail-arrow--prev" type="button" data-shop-hero-prev data-menu-aria="menu.previous_hero" aria-label="Предыдущий герой" aria-controls="shop-hero-rail">
+        <span class="hero-chevron hero-chevron--left" aria-hidden="true"></span>
+      </button>
+      <div class="menu-rail" id="shop-hero-rail"></div>
+      <button class="menu-button menu-rail-arrow menu-rail-arrow--next" type="button" data-shop-hero-next data-menu-aria="menu.next_hero" aria-label="Следующий герой" aria-controls="shop-hero-rail">
+        <span class="hero-chevron" aria-hidden="true"></span>
+      </button>
+    </nav>
     <div class="shop-scroll" role="region" data-menu-aria="shop.title" aria-label="Товары магазина" tabindex="0">
       <ul class="shop-products" id="shop-products"></ul>
+      <div id="shop-appearance-content">
+        <ul class="shop-products" id="shop-look-products" hidden></ul>
+        <p class="shop-appearance-empty" id="shop-appearance-empty" role="status" hidden></p>
+      </div>
       <p class="shop-status" id="shop-status" aria-live="polite"></p>
     </div>
     <footer class="shop-footer menu-wallet-footer">
@@ -551,6 +570,27 @@
         <button class="menu-button menu-button--wide menu-button--compact ad-close" type="button" data-video-close aria-label="Закрыть" data-menu-aria="common.close" autofocus>×</button>
       </div>
     </dialog>
+    <dialog class="shop-purchase menu-dialog shop-preview-dialog" id="shop-preview-dialog" aria-labelledby="shop-preview-title">
+      <h2 id="shop-preview-title"></h2>
+      <canvas width="360" height="304" aria-hidden="true"></canvas>
+      <button class="menu-button menu-button--wide" type="button" data-preview-close autofocus><span data-menu-text="common.back">Назад</span></button>
+    </dialog>
+    <dialog class="shop-purchase menu-dialog shop-look-purchase" id="shop-look-purchase" aria-labelledby="shop-look-title">
+      <h2 id="shop-look-title" data-menu-text="shop.skin_buy">Купить образ?</h2>
+      <p data-look-name></p>
+      <p class="shop-purchase-notice" aria-live="polite"></p>
+      <div class="shop-purchase-actions">
+        <button class="menu-button menu-button--wide" type="button" data-look-cancel autofocus><span data-menu-text="league.cancel">Отмена</span></button>
+        <button class="menu-button menu-button--wide menu-button--play shop-pay" type="button" data-look-pay>
+          <span></span><img loading="lazy" class="shop-coin" src="menu/art/hero-selection/coin.png" width="16" height="16" alt="">
+        </button>
+      </div>
+    </dialog>
+    <dialog class="shop-purchase menu-dialog shop-fragment-reward" id="shop-fragment-reward" aria-labelledby="shop-fragment-title">
+      <h2 id="shop-fragment-title" data-menu-text="shop.fragments_reward">Получены фрагменты</h2>
+      <ul class="shop-fragment-results"></ul>
+      <button class="menu-button menu-button--wide menu-button--play" type="button" data-fragments-done autofocus><span data-menu-text="shop.fragments_done">Готово</span></button>
+    </dialog>
   </section>
   <template id="shop-product-template">
     <li class="shop-product">
@@ -571,13 +611,6 @@
           </button>
         </div>
       </div>
-    </li>
-  </template>
-  <template id="shop-upcoming-template">
-    <li class="shop-product shop-product--upcoming">
-      <div class="shop-art"><img width="64" height="64" alt=""></div>
-      <div class="shop-product-copy"><h3 data-menu-text="menu.coming_soon">Coming Soon</h3></div>
-      <img loading="lazy" class="shop-upcoming-lock" src="menu/art/menu-icons/league-lock.png" srcset="menu/art/menu-icons/league-lock@2x.png 2x, menu/art/menu-icons/league-lock@3x.png 3x" width="28" height="28" alt="">
     </li>
   </template>
 
