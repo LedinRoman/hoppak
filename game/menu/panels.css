@@ -2001,7 +2001,8 @@ summary.guide-entry-row:active,
   padding: 0 7px;
   font-size: clamp(16px, 4.7vw, 19px);
 }
-.results-footer [data-screen="results-repeat"] { grid-column: 1 / -1; }
+.results-screen:not([data-duel]) .results-footer [data-screen="results-repeat"] { grid-column: 1 / -1; }
+.results-screen[data-duel] .results-footer { gap: clamp(12px, 4vw, 18px); }
 .results-more {
   grid-column: 1 / -1;
   block-size: 6px;
@@ -2306,7 +2307,11 @@ summary.guide-entry-row:active,
   image-rendering: pixelated;
 }
 .profile-avatar-option[data-duel-goal][data-locked] img { filter: saturate(.45) brightness(.7); }
-.avatar-unlock { text-align: center; }
+.avatar-unlock {
+  inset: 0;
+  margin: auto;
+  text-align: center;
+}
 .avatar-unlock .menu-button { inline-size: 100%; justify-content: center; }
 .avatar-unlock-items {
   display: flex;

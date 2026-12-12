@@ -381,6 +381,7 @@
   "duel.progress_label": "Daily reward progress",
   "duel.city_required": "Reach {n} m in City",
   "duel.search": "Find an opponent",
+  "duel.rematch": "Duel",
   "duel.searching": "Looking for an opponent…",
   "duel.goal": "Goal — {n} wins",
   "duel.goal_reached": "Goal reached — {n} wins",

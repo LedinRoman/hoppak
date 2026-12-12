@@ -383,6 +383,7 @@
   "duel.progress_label": "Прогресс наград за день",
   "duel.city_required": "Достигни {n} м в Городе",
   "duel.search": "Найти соперника",
+  "duel.rematch": "Дуэль",
   "duel.searching": "Ищем соперника…",
   "duel.goal": "Цель — {n} побед",
   "duel.goal_reached": "Цель достигнута — {n} побед",

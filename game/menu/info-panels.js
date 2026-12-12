@@ -192,6 +192,9 @@ export function createResultsPanel(game, shell) {
   const find = id => screen.querySelector("#" + id);
   const ui = panelUI(shell);
   const scroll = screen.querySelector(".results-scroll");
+  const home = screen.querySelector('[data-screen="results-home"]');
+  const repeat = screen.querySelector('[data-screen="results-repeat"]');
+  const share = screen.querySelector('[data-screen="results-share"]');
   const reward = createResultsReward(screen, game, shell);
   let signature = "";
 
@@ -202,10 +205,16 @@ export function createResultsPanel(game, shell) {
   function render() {
     const run = shell.result();
     if (!run) return;
-    const rewardState = run.duel ? null : reward.display(run);
+    const duel = Boolean(run.duel);
+    const rewardState = duel ? null : reward.display(run);
     const key = JSON.stringify([shell.language(), run, rewardState]);
     if (signature === key) return;
     signature = key;
+    if (screen.hasAttribute("data-duel") !== duel) {
+      screen.toggleAttribute("data-duel", duel);
+      if (duel) repeat.before(home);
+      else share.after(home);
+    }
     find("results-map").textContent = ui.text("map." + game.getWorld().map + ".name");
     const height = find("results-meters");
     const formatted = ui.meters(run.meters);
@@ -226,7 +235,7 @@ export function createResultsPanel(game, shell) {
     record.hidden = !record.textContent;
     record.toggleAttribute("data-best", !ranked && run.newBest);
     find("results-ranked").hidden = !ranked;
-    find("results-repeat-label").textContent = ui.text(run.duel ? "duel.search" : ranked ? "menu.leagues" : "results.restart");
+    find("results-repeat-label").textContent = ui.text(duel ? "duel.rematch" : ranked ? "menu.leagues" : "results.restart");
     if (ranked) {
       find("results-ranked-place").textContent = ranked.place > 0
         ? ui.number(ranked.place) + " / " + ui.number(ranked.participants)
@@ -238,9 +247,9 @@ export function createResultsPanel(game, shell) {
       if (ranked.points == null) points.setAttribute("aria-label", ui.text("league.points_pending"));
       else points.removeAttribute("aria-label");
     }
-    find("results-coins").hidden = Boolean(run.duel);
-    screen.querySelector(".results-reward").hidden = Boolean(run.duel);
-    screen.querySelector('[data-screen="results-share"]').hidden = Boolean(run.duel);
+    find("results-coins").hidden = duel;
+    screen.querySelector(".results-reward").hidden = duel;
+    share.hidden = duel;
     if (rewardState) {
       find("results-earned").textContent = "+" + ui.number(run.earned + rewardState.bonus);
       ui.balance(find("results-balance"), rewardState.balance);
