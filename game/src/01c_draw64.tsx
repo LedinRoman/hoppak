@@ -193,18 +193,19 @@ function drawCurrencyCoin(ctx: Ctx, x: number, y: number, width: number, height:
   if (!cv) return false;
   const smooth = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(cv, Math.round(x), Math.round(y), width, height);
+  ctx.drawImage(cv, x, y, width, height);
   ctx.imageSmoothingEnabled = smooth;
   return true;
 }
-/** Keep the rotating coin centred on the unchanged pickup circle. */
+/** Keep the rotating coin centred on its pickup circle. */
 function drawCoin64(ctx: Ctx, x: number, y: number, t: number): boolean {
-  const width = Math.round(COIN_ART_SIZE * (0.27 + 0.73 * Math.abs(Math.cos(t * Math.PI / 56))));
+  const angle = t * Math.PI / 56;
+  const width = COIN_ART_SIZE * Math.hypot(Math.cos(angle), 0.27 * Math.sin(angle));
   return drawCurrencyCoin(ctx, x + COIN_CENTER_OFFSET - width / 2,
     y + COIN_CENTER_OFFSET - COIN_ART_SIZE / 2, width, COIN_ART_SIZE);
 }
 function drawCoin64Ui(ctx: Ctx, x: number, y: number, size = COIN_ART_SIZE): boolean {
-  return drawCurrencyCoin(ctx, x, y, size, size);
+  return drawCurrencyCoin(ctx, Math.round(x), Math.round(y), size, size);
 }
 function coinUiSize() { return COIN_ART_SIZE; }
 function bg64(map: string) { return (ART64 && ART64.bg && ART64.bg[map]) ? ART64.bg[map] : null; }
