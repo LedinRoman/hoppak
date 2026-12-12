@@ -309,7 +309,8 @@ var NET: any = (function () {
     } else if (ev === "hello") {
       if (N.helloTimer) { N.helloTimer.cancel(); N.helloTimer = 0; }
       if (d.v !== NET_PROTO) { rejectVersion(); return; }
-      N.roomGen = [STAGE_MOTION_GEN, WORLD_GEN, STAGE_STANDARD_SPRINGS_GEN, STANDARD_SPRINGS_GEN, STAGE_MAP_DIFFICULTY_GEN, MAP_DIFFICULTY_GEN,
+      N.roomGen = [STAGE_MOTION_GEN, WORLD_GEN, PRE_STARS_STAGE_GEN, PRE_STARS_WORLD_GEN,
+        STAGE_STANDARD_SPRINGS_GEN, STANDARD_SPRINGS_GEN, STAGE_MAP_DIFFICULTY_GEN, MAP_DIFFICULTY_GEN,
         STAGE_SHARED_DIFFICULTY_GEN, SHARED_DIFFICULTY_GEN, TUNED_PULL_WORLD_GEN,
         COIN_BOOST_WORLD_GEN, PULL_FIELD_WORLD_GEN, RESPAWN_WORLD_GEN, BALANCED_WORLD_GEN].includes(d.g) ? d.g : LEGACY_ROOM_GEN;
       ping();
@@ -665,7 +666,8 @@ var NET: any = (function () {
     for (var k = 0; k < others.length; k++) {
       var o = others[k];
       var mineBot = !!(o.bot && hostSim);
-      var p: any = newPlayer(k + 1, o.kind, lookOf(o.kind), NET_XS[o.slot % 4], mineBot, w.legacyBalance, w.step);
+      var p: any = newPlayer(k + 1, o.kind, lookOf(o.kind), NET_XS[o.slot % 4], mineBot, w.legacyBalance, w.step,
+        w.legacyHeroAbilities ? 0 : o.stars);
       p.bot = !!o.bot; p.remote = !mineBot; p.pid = o.pid; p.name = o.name; p.react = 1; p.bias = 0;
       p.botTier = o.botTier;
       if (mineBot && Number.isInteger(o.botTier) && o.botTier >= 0 && o.botTier <= 5) {
@@ -768,8 +770,12 @@ var NET: any = (function () {
     if (p.kind === 5 && (a.fx?.[PEER_GUARD_T] != null || b?.fx?.[PEER_GUARD_T] != null)) {
       p.knightGuardT = peerTimer(a, b, now, tickMs, PEER_GUARD_T, Math.round((p.legacyBalance ? 4 : KNIGHT_GUARD_SECONDS) / w.step));
     }
+    if (p.perks?.shadowRevive) {
+      const shadowTime = peerTimer(a, b, now, tickMs, PEER_SHADOW_T, SECOND_LIFE_ANIM);
+      p.shadowReviveAt = shadowTime > 0 ? w.tick - (SECOND_LIFE_ANIM - shadowTime) : -Infinity;
+    }
     const teleFx = peerTimer(a, b, now, tickMs, 9, 18);
-    if (p.alive && p.kind === 4 && p.teleFx <= 0 && teleFx > 0) {
+    if (p.alive && p.kind === 4 && p.teleFx <= 0 && teleFx > 0 && (w.legacyHeroAbilities || p.perks?.fireballs)) {
       w.abilityShots.push({ kind: "mageRuneBurst", x: p.x + PW / 2, y: p.y + PH / 2,
         duration: 40, linger: 0, tick: w.tick - Math.round(18 - teleFx) });
     }

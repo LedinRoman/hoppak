@@ -256,8 +256,8 @@ assert.equal(world.bullets.includes(bullet), true);
 tickWorld(world, {});
 assert.equal(world.bullets.includes(bullet), false);
 
-function robotWorld() {
-  const game = createWorld(42, 'solo', 3, makeLook(3, 'base', 'none'), 'ice', WORLD_GEN, true);
+function robotWorld(stars = 0) {
+  const game = createWorld(42, 'solo', 3, makeLook(3, 'base', 'none'), 'ice', WORLD_GEN, true, stars);
   const robot = game.players[0];
   game.training = true;
   game.platforms = [];
@@ -407,7 +407,7 @@ const normalHeight = platformJumpHeight(false);
 const poweredHeight = platformJumpHeight(true);
 assert.ok(Math.abs(poweredHeight / normalHeight - 2) < .002);
 
-const faster = robotWorld();
+const faster = robotWorld(1);
 assert.equal(useAbility(faster.game, faster.robot), true);
 landOn(faster.game, faster.robot, mkPlat(faster.robot.x - 12, -800, 42, 'normal', 0));
 const liftOff = faster.game.tick;
@@ -477,7 +477,7 @@ normalHit.robot.vy = 2;
 tickWorld(normalHit.game, {});
 assert.deepEqual([normalMob.alive, normalHit.robot.alive, normalHit.robot.kills], [true, false, 0]);
 
-const overload = robotWorld();
+const overload = robotWorld(1);
 assert.equal(useAbility(overload.game, overload.robot), true);
 for (const type of ['normal', 'move', 'break', 'cloud', 'lava', 'bubble', 'bounce', 'ice', 'grav']) {
   const plat = mkPlat(overload.robot.x - 12, -800, 42, type, 0);
@@ -698,6 +698,9 @@ try {
     };
     rooms.event(room, guest, { e: 'brk', id: 45, k: 'overload' });
     assert.equal(room.broken.has(45), false);
+    rooms.event(room, host, { e: 'brk', id: 45, k: 'overload' });
+    assert.equal(room.broken.has(45), false, 'zero-star overload cannot break a platform');
+    host.heroStars = { robot: 1 };
     rooms.event(room, host, { e: 'brk', id: 45, k: 'overload' });
     rooms.event(room, host, { e: 'brk', id: 45, k: 'overload' });
     assert.equal(room.broken.has(45), true);

@@ -5,7 +5,7 @@ import {
 import type { WebSocket } from 'ws';
 import type { IncomingMessage } from 'node:http';
 import { ACTIVE_WORLD_GEN, BALANCED_WORLD_GEN, COIN_BOOST_WORLD_GEN, LEGACY_RANKED_GEN, MAP_DIFFICULTY_GEN, MAX_MSGS_PER_SEC,
-  PROTOCOL_VERSION, PULL_FIELD_WORLD_GEN, RESPAWN_WORLD_GEN, SHARED_DIFFICULTY_GEN, STANDARD_SPRINGS_GEN, TUNED_PULL_WORLD_GEN,
+  PRE_STARS_WORLD_GEN, PROTOCOL_VERSION, PULL_FIELD_WORLD_GEN, RESPAWN_WORLD_GEN, SHARED_DIFFICULTY_GEN, STANDARD_SPRINGS_GEN, TUNED_PULL_WORLD_GEN,
   WORLD_GEN, isStageMotionGen } from './protocol';
 import { RoomError, RoomsService, Sess, stats } from './rooms.service';
 import { ProfileService } from './profile/profile.service';
@@ -208,7 +208,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     if (!identity || !queue) { this.rooms.send(ws, 'err', { code: authError }); return; }
     const gen = RoomsService.cleanGen(d?.g);
     const compatibleStage = isStageMotionGen(gen) && isStageMotionGen(ACTIVE_WORLD_GEN);
-    if (!compatibleStage && ![WORLD_GEN, STANDARD_SPRINGS_GEN, MAP_DIFFICULTY_GEN, SHARED_DIFFICULTY_GEN, TUNED_PULL_WORLD_GEN, COIN_BOOST_WORLD_GEN,
+    if (!compatibleStage && ![WORLD_GEN, PRE_STARS_WORLD_GEN, STANDARD_SPRINGS_GEN, MAP_DIFFICULTY_GEN, SHARED_DIFFICULTY_GEN, TUNED_PULL_WORLD_GEN, COIN_BOOST_WORLD_GEN,
       PULL_FIELD_WORLD_GEN, RESPAWN_WORLD_GEN, BALANCED_WORLD_GEN, LEGACY_RANKED_GEN].includes(gen)) {
       this.rooms.send(ws, 'err', { code: 'GEN' }); return;
     }
@@ -216,7 +216,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     ws.sess.sessionId = identity.sessionId;
     await queue.enter({ ws, id: identity.id, session: identity.sessionId,
       name: queue === this.duels ? identity.name : this.roomName(identity, d),
-      kind: RoomsService.cleanKind(d?.kind) }, gen);
+      kind: RoomsService.cleanKind(d?.kind), heroStars: identity.heroStars }, gen);
   }
 
   @SubscribeMessage('ranked_cancel')
@@ -253,7 +253,10 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
         this.rooms.kickAccount(idn.id, idn.sessionId);
       }
       const hit = this.rooms.create(ws, this.roomName(idn, d), d?.kind, d?.g, idn?.id);
-      if (idn && hit.player) hit.player.sessionId = idn.sessionId;
+      if (idn && hit.player) {
+        hit.player.sessionId = idn.sessionId;
+        hit.player.heroStars = idn.heroStars;
+      }
       this.attach(ws, hit);
       this.rooms.pushRoom(hit.room);
       this.seen(ws, hit.room.code, d, 'lobby');
@@ -276,7 +279,10 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
         this.rooms.kickAccount(idn.id, idn.sessionId);
       }
       const hit = this.rooms.join(ws, d?.code, this.roomName(idn, d), d?.kind, d?.g, idn?.id, d?.instance, idn?.sessionId);
-      if (idn && hit.player) hit.player.sessionId = idn.sessionId;
+      if (idn && hit.player) {
+        hit.player.sessionId = idn.sessionId;
+        hit.player.heroStars = idn.heroStars;
+      }
       this.attach(ws, hit);
       this.rooms.pushRoom(hit.room);
       this.seen(ws, hit.room.code, d, 'lobby');

@@ -1,7 +1,8 @@
 /* Encyclopedia copy follows the same locale as the rest of the game. */
 function encyBlurbText(kind: string, id: string) {
   if (kind !== "hero") return t("ency.blurb." + kind + "." + id);
-  return t("hero.effect." + id, {
+  const baseAbility = id === "ninja" || id === "robot" || id === "mage";
+  return t((baseAbility ? "hero.base_effect." : "hero.effect.") + id, {
     runeRise: MAGE_RUNE_M,
     guard: KNIGHT_GUARD_SECONDS,
     ramRise: KNIGHT_RAM_M,
@@ -11,6 +12,8 @@ function encyBlurbText(kind: string, id: string) {
   });
 }
 
-function heroCooldownText(hero: { charge: string; need: number }) {
-  return hero.charge === "time" ? t("hero.cooldown_seconds", { n: Math.round(hero.need * STEP) }) : "";
+function heroCooldownText(hero: { id: string; charge: string; need: number }, stars = 0) {
+  if (hero.charge !== "time") return "";
+  const seconds = hero.need * STEP - (heroPerks(hero.id, stars).cooldownReduction || 0);
+  return t("hero.cooldown_seconds", { n: new Intl.NumberFormat(gameLanguage()).format(seconds) });
 }
