@@ -1,8 +1,7 @@
-import { panelUI, stageArtUrl } from "./panel-ui.js";
+import { heroFragmentIcon, panelUI, stageArtUrl } from "./panel-ui.js";
 
 const STAR_SLOTS = 3;
 const COIN_ART = "menu/art/hero-selection/coin.png";
-const PORTRAIT_ART = "menu/art/hero-portraits/large/";
 
 function paintStars(element, filled, slots) {
   const stars = [];
@@ -50,10 +49,11 @@ export function createHeroStars(game, shell) {
     wrapper.dataset.resource = kind;
     const value = document.createElement("span");
     value.textContent = ui.number(amount);
-    const art = document.createElement("img");
-    art.src = stageArtUrl(isCoin ? COIN_ART : PORTRAIT_ART + hero.id + "@2x.png");
-    art.alt = "";
-    art.width = art.height = 24;
+    const art = isCoin ? new Image(24, 24) : heroFragmentIcon();
+    if (isCoin) {
+      art.src = stageArtUrl(COIN_ART);
+      art.alt = "";
+    }
     wrapper.setAttribute("role", "img");
     wrapper.setAttribute("aria-label", ui.text(isCoin ? "unit.coins" : "hero.stars.fragments", { n: value.textContent }));
     wrapper.append(value, art);

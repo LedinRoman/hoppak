@@ -1,4 +1,4 @@
-import { panelUI, portrait, stageArtUrl, textNode } from "./panel-ui.js";
+import { heroFragmentIcon, panelUI, stageArtUrl, textNode } from "./panel-ui.js";
 import { createRewardAdPlayer } from "./reward-ad-dialog.js";
 
 const CHEST_KINDS = ["day", "week"];
@@ -199,7 +199,7 @@ export function createChestsPanel(game, shell) {
     for (const [hero, count] of Object.entries(fragments)) {
       const item = document.createElement("li");
       item.dataset.reward = "fragments";
-      item.append(portrait(hero, 49), textNode("strong", "+" + ui.number(count)),
+      item.append(heroFragmentIcon(), textNode("strong", "+" + ui.number(count)),
         textNode("span", ui.text("chest.hero_fragments", { hero: ui.text("hero." + hero + ".name") })));
       boost.before(item);
     }

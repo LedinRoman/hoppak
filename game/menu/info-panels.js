@@ -1,5 +1,5 @@
 import { createResultsReward } from "./results-reward.js";
-import { avatarArt, bindScrollEdges, panelUI, portrait, textNode } from "./panel-ui.js";
+import { avatarArt, bindScrollEdges, heroFragmentIcon, panelUI, portrait, textNode } from "./panel-ui.js";
 
 function avatarLabel(ui, { id, goal }) {
   if (goal != null) return ui.text("duel.avatar_goal", { n: ui.number(goal) });
@@ -246,12 +246,16 @@ export function createResultsPanel(game, shell) {
     }
     find("results-coins").hidden = duel;
     const loot = (run.duelRewards ?? []).flatMap(({ coins, fragments }) => [
-      coins > 0 && ui.text("duel.reward_coins", { n: ui.number(coins) }),
-      ...Object.entries(fragments).map(([hero, count]) => "+" + ui.number(count) + " " +
-        ui.text("chest.hero_fragments", { hero: ui.text("hero." + hero + ".name") })),
+      coins > 0 && textNode("li", ui.text("duel.reward_coins", { n: ui.number(coins) })),
+      ...Object.entries(fragments).map(([hero, count]) => {
+        const item = textNode("li", "+" + ui.number(count) + " " +
+          ui.text("chest.hero_fragments", { hero: ui.text("hero." + hero + ".name") }));
+        item.append(heroFragmentIcon());
+        return item;
+      }),
     ]).filter(Boolean);
     find("results-duel-reward").hidden = !loot.length;
-    find("results-duel-reward-items").replaceChildren(...loot.map(item => textNode("li", item)));
+    find("results-duel-reward-items").replaceChildren(...loot);
     screen.querySelector(".results-reward").hidden = duel;
     share.hidden = duel;
     if (rewardState) {

@@ -96,15 +96,7 @@ img[src*="menu/art/hero-selection/coin.png"] { image-rendering: auto; }
 .chest-contents li { display: flex; align-items: center; gap: 5px; }
 .chest-contents img { flex: 0 0 auto; object-fit: contain; }
 .chest-contents [data-chest-boost] { grid-column: 1 / -1; }
-.chest-fragment {
-  flex: 0 0 12px;
-  height: 14px;
-  margin-inline: 3px 4px;
-  background: conic-gradient(from 18deg, #efd6ff, #a66ce3, #623997, #c594ee, #efd6ff);
-  border: 1px solid #d3a3ef;
-  transform: rotate(39deg) skewY(12deg);
-  box-shadow: 0 0 6px #b272e77a, inset 0 0 2px #f9deff;
-}
+.chest-contents .hero-fragment-icon { --fragment-icon-size: 20px; }
 .chest-open-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 6px; }
 .chest-open-actions .menu-button {
   grid-column: auto;
@@ -165,6 +157,7 @@ img[src*="menu/art/hero-selection/coin.png"] { image-rendering: auto; }
   overflow-wrap: anywhere;
 }
 .chest-reward-items img { object-fit: contain; image-rendering: auto; }
+.chest-reward-items .hero-fragment-icon { --fragment-icon-size: 49px; }
 .chest-reward-items strong { --hoppak-ui-size: 25px; color: #ffe3a7; }
 .chest-reward [data-chest-done] { width: 100%; min-height: 44px; }
 .chest-opening-stage {
