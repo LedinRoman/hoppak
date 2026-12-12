@@ -12,7 +12,7 @@ type DuelReplayEvent =
 type DuelReplayData = {
   version: number;
   seed: number; map: string; g: string; lw: number; duration: number;
-  players: { pid: number; slot: number; name: string; kind: number; stars?: number; samples: DuelReplayFrame[] }[];
+  players: { pid: number; slot: number; name: string; kind: number; stars?: number; skin?: HeroSkinStyle; samples: DuelReplayFrame[] }[];
   events: [number, DuelReplayEvent][];
 };
 type DuelReplayInterpolator = (world: ReturnType<typeof createWorld>, player: ReturnType<typeof newPlayer>,
@@ -32,7 +32,7 @@ function createDuelReplay(data: DuelReplayData, ownPid: number, interpolate: Due
     w.net = w.netDuel = true;
     w.mode = "squad";
     w.players = actors.map((actor, i) => Object.assign(
-      newPlayer(i, actor.kind, makeLook(actor.kind, "base", "none"), NET_XS[actor.slot], false, w.legacyBalance, w.step,
+      newPlayer(i, actor.kind, makeLook(actor.kind, "base", "none", actor.skin), NET_XS[actor.slot], false, w.legacyBalance, w.step,
         w.legacyHeroAbilities ? 0 : actor.stars),
       { pid: actor.pid, name: actor.name, remote: true },
     ));
@@ -122,6 +122,7 @@ function createDuelReplay(data: DuelReplayData, ownPid: number, interpolate: Due
   seek(0);
 
   return {
+    ownPid,
     world: () => w,
     advance(ms: number) {
       if (!playing) return;
