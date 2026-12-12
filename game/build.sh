@@ -70,6 +70,7 @@ if staging_art:
         parts.append(f"ART64.plat.{name} = {{ ...ART64.plat.{base}, src: {src} }};")
     parts.append("ART64.stagedPlatforms = true;")
 parts.append("FX64.iceTrail = { src: " + json.dumps(png_uri(art_dir / "ice-trail.png")) + " };")
+parts.append("FX64.iceBolt = { src: " + json.dumps(png_uri(art_dir / "glacier-ice-bolt.png")) + " };")
 parts.append("FX64.secondLife = { src: " + json.dumps(png_uri(art_dir / "second-life.png")) + " };")
 parts.append("FX64.startBoost = { src: " + json.dumps(png_uri(art_dir / "start-boost.png")) + " };")
 parts.append("FX64.coolant = { src: " + json.dumps(png_uri(art_dir / "coolant.png")) + " };")

@@ -1578,6 +1578,7 @@ function stageMobArt(kind: string, palette: Promise<void>) {
 }
 function stageGameArt(palette: Promise<void>) {
   if (gameArt) return gameArt;
+  fx64Sheet("iceBolt");
   const assets = [warmStageSprites(), palette];
   for (const map of MAPS) {
     const backdrop = preparePlayBackdrops(map.id).panorama;
@@ -1671,8 +1672,17 @@ function drawAbilityShot(ctx: Ctx, shot: any, cam: number, tick: number) {
 function drawBullet(ctx: Ctx, b: any, cam: number) {
   var y = Math.round(b.y - cam), x = Math.round(b.x);
   if (y < -8 || y > LH + 8 || b.life <= 0) return;
-  if (b.kind === "ice") { rect(ctx, x - 1, y, 3, 6, "#58b8f0"); rect(ctx, x, y + 1, 1, 4, "#ffffff"); rect(ctx, x, y + 6, 1, 1, "#58b8f0"); }
-  else if (b.kind === "nut") {
+  if (b.kind === "ice") {
+    const bolt = fx64Sheet("iceBolt");
+    if (bolt) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(bolt, x - 2, y - 5, 5, 12);
+    } else {
+      rect(ctx, x - 1, y, 3, 6, "#58b8f0");
+      rect(ctx, x, y + 1, 1, 4, "#ffffff");
+      rect(ctx, x, y + 6, 1, 1, "#58b8f0");
+    }
+  } else if (b.kind === "nut") {
     var nv = nutCanvas();
     if (nv) {
       /* Art 16×15 at scale 0.5 = 8×7.5 game px, drawn from the spawn/centre point. Do not stretch into the 4×4 (actually ~3×4) hitbox. */
