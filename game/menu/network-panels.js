@@ -35,16 +35,30 @@ export function createDuelPanel(shell) {
 
   const updateHistoryEdges = bindScrollEdges(scroll, renderHistory);
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-  const nativeScrollEnd = "onscrollend" in scroll;
   let settleTimer;
   let settledTop = 0;
-  scroll.addEventListener("scroll", () => {
-    scroll.setAttribute("data-history-scrolling", "");
-    if (nativeScrollEnd) return;
+  let touchingHistory = false;
+
+  function scheduleHistorySettle() {
     clearTimeout(settleTimer);
-    settleTimer = setTimeout(settleHistory, 150);
+    if (!touchingHistory) settleTimer = setTimeout(settleHistory, 150);
+  }
+
+  scroll.addEventListener("scroll", () => {
+    scroll.toggleAttribute("data-history-scrolling", true);
+    scheduleHistorySettle();
   }, { passive: true });
-  if (nativeScrollEnd) scroll.addEventListener("scrollend", settleHistory);
+  scroll.addEventListener("scrollend", settleHistory);
+  scroll.addEventListener("touchstart", () => {
+    touchingHistory = true;
+    clearTimeout(settleTimer);
+  }, { passive: true });
+  const finishHistoryTouch = event => {
+    touchingHistory = event.touches.length > 0;
+    scheduleHistorySettle();
+  };
+  scroll.addEventListener("touchend", finishHistoryTouch, { passive: true });
+  scroll.addEventListener("touchcancel", finishHistoryTouch, { passive: true });
   const historySize = new ResizeObserver(fitHistory);
   historySize.observe(historySpace);
 
@@ -54,7 +68,8 @@ export function createDuelPanel(shell) {
   }
 
   function settleHistory() {
-    if (screen.hidden || !rowStep || !scroll.clientHeight) return;
+    clearTimeout(settleTimer);
+    if (screen.hidden || !rowStep || !scroll.clientHeight || touchingHistory) return;
     const current = scroll.scrollTop;
     const moved = current - settledTop;
     let top = alignedTop(current);
@@ -251,6 +266,10 @@ export function createDuelPanel(shell) {
     updateHistoryEdges();
     if (replayPosition) replayControl(replayPosition.matchId)?.focus({ preventScroll: true });
     replayPosition = null;
+  }, close() {
+    clearTimeout(settleTimer);
+    touchingHistory = false;
+    scroll.removeAttribute("data-history-scrolling");
   }, tick: render };
 }
 
