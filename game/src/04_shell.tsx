@@ -6272,6 +6272,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         return profileStartup.then(shouldOfferTutorial);
       },
       startupLanguage: function () { return languageStartup; },
+      heroPlatformArt: function () {
+        return art64Cv("p:normal_city", ART64.plat.normal_city.src)?.toDataURL();
+      },
       bootAssets: function (training = false) {
         return training ? stageTutorialArt() : stageGameArt(visualStartup);
       },

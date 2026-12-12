@@ -59,11 +59,13 @@ if hero_slot not in art or coin_slot not in art:
 coin = {"src": png_uri(Path("menu/art/hero-selection/coin.png"))}
 parts.append(art.replace(hero_slot, '"hero":' + json.dumps(heroes, separators=(",", ":")), 1)
                 .replace(coin_slot, '"coin":' + json.dumps(coin, separators=(",", ":")), 1))
+platform_dir = art_dir / "platforms-staging"
+parts.append("ART64.plat.normal_lava.src = " + json.dumps(png_uri(platform_dir / "normal_lava.png")) + ";")
+parts.append("ART64.plat.normal_lava.outlined = true;")
 if staging_art:
-    platform_dir = art_dir / "platforms-staging"
     platform_names = (
         "bounce", "break", "bubble", "grav", "ice", "lava", "move",
-        "normal_aqua", "normal_city", "normal_ice", "normal_jungle", "normal_lava", "normal_space",
+        "normal_aqua", "normal_city", "normal_ice", "normal_jungle", "normal_space",
         "spring", "spring_compressed", "spring_extended",
     )
     for name in platform_names:

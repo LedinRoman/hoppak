@@ -1,10 +1,82 @@
 /* v1.0 wave 1: draw helpers for the 64 px art (ART64 from 01b_art64.tsx).
-   One art pixel = 0.5 game px on the original character and platform sheets.
+   One atlas unit = 0.5 game px on the original character and platform sheets.
+   Platform bitmaps can use denser pixels within those same atlas dimensions.
    Map backgrounds (city, jungle) are 1 px = 1 game px (= 2 art px): the studio has no 320-grid version yet.
    Pure drawing: no physics, hitbox, spawn or balance data is read or written here. */
+const PLATFORM_ART_SCALE = 2;
+const PLATFORM_OPAQUE_ALPHA = 128;
+const PLATFORM_OLD_EDGE_WIDTH = 2;
+const PLATFORM_EDGE_COLOR = [16, 13, 18] as const;
+
+function platformLegacyInk(pixels: Uint8ClampedArray, i: number) {
+  const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+  return Math.max(r, g, b) <= 66 && 3 * r + 6 * g + b <= 360;
+}
+
+function thinPlatformOutline(atlas: HTMLCanvasElement) {
+  const width = atlas.width, height = atlas.height;
+  const source = atlas.getContext("2d");
+  const output = document.createElement("canvas");
+  output.width = width * PLATFORM_ART_SCALE;
+  output.height = height * PLATFORM_ART_SCALE;
+  const ctx = output.getContext("2d");
+  if (!source || !ctx) return atlas;
+
+  const input = source.getImageData(0, 0, width, height).data;
+  const colors = new Uint8ClampedArray(input);
+  const outside = (x: number, y: number) =>
+    x < 0 || x >= width || y < 0 || y >= height || input[(y * width + x) * 4 + 3] < PLATFORM_OPAQUE_ALPHA;
+  const touchesOutside = (x: number, y: number, gap: number) =>
+    outside(x - gap, y) || outside(x + gap, y) || outside(x, y - gap) || outside(x, y + gap);
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      if (outside(x, y) || !platformLegacyInk(input, i)) continue;
+      if (!touchesOutside(x, y, 1) && !touchesOutside(x, y, PLATFORM_OLD_EDGE_WIDTH)) continue;
+      let nearest = i, best = Infinity;
+      const radius = PLATFORM_OLD_EDGE_WIDTH * 2;
+      for (let sy = Math.max(0, y - radius); sy <= Math.min(height - 1, y + radius); sy++) {
+        for (let sx = Math.max(0, x - radius); sx <= Math.min(width - 1, x + radius); sx++) {
+          const dx = sx - x, dy = sy - y, distance = dx * dx + dy * dy;
+          const from = (sy * width + sx) * 4;
+          if (distance >= best || outside(sx, sy) || platformLegacyInk(input, from)) continue;
+          nearest = from;
+          best = distance;
+        }
+      }
+      colors[i] = input[nearest];
+      colors[i + 1] = input[nearest + 1];
+      colors[i + 2] = input[nearest + 2];
+    }
+  }
+
+  const image = ctx.createImageData(output.width, output.height), data = image.data;
+  for (let y = 0; y < output.height; y++) {
+    for (let x = 0; x < output.width; x++) {
+      const sx = Math.floor(x / PLATFORM_ART_SCALE), sy = Math.floor(y / PLATFORM_ART_SCALE);
+      const i = (sy * width + sx) * 4, j = (y * output.width + x) * 4;
+      const dx = x % PLATFORM_ART_SCALE === 0 ? -1 : 1;
+      const dy = y % PLATFORM_ART_SCALE === 0 ? -1 : 1;
+      const edge = input[i + 3] >= PLATFORM_OPAQUE_ALPHA && (outside(sx + dx, sy) || outside(sx, sy + dy));
+      data[j] = edge ? PLATFORM_EDGE_COLOR[0] : colors[i];
+      data[j + 1] = edge ? PLATFORM_EDGE_COLOR[1] : colors[i + 1];
+      data[j + 2] = edge ? PLATFORM_EDGE_COLOR[2] : colors[i + 2];
+      data[j + 3] = input[i + 3];
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+  return output;
+}
+
 var art64Cache: any = {};
 function art64Cv(key: string, src: string) {
-  if (art64Cache[key] === undefined) art64Cache[key] = src ? pngToCanvas(src) || null : null;
+  if (art64Cache[key] === undefined) {
+    const sprite = src ? pngToCanvas(src) : null;
+    const platform = key.startsWith("p:") && ART64.plat[key.slice(2)];
+    const outline = platform && !platform.outlined && !key.startsWith("p:spring") && key !== "p:bubble_pop";
+    art64Cache[key] = sprite && outline ? thinPlatformOutline(sprite) : sprite;
+  }
   return art64Cache[key];
 }
 function art64Plat(p: any, map: string) {
@@ -21,6 +93,7 @@ function drawPlat64(ctx: Ctx, p: any, x: number, y: number, w: number, map: stri
   var cv = art64Cv("p:" + key, m.src);
   if (!cv) return false;
   var aw = w * 2, cap = 8, mid = m.w - cap * 2;
+  const sourceScale = cv.width / m.w, sourceCap = cap * sourceScale;
   var fitted = ART64.stagedPlatforms && key !== "cloud";
   var height = fitted && key === "bounce" && dy > 0 ? Math.round(m.h * 0.75) : m.h;
   ctx.save();
@@ -28,17 +101,17 @@ function drawPlat64(ctx: Ctx, p: any, x: number, y: number, w: number, map: stri
   ctx.translate(x, y + dy - m.land * 0.5);
   ctx.scale(0.5, 0.5);
   if (key === "move" && p.vx > 0) { ctx.translate(aw, 0); ctx.scale(-1, 1); }
-  ctx.drawImage(cv, 0, 0, cap, m.h, 0, 0, cap, height);
+  ctx.drawImage(cv, 0, 0, sourceCap, cv.height, 0, 0, cap, height);
   if (fitted && aw > cap * 2) {
     // Scale the complete artwork so the arrows and cracks stay visible on narrow platforms.
-    ctx.drawImage(cv, cap, 0, mid, m.h, cap, 0, aw - cap * 2, height);
+    ctx.drawImage(cv, sourceCap, 0, mid * sourceScale, cv.height, cap, 0, aw - cap * 2, height);
   } else {
     for (var ax = cap; ax < aw - cap; ax += mid) {
       var cw = Math.min(mid, aw - cap - ax);
-      ctx.drawImage(cv, cap, 0, cw, m.h, ax, 0, cw, m.h);
+      ctx.drawImage(cv, sourceCap, 0, cw * sourceScale, cv.height, ax, 0, cw, m.h);
     }
   }
-  ctx.drawImage(cv, m.w - cap, 0, cap, m.h, aw - cap, 0, cap, height);
+  ctx.drawImage(cv, cv.width - sourceCap, 0, sourceCap, cv.height, aw - cap, 0, cap, height);
   ctx.restore();
   return true;
 }

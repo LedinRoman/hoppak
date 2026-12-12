@@ -768,6 +768,8 @@ async function preloadMenuArt(assets, background = false) {
 }
 
 async function prepareMenu() {
+  const platformArt = shell.heroPlatformArt();
+  if (platformArt) document.querySelectorAll("img.hero-platform").forEach(image => { image.src = platformArt; });
   const languageReady = shell.startupLanguage().then(() => {
     syncLocale();
     renderLoading();
