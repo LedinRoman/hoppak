@@ -1331,13 +1331,14 @@ summary.guide-entry-row:active,
   block-size: 100%;
   max-block-size: 100%;
   padding-block: 0;
-  scroll-padding-block: 0;
   overflow-anchor: none;
   overscroll-behavior-y: none;
 }
+.duel-history-track { position: relative; }
 .duel-history {
-  position: sticky;
+  position: absolute;
   inset-block-start: 0;
+  inset-inline: 0;
   display: grid;
   gap: var(--duel-history-gap);
 }
@@ -2016,6 +2017,16 @@ summary.guide-entry-row:active,
 }
 .match-scroll[data-scroll-edges] {
   scroll-padding-block: max(6px, var(--scroll-fade-top)) max(6px, var(--scroll-fade-bottom));
+}
+@supports (mask-composite: intersect) {
+  #duels-screen .match-scroll[data-scroll-edges] {
+    /* The second fade fills the checkerboard in the opaque middle of the list. */
+    mask-image: var(--ceiling-mask), var(--ceiling-mask),
+      repeating-conic-gradient(#000 0% 25%, #0004 0% 50%);
+    mask-size: 100% 100%, 100% 100%, 4px 4px;
+    mask-repeat: no-repeat, no-repeat, repeat;
+    mask-composite: intersect, add;
+  }
 }
 
 .results-summary {
