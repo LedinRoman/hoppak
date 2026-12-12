@@ -1662,11 +1662,11 @@ function drawAbilityAtlas(ctx: Ctx, key: StageAbilityAtlas, ticks: number, x: nu
   return drawAbilityAtlasFrame(ctx, key, frame, x, y, width, alpha, facing, wrap);
 }
 function drawAbilityAtlasFrame(ctx: Ctx, key: StageAbilityAtlas, frame: number, x: number, y: number,
-                               width: number, alpha: number, facing: number, wrap: boolean) {
-  if (!stagingPlayArt) return false;
+                               width: number, alpha: number, facing: number, wrap: boolean, measureTop = false) {
+  if (!stagingPlayArt) return;
   const atlas = stageAbilityAtlases[key];
   const sprite = stageAbilityAsset(key);
-  if (!sprite.decoded) return false;
+  if (!sprite.decoded) return;
   const image = sprite.image;
   const source = ("androidSrc" in atlas && prepareRobotAtlas(sprite).canvas) || image;
   const cols = 6;
@@ -1674,8 +1674,10 @@ function drawAbilityAtlasFrame(ctx: Ctx, key: StageAbilityAtlas, frame: number, 
   const sh = image.naturalHeight / Math.ceil(atlas.frames / cols);
   const height = width * sh / sw;
   const top = y - atlas.anchorY * height;
-  if (top + height < viewTop() || top > viewY1()) return false;
+  if (top + height < viewTop() || top > viewY1()) return;
   const tile = Math.floor(clamp(frame, 0, atlas.frames - 1));
+  const sx = (tile % cols) * sw, sy = Math.floor(tile / cols) * sh;
+  const cellY = Math.round(top);
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.imageSmoothingEnabled = false;
@@ -1683,21 +1685,22 @@ function drawAbilityAtlasFrame(ctx: Ctx, key: StageAbilityAtlas, frame: number, 
     const center = Math.round(x + offset);
     if (center + width / 2 <= 0 || center - width / 2 >= LW) continue;
     ctx.save();
-    ctx.translate(center, Math.round(top));
+    ctx.translate(center, cellY);
     ctx.scale(facing, 1);
-    ctx.drawImage(source, (tile % cols) * sw, Math.floor(tile / cols) * sh, sw, sh, -width / 2, 0, width, height);
+    ctx.drawImage(source, sx, sy, sw, sh, -width / 2, 0, width, height);
     ctx.restore();
   }
   ctx.restore();
-  return true;
+  const bounds = measureTop ? spriteRegionBox(image, sx, sy, sw, sh) : null;
+  return cellY + height * (bounds?.minY ?? 0) / sh;
 }
-function drawRobotOverload(ctx: Ctx, p: any, sy: number, tick: number, facing: number) {
-  if (p.kind !== 3 || !p.alive) return false;
+function drawRobotOverload(ctx: Ctx, p: any, sy: number, tick: number, facing: number, measureTop: boolean) {
+  if (p.kind !== 3 || !p.alive) return;
   const elapsed = tick - p.robotMorphAt;
   const x = p.x + PW / 2, foot = sy + PH, alpha = ctx.globalAlpha;
   if (p.robotOverloadT > 0) {
     if (elapsed < 50) return drawAbilityAtlasFrame(ctx, "robotMorph", Math.floor(elapsed * 30 / 50),
-      x, foot, 76, alpha, facing, true);
+      x, foot, 76, alpha, facing, true, measureTop);
     // Both strips follow the actual velocity. The directional strip has a forward knee and arm drive.
     const directional = Math.abs(p.vx) > 0.55;
     const bounceTick = clamp(Math.floor(7 - p.squash), 0, 6);
@@ -1705,10 +1708,11 @@ function drawRobotOverload(ctx: Ctx, p: any, sy: number, tick: number, facing: n
       : p.vy < 0 ? 8 + Math.round(5 * (1 - clamp(-p.vy / Math.abs(JUMP_V * ROBOT_OVERLOAD_LAUNCH), 0, 1)))
       : 14 + Math.round(3 * clamp(p.vy / 5.55, 0, 1));
     const direction = directional ? Math.sign(p.vx) : facing;
-    return drawAbilityAtlasFrame(ctx, "robotJump", frame + (directional ? 24 : 0), x, foot, 76, alpha, direction, true);
+    return drawAbilityAtlasFrame(ctx, "robotJump", frame + (directional ? 24 : 0),
+      x, foot, 76, alpha, direction, true, measureTop);
   }
-  return elapsed < 35 && drawAbilityAtlasFrame(ctx, "robotMorph", 30 + Math.floor(elapsed * 25 / 35),
-    x, foot, 76, alpha, facing, true);
+  if (elapsed < 35) return drawAbilityAtlasFrame(ctx, "robotMorph", 30 + Math.floor(elapsed * 25 / 35),
+    x, foot, 76, alpha, facing, true, measureTop);
 }
 function drawMageRune(ctx: Ctx, x: number, y: number, width: number, tick: number, alpha = 1) {
   drawAbilityAtlas(ctx, "mageRune", tick, x, y, width, alpha);

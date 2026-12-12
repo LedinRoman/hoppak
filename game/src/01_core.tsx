@@ -581,23 +581,28 @@ function spriteSilhouette(source: HTMLCanvasElement | HTMLImageElement, menu = f
   cache.set(source, cv);
   return cv;
 }
-const spriteBoxCache = new WeakMap<HTMLCanvasElement, Map<string, { minX: number; maxX: number; minY: number; maxY: number; fw: number; fh: number }>>();
-/** Opaque pixels of one pose, in art pixels of that cell. */
-function spriteFrameBox(id: string, pose: string, spr = heroSprite(id)) {
-  if (!spr) return null;
+type SpriteRegion = { minX: number; maxX: number; minY: number; maxY: number; fw: number; fh: number };
+const spriteBoxCache = new WeakMap<HTMLCanvasElement | HTMLImageElement, Map<string, SpriteRegion | null>>();
+function spriteRegionBox(spr: HTMLCanvasElement | HTMLImageElement, sx: number, sy: number, fw: number, fh: number) {
+  if (fw < 1 || fh < 1) return null;
   let boxes = spriteBoxCache.get(spr);
   if (!boxes) { boxes = new Map(); spriteBoxCache.set(spr, boxes); }
-  const cached = boxes.get(pose);
-  if (cached) return cached;
-  var PL = posesFor(id);
-  var fw = Math.floor(spr.width / PL.length);
-  var fh = spr.height;
-  var fi = PL.indexOf(pose);
-  if (fi < 0 && POSE_FALLBACK[pose]) fi = PL.indexOf(POSE_FALLBACK[pose]);
-  if (fi < 0) fi = 0;
-  var g = spr.getContext("2d");
-  if (!g || fw < 1 || fh < 1) return null;
-  var data = g.getImageData(fi * fw, 0, fw, fh).data;
+  const key = [sx, sy, fw, fh].join(":");
+  const cached = boxes.get(key);
+  if (cached !== undefined) return cached;
+  const canvasSource = spr instanceof HTMLCanvasElement;
+  const cell = canvasSource ? spr : document.createElement("canvas");
+  if (!canvasSource) { cell.width = fw; cell.height = fh; }
+  const g = cell.getContext("2d");
+  if (!g) return null;
+  let data: Uint8ClampedArray;
+  try {
+    if (!canvasSource) g.drawImage(spr, sx, sy, fw, fh, 0, 0, fw, fh);
+    data = g.getImageData(canvasSource ? sx : 0, canvasSource ? sy : 0, fw, fh).data;
+  } catch (_e) {
+    boxes.set(key, null);
+    return null;
+  }
   var minX = fw, maxX = -1, minY = fh, maxY = -1;
   for (var y = 0; y < fh; y++) for (var x = 0; x < fw; x++) {
     if (data[(y * fw + x) * 4 + 3] > 20) {
@@ -609,8 +614,18 @@ function spriteFrameBox(id: string, pose: string, spr = heroSprite(id)) {
   }
   if (maxX < 0) { minX = 0; maxX = fw - 1; minY = 0; maxY = fh - 1; }
   var box = { minX: minX, maxX: maxX, minY: minY, maxY: maxY, fw: fw, fh: fh };
-  boxes.set(pose, box);
+  boxes.set(key, box);
   return box;
+}
+/** Opaque pixels of one pose, in art pixels of that cell. */
+function spriteFrameBox(id: string, pose: string, spr = heroSprite(id)) {
+  if (!spr) return null;
+  var PL = posesFor(id);
+  var fw = Math.floor(spr.width / PL.length);
+  var fi = PL.indexOf(pose);
+  if (fi < 0 && POSE_FALLBACK[pose]) fi = PL.indexOf(POSE_FALLBACK[pose]);
+  if (fi < 0) fi = 0;
+  return spriteRegionBox(spr, fi * fw, 0, fw, spr.height);
 }
 /** x for drawJumper so the visible sprite bbox is centred on targetX. */
 function jumperXForCenter(targetX: number, id: string, pose: string, sc: number) {
@@ -2015,11 +2030,16 @@ function heroFrostArt(spr: any, fw: number, cracks: boolean) {
   sheets[key] = cv;
   return cv;
 }
-function drawJumper(ctx: Ctx, x: number, y: number, lk: any, face: number, pose: string, blink: boolean, alive: boolean, sc?: number, fine?: boolean | "play", locked?: boolean, frostT?: number) {
-  if (locked) { drawJumperRaw(ctx, x, y, lk, face, pose, blink, alive, sc, fine, true); return; }
-  applyHeroContrast(ctx, function () { drawJumperRaw(ctx, x, y, lk, face, pose, blink, alive, sc, fine, false, frostT); });
+function drawJumper(ctx: Ctx, x: number, y: number, lk: any, face: number, pose: string, blink: boolean, alive: boolean,
+                    sc?: number, fine?: boolean | "play", locked?: boolean, frostT?: number, measureTop = false) {
+  if (locked) return drawJumperRaw(ctx, x, y, lk, face, pose, blink, alive, sc, fine, true);
+  return applyHeroContrast(ctx, function () {
+    return drawJumperRaw(ctx, x, y, lk, face, pose, blink, alive, sc, fine, false, frostT, false, measureTop);
+  });
 }
-function drawJumperRaw(ctx: Ctx, x: number, y: number, lk: any, face: number, pose: string, blink: boolean, alive: boolean, sc?: number, fine?: boolean | "play", locked?: boolean, frostT?: number, detailPreview: boolean | "home" = false) {
+function drawJumperRaw(ctx: Ctx, x: number, y: number, lk: any, face: number, pose: string, blink: boolean, alive: boolean,
+                       sc?: number, fine?: boolean | "play", locked?: boolean, frostT?: number,
+                       detailPreview: boolean | "home" = false, measureTop = false) {
   var s = sc || 1;
   var mt: any = fine && ctx.getTransform ? ctx.getTransform() : null;
   if (!mt || !(mt.a > 0) || !(mt.d > 0) || mt.b || mt.c) { mt = null; x = Math.round(x); y = Math.round(y); }
@@ -2088,6 +2108,11 @@ function drawJumperRaw(ctx: Ctx, x: number, y: number, lk: any, face: number, po
     }
   }
   ctx.restore();
+  if (measureTop) {
+    const bounds = spriteRegionBox(spr, fi * fw, 0, fw, fh);
+    const top = dy + dh * (bounds?.minY ?? 0) / fh;
+    return mt ? (top - mt.f) / mt.d : top;
+  }
 }
 
 /* ===== v0.57 visual helpers (Hopper Design) — integer base pixels ===== */
