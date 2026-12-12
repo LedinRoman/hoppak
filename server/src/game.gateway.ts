@@ -11,6 +11,7 @@ import { RoomError, RoomsService, Sess, stats } from './rooms.service';
 import { ProfileService } from './profile/profile.service';
 import { OnlineService } from './online.service';
 import { RankedQueue } from './ranked-queue.service';
+import { DuelQueue } from './duel-queue.service';
 import { cookieToken } from './profile/auth';
 
 type Sock = WebSocket & { sess: Sess };
@@ -25,7 +26,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
   private readonly log = new Logger('Gateway');
   private readonly clients = new Set<Sock>();
   private readonly heartbeats = new WeakMap<WebSocket, { lastPongAt: number }>();
-  private readonly rankedRequests = new WeakMap<Sock, symbol>();
+  private readonly queueRequests = new WeakMap<Sock, symbol>();
   private readonly wsPingMs: number;
   private readonly wsPongTimeoutMs: number;
   private wsPingTimer: NodeJS.Timeout | null = null;
@@ -36,6 +37,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     @Optional() private readonly profiles?: ProfileService,
     @Optional() private readonly online?: OnlineService,
     @Optional() private readonly ranked?: RankedQueue,
+    @Optional() private readonly duels?: DuelQueue,
   ) {
     this.wsPingMs = parsePositiveMs(process.env.WS_PING_MS, 25_000);
     this.wsPongTimeoutMs = parsePositiveMs(process.env.WS_PONG_TIMEOUT_MS, 60_000);
@@ -150,7 +152,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     this.rooms.send(ws, 'hello', { v: PROTOCOL_VERSION, s: Date.now(), g: ACTIVE_WORLD_GEN });
   }
   handleDisconnect(ws: Sock) {
-    this.cancelRanked(ws);
+    this.cancelQueues(ws);
     this.roomRequests.delete(ws);
     this.clients.delete(ws);
     const id = ws.sess && ws.sess.accountId;
@@ -175,22 +177,35 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     ws.sess.room = hit.room; ws.sess.player = hit.player;
   }
 
-  private cancelRanked(ws: Sock) {
-    this.rankedRequests.delete(ws);
+  private cancelQueues(ws: Sock) {
+    this.queueRequests.delete(ws);
     this.ranked?.cancel(ws);
+    this.duels?.cancel(ws);
   }
 
   @SubscribeMessage('ranked_join')
   async rankedJoin(@ConnectedSocket() ws: Sock, @MessageBody() d: any) {
+    this.duels?.cancel(ws);
+    await this.joinQueue(ws, d, this.ranked, 'RANKED_SIGN_IN');
+  }
+
+  @SubscribeMessage('duel_join')
+  async duelJoin(@ConnectedSocket() ws: Sock, @MessageBody() d: { pt?: unknown; kind?: unknown; g?: unknown; name?: unknown }) {
+    this.ranked?.cancel(ws);
+    await this.joinQueue(ws, d, this.duels, 'DUEL_SIGN_IN');
+  }
+
+  private async joinQueue(ws: Sock, d: { pt?: unknown; kind?: unknown; g?: unknown; name?: unknown } | undefined,
+    queue: RankedQueue | DuelQueue | undefined, authError: string) {
     if (ws.sess.winN > MAX_MSGS_PER_SEC) return;
     this.roomRequests.delete(ws);
     const request = Symbol();
-    this.rankedRequests.set(ws, request);
+    this.queueRequests.set(ws, request);
     const identity = await this.identity(d?.pt, ws.sess.profileCookie);
-    if (this.rankedRequests.get(ws) !== request || ws.readyState !== 1) return;
-    this.rankedRequests.delete(ws);
+    if (this.queueRequests.get(ws) !== request || ws.readyState !== 1) return;
+    this.queueRequests.delete(ws);
     if (identity && 'replaced' in identity) { this.denyReplaced(ws); return; }
-    if (!identity || !this.ranked) { this.rooms.send(ws, 'err', { code: 'RANKED_SIGN_IN' }); return; }
+    if (!identity || !queue) { this.rooms.send(ws, 'err', { code: authError }); return; }
     const gen = RoomsService.cleanGen(d?.g);
     const compatibleStage = isStageMotionGen(gen) && isStageMotionGen(ACTIVE_WORLD_GEN);
     if (!compatibleStage && ![WORLD_GEN, STANDARD_SPRINGS_GEN, MAP_DIFFICULTY_GEN, SHARED_DIFFICULTY_GEN, TUNED_PULL_WORLD_GEN, COIN_BOOST_WORLD_GEN,
@@ -199,14 +214,19 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
     }
     ws.sess.accountId = identity.id;
     ws.sess.sessionId = identity.sessionId;
-    await this.ranked.enter({ ws, id: identity.id, session: identity.sessionId,
+    await queue.enter({ ws, id: identity.id, session: identity.sessionId,
       name: this.roomName(identity, d), kind: RoomsService.cleanKind(d?.kind) }, gen);
   }
 
   @SubscribeMessage('ranked_cancel')
   rankedCancel(@ConnectedSocket() ws: Sock) {
-    this.cancelRanked(ws);
+    this.cancelQueues(ws);
     this.rooms.send(ws, 'ranked_queue', { waiting: false });
+  }
+
+  @SubscribeMessage('duel_cancel')
+  duelCancel(@ConnectedSocket() ws: Sock) {
+    this.cancelQueues(ws);
   }
 
   @SubscribeMessage('ping')
@@ -217,7 +237,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
 
   @SubscribeMessage('create')
   async create(@ConnectedSocket() ws: Sock, @MessageBody() d: any) {
-    this.cancelRanked(ws);
+    this.cancelQueues(ws);
     const request = Symbol();
     this.roomRequests.set(ws, request);
     const idn0 = await this.identity(d?.pt, ws.sess.profileCookie);
@@ -240,7 +260,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
   }
   @SubscribeMessage('join')
   async join(@ConnectedSocket() ws: Sock, @MessageBody() d: any) {
-    this.cancelRanked(ws);
+    this.cancelQueues(ws);
     const request = Symbol();
     this.roomRequests.set(ws, request);
     const idn0 = await this.identity(d?.pt, ws.sess.profileCookie);
@@ -263,7 +283,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
   }
   @SubscribeMessage('resume')
   resume(@ConnectedSocket() ws: Sock, @MessageBody() d: any) {
-    this.cancelRanked(ws);
+    this.cancelQueues(ws);
     this.roomRequests.delete(ws);
     this.guard(ws, () => {
       const hit = this.rooms.resume(ws, d?.token);
@@ -275,6 +295,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
       this.rooms.pushRoom(hit.room);
       if (hit.room.phase === 'play') this.rooms.send(ws, 'start', { ...this.rooms.startView(hit.room), resumed: true });
       if (hit.room.ranked?.results) this.rooms.send(ws, 'results', hit.room.ranked.results);
+      if (hit.room.duel?.results) this.rooms.send(ws, 'results', hit.room.duel.results);
     });
   }
   @SubscribeMessage('ready')
@@ -323,7 +344,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect, On
   }
   @SubscribeMessage('leave')
   leave(@ConnectedSocket() ws: Sock) {
-    this.cancelRanked(ws);
+    this.cancelQueues(ws);
     this.roomRequests.delete(ws);
     this.guard(ws, () => {
       const id = ws.sess.accountId;

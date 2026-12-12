@@ -6,6 +6,7 @@ import { publicBotId } from './telegram';
 import { clientAddress } from './client-ip';
 import { OnlineService } from '../online.service';
 import { RankedService } from './ranked.service';
+import { DuelService } from './duel.service';
 import { RANKED_RULES, RANKED_THRESHOLDS } from '../ranked-rules';
 import type { Player } from './player.entity';
 import { UmberstatsService } from './umberstats.service';
@@ -19,6 +20,7 @@ export class ProfileController {
     @Optional() private readonly online?: OnlineService,
     @Optional() private readonly rankedService?: RankedService,
     @Optional() private readonly umberstats?: UmberstatsService,
+    @Optional() private readonly duels?: DuelService,
   ) {}
 
   /** HTTP activity counts as "seen" (login, profile load, run start/finish). Throttled inside the service. */
@@ -26,8 +28,8 @@ export class ProfileController {
     this.online?.ping(playerId, v ? String(v) : '', p ? String(p) : '');
   }
 
-  private registerCityLeague(player: Player, campaign: Player['campaign']) {
-    return this.rankedService?.registerAfterCity(player.id, player.campaign, campaign)
+  private registerLeague(player: Player, campaign: Player['campaign']) {
+    return this.rankedService?.registerAfterUnlock(player.id, player.campaign, campaign)
       .catch(error => this.log.error('Could not register newly eligible player in ranked leagues', error));
   }
 
@@ -195,6 +197,15 @@ export class ProfileController {
     return { ok: true, ranked: await this.rankedService.status(player.id) };
   }
 
+  @Post('profile/duels')
+  @Header('Cache-Control', 'no-store')
+  async duelProgress(@Req() req: Request, @Headers('authorization') auth?: string) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    if (!this.duels) throw new HttpException({ ok: false, error: 'DUEL_UNAVAILABLE' }, HttpStatus.SERVICE_UNAVAILABLE);
+    return { ok: true, duels: await this.duels.status(player.id) };
+  }
+
   @Post('profile/ranked/refill')
   @Header('Cache-Control', 'no-store')
   async refillRanked(@Req() req: Request, @Headers('authorization') auth?: string,
@@ -255,7 +266,7 @@ export class ProfileController {
     const { bearer, cookie } = this.tokens(req, auth);
     const { player } = await this.profiles.playerFromRequest(bearer, cookie);
     const profile = await this.profiles.syncCampaign(player, body?.mapBest, body?.open, body?.campaignEpoch);
-    await this.registerCityLeague(player, profile.campaign);
+    await this.registerLeague(player, profile.campaign);
     return { ok: true, profile };
   }
 
@@ -344,7 +355,7 @@ export class ProfileController {
       body?.cause, body?.mode, body?.activeMs, body?.dailyEvents, body?.dailyProgress, body?.matchId, body?.autoLevelRewards, body?.progressResetAt,
       body?.eliminatedAt,
     );
-    await this.registerCityLeague(player, result.profile.campaign);
+    await this.registerLeague(player, result.profile.campaign);
     return { ok: true, ...result };
   }
 

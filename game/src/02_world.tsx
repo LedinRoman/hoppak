@@ -1241,7 +1241,7 @@ function applyMobEvent(w: any, id: string) {
   if (mob && mob.alive) {
     defeatMob(w, mob);
     mob.netSent = true;
-  } else if (!mob && w.netRanked) {
+  } else if (!mob && (w.netRanked || w.netDuel)) {
     var pending = w.netMobDeaths || (w.netMobDeaths = new Set());
     if (pending.size < 128) pending.add(id);
   }
@@ -1660,7 +1660,7 @@ function mageRuneArrival(w: any, p: any) {
   var pad = mkPlat(clamp(x - width / 2, 0, LW - width), p.y + PH, width, "normal", -1);
   pad.lifeT = 100;
   pad.rune = true;
-  if (w.netRanked) pad.owner = p.id;
+  if (w.netRanked || w.netDuel) pad.owner = p.id;
   w.platforms.push(pad);
   p.invT = Math.max(p.invT, 20);
   p.teleFx = 18;
@@ -1954,7 +1954,7 @@ function tickWorld(w: any, inputs: any) {
   }
   /* Spectating (own hero is down): other runners — bots and remote players — visibly pick up coins they touch.
      Visual only: no runCoins, no charge, no netTell, so the player's award and the economy are unchanged. */
-  if (!w.netRanked && !w.netObjects && w.players[0] && !w.players[0].alive) {
+  if (!w.netRanked && !w.netDuel && !w.netObjects && w.players[0] && !w.players[0].alive) {
     for (var sp = 1; sp < w.players.length; sp++) {
       var sq = w.players[sp];
       if (!sq.alive) continue;

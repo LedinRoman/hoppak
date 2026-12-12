@@ -27,23 +27,23 @@ async function post(path, account, body = {}, status = 201) {
 }
 const status = account => post('profile/ranked', account).then(r => r.ranked);
 const unlocked = Object.fromEntries(['jungle', 'ice', 'lava', 'aqua', 'space'].map(map => ['map:' + map, 1]));
+const leagueMaps = { 'map:jungle': 1, 'map:ice': 1 };
+const leagueCampaign = { city: MAP_GOAL.city, jungle: MAP_GOAL.jungle, ice: MAP_GOAL.ice };
 const botPlaces = (match, playerPlace) => [1, 2, 3, 4].filter(place => place !== playerPlace)
   .map((place, i) => ({ id: match.bots[i].id, place }));
 
 async function player(open = true) {
   const guest = await post('profile/guest');
   const account = { id: guest.profile.id, token: guest.token };
-  if (open) {
-    await pool.query('UPDATE player SET purchases = $2 WHERE id = $1', [account.id, unlocked]);
-    await cityRecord(account);
-  }
+  if (open) await glacierRecord(account, MAP_GOAL.ice, unlocked);
   return account;
 }
 
-function cityRecord(account, meters = MAP_GOAL.city) {
+async function glacierRecord(account, meters = MAP_GOAL.ice, purchases = leagueMaps) {
+  await pool.query('UPDATE player SET purchases = $2 WHERE id = $1', [account.id, purchases]);
   return pool.query(`INSERT INTO player_stats (player_id, campaign) VALUES ($1, $2)
     ON CONFLICT (player_id) DO UPDATE SET campaign = EXCLUDED.campaign`,
-  [account.id, { best: { city: meters } }]);
+  [account.id, { best: { ...leagueCampaign, ice: meters } }]);
 }
 
 function socket(account) {
@@ -103,7 +103,7 @@ function socket(account) {
     ON CONFLICT (key) DO UPDATE SET value = excluded.value`, [{ seed }]);
 
   const locked = await player(false);
-  await cityRecord(locked, MAP_GOAL.city - 1);
+  await glacierRecord(locked, MAP_GOAL.ice - 1);
   const denied = await post('profile/ranked', locked, {}, 403);
   assert.equal(denied.error, 'RANKED_CAMPAIGN');
   const reference = await fetch(origin + '/api/profile/ranked/minimums');
@@ -112,8 +112,9 @@ function socket(account) {
   assert.deepEqual(leagueReference.minimums, RANKED_THRESHOLDS);
   assert.deepEqual(leagueReference.rules, RANKED_RULES);
   const players = await Promise.all([player(false), player(), player(), player()]);
-  const firstClear = await post('profile/campaign', players[0], { mapBest: { city: MAP_GOAL.city } });
-  assert.deepEqual(firstClear.profile.purchases, {});
+  await glacierRecord(players[0], MAP_GOAL.ice - 1);
+  const firstClear = await post('profile/campaign', players[0], { mapBest: leagueCampaign });
+  assert.equal(firstClear.profile.campaign.best.ice, MAP_GOAL.ice);
   const initial = await Promise.all(players.map(status));
   for (const record of initial) {
     assert.deepEqual([record.tier, record.group, record.rating, record.tickets], ['wood', 1, 1000, 10]);
@@ -147,7 +148,7 @@ function socket(account) {
   const starts = await Promise.all(clients.map(client => client.wait('start')));
   const start = starts[0].at;
   assert.ok(starts.every(s => s.at === start));
-  assert.ok(starts.every(s => s.map === 'city'), 'a city-only player restricts the map for all four players');
+  assert.ok(starts.every(s => ['city', 'jungle', 'ice'].includes(s.map)), 'a player without later maps restricts the map for all four players');
   assert.ok(start - Date.now() > RANKED_START_DELAY_MS - 1000, 'the start packet schedules a countdown');
   assert.ok(starts.every(s => s.players.length === 4 && s.players.every(p => !p.bot) && s.ranked.endsAt - s.at === 120000));
   assert.ok(starts.every(s => s.ranked.nextCutAt - s.at === 2 * RANKED_CUT_MS));
@@ -210,7 +211,7 @@ function socket(account) {
   console.log('PASS ranked room, falls consume their scheduled cut, height cuts, and idempotent rating');
 
   const [a, b] = await Promise.all([player(), player()]);
-  await pool.query('UPDATE player SET purchases = $2 WHERE id = $1', [b.id, { 'map:jungle': 1 }]);
+  await pool.query('UPDATE player SET purchases = $2 WHERE id = $1', [b.id, leagueMaps]);
   const pair = [socket(a), socket(b)];
   await Promise.all(pair.map(client => client.wait('hello')));
   pair[0].join();
@@ -229,7 +230,7 @@ function socket(account) {
   const roster = rankedBotRoster(seed, 0, 1).slice(0, rankedBotCount(6));
   assert.ok(mixed[0].players.filter(p => p.bot).every(p => roster.some(bot => bot.name === p.name && bot.kind === p.kind)));
   const mixStart = await pair[0].wait('start');
-  assert.ok(['city', 'jungle'].includes(mixStart.map), 'bots do not expand the maps shared by the humans');
+  assert.ok(['city', 'jungle', 'ice'].includes(mixStart.map), 'bots do not expand the maps shared by the humans');
   const active = rooms.rooms.get(mixed[0].code);
   assert.ok(mixStart.at > Date.now());
   rooms.stepRanked(active, mixStart.at - 20);
@@ -261,7 +262,7 @@ function socket(account) {
   console.log('PASS timed bot fill in ' + waited + ' ms, server-controlled bots, cancellations, daily limit and reset');
 
   const imported = await player(false);
-  await cityRecord(imported);
+  await glacierRecord(imported);
   await ranks.maintain();
   assert.equal((await pool.query('SELECT group_no FROM ranked_player WHERE player_id = $1', [imported.id])).rows[0].group_no, 1);
   const addMembers = count => pool.query(`WITH generated AS (
@@ -272,12 +273,13 @@ function socket(account) {
   await addMembers(RANKED_GROUP_CAP - 1);
   assert.equal((await status(a)).entries.filter(entry => entry.bot).length, 1);
   const campaignFinisher = await player(false);
-  const cityRun = { runId: 'ranked-first-city', map: 'city', hero: 0 };
-  await post('run/start', campaignFinisher, cityRun);
-  await pool.query("UPDATE run_start SET started_at = now() - interval '45 seconds' WHERE player_id = $1 AND run_id = $2",
-    [campaignFinisher.id, cityRun.runId]);
-  const cleared = await post('run/finish', campaignFinisher, { ...cityRun, height: MAP_GOAL.city, runCoins: 0 });
-  assert.equal(cleared.profile.campaign.best.city, MAP_GOAL.city);
+  await glacierRecord(campaignFinisher, MAP_GOAL.ice - 1);
+  const glacierRun = { runId: 'ranked-first-glacier', map: 'ice', hero: 0 };
+  await post('run/start', campaignFinisher, glacierRun);
+  await pool.query("UPDATE run_start SET started_at = now() - interval '90 seconds' WHERE player_id = $1 AND run_id = $2",
+    [campaignFinisher.id, glacierRun.runId]);
+  const cleared = await post('run/finish', campaignFinisher, { ...glacierRun, height: MAP_GOAL.ice, runCoins: 0 });
+  assert.equal(cleared.profile.campaign.best.ice, MAP_GOAL.ice);
   const assigned = await pool.query('SELECT group_no, rating FROM ranked_player WHERE player_id = $1', [campaignFinisher.id]);
   assert.deepEqual(assigned.rows, [{ group_no: 1, rating: 1000 }]);
   assert.ok((await status(a)).entries.every(entry => !entry.bot));

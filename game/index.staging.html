@@ -279,6 +279,11 @@
           <span class="league-copy"><span data-menu-text="menu.leagues">Лиги</span><small id="league-lock-note"></small></span>
           <img class="league-lock" src="menu/art/menu-icons/league-lock.png" srcset="menu/art/menu-icons/league-lock@2x.png 2x, menu/art/menu-icons/league-lock@3x.png 3x" width="28" height="28" alt="">
         </button>
+        <button class="menu-button menu-button--wide menu-button--league" type="button" data-screen="duels" aria-controls="duels-screen" disabled>
+          <img class="league-lock" src="menu/art/menu-icons/league-lock.png" width="28" height="28" alt="">
+          <span class="league-copy"><span data-menu-text="duel.title">Дуэли</span><small id="duel-lock-note"></small></span>
+          <img class="league-lock" src="menu/art/menu-icons/league-lock.png" width="28" height="28" alt="">
+        </button>
         <button class="menu-button menu-button--wide" type="button" data-screen="back-to-home"><span data-menu-text="common.back">Назад</span></button>
       </nav>
     </div>
@@ -543,6 +548,29 @@
       <button class="menu-button menu-button--wide menu-button--play" id="match-start" type="button" aria-describedby="match-start-note" hidden><span data-menu-text="lobby.start">Начать</span></button>
     </footer>
   </section>
+  <section class="match-screen menu-backdrop menu-stacked" id="duels-screen" aria-labelledby="duels-title" hidden>
+    <h1 class="match-title menu-plaque" id="duels-title" tabindex="-1" data-menu-text="duel.title">Дуэли</h1>
+    <div class="match-scroll" data-menu-aria="duel.title" aria-label="Дуэли" role="region" tabindex="0">
+      <p class="duel-intro" data-menu-text="duel.intro">Одна трасса на двоих. Кто заберётся выше?</p>
+      <section class="match-panel duel-progress" id="duel-progress" aria-labelledby="duel-wins-title" hidden>
+        <h2 id="duel-wins-title"></h2>
+        <ol class="duel-milestones" id="duel-milestones"></ol>
+        <small data-menu-text="duel.reward_placeholder">Награды появятся позже</small>
+      </section>
+      <p id="duel-status" class="duel-status" role="status" hidden></p>
+    </div>
+    <footer class="match-footer">
+      <button class="menu-button menu-button--wide menu-button--play" type="button" data-screen="duel-search">
+        <span data-menu-text="duel.search">Найти соперника</span>
+      </button>
+      <button class="menu-button menu-button--wide" type="button" data-screen="duel-cancel" hidden>
+        <span data-menu-text="league.cancel">Отмена</span>
+      </button>
+      <button class="menu-button menu-button--wide" type="button" data-screen="duel-back">
+        <span data-menu-text="common.back">Назад</span>
+      </button>
+    </footer>
+  </section>
   <section class="league-screen menu-backdrop menu-stacked" id="league-screen" aria-labelledby="league-title" hidden>
     <img class="league-cover" id="league-cover" alt="" hidden>
     <header class="league-header">
@@ -646,7 +674,7 @@
         <div><dt data-menu-text="league.place_label">Место</dt><dd id="results-ranked-place"></dd></div>
         <div><dt data-menu-text="league.rating_label">Рейтинг</dt><dd id="results-ranked-points" aria-live="polite"></dd></div>
       </dl>
-      <dl class="results-award">
+      <dl class="results-award" id="results-coins">
         <div><dt data-menu-text="results.collected">Заработано</dt><dd><span id="results-earned"></span><img src="menu/art/hero-selection/coin.png" width="17" height="17" alt=""></dd></div>
         <div><dt data-menu-text="menu.balance">Баланс</dt><dd><span id="results-balance"></span><img src="menu/art/hero-selection/coin.png" width="17" height="17" alt=""></dd></div>
       </dl>

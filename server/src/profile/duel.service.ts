@@ -1,0 +1,70 @@
+import { HttpException, HttpStatus, Injectable, Optional } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource } from 'typeorm';
+import { DUEL_DAILY_WIN_GOALS, DUEL_DAY_TIME_ZONE, DUEL_INITIAL_RATING, duelRatingDelta, type DuelFinish } from '../duel-rules';
+import { MAP_GOAL, MAP_IDS } from './limits';
+
+export const DUEL_UNLOCK_MAP = MAP_IDS[0];
+export type RatedDuelFinish = DuelFinish & { rating: number; opponentRating: number };
+
+function duelError(error: string, status: HttpStatus): never {
+  throw new HttpException({ ok: false, error }, status);
+}
+
+@Injectable()
+export class DuelService {
+  constructor(@Optional() @InjectDataSource() private readonly db?: DataSource) {}
+
+  private database() {
+    if (!this.db) duelError('DUEL_UNAVAILABLE', HttpStatus.SERVICE_UNAVAILABLE);
+    return this.db;
+  }
+
+  async rating(id: string, hero: number) {
+    const [account]: { purchases: Record<string, number>; best: number | null; rating: number | null }[] =
+      await this.database().query(`
+        SELECT p.purchases, (stats.campaign -> 'best' ->> $2)::int AS best,
+          (SELECT r.rating FROM duel_rating r JOIN player owner ON owner.id = r.player_id
+           WHERE owner.id = p.id OR owner.merged_into = p.id
+           ORDER BY (owner.id = p.id) DESC, r.rating DESC LIMIT 1) AS rating
+        FROM player p JOIN player_stats stats ON stats.player_id = p.id
+        WHERE p.id = $1 AND p.merged_into IS NULL`, [id, DUEL_UNLOCK_MAP]);
+    if (!account || (account.best ?? 0) < MAP_GOAL[DUEL_UNLOCK_MAP]) duelError('DUEL_CAMPAIGN', HttpStatus.FORBIDDEN);
+    if (hero !== 0 && !account.purchases[`char:${hero}`]) duelError('DUEL_HERO', HttpStatus.FORBIDDEN);
+    return account.rating ?? DUEL_INITIAL_RATING;
+  }
+
+  async status(id: string) {
+    const [{ wins, resets_at }]: { wins: number; resets_at: Date }[] = await this.database().query(`
+      WITH clock AS (SELECT (now() AT TIME ZONE $2)::date AS day)
+      SELECT count(result.match_id)::int AS wins, ((clock.day + 1)::timestamp AT TIME ZONE $2) AS resets_at
+      FROM clock
+      LEFT JOIN player p ON p.id = $1 OR p.merged_into = $1
+      LEFT JOIN duel_result result ON result.player_id = p.id AND result.outcome = 1
+        AND result.finished_at >= (clock.day::timestamp AT TIME ZONE $2)
+        AND result.finished_at < ((clock.day + 1)::timestamp AT TIME ZONE $2)
+      GROUP BY clock.day`, [id, DUEL_DAY_TIME_ZONE]);
+    return {
+      wins, resetsAt: resets_at.getTime(),
+      milestones: DUEL_DAILY_WIN_GOALS.map(goal => ({ goal, reached: wins >= goal, reward: null })),
+    };
+  }
+
+  async finish(matchId: string, results: RatedDuelFinish[], finishedAt: number) {
+    const ordered = results.slice().sort((a, b) => a.id.localeCompare(b.id));
+    await this.database().transaction(async em => {
+      for (const result of ordered) {
+        const outcome = 2 * result.score - 1;
+        const inserted: { player_id: string }[] = await em.query(`
+          INSERT INTO duel_result (match_id, player_id, outcome, finished_at) VALUES ($1, $2, $3, $4)
+          ON CONFLICT DO NOTHING RETURNING player_id`, [matchId, result.id, outcome, new Date(finishedAt)]);
+        if (!inserted.length) continue;
+        const delta = duelRatingDelta(result.rating, result.opponentRating, result.score);
+        await em.query(`
+          INSERT INTO duel_rating (player_id, rating) VALUES ($1, GREATEST(0, $2::int + $3::int))
+          ON CONFLICT (player_id) DO UPDATE SET rating = GREATEST(0, duel_rating.rating + $3::int)`,
+        [result.id, result.rating, delta]);
+      }
+    });
+  }
+}

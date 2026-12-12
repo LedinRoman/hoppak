@@ -10,7 +10,7 @@ import { leagueBots, moveLeagueBots, type LeagueBot } from './ranked-bot-leagues
 import {
   RANKED_BOARD_PLACES, RANKED_CYCLE_MS, RANKED_DEMOTION_PLACES, RANKED_GROUP_CAP,
   RANKED_MINIMUMS, RANKED_POINT_STEP, RANKED_PROMOTION_PLACES, RANKED_RULES,
-  RANKED_SEATS, RANKED_TICKETS, RANKED_THRESHOLDS, RANKED_TIERS, RANKED_DURATION_MS,
+  RANKED_SEATS, RANKED_TICKETS, RANKED_THRESHOLDS, RANKED_TIERS, RANKED_DURATION_MS, RANKED_UNLOCK_MAP,
   rankedMovement, rankedPoints, type RankedFinishEntry,
 } from '../ranked-rules';
 
@@ -227,8 +227,9 @@ export class RankedService {
   private async member(em: EntityManager, id: string, { day, seed }: LeagueClock) {
     const [account]: { purchases: Record<string, number> }[] = await em.query(
       `SELECT p.purchases FROM player p JOIN player_stats stats ON stats.player_id = p.id
-       WHERE p.id = $1 AND p.merged_into IS NULL AND (stats.campaign #>> '{best,city}')::int >= $2`,
-      [id, MAP_GOAL.city],
+       WHERE p.id = $1 AND p.merged_into IS NULL
+         AND (stats.campaign -> 'best' ->> $2)::int >= $3 AND p.purchases ? ('map:' || $2)`,
+      [id, RANKED_UNLOCK_MAP, MAP_GOAL[RANKED_UNLOCK_MAP]],
     );
     if (!account) {
       rankedError('RANKED_CAMPAIGN', HttpStatus.FORBIDDEN);
@@ -331,8 +332,9 @@ export class RankedService {
     });
   }
 
-  registerAfterCity(id: string, previous: Campaign, current: Campaign) {
-    if (!this.enabled || (previous.best.city ?? 0) >= MAP_GOAL.city || (current.best.city ?? 0) < MAP_GOAL.city) {
+  registerAfterUnlock(id: string, previous: Campaign, current: Campaign) {
+    if (!this.enabled || (previous.best[RANKED_UNLOCK_MAP] ?? 0) >= MAP_GOAL[RANKED_UNLOCK_MAP] ||
+        (current.best[RANKED_UNLOCK_MAP] ?? 0) < MAP_GOAL[RANKED_UNLOCK_MAP]) {
       return Promise.resolve();
     }
     return this.transact(async em => {
@@ -449,15 +451,15 @@ export class RankedService {
     return this.transact(async em => {
       const time = await this.prepare(em);
       await this.syncBotGroups(em, time.seed, await this.pruneInactive(em));
-      // Backfill players who cleared City before their first visit to leagues.
       const accounts: { id: string }[] = await em.query(`SELECT p.id FROM player p
         JOIN player_stats stats ON stats.player_id = p.id
         LEFT JOIN player_presence presence ON presence.player_id = p.id
-        WHERE p.merged_into IS NULL AND (stats.campaign #>> '{best,city}')::int >= $1
+        WHERE p.merged_into IS NULL
+          AND (stats.campaign -> 'best' ->> $1)::int >= $2 AND p.purchases ? ('map:' || $1)
           AND COALESCE(presence.last_seen_at, p.created_at) >= now() - interval '360 hours'
           AND NOT EXISTS (SELECT 1 FROM ranked_player r WHERE r.player_id = p.id)
           AND NOT EXISTS (SELECT 1 FROM player old JOIN ranked_player r ON r.player_id = old.id WHERE old.merged_into = p.id)
-        ORDER BY p.created_at, p.id LIMIT 1000`, [MAP_GOAL.city]);
+        ORDER BY p.created_at, p.id LIMIT 1000`, [RANKED_UNLOCK_MAP, MAP_GOAL[RANKED_UNLOCK_MAP]]);
       if (accounts.length) {
         const counts = await this.counts(em);
         const groups = accounts.map(() => this.takeGroup(counts, 0));

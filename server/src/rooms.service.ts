@@ -10,6 +10,7 @@ import {
 import { setAccountKick } from './session-kick';
 import { RANKED_CUT_MS, RANKED_DURATION_MS, RANKED_SEATS, RANKED_START_DELAY_MS, RANKED_TIERS, type RankedFinishEntry } from './ranked-rules';
 import type { RankedBot, RankedBotResult } from './ranked-bots';
+import { DUEL_SEATS, duelWinner, type DuelFinish } from './duel-rules';
 
 export type RankedEntrant = { ws: WebSocket & { sess: Sess }; id: string; session: string; name: string; kind: number };
 type RankingRow = { pid: number; name: string; kind: number; m: number; place: number; points?: number; eliminatedAt?: number };
@@ -24,6 +25,7 @@ type BotSimulator = {
   applyWorldObject(event: RankedWorldEvent, restore: boolean): void;
   takeWorldEvents(): RankedWorldEvent[];
 };
+type CompetitiveRound = { id: string; tier: number; timer?: NodeJS.Timeout; sim?: BotSimulator; simulated: number };
 
 export interface Player {
   pid: number;
@@ -73,11 +75,14 @@ export interface Room {
   depleted?: Map<string, { event: RankedWorldEvent; readyAt: number }>;
   /** Empty string is a client that sent no generation (0.59). Equal values may share a room. */
   gen: string;
-  ranked?: {
-    id: string; tier: number; cutAt: number; endsAt: number; dead: number[];
-    timer?: NodeJS.Timeout; sim?: BotSimulator; simulated: number;
+  ranked?: CompetitiveRound & {
+    cutAt: number; endsAt: number; dead: number[];
     results?: { round: number; ranking: RankingRow[]; ranked: true };
     settle: (entries: RankedFinishEntry[], complete?: boolean, bots?: RankedBotResult[]) => Promise<Record<string, number>>;
+  };
+  duel?: CompetitiveRound & {
+    results?: { round: number; ranking: RankingRow[]; duel: true };
+    settle: (entries: DuelFinish[], finishedAt: number) => Promise<void>;
   };
 }
 
@@ -134,6 +139,7 @@ export class RoomsService implements OnModuleDestroy {
       code: r.code, instance: r.instance, you: p.pid, token: p.token, host: r.host, phase: r.phase, map: r.map, lw: r.lw, round: r.round,
       players: r.players.map((q) => this.info(q)),
       ranked: r.ranked ? true : undefined,
+      duel: r.duel ? true : undefined,
     };
   }
   send(ws: WebSocket | null, event: string, data: unknown) {
@@ -221,7 +227,7 @@ export class RoomsService implements OnModuleDestroy {
   }
   join(ws: WebSocket, code: unknown, name: unknown, kind: unknown, gen?: unknown, accountId?: string, instance?: unknown, sessionId?: string) {
     const r = this.rooms.get(String(code ?? '').trim());
-    if (!r || r.ranked || (instance != null && instance !== r.instance)) throw new RoomError('NOT_FOUND', 'Комната не найдена');
+    if (!r || r.ranked || r.duel || (instance != null && instance !== r.instance)) throw new RoomError('NOT_FOUND', 'Комната не найдена');
     if (RoomsService.cleanGen(gen) !== (r.gen || '')) throw new RoomError('GEN', 'Обнови страницу');
     if (r.phase === 'play') throw new RoomError('IN_GAME', 'Забег уже идёт');
     const existing = r.players.find(player => player.ws === ws || (
@@ -270,7 +276,7 @@ export class RoomsService implements OnModuleDestroy {
   }
   setBotTier(r: Room, host: Player, pid: unknown, tier: unknown) {
     if (host.pid !== r.host) throw new RoomError('NOT_HOST', 'Только хост');
-    if (r.phase !== 'lobby' || r.ranked) throw new RoomError('IN_GAME', 'Забег уже идёт');
+    if (r.phase !== 'lobby' || r.ranked || r.duel) throw new RoomError('IN_GAME', 'Забег уже идёт');
     const bot = r.players.find(player => player.pid === pid && player.bot);
     if (!bot || typeof tier !== 'number' || !Number.isInteger(tier) || tier < 0 || tier >= RANKED_TIERS.length) {
       throw new RoomError('BAD_PID', 'Не удалось изменить сложность бота');
@@ -306,7 +312,7 @@ export class RoomsService implements OnModuleDestroy {
     r.map = String(map);
   }
   start(r: Room, p: Player) {
-    if (r.ranked) throw new RoomError('IN_GAME', 'Рейтинговый матч уже запущен');
+    if (r.ranked || r.duel) throw new RoomError('IN_GAME', r.ranked ? 'Рейтинговый матч уже запущен' : 'Дуэль уже запущена');
     if (p.pid !== r.host) throw new RoomError('NOT_HOST', 'Только хост');
     if (r.phase === 'play') throw new RoomError('IN_GAME', 'Забег уже идёт');
     if (!r.players.some((q) => q.pid !== p.pid && (q.bot || !q.offSince))) {
@@ -319,11 +325,21 @@ export class RoomsService implements OnModuleDestroy {
 
   startRanked(entrants: RankedEntrant[], gen: string, id: string, tier: number, map: string, bots: RankedBot[], settle: NonNullable<Room['ranked']>['settle']) {
     if (entrants.length + bots.length !== RANKED_SEATS) throw new Error('Expected four ranked seats');
+    this.startCompetition(entrants, gen, map, bots, { ranked: { id, tier, cutAt: 0, endsAt: 0, dead: [], simulated: 0, settle } });
+  }
+
+  startDuel(entrants: RankedEntrant[], gen: string, id: string, map: string, bot: (RankedBot & { tier: number }) | undefined,
+    settle: NonNullable<Room['duel']>['settle']) {
+    if (entrants.length + Number(!!bot) !== DUEL_SEATS || !entrants.length) throw new Error('Expected two duel seats');
+    this.startCompetition(entrants, gen, map, bot ? [bot] : [], { duel: { id, tier: bot?.tier ?? 0, simulated: 0, settle } });
+  }
+
+  private startCompetition(entrants: RankedEntrant[], gen: string, map: string, bots: RankedBot[], competition: Pick<Room, 'ranked' | 'duel'>) {
     const code = this.newCode();
     const r: Room = {
       code, instance: randomBytes(8).toString('hex'), host: 0, phase: 'lobby', map,
       lw: NET_LW, round: 0, seed: 0, startAt: 0, players: [], nextPid: 0, touched: Date.now(), snapTimer: null,
-      broken: new Map(), gen, ranked: { id, tier, cutAt: 0, endsAt: 0, dead: [], simulated: 0, settle },
+      broken: new Map(), gen, ...competition,
     };
     this.rooms.set(code, r);
     try {
@@ -342,6 +358,7 @@ export class RoomsService implements OnModuleDestroy {
           const p = this.addPlayer(r, null, entry.name, entry.kind);
           p.bot = true;
           p.rankedBotId = entry.id;
+          p.botTier = r.duel?.tier;
         }
       }
       this.begin(r);
@@ -363,20 +380,21 @@ export class RoomsService implements OnModuleDestroy {
       r.depleted = new Map();
     }
     for (const q of r.players) { q.dead = !!q.offSince; q.eliminatedAt = undefined; q.m = 0; q.st = null; q.fx = undefined; q.stDirty = false; q.suspicious = 0; }
-    if (r.ranked) {
-      if (r.players.some(p => p.bot)) {
-        // The compiled module shares the client world. Load it only when a ranked match needs bots.
-        const { rankedBots } = require('./ranked-sim');
-        r.ranked.sim = rankedBots(r.seed, r.map, r.lw, r.ranked.tier, r.players, r.gen);
-      }
+    const competition = r.ranked ?? r.duel;
+    if (competition && r.players.some(p => p.bot)) {
+      const { rankedBots } = require('./ranked-sim');
+      competition.sim = rankedBots(r.seed, r.map, r.lw, competition.tier, r.players, r.gen);
     }
     r.touched = Date.now();
-    r.startAt = r.touched + (r.ranked ? RANKED_START_DELAY_MS : START_DELAY_MS);
+    r.startAt = r.touched + (competition ? RANKED_START_DELAY_MS : START_DELAY_MS);
     if (r.ranked) {
       r.ranked.cutAt = r.startAt + 2 * RANKED_CUT_MS;
       r.ranked.endsAt = r.startAt + RANKED_DURATION_MS;
       this.pushRoom(r);
       r.ranked.timer = setInterval(() => this.stepRanked(r), worldTickMs(r.gen));
+    } else if (r.duel) {
+      this.pushRoom(r);
+      r.duel.timer = setInterval(() => this.stepDuel(r), worldTickMs(r.gen));
     }
     this.broadcast(r, 'start', this.startView(r));
     if (r.snapTimer) clearInterval(r.snapTimer);
@@ -386,7 +404,8 @@ export class RoomsService implements OnModuleDestroy {
   startView(r: Room) {
     const ranked = r.ranked && { id: r.ranked.id, tier: r.ranked.tier, endsAt: r.ranked.endsAt, nextCutAt: this.nextRankedCut(r, r.ranked) };
     const depleted = r.depleted && [...r.depleted.values()].map(({ event }) => event);
-    return { round: r.round, seed: r.seed, map: r.map, lw: r.lw, at: r.startAt, g: r.gen, players: r.players.map((q) => this.info(q)), ranked, depleted };
+    return { round: r.round, seed: r.seed, map: r.map, lw: r.lw, at: r.startAt, g: r.gen, players: r.players.map((q) => this.info(q)), ranked,
+      duel: r.duel ? true : undefined, depleted };
   }
 
   private nextRankedCut(r: Room, ranked: NonNullable<Room['ranked']>) {
@@ -399,7 +418,7 @@ export class RoomsService implements OnModuleDestroy {
   state(r: Room, p: Player, d: any) {
     let who = p;
     if (d && d.b != null) {
-      if (r.ranked) return;
+      if (r.ranked || r.duel) return;
       const id = Math.floor(Number(d.b));
       const bot = r.players.find((q) => q.pid === id && q.bot);
       if (p.pid !== r.host || !bot) return;
@@ -416,8 +435,8 @@ export class RoomsService implements OnModuleDestroy {
     const f = Number(d.f) < 0 ? -1 : 1, a = d.a === 0 || d.a === false ? 0 : 1;
     let m = num(d.m, 0, 1e7) || 0;
     const now = Date.now();
-    if (r.ranked) {
-      if (now < r.startAt || now >= r.ranked.endsAt) return;
+    if (r.ranked || r.duel) {
+      if (now < r.startAt || (r.ranked && now >= r.ranked.endsAt)) return;
       const maxRise = 500 + 1000 * Math.max(0, (now - r.startAt) / 1000);
       const localRise = 450 + 1000 * Math.max(0.02, (now - who.lastStAt) / 1000);
       if (-y > maxRise || (who.st && who.st[1] - y > localRise)) return;
@@ -439,7 +458,10 @@ export class RoomsService implements OnModuleDestroy {
       }) : undefined;
     who.stDirty = true;
     who.lastStAt = now;
-    if (r.ranked && !a) this.rankedDeath(r, who, 'fall');
+    if (!a) {
+      if (r.ranked) this.rankedDeath(r, who, 'fall');
+      else if (r.duel) this.duelDeath(r, who, 'fall', now);
+    }
   }
   /** Host packs every bot into one message so the flood guard stays comfortable. */
   botsState(r: Room, p: Player, d: any) {
@@ -447,8 +469,8 @@ export class RoomsService implements OnModuleDestroy {
     for (const row of d.s.slice(0, MAX_PLAYERS)) this.state(r, p, row);
   }
   event(r: Room, p: Player, d: any) {
-    if (r.phase !== 'play' || !d || typeof d.e !== 'string') return;
-    if (r.ranked || r.depleted) {
+    if (r.phase !== 'play' || (r.duel && p.dead) || !d || typeof d.e !== 'string') return;
+    if (r.ranked || r.duel || r.depleted) {
       const now = Date.now();
       if (now < r.startAt || (r.ranked && now >= r.ranked.endsAt)) return;
     }
@@ -456,6 +478,10 @@ export class RoomsService implements OnModuleDestroy {
     if (e === 'dead') {
       if (r.ranked) {
         if (d.b == null) this.rankedDeath(r, p, String(d.why || 'fall').slice(0, 32));
+        return;
+      }
+      if (r.duel) {
+        if (d.b == null) this.duelDeath(r, p, String(d.why || 'fall').slice(0, 32));
         return;
       }
       let who = p;
@@ -494,7 +520,7 @@ export class RoomsService implements OnModuleDestroy {
       if (!Number.isFinite(id) || id < 0 || id > 1e7) return;
       const kind = d.k === 'lava' || d.k === 'bubble' || d.k === 'overload' ? d.k : 'break';
       if (kind === 'overload') {
-        const robot = d.b == null ? p : !r.ranked && r.host === p.pid
+        const robot = d.b == null ? p : !r.ranked && !r.duel && r.host === p.pid
           ? r.players.find(q => q.bot && q.pid === d.b) : undefined;
         if (robot?.kind !== 3) return;
       }
@@ -502,7 +528,7 @@ export class RoomsService implements OnModuleDestroy {
     }
   }
   private shareWorldObject(r: Room, event: RankedWorldEvent, exclude?: number) {
-    const sim = r.ranked?.sim;
+    const sim = (r.ranked ?? r.duel)?.sim;
     if (r.depleted) {
       const key = event.e + ':' + (event.e === 'mob' ? event.id : event.seq);
       if (r.depleted.has(key) || r.depleted.size >= 1024) return;
@@ -519,20 +545,20 @@ export class RoomsService implements OnModuleDestroy {
     for (const [key, { event, readyAt }] of r.depleted) {
       if (now < readyAt) continue;
       r.depleted.delete(key);
-      r.ranked?.sim?.applyWorldObject(event, true);
+      (r.ranked ?? r.duel)?.sim?.applyWorldObject(event, true);
       this.broadcast(r, 'ev', { ...event, restore: true });
     }
   }
   private breakPlatform(r: Room, id: number, kind: PlatformKind, playerId = -1) {
     if (r.broken.has(id)) return;
-    r.ranked?.sim?.applyPlatformEvent(id, 'brk', kind);
+    (r.ranked ?? r.duel)?.sim?.applyPlatformEvent(id, 'brk', kind);
     this.broadcast(r, 'ev', { pid: playerId, e: 'brk', id, k: kind }, playerId);
     const restoreMs = kind === 'overload' ? ROBOT_OVERLOAD_RESTORE_MS
       : kind === 'bubble' ? 1500 : kind === 'lava' ? 0 : BREAK_RESTORE_MS;
     const timer = restoreMs ? setTimeout(() => {
       if (!this.rooms.has(r.code)) return;
       r.broken.delete(id);
-      r.ranked?.sim?.applyPlatformEvent(id, 'rst', kind);
+      (r.ranked ?? r.duel)?.sim?.applyPlatformEvent(id, 'rst', kind);
       this.broadcast(r, 'ev', { pid: playerId, e: 'rst', id, k: kind });
     }, restoreMs * worldTickMs(r.gen) / WORLD_TICK_MS) : null;
     r.broken.set(id, timer);
@@ -551,7 +577,7 @@ export class RoomsService implements OnModuleDestroy {
   }
   private maybeFinish(r: Room) {
     if (r.phase !== 'play') return;
-    if (r.ranked) return;
+    if (r.ranked || r.duel) return;
     if (r.players.some((p) => !p.dead)) return;
     r.phase = 'results';
     this.stopTimers(r);
@@ -583,33 +609,35 @@ export class RoomsService implements OnModuleDestroy {
     this.broadcast(r, 'ev', { pid: p.pid, e: 'dead', m: p.m, why, nextCutAt: this.nextRankedCut(r, ranked) });
   }
 
+  private stepCompetitiveBots(r: Room, round: CompetitiveRound, until: number,
+    death: (r: Room, p: Player, why: string, eliminatedAt: number) => void, finished?: () => boolean) {
+    const sim = round.sim;
+    if (!sim) return;
+    const tickMs = worldTickMs(r.gen);
+    const targetTick = Math.floor((until - r.startAt) / tickMs);
+    const states = r.players.map(p => p.st);
+    for (let i = 0; round.simulated < targetTick && i < 5 && !finished?.(); i++, round.simulated++) {
+      const dead = r.players.map(p => p.dead);
+      for (const sample of sim.step(states, dead)) {
+        const p = r.players[sample.pid];
+        if (p.dead) continue;
+        p.st = sample.state.map(value => Math.round(value * 100) / 100);
+        p.fx = r.depleted ? sample.fx : undefined;
+        p.lastStAt = r.startAt + (round.simulated + 1) * tickMs;
+        p.stDirty = true;
+        p.m = Math.floor(sample.state[6] / 8);
+        if (!sample.alive) death.call(this, r, p, sample.why || 'fall', p.lastStAt);
+      }
+      for (const { id, kind } of sim.takePlatformBreaks()) this.breakPlatform(r, id, kind);
+      for (const event of sim.takeWorldEvents()) this.shareWorldObject(r, event);
+    }
+  }
+
   private stepRanked(r: Room, now = Date.now()) {
     const ranked = r.ranked!;
     if (r.phase !== 'play' || now < r.startAt) return;
     const timedOut = now >= ranked.endsAt;
-    const tickMs = worldTickMs(r.gen);
-    const targetTick = Math.floor((Math.min(now, ranked.endsAt) - r.startAt) / tickMs);
-    if (ranked.sim) {
-      const states = r.players.map(p => p.st);
-      for (let i = 0; ranked.simulated < targetTick && i < 5; i++, ranked.simulated++) {
-        const dead = r.players.map(p => p.dead);
-        for (const sample of ranked.sim.step(states, dead)) {
-          const p = r.players[sample.pid];
-          if (p.dead) continue;
-          p.st = sample.state.map(value => Math.round(value * 100) / 100);
-          p.fx = r.depleted ? sample.fx : undefined;
-          p.lastStAt = r.startAt + (ranked.simulated + 1) * tickMs;
-          p.stDirty = true;
-          p.m = Math.floor(sample.state[6] / 8);
-          if (!sample.alive) {
-            const eliminatedAt = r.startAt + (ranked.simulated + 1) * tickMs;
-            this.rankedDeath(r, p, sample.why || 'fall', eliminatedAt);
-          }
-        }
-        for (const { id, kind } of ranked.sim.takePlatformBreaks()) this.breakPlatform(r, id, kind);
-        for (const event of ranked.sim.takeWorldEvents()) this.shareWorldObject(r, event);
-      }
-    }
+    this.stepCompetitiveBots(r, ranked, Math.min(now, ranked.endsAt), this.rankedDeath);
     const alive = r.players.filter(p => !p.dead).sort((a, b) => b.m - a.m || (b.st?.[6] || 0) - (a.st?.[6] || 0) || a.pid - b.pid);
     while (alive.length > 1 && now >= ranked.cutAt && !timedOut) {
       const cut = (ranked.cutAt - r.startAt) / RANKED_CUT_MS - 1;
@@ -643,6 +671,35 @@ export class RoomsService implements OnModuleDestroy {
     });
   }
 
+  private duelDeath(r: Room, p: Player, why: string, eliminatedAt = Date.now()) {
+    if (p.dead || r.phase !== 'play') return;
+    p.dead = true;
+    p.eliminatedAt = eliminatedAt;
+    this.broadcast(r, 'ev', { pid: p.pid, e: 'dead', m: p.m, why });
+  }
+
+  private stepDuel(r: Room, now = Date.now()) {
+    const duel = r.duel!;
+    if (r.phase !== 'play' || now < r.startAt) return;
+    const [first, second] = r.players;
+    this.stepCompetitiveBots(r, duel, now, this.duelDeath, () => duelWinner(first, second) !== undefined);
+    const winner = duelWinner(first, second);
+    if (winner === undefined) return;
+    const ordered = winner === second.pid ? [second, first] : [first, second];
+    const ranking = ordered.map((p, i) => ({
+      pid: p.pid, name: p.name, kind: p.kind, m: p.m, place: winner === null ? 1 : i + 1, eliminatedAt: p.eliminatedAt,
+    }));
+    const entries = ordered.flatMap<DuelFinish>(p => p.accountId
+      ? [{ id: p.accountId, score: winner === null ? 0.5 : winner === p.pid ? 1 : 0 }] : []);
+    r.phase = 'results';
+    r.touched = now;
+    this.stopTimers(r);
+    void duel.settle(entries, now).catch(error => this.log.error(error)).then(() => {
+      duel.results = { round: r.round, ranking, duel: true };
+      this.broadcast(r, 'results', duel.results);
+    });
+  }
+
   /* ---------- leaving / reconnect / cleanup ---------- */
   disconnected(ws: WebSocket, s: Sess) {
     const { room: r, player: p } = s;
@@ -661,6 +718,14 @@ export class RoomsService implements OnModuleDestroy {
   private remove(r: Room, p: Player) {
     if (r.ranked) {
       this.rankedDeath(r, p, 'left', p.offSince || Date.now());
+      this.byToken.delete(p.token);
+      p.ws = null;
+      this.pushRoom(r);
+      return;
+    }
+    if (r.duel) {
+      p.offSince ||= Date.now();
+      this.duelDeath(r, p, 'left', p.offSince);
       this.byToken.delete(p.token);
       p.ws = null;
       this.pushRoom(r);
@@ -693,7 +758,8 @@ export class RoomsService implements OnModuleDestroy {
   }
   private stopTimers(r: Room) {
     if (r.snapTimer) { clearInterval(r.snapTimer); r.snapTimer = null; }
-    if (r.ranked?.timer) { clearInterval(r.ranked.timer); r.ranked.timer = undefined; }
+    const competition = r.ranked ?? r.duel;
+    if (competition?.timer) { clearInterval(competition.timer); competition.timer = undefined; }
     r.depleted?.clear();
     if (r.broken) {
       for (const t of r.broken.values()) if (t) clearTimeout(t);
@@ -702,13 +768,17 @@ export class RoomsService implements OnModuleDestroy {
   }
   sweep(now = Date.now()) {
     for (const r of [...this.rooms.values()]) {
-      if (r.ranked) {
+      const competition = r.ranked ?? r.duel;
+      if (competition) {
         for (const p of r.players) {
           if (p.bot || p.dead) continue;
           if (p.offSince && now - p.offSince > RECONNECT_GRACE_MS) this.remove(r, p);
-          else if (!p.offSince && now - Math.max(p.lastStAt, r.startAt) > STALE_MS) this.rankedDeath(r, p, 'afk');
+          else if (!p.offSince && now - Math.max(p.lastStAt, r.startAt) > STALE_MS) {
+            if (r.ranked) this.rankedDeath(r, p, 'afk');
+            else this.duelDeath(r, p, 'afk', now);
+          }
         }
-        if (r.phase === 'results' && r.ranked.results && now - r.touched > 60_000) this.destroy(r);
+        if (r.phase === 'results' && competition.results && now - r.touched > 60_000) this.destroy(r);
         continue;
       }
       // AFK guard: a runner that stopped sending state for 15 s is counted as fallen, so the round can end

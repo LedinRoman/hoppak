@@ -21,6 +21,7 @@ import { OnlineService } from '../online.service';
 import { SocialController } from './social.controller';
 import { SocialService } from './social.service';
 import { RankedService } from './ranked.service';
+import { DuelService } from './duel.service';
 import { ShopAnalyticsController } from './shop-analytics.controller';
 import { UmberstatsService } from './umberstats.service';
 
@@ -30,13 +31,13 @@ const ENTITIES = [Player, PlayerRun, PlayerTelegram, PlayerGeo, RunStart, Consum
 export class ProfileModule {
   static forRoot(): DynamicModule {
     const controllers = [ProfileController, TelemetryController, VisualConfigController, SocialController, ShopAnalyticsController];
-    const providers = [ProfileService, OnlineService, SocialService, RankedService, UmberstatsService];
+    const providers = [ProfileService, OnlineService, SocialService, RankedService, DuelService, UmberstatsService];
     if (!process.env.DATABASE_URL) {
       return {
         module: ProfileModule,
         controllers,
         providers,
-        exports: [ProfileService, OnlineService, RankedService],
+        exports: [ProfileService, OnlineService, RankedService, DuelService],
       };
     }
     return {
@@ -44,7 +45,7 @@ export class ProfileModule {
       imports: [TypeOrmModule.forFeature(ENTITIES)],
       controllers,
       providers,
-      exports: [ProfileService, OnlineService, RankedService, TypeOrmModule],
+      exports: [ProfileService, OnlineService, RankedService, DuelService, TypeOrmModule],
     };
   }
 }

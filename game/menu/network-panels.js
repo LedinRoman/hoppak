@@ -2,6 +2,40 @@ import { bindCenteredRail, bindCopy, bindScrollEdges, panelUI, portrait, stageAr
 
 const botTiers = ["wood", "stone", "copper", "silver", "gold", "diamond"];
 
+export function createDuelPanel(shell) {
+  const screen = document.getElementById("duels-screen");
+  const scroll = screen.querySelector(".match-scroll");
+  const progress = screen.querySelector("#duel-progress");
+  const milestones = screen.querySelector("#duel-milestones");
+  const status = screen.querySelector("#duel-status");
+  const search = screen.querySelector('[data-screen="duel-search"]');
+  const cancel = screen.querySelector('[data-screen="duel-cancel"]');
+  const ui = panelUI(shell);
+  let signature = "";
+
+  function render() {
+    const state = shell.duels();
+    const key = JSON.stringify([shell.language(), state]);
+    if (key === signature) return;
+    signature = key;
+    search.hidden = state.searching;
+    cancel.hidden = !state.searching;
+    const message = state.searching ? ui.text("duel.searching") : state.error;
+    status.textContent = message;
+    status.hidden = !message;
+    progress.hidden = !state.data;
+    if (!state.data) return;
+    progress.querySelector("h2").textContent = ui.text("duel.today_wins", { n: ui.number(state.data.wins) });
+    milestones.replaceChildren(...state.data.milestones.map(({ goal, reached }) => {
+      const item = textNode("li", ui.number(goal));
+      item.setAttribute("aria-label", ui.text(reached ? "duel.goal_reached" : "duel.goal", { n: ui.number(goal) }));
+      item.toggleAttribute("data-reached", reached);
+      return item;
+    }));
+  }
+  return { screen, open() { signature = ""; scroll.scrollTop = 0; render(); }, tick: render };
+}
+
 export function createMatchPanel(game, shell) {
   const screen = document.getElementById("match-screen");
   const scroll = screen.querySelector(".match-scroll");

@@ -1,7 +1,7 @@
 import { createHeroUnlock } from "./hero-unlock.js";
 import { bindCenteredRail, createHeroCooldownLine, stageArtUrl } from "./panel-ui.js";
 import { createBonusesPanel, createShopPanel, createTasksPanel } from "./commerce.js";
-import { createMatchPanel, createFriendsPanel } from "./network-panels.js";
+import { createMatchPanel, createFriendsPanel, createDuelPanel } from "./network-panels.js";
 import { createLeaguePanel, createLeagueSearchPanel } from "./league-panel.js";
 import { createAvatarPanel, createProfilePanel, createResultsPanel, createRecordsPanel, createSessionPanel, createLevelRewardDialog } from "./info-panels.js";
 import { createGuidePanel } from "./guide-panel.js";
@@ -13,6 +13,8 @@ const playActions = document.getElementById("play-actions");
 const playButton = homeActions.querySelector('[data-screen="play"]');
 const leagueButton = playActions.querySelector('[data-screen="leagues"]');
 const leagueLockNote = document.getElementById("league-lock-note");
+const duelButton = playActions.querySelector('[data-screen="duels"]');
+const duelLockNote = document.getElementById("duel-lock-note");
 const campaignScreen = document.getElementById("campaign-screen");
 const campaignList = document.getElementById("campaign-maps");
 const campaignComingSoon = document.getElementById("campaign-coming-soon");
@@ -94,6 +96,7 @@ const panels = shell ? new Map([
   ["ency", createGuidePanel(game, shell)],
   ["settings", createSettingsPanel(game, shell)],
   ["net", createMatchPanel(game, shell)],
+  ["duels", createDuelPanel(shell)],
   ["league", createLeaguePanel(game, shell)],
   ["league-search", createLeagueSearchPanel(shell)],
   ["results", createResultsPanel(game, shell)],
@@ -107,6 +110,7 @@ const panelBackActions = {
   items: "back", daily: "back", friends: "friend:back", profile: "prof:close",
   ency: "back", settings: "set", net: "net:back", results: "menu", bonuses: "bonus:cancel",
   "profile-avatars": "prof:avatars:back", leaderboard: "board:back", league: "league:back", "league-search": "league:cancel",
+  duels: "duel:back",
 };
 const upcomingHeroes = [
   ["hood", "menu.coming_hood"],
@@ -124,6 +128,10 @@ const screens = {
   settings: "set",
   campaign: "camp",
   leagues: "tab:leagues",
+  duels: "duel:open",
+  "duel-search": "duel:search",
+  "duel-cancel": "duel:cancel",
+  "duel-back": "duel:back",
   "friendly-match": "net:menu",
   "settings-tutorial": "tutorial:open",
   "settings-feedback": "set:feedback",
@@ -619,7 +627,8 @@ function syncLocale() {
   for (const navigation of [homeActions, playActions]) navigation.dir = document.documentElement.dir;
   homeActions.setAttribute("aria-label", shell.text("menu.home"));
   playActions.setAttribute("aria-label", shell.text("menu.play_modes"));
-  leagueLockNote.textContent = shell.leagueCityRequirement();
+  leagueLockNote.textContent = shell.leagueRequirement();
+  duelLockNote.textContent = shell.duelRequirement();
   campaignScroll.setAttribute("aria-label", shell.text("menu.campaign_maps"));
   heroRail.parentElement.setAttribute("aria-label", shell.text("menu.choose_hero"));
   heroRail.parentElement.querySelector('[data-screen="hero-prev"]').setAttribute("aria-label", shell.text("menu.previous_hero"));
@@ -654,10 +663,13 @@ function syncInvite() {
   menuInvite.hidden = false;
 }
 
-function syncLeagueAvailability() {
+function syncModeAvailability() {
   const available = shell.canOpenLeagues();
   leagueButton.disabled = !available;
   leagueLockNote.hidden = available;
+  const duels = shell.canOpenDuels();
+  duelButton.disabled = !duels;
+  duelLockNote.hidden = duels;
 }
 
 function warmMenuAssets() {
@@ -770,7 +782,7 @@ async function prepareMenu() {
 
 function showPlayActions(open, moveFocus) {
   if (open) {
-    syncLeagueAvailability();
+    syncModeAvailability();
     campaignImage("city", "low");
     for (const map of shell.maps()) {
       if (map.available && map.id !== "city") campaignImage(map.id, "low");
@@ -829,7 +841,7 @@ function synchronizeView() {
     showPlayActions(false, false);
     returnFocus = playButton;
   } else if (isHome && !playActions.hidden) {
-    syncLeagueAvailability();
+    syncModeAvailability();
   }
   startScreen.hidden = !isHome;
   campaignScreen.hidden = !isCampaign;
@@ -950,7 +962,7 @@ function tick(time) {
   }
   if (view === "menu") {
     if (heroViewport) drawJump(heroCanvas, heroContext, heroViewport);
-    if (!playActions.hidden) syncLeagueAvailability();
+    if (!playActions.hidden) syncModeAvailability();
   }
   if (view === "camp" && campaignState !== campaignKey()) renderCampaign(true);
   if (view === "heroes") {
