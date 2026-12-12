@@ -8,6 +8,7 @@ export const DUEL_INITIAL_RATING = 1000;
 export const DUEL_MAX_RATING_GAP = 150;
 export const DUEL_DAILY_WIN_GOALS = [5, 10, 20] as const;
 export const DUEL_DAY_TIME_ZONE = 'Europe/Moscow';
+export const DUEL_AVATARS = [1, 10, 50, 100, 250, 500, 1000].map(goal => ({ id: 'duel:' + goal, goal }));
 
 const BOT_RATING_STEP = 150;
 const ELO_FACTOR = 32;

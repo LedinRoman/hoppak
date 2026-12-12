@@ -1,8 +1,15 @@
 import { createResultsReward } from "./results-reward.js";
 import { bindScrollEdges, panelUI, portrait, stageArtUrl, textNode } from "./panel-ui.js";
 
-function avatarArt(tier) {
-  return stageArtUrl(tier ? "menu/art/leagues/cup-" + tier + ".png" : "menu/art/profile/default-avatar.png");
+function avatarArt(id) {
+  if (id.startsWith("duel:")) return stageArtUrl("menu/art/profile/duel-" + id.slice(5) + ".png");
+  if (id.startsWith("league:")) return stageArtUrl("menu/art/leagues/cup-" + id.slice(7) + ".png");
+  return stageArtUrl("menu/art/profile/default-avatar.png");
+}
+
+function avatarLabel(ui, { id, goal }) {
+  if (goal != null) return ui.text("duel.avatar_goal", { n: ui.number(goal) });
+  return ui.text(id === "profile" ? "profile.default_avatar" : "league." + id.slice(7));
 }
 
 export function createProfilePanel(game, shell) {
@@ -21,11 +28,11 @@ export function createProfilePanel(game, shell) {
     if (signature === key) return;
     signature = key;
     find("profile-name").textContent = data.temporary ? ui.text("profile.temporary") : data.name;
-    const portraitSrc = avatarArt(data.avatarTier);
+    const portraitSrc = avatarArt(data.avatar);
     if (avatarPortrait.getAttribute("src") !== portraitSrc) avatarPortrait.src = portraitSrc;
     find("profile-league").hidden = !data.league;
     if (data.league) {
-      const cupArt = avatarArt(data.league.tier);
+      const cupArt = avatarArt("league:" + data.league.tier);
       if (cup.getAttribute("src") !== cupArt) cup.src = cupArt;
       find("profile-league-tier").textContent = ui.text("league." + data.league.tier);
       find("profile-league-rating").textContent = ui.text("league.points", { n: ui.number(data.league.rating) });
@@ -66,49 +73,61 @@ export function createProfilePanel(game, shell) {
 export function createAvatarPanel(game, shell) {
   const screen = document.getElementById("profile-avatars-screen");
   const grid = screen.querySelector("#profile-avatar-options");
+  const duels = screen.querySelector("#profile-duel-avatars");
+  const duelGrid = duels.querySelector("#profile-duel-avatar-options");
   const notice = screen.querySelector("#profile-avatar-notice");
   const ui = panelUI(shell);
   let signature = "";
   let saving = false;
   let error = false;
 
+  function optionFor(avatar, selected) {
+    const { id, goal, earned } = avatar;
+    const option = textNode("button", "", "profile-avatar-option");
+    option.type = "button";
+    option.dataset.avatarId = id;
+    option.toggleAttribute("data-locked", !earned);
+    option.disabled = !earned || saving;
+    option.setAttribute("aria-label", avatarLabel(ui, avatar));
+    option.setAttribute("aria-pressed", String(id === selected));
+    const icon = new Image(76, 76);
+    icon.alt = "";
+    icon.src = avatarArt(id);
+    option.append(icon);
+    if (goal != null) {
+      option.dataset.duelGoal = goal;
+      option.append(textNode("span", ui.number(goal)));
+    }
+    return option;
+  }
+
   function render() {
-    const { avatarTier, avatars } = shell.account();
-    const key = JSON.stringify([avatarTier, avatars, shell.language(), saving, error]);
+    const { avatar, leagueAvatars, duelAvatars } = shell.account();
+    const key = JSON.stringify([avatar, leagueAvatars, duelAvatars, shell.language(), saving, error]);
     if (signature === key) return;
     signature = key;
-    const focused = document.activeElement?.dataset.avatarTier;
-    grid.replaceChildren(...[{ tier: "", earned: true }, ...avatars].map(({ tier, earned }) => {
-      const label = ui.text(tier ? "league." + tier : "profile.default_avatar");
-      const option = textNode("button", "", "profile-avatar-option");
-      option.type = "button";
-      option.dataset.avatarTier = tier;
-      option.toggleAttribute("data-locked", !earned);
-      option.disabled = !earned || saving;
-      option.setAttribute("aria-label", label);
-      option.setAttribute("aria-pressed", String(tier === avatarTier));
-      const icon = new Image(76, 76);
-      icon.alt = "";
-      icon.src = avatarArt(tier);
-      option.append(icon);
-      return option;
-    }));
-    if (focused !== undefined) grid.querySelector('[data-avatar-tier="' + focused + '"]:enabled')?.focus({ preventScroll: true });
+    const focused = document.activeElement?.dataset.avatarId;
+    const options = [{ id: "profile", earned: true }, ...leagueAvatars];
+    const selected = [...options, ...duelAvatars].some(item => item.id === avatar) ? avatar : "profile";
+    grid.replaceChildren(...options.map(item => optionFor(item, selected)));
+    duelGrid.replaceChildren(...duelAvatars.map(item => optionFor(item, selected)));
+    duels.hidden = !duelAvatars.length;
+    if (focused) screen.querySelector('[data-avatar-id="' + CSS.escape(focused) + '"]:enabled')?.focus({ preventScroll: true });
     notice.hidden = !error;
     if (error) notice.textContent = ui.text("menu.open_failed");
   }
 
-  grid.addEventListener("click", async event => {
-    const option = event.target.closest("[data-avatar-tier]:enabled");
+  screen.addEventListener("click", async event => {
+    const option = event.target.closest("[data-avatar-id]:enabled");
     if (!option || saving || option.getAttribute("aria-pressed") === "true") return;
     game.audioUnlock();
     error = false;
     saving = true;
-    const tier = option.dataset.avatarTier;
+    const id = option.dataset.avatarId;
     render();
     let saved = false;
     try {
-      saved = await shell.chooseAvatar(tier ? "league:" + tier : "profile");
+      saved = await shell.chooseAvatar(id);
     } catch {
       saved = false;
     } finally {
@@ -124,6 +143,47 @@ export function createAvatarPanel(game, shell) {
     screen,
     open() { signature = ""; error = false; screen.querySelector(".profile-scroll").scrollTop = 0; render(); },
     tick: render,
+  };
+}
+
+export function createAvatarUnlockDialog(shell) {
+  const dialog = document.getElementById("avatar-unlock");
+  const title = document.getElementById("avatar-unlock-title");
+  const items = document.getElementById("avatar-unlock-items");
+  const ui = panelUI(shell);
+  const shown = new Map();
+  let pending;
+
+  dialog.querySelector("button").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => {
+    if (!pending) return;
+    const { owner, ids } = pending;
+    pending = undefined;
+    shell.acknowledgeAvatars(owner, ids).catch(() => {});
+  });
+
+  return view => {
+    if (view !== "duels" && view !== "league" && view !== "results") return;
+    if (document.querySelector("dialog[open]")) return;
+    const { owner, avatars } = shell.avatarNotices(view);
+    if (!owner || !avatars.length) return;
+    const previous = shown.get(owner) ?? new Set();
+    const unseen = avatars.filter(avatar => !previous.has(avatar.id));
+    if (!unseen.length) return;
+    const ids = unseen.map(avatar => avatar.id);
+    items.replaceChildren(...unseen.map(avatar => {
+      const item = document.createElement("li");
+      const icon = new Image(64, 64);
+      icon.src = avatarArt(avatar.id);
+      icon.alt = avatarLabel(ui, avatar);
+      item.append(icon);
+      return item;
+    }));
+    title.textContent = ui.text(ids.length === 1 ? "profile.avatar_unlocked" : "profile.avatars_unlocked");
+    pending = { owner, ids };
+    dialog.showModal();
+    ids.forEach(id => previous.add(id));
+    shown.set(owner, previous);
   };
 }
 

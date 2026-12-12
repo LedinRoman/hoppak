@@ -1740,6 +1740,15 @@ var PROFILE: any = (function () {
       return true;
     });
   };
+  P.acknowledgeAvatars = function (owner: string, avatars: string[]) {
+    return enqueue(async function () {
+      if (!owner || owner !== profileId()) return false;
+      const res = await profileFeature("/api/profile/avatar/seen", { owner, avatars });
+      if (!res?.ok || !res.data?.profile || owner !== profileId()) return false;
+      applyProfile(res.data.profile);
+      return true;
+    });
+  };
   P.progression = function (level?: number) {
     if (level === undefined) return profileFeature("/api/profile/progression");
     const owner = profileId();

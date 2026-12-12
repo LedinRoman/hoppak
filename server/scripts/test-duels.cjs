@@ -123,7 +123,24 @@ test('a far stronger player is skipped and the fallback uses the matching bot ti
   assert.equal(starts.length, 2);
   assert.deepEqual(starts.map(args => args[0].length), [1, 1]);
   assert.deepEqual(starts.map(args => args[4].tier), [0, 5]);
+  assert.deepEqual(starts.map(args => args[4].name), starts.map(args => 'hopp-' + args[2].slice(0, 4)));
   assert.deepEqual([1000, 1150, 1300, 1450, 1600, 1750].map(duelBotTier), [0, 1, 2, 3, 4, 5]);
+});
+
+test('duel players have the same public fields whether their opponent is simulated or human', t => {
+  const rooms = new RoomsService();
+  t.after(() => rooms.onModuleDestroy());
+  const guest = entrant('first');
+  rooms.startDuel([guest], STAGE_MOTION_GEN, 'match', 'city',
+    { name: 'hopp-a123', kind: 0, rating: 1000, tier: 0 }, async () => {});
+  for (const event of ['room', 'start']) {
+    const { players } = guest.packets.find(packet => packet.event === event).data;
+    const opponent = players.find(p => p.name === 'hopp-a123');
+    assert.ok(opponent);
+    assert.deepEqual(Object.keys(opponent), Object.keys(players[0].name === 'first' ? players[0] : players[1]));
+    assert.equal(Object.hasOwn(opponent, 'bot'), false);
+    assert.equal(Object.hasOwn(opponent, 'botTier'), false);
+  }
 });
 
 test('a similar player who entered recently gets a chance to finish their minimum wait', async t => {
