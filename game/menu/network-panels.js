@@ -14,11 +14,13 @@ export function createDuelPanel(shell) {
   const progress = screen.querySelector("#duel-progress");
   const wins = screen.querySelector("#duel-wins");
   const milestones = screen.querySelector("#duel-milestones");
+  const reset = screen.querySelector("#duel-reset");
   const history = screen.querySelector("#duel-history");
   const status = screen.querySelector("#duel-status");
   const ui = panelUI(shell);
   let renderedData;
   let renderedLanguage;
+  let renderedSecondsLeft;
   let reopenAt = 0;
   let replayButton = null;
   let openingReplay = false;
@@ -58,6 +60,17 @@ export function createDuelPanel(shell) {
     const message = error || (data && !entries.length ? ui.text("duel.history_empty") : "");
     if (status.textContent !== message) status.textContent = message;
     if (scroll.getAttribute("aria-busy") !== String(loading)) scroll.setAttribute("aria-busy", String(loading));
+    const secondsLeft = data ? Math.max(0, Math.ceil((data.resetsAt - Date.now()) / 1000)) : null;
+    if (secondsLeft !== renderedSecondsLeft || language !== renderedLanguage) {
+      renderedSecondsLeft = secondsLeft;
+      if (secondsLeft === null) {
+        reset.textContent = "";
+      } else {
+        const time = [Math.floor(secondsLeft / 3600), Math.floor(secondsLeft / 60) % 60, secondsLeft % 60]
+          .map(value => String(value).padStart(2, "0")).join(":");
+        reset.textContent = ui.text("duel.reset_in", { time });
+      }
+    }
     if (data === renderedData && language === renderedLanguage) return;
     renderedData = data;
     renderedLanguage = language;

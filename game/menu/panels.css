@@ -1240,6 +1240,13 @@ summary.guide-entry-row:active,
   position: relative;
   block-size: 64px;
 }
+.duel-reset {
+  margin: 2px 0 1px;
+  color: #d5dff4;
+  font: 400 clamp(12px, 3.4vw, 14px)/1.2 var(--hoppak-ui-family);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
 .duel-progress progress {
   --duel-progression-fill: linear-gradient(90deg, #83e6ae 0 var(--duel-green-stop), #fbc768 var(--duel-green-stop) 100%);
   appearance: none;
