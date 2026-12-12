@@ -185,7 +185,8 @@ for (const stars of [0, 1]) {
   assert(player.robotPoweredJump && player.vy < 0);
 }
 assert.equal(fixture(3, 2).player.abNeed * game.STEP, 15);
-assert.equal(fixture(5, 1).player.abNeed * game.STEP, 17);
+assert.equal(fixture(5, 0).player.abNeed * game.STEP, 18);
+assert.equal(fixture(5, 1).player.abNeed * game.STEP, 15);
 async function checkPurchasedSecondLife() {
   const { world, player } = fixture(0, 0);
   world.useSecondLife = () => true;
