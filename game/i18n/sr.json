@@ -676,7 +676,7 @@
   "hero.star_effect.ninja.1": "Шурикени погађају чудовишта",
   "hero.star_effect.ninja.2": "Пуњење −{seconds} с · Зидови +{duration} с",
   "hero.star_effect.ninja.3": "Оживљавање из сенке",
-  "hero.star_effect.robot.1": "Ломи платформе при преоптерећењу",
+  "hero.star_effect.robot.1": "Преоптерећење ломи платформе",
   "hero.star_effect.robot.2": "Пуњење −{seconds} с",
   "hero.star_effect.robot.3": "Сваки {bounces}. одскок је јачи",
   "hero.star_effect.mage.1": "Рафал ватрених кугли",

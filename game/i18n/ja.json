@@ -666,7 +666,7 @@
   "hero.star_effect.pilot.3": "ダッシュ回数 {charges}",
   "hero.star_effect.pirate.1": "再チャージ −{seconds}秒",
   "hero.star_effect.pirate.2": "フックがより高く届く",
-  "hero.star_effect.pirate.3": "海のモンスターからダメージを受けない",
+  "hero.star_effect.pirate.3": "海のモンスターのダメージ無効",
   "hero.star_effect.ninja.1": "手裏剣がモンスターを攻撃",
   "hero.star_effect.ninja.2": "再チャージ −{seconds}秒 · 壁 +{duration}秒",
   "hero.star_effect.ninja.3": "影から復活",

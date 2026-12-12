@@ -672,7 +672,7 @@
   "hero.star_effect.pilot.3": "Cargas de impulso: {charges}",
   "hero.star_effect.pirate.1": "Recarga −{seconds} s",
   "hero.star_effect.pirate.2": "El gancho llega más alto",
-  "hero.star_effect.pirate.3": "Los monstruos del Océano no te dañan",
+  "hero.star_effect.pirate.3": "Inmune a monstruos del Océano",
   "hero.star_effect.ninja.1": "Los shuriken golpean a los monstruos",
   "hero.star_effect.ninja.2": "Recarga −{seconds} s · Paredes +{duration} s",
   "hero.star_effect.ninja.3": "Renace desde las sombras",

@@ -734,9 +734,11 @@ function peerPosePacket(p: any, tick: number) {
     landing ? landAge + 1 : 0, landing ? Math.round(p.landY) : 0, p.knightGuardT,
     Math.max(0, SECOND_LIFE_ANIM - (tick - (p.shadowReviveAt ?? -Infinity))),
     p.robotBoostT,
-    p.robotBoostT > 0 ? Math.round(p.robotBoostX) : 0,
-    p.robotBoostT > 0 ? Math.round(p.robotBoostY) : 0,
   ];
+  if (p.robotBoostT > 0) {
+    pose.push(Math.round(p.robotBoostX), Math.round(p.robotBoostY));
+    return pose;
+  }
   while (pose.length && !pose[pose.length - 1]) pose.pop();
   return pose.length ? pose : undefined;
 }

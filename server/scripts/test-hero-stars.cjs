@@ -3,11 +3,11 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { compileFunction } = require('node:vm');
-const { POSE_LIMITS, PEER_ROBOT_BOOST_T, PEER_SHADOW_T } = require('../dist/protocol');
+const { POSE_LIMITS, PEER_ROBOT_BOOST_T, PEER_ROBOT_BOOST_X, PEER_ROBOT_BOOST_Y, PEER_SHADOW_T } = require('../dist/protocol');
 
 const source = readFileSync(join(__dirname, '../dist/ranked-sim.js'), 'utf8');
 const game = compileFunction(source + '\nreturn { createWorld, makeLook, mkMob, mkPlat, useAbility, tickWorld, ' +
-  'addCharge, abReady, landOn, hurt, killMob, killPlayer, applyPullField, peerPosePacket, STEP, LH, PH, PX_PER_M, STAGE_MOTION_GEN };', ['exports'])({});
+  'addCharge, abReady, landOn, hurt, killMob, killPlayer, applyPullField, peerPosePacket, STEP, LH, PW, PH, PX_PER_M, STAGE_MOTION_GEN };', ['exports'])({});
 
 function fixture(kind, stars, map = 'city', generation) {
   const world = game.createWorld(123, 'solo', kind, game.makeLook(kind, 'base', 'none'),
@@ -210,13 +210,16 @@ assert.ok(Math.abs(stompRise(2) / ordinaryStomp - 1.3) < 0.003, 'Knight stomps r
 
   const { world, player } = fixture(3, 3);
   for (let jump = 1; jump <= 12; jump++) {
-    const platform = game.mkPlat(player.x, player.y + game.PH, 32, 'normal', jump);
+    const platform = game.mkPlat(player.x, jump === 6 ? 0 : player.y + game.PH, 32, 'normal', jump);
     game.landOn(world, player, platform);
     assert.equal(player.robotPoweredJump, jump % 6 === 0, 'Robot boosts every sixth bounce');
     assert.ok(!platform.broken, 'the passive boost leaves the platform intact');
     if (jump % 6 === 0) {
       assert.equal(player.vy, boost.player.vy);
-      assert.equal(game.peerPosePacket(player, world.tick)[PEER_ROBOT_BOOST_T], POSE_LIMITS[PEER_ROBOT_BOOST_T]);
+      const pose = game.peerPosePacket(player, world.tick);
+      assert.equal(pose[PEER_ROBOT_BOOST_T], POSE_LIMITS[PEER_ROBOT_BOOST_T]);
+      assert.equal(pose[PEER_ROBOT_BOOST_X], Math.round(player.x + game.PW / 2));
+      assert.equal(pose[PEER_ROBOT_BOOST_Y], platform.y);
     }
   }
 }

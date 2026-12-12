@@ -672,7 +672,7 @@
   "hero.star_effect.pilot.3": "Punjenja juriša: {charges}",
   "hero.star_effect.pirate.1": "Punjenje −{seconds} s",
   "hero.star_effect.pirate.2": "Kuka doseže više",
-  "hero.star_effect.pirate.3": "Čudovišta Oceana ne mogu te ozlijediti",
+  "hero.star_effect.pirate.3": "Zaštita od čudovišta Oceana",
   "hero.star_effect.ninja.1": "Šurikeni pogađaju čudovišta",
   "hero.star_effect.ninja.2": "Punjenje −{seconds} s · Zidovi +{duration} s",
   "hero.star_effect.ninja.3": "Oživljavanje iz sjene",

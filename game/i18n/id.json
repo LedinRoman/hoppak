@@ -670,7 +670,7 @@
   "hero.star_effect.ninja.1": "Shuriken mengenai monster",
   "hero.star_effect.ninja.2": "Isi ulang −{seconds} dtk · Dinding +{duration} dtk",
   "hero.star_effect.ninja.3": "Bangkit dari bayangan",
-  "hero.star_effect.robot.1": "Menghancurkan platform saat kelebihan beban",
+  "hero.star_effect.robot.1": "Beban Lebih merusak platform",
   "hero.star_effect.robot.2": "Isi ulang −{seconds} dtk",
   "hero.star_effect.robot.3": "Pantulan ke-{bounces} lebih kuat",
   "hero.star_effect.mage.1": "Semburan bola api",

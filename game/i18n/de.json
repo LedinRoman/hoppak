@@ -669,7 +669,7 @@
   "hero.star_effect.pilot.3": "Schubladungen: {charges}",
   "hero.star_effect.pirate.1": "Aufladezeit −{seconds} s",
   "hero.star_effect.pirate.2": "Haken reicht höher",
-  "hero.star_effect.pirate.3": "Meeresmonster können dir nichts anhaben",
+  "hero.star_effect.pirate.3": "Schutz vor Meeresmonstern",
   "hero.star_effect.ninja.1": "Shuriken treffen Monster",
   "hero.star_effect.ninja.2": "Aufladezeit −{seconds} s · Wände +{duration} s",
   "hero.star_effect.ninja.3": "Rückkehr aus dem Schatten",

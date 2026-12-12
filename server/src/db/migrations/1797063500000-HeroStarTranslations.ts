@@ -31,7 +31,7 @@ export class HeroStarTranslations1797063500000 implements MigrationInterface {
   async up(queryRunner: QueryRunner): Promise<void> {
     const locales = Object.keys(JSON.parse(await readFile(resolve(directory, 'locales.json'), 'utf8')));
     const english = JSON.parse(await readFile(resolve(directory, 'en.json'), 'utf8'));
-    const keys = Object.keys(english).filter(isStarKey);
+    const keys = ['hero.ninja.ability', ...Object.keys(english).filter(isStarKey)];
     const messages = (await Promise.all(locales.map(async locale => {
       const dictionary: Record<string, unknown> = JSON.parse(await readFile(resolve(directory, locale + '.json'), 'utf8'));
       return keys.map(key => {
