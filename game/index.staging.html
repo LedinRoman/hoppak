@@ -203,23 +203,6 @@
   <div id="wrap" inert aria-hidden="true">
     <canvas id="c" tabindex="0"></canvas>
     <div id="desk-hint"></div>
-    <section id="duel-replay-controls" class="duel-replay-controls" aria-labelledby="duel-replay-title" hidden>
-      <header>
-        <h1 id="duel-replay-title" data-menu-text="duel.replay_title">Повтор дуэли</h1>
-        <div class="duel-replay-players" id="duel-replay-players"></div>
-      </header>
-      <footer>
-        <div class="duel-replay-timeline">
-          <output id="duel-replay-time" for="duel-replay-seek"></output>
-          <input id="duel-replay-seek" type="range" min="0" max="1" value="0" step="1"
-            data-menu-aria="duel.replay_seek" aria-label="Время повтора">
-        </div>
-        <div class="duel-replay-actions">
-          <button id="duel-replay-back" class="menu-button menu-button--wide" type="button"><span data-menu-text="common.back">Назад</span></button>
-          <button id="duel-replay-toggle" class="menu-button menu-button--wide menu-button--play" type="button"></button>
-        </div>
-      </footer>
-    </section>
     <div class="play-bonus-status menu-dialog" id="play-bonus-status" role="status" hidden>
       <img width="24" height="24" alt=""><span></span>
     </div>
@@ -659,17 +642,13 @@
         <div><dt data-menu-text="duel.total_wins">Побед</dt><dd id="duel-total-wins"></dd></div>
       </dl>
       <div class="duel-progress" id="duel-progress" hidden>
-        <div class="duel-progress-track">
-          <progress id="duel-wins" value="0" data-menu-aria="duel.progress_label" aria-label="Прогресс наград за день"></progress>
-          <ol class="duel-milestones" id="duel-milestones"></ol>
-        </div>
+        <progress id="duel-wins" value="0" data-menu-aria="duel.progress_label" aria-label="Прогресс наград за день"></progress>
+        <ol class="duel-milestones" id="duel-milestones"></ol>
       </div>
       <p id="duel-status" class="duel-status" role="status"></p>
     </header>
-    <div class="duel-history-space">
-      <div class="match-scroll" aria-labelledby="duels-title" role="region" tabindex="0">
-        <ol class="duel-history" id="duel-history"></ol>
-      </div>
+    <div class="match-scroll" aria-labelledby="duels-title" role="region" tabindex="0">
+      <ol class="duel-history" id="duel-history"></ol>
     </div>
     <footer class="match-footer duel-footer">
       <button class="menu-button menu-button--wide" type="button" data-screen="duel-back">

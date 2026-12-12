@@ -1,7 +1,6 @@
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { test } = require('node:test');
-const { gunzipSync } = require('node:zlib');
 const { DuelService } = require('../dist/profile/duel.service');
 const { Player } = require('../dist/profile/player.entity');
 const { ProfileService } = require('../dist/profile/profile.service');
@@ -13,12 +12,8 @@ test('duel history and avatar eligibility use saved results, including merged pr
   const db = require('../dist/db/data-source').default;
   await db.initialize();
   const [own, other, old] = Array.from({ length: 3 }, () => randomUUID());
-  const recorded = randomUUID();
   t.after(async () => {
-    try {
-      await db.query('DELETE FROM duel_replay WHERE match_id = $1', [recorded]);
-      await db.query('DELETE FROM player WHERE id = ANY($1::uuid[])', [[own, other, old]]);
-    }
+    try { await db.query('DELETE FROM player WHERE id = ANY($1::uuid[])', [[own, other, old]]); }
     finally { await db.destroy(); }
   });
   await db.query('INSERT INTO player (id) SELECT id FROM unnest($1::uuid[]) AS id', [[own, other, old]]);
@@ -31,10 +26,8 @@ test('duel history and avatar eligibility use saved results, including merged pr
 
   const status = await new DuelService(db).status(own);
   assert.deepEqual(status.history, [
-    { id: duel, outcome: 'win', opponent: 'hopp-' + other.slice(0, 4), finishedAt: newest.getTime(),
-      height: null, opponentHeight: null, replayPid: null },
-    { id: botDuel, outcome: 'draw', opponent: 'hopp-' + botDuel.slice(0, 4), finishedAt: earlier.getTime(),
-      height: null, opponentHeight: null, replayPid: null },
+    { outcome: 'win', opponent: 'hopp-' + other.slice(0, 4), finishedAt: newest.getTime() },
+    { outcome: 'draw', opponent: 'hopp-' + botDuel.slice(0, 4), finishedAt: earlier.getTime() },
   ]);
   assert.deepEqual(status.totals, { duels: 2, wins: 1 });
   assert.deepEqual(status.avatarRewards.map(({ goal }) => goal), [1, 10, 50, 100, 250, 500, 1000]);
@@ -61,18 +54,4 @@ test('duel history and avatar eligibility use saved results, including merged pr
   assert.equal(veteran.wins, 1);
   assert.equal(veteran.history.length, 20);
   assert.ok(veteran.avatarRewards.every(item => item.earned));
-
-  const replay = { version: 1, map: 'city', seed: 9, g: '', lw: 180, duration: 1540,
-    players: [{ pid: 0, slot: 0, kind: 0, name: 'hopp-fixture', samples: [[900, 75, -54, 0, -3, 1, 1, 38, 0, null]] },
-      { pid: 1, slot: 1, kind: 0, name: 'hopp-test', samples: [] }], events: [] };
-  const duels = new DuelService(db);
-  await duels.finish(recorded, [
-    { id: old, pid: 0, score: 1, height: 169, opponentHeight: 122, rating: 1000, opponentRating: 1000 },
-  ], Date.now(), replay);
-  const recent = (await duels.status(own)).history[0];
-  assert.equal(recent.id, recorded);
-  assert.deepEqual([recent.height, recent.opponentHeight, recent.replayPid], [169, 122, 0]);
-  assert.deepEqual(JSON.parse(gunzipSync(await duels.replay(own, recorded))), { ok: true, replay });
-  await assert.rejects(duels.replay(other, recorded), { status: 404 });
-  await assert.rejects(duels.replay(own, botDuel), { status: 404 });
 });

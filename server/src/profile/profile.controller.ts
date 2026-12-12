@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Headers, HttpCode, HttpException, HttpStatus, Logger, Optional, Post, Query, Req, Res, StreamableFile } from '@nestjs/common';
+import { Body, Controller, Get, Header, Headers, HttpException, HttpStatus, Logger, Optional, Post, Query, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { ProfileService } from './profile.service';
 import { accessToken, accessViaCookie, bearerToken, clearSessionCookie, cookieToken, setSessionCookie } from './auth';
@@ -214,19 +214,6 @@ export class ProfileController {
     const { player } = await this.profiles.playerFromRequest(bearer, cookie);
     if (!this.duels) throw new HttpException({ ok: false, error: 'DUEL_UNAVAILABLE' }, HttpStatus.SERVICE_UNAVAILABLE);
     return { ok: true, duels: await this.duels.status(player.id) };
-  }
-
-  @Post('profile/duels/replay')
-  @HttpCode(200)
-  @Header('Cache-Control', 'no-store')
-  async duelReplay(@Req() req: Request, @Res({ passthrough: true }) res: Response,
-    @Headers('authorization') auth?: string, @Body() body?: { matchId?: string }) {
-    const { bearer, cookie } = this.tokens(req, auth);
-    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
-    if (!this.duels) throw new HttpException({ ok: false, error: 'DUEL_UNAVAILABLE' }, HttpStatus.SERVICE_UNAVAILABLE);
-    const recording = await this.duels.replay(player.id, body?.matchId);
-    res.setHeader('Content-Encoding', 'gzip');
-    return new StreamableFile(recording, { type: 'application/json' });
   }
 
   @Post('profile/ranked/refill')

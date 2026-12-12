@@ -2,11 +2,9 @@ import { bindCenteredRail, bindCopy, bindScrollEdges, panelUI, portrait, stageAr
 
 const botTiers = ["wood", "stone", "copper", "silver", "gold", "diamond"];
 const duelOutcomes = { win: "duel.victory", loss: "duel.defeat", draw: "duel.draw" };
-const duelRewardArt = { coin: "menu/art/tasks/coin.png", boost: "menu/art/shop/start-boost.png" };
 
 export function createDuelPanel(shell) {
   const screen = document.getElementById("duels-screen");
-  const space = screen.querySelector(".duel-history-space");
   const scroll = screen.querySelector(".match-scroll");
   const totals = screen.querySelector("#duel-totals");
   const totalPlayed = screen.querySelector("#duel-total-played");
@@ -19,37 +17,6 @@ export function createDuelPanel(shell) {
   const ui = panelUI(shell);
   let renderedData;
   let renderedLanguage;
-  let reopenAt = 0;
-  let replayButton = null;
-  let openingReplay = false;
-
-  function fitHistory() {
-    const row = history.firstElementChild;
-    if (!space.clientHeight || !row) { scroll.style.removeProperty("block-size"); return; }
-    const step = row.offsetHeight + (parseFloat(getComputedStyle(history).rowGap) || 0);
-    const top = Math.round(scroll.scrollTop / step) * step;
-    scroll.style.blockSize = (Math.floor(space.clientHeight / step) * step || space.clientHeight) + "px";
-    if (scroll.scrollTop !== top) scroll.scrollTop = top;
-  }
-  const observer = new ResizeObserver(fitHistory);
-  observer.observe(space);
-
-  history.addEventListener("click", async event => {
-    const button = event.target.closest("[data-duel-replay]");
-    if (!button || openingReplay) return;
-    openingReplay = true;
-    button.disabled = true;
-    const top = scroll.scrollTop;
-    try {
-      if (await shell.openDuelReplay(button.dataset.duelReplay)) {
-        reopenAt = top;
-        replayButton = button;
-      }
-    } finally {
-      openingReplay = false;
-      button.disabled = false;
-    }
-  });
 
   function render() {
     const { data, loading, error } = shell.duels();
@@ -70,19 +37,16 @@ export function createDuelPanel(shell) {
     progress.hidden = !goals.length;
     wins.max = finalGoal;
     wins.value = Math.min(data?.wins ?? 0, finalGoal);
-    milestones.replaceChildren(...goals.map(({ goal, icon, reached }) => {
+    milestones.replaceChildren(...goals.map(({ goal, reached }) => {
       const item = document.createElement("li");
-      const art = duelRewardArt[icon];
-      const symbol = art ? new Image(34, 34) : textNode("span", "?", "duel-fragment");
-      if (art) {
-        symbol.src = stageArtUrl(art);
-        symbol.alt = "";
-      } else symbol.setAttribute("aria-hidden", "true");
-      item.append(symbol, textNode("span", ui.number(goal), "duel-goal"));
-      item.dataset.rewardIcon = icon || "mystery";
+      const chest = document.createElement("img");
+      chest.src = stageArtUrl("menu/art/rewards/duel-chest.png");
+      chest.width = 31;
+      chest.height = 28;
+      chest.alt = "";
+      item.append(chest, textNode("span", ui.number(goal)));
       item.style.left = (100 * goal / finalGoal) + "%";
-      const goalLabel = ui.text(reached ? "duel.goal_reached" : "duel.goal", { n: ui.number(goal) });
-      item.setAttribute("aria-label", icon ? goalLabel + ". " + ui.text("duel.reward_" + icon) : goalLabel);
+      item.setAttribute("aria-label", ui.text(reached ? "duel.goal_reached" : "duel.goal", { n: ui.number(goal) }));
       item.toggleAttribute("data-reached", reached);
       return item;
     }));
@@ -90,111 +54,20 @@ export function createDuelPanel(shell) {
     const format = new Intl.DateTimeFormat(language, {
       month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Moscow",
     });
-    history.replaceChildren(...entries.map(({ id, outcome, opponent, finishedAt, height, opponentHeight, replayPid }) => {
+    history.replaceChildren(...entries.map(({ outcome, opponent, finishedAt }) => {
       const row = document.createElement("li");
-      const identity = document.createElement("div");
-      const details = textNode("div", "", "duel-history-details");
       const result = textNode("strong", ui.text(duelOutcomes[outcome]), "duel-history-outcome");
       const name = textNode("span", opponent, "duel-history-opponent");
       name.dir = "auto";
       const date = new Date(finishedAt);
       const time = textNode("time", format.format(date));
       time.dateTime = date.toISOString();
-      identity.append(result, name);
-      details.append(time);
-      if (height != null && opponentHeight != null) {
-        const own = ui.meters(height), rival = ui.meters(opponentHeight);
-        const metres = textNode("span", own + " · " + rival, "duel-history-height");
-        metres.setAttribute("aria-label", ui.text("duel.history_height", { own, rival }));
-        details.append(metres);
-      }
       row.dataset.outcome = outcome;
-      row.append(identity, details);
-      if (id && replayPid != null) {
-        const watch = textNode("button", "", "menu-button menu-button--compact duel-watch");
-        watch.type = "button";
-        watch.dataset.duelReplay = id;
-        watch.setAttribute("aria-label", ui.text("duel.replay_watch"));
-        watch.title = ui.text("duel.replay_watch");
-        row.append(watch);
-      }
+      row.append(result, name, time);
       return row;
     }));
-    fitHistory();
   }
-  return { screen, open() {
-    render();
-    fitHistory();
-    scroll.scrollTop = reopenAt;
-    replayButton?.focus({ preventScroll: true });
-    reopenAt = 0;
-    replayButton = null;
-  }, tick: render };
-}
-
-export function createDuelReplayControls(shell, leave) {
-  const controls = document.getElementById("duel-replay-controls");
-  const players = document.getElementById("duel-replay-players");
-  const time = document.getElementById("duel-replay-time");
-  const seek = document.getElementById("duel-replay-seek");
-  const toggle = document.getElementById("duel-replay-toggle");
-  const back = document.getElementById("duel-replay-back");
-  const ui = panelUI(shell);
-  let signature = "";
-  let scrubbing = false;
-
-  const clock = ms => {
-    const seconds = Math.floor(ms / 1000);
-    return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
-  };
-  const showTime = (elapsed, duration) => { time.textContent = clock(elapsed) + " / " + clock(duration); };
-  seek.addEventListener("input", () => {
-    scrubbing = true;
-    showTime(Number(seek.value), Number(seek.max));
-  });
-  seek.addEventListener("change", () => {
-    shell.seekDuelReplay(Number(seek.value));
-    scrubbing = false;
-  });
-  toggle.addEventListener("click", () => shell.toggleDuelReplay());
-  back.addEventListener("click", leave);
-  players.addEventListener("click", event => {
-    const button = event.target.closest("[data-replay-player]");
-    if (button) shell.followDuelReplay(Number(button.dataset.replayPlayer));
-  });
-
-  return {
-    focus: () => back.focus({ preventScroll: true }),
-    tick(visible) {
-      const state = visible ? shell.duelReplay() : null;
-      controls.hidden = !state;
-      if (!state) { signature = ""; scrubbing = false; return; }
-      if (!scrubbing) {
-        seek.max = state.duration;
-        seek.value = Math.round(state.elapsed);
-        showTime(state.elapsed, state.duration);
-      }
-      const label = ui.text(state.playing ? "play.pause" : state.elapsed >= state.duration ? "results.restart" : "duel.replay_play");
-      if (toggle.textContent !== label) toggle.textContent = label;
-      const key = JSON.stringify([shell.language(), state.players.map(({ pid, name }) => [pid, name])]);
-      if (signature !== key) {
-        signature = key;
-        players.replaceChildren(...state.players.map(({ pid, name }) => {
-          const button = textNode("button", name, "duel-replay-player");
-          button.type = "button";
-          button.dataset.replayPlayer = pid;
-          button.append(textNode("span", ""));
-          return button;
-        }));
-      }
-      state.players.forEach(({ pid, height, alive }, index) => {
-        const button = players.children[index];
-        button.setAttribute("aria-pressed", String(pid === state.focus));
-        button.disabled = !alive;
-        button.lastElementChild.textContent = ui.meters(height);
-      });
-    },
-  };
+  return { screen, open() { scroll.scrollTop = 0; render(); }, tick: render };
 }
 
 export function createMatchPanel(game, shell) {

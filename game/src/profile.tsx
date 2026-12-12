@@ -1778,7 +1778,6 @@ var PROFILE: any = (function () {
   P.leaderboard = function (map: string) { return profileFeature("/api/profile/leaderboard?map=" + encodeURIComponent(map)); };
   P.ranked = function () { return profileFeature("/api/profile/ranked", {}); };
   P.duels = function () { return profileFeature("/api/profile/duels", {}); };
-  P.duelReplay = function (matchId: string) { return profileFeature("/api/profile/duels/replay", { matchId }); };
   P.refillRanked = function (day: string, coins: number, single = false) {
     const owner = profileId();
     return enqueue(async function () {

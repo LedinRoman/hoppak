@@ -785,7 +785,7 @@ var NET: any = (function () {
     return clamp(lerp(a, b, weight) + tangent * ((1 - u) * va - u * vb),
       Math.min(a, b) - 2, Math.max(a, b) + 2);
   }
-  function interp(w: any, p: any, b: any[], rt: number, replay = false) {
+  function interp(w: any, p: any, b: any[], rt: number) {
     if (!b || !b.length) return;
     const tickMs = w.step * 1000;
     var s0 = b[0], s1: any = null;
@@ -825,7 +825,7 @@ var NET: any = (function () {
       var dt = Math.min(100, Math.max(0, rt - s0.t)) / tickMs;
       x = lerpX(s0.x, s0.x + s0.vx * dt, 1); y = s0.y + s0.vy * dt;
     } else { x = s0.x; y = s0.y; }
-    var last = replay ? s0 : b[b.length - 1];
+    var last = b[b.length - 1];
     p.x = x; p.y = y; p.vx = vx; p.vy = vy; p.face = s0.f;
     p.maxH = Math.max(p.maxH, last.m);
     if (p.alive && !last.a) p.alive = false;
@@ -835,8 +835,6 @@ var NET: any = (function () {
     if (w.netObjects) applyPeerPose(w, p, s0, s1, rt);
     var cy = p.y - LH * 0.42; if (cy < p.camY) p.camY = cy;
   }
-  const replayPose: DuelReplayInterpolator = (w, p, samples, at) => interp(w, p, samples, at, true);
-  N.replayPose = replayPose;
   /** Per frame, after the local ticks: send own state, place remote heroes, apply relayed events, end the round. */
   N.frame = function (w: any) {
     if (!w || !w.net) return;

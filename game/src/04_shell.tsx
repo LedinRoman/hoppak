@@ -172,7 +172,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   }
   function isPageBuild() { return typeof HOP_PAGE !== "undefined" && !!HOP_PAGE; }
   function netFixedLW() {
-    if (phase === "duel-replay") return duelReplayWidth;
     return (typeof NET !== "undefined" && NET && typeof NET.fixedLW === "function") ? (NET.fixedLW() || 0) : 0;
   }
   function syncBackdrop(mapId: string) {
@@ -427,12 +426,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var frameY = isWide ? (cssH >= 740 ? 16 : 4) : 0;
     var availW = Math.max(160, cssW - frameX * 2);
     var availH = Math.max(240, cssH - frameY * 2);
-    const inField = phase === "play" || phase === "duel-replay";
-    var lw = netFixedLW() || (inField ? FIELD_W : 160);
+    var lw = netFixedLW() || (phase === "play" ? FIELD_W : 160);
     var lh = 346;
     if (fieldLocked) {
       lw = LW;
-      if (inField) lh = LH;
+      if (phase === "play") lh = LH;
     }
     var pxW: number, pxH: number, cssWpx: number, cssHpx: number;
     if (isWide) {
@@ -462,7 +460,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
          wide). During play (fieldLocked) the field fills the width so platforms
          reach the screen edges; any leftover height crops the top of the 346
          view (HUD uses hudY). Sim stays LW×LH; death and camera still use LH. */
-      var fillWidth = fieldLocked && inField;
+      var fillWidth = fieldLocked && phase === "play";
       if (fillWidth) {
         /* Fill the width at device-pixel scale. The Telegram safe area positions the HUD,
            while the world continues underneath it. Extra height is shown above the 346 field. */
@@ -487,7 +485,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         }
         cssWpx = (lw + 2 * VIEW_PAD) * cssScale;
         cssHpx = (lh - VIEW_CROP - VIEW_BOT + VIEW_TOPPAD) * cssScale;
-      } else if (!inField && availH * lw > availW * lh) {
+      } else if (phase !== "play" && availH * lw > availW * lh) {
         /* Fill the viewport with the UI background, including after a run.
            Safe-area padding is applied to controls in the canvas. */
         cssScale = availW / lw;
@@ -530,7 +528,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (canvas.width !== pxW) canvas.width = pxW;
     if (canvas.height !== pxH) canvas.height = pxH;
     if (isWide) { VIEW_PAD = 0; VIEW_TOPPAD = 0; VIEW_CROP = 0; VIEW_BOT = 0; FIELD_OX = 0; FIELD_OY = 0; PHONE_INT = false; DEV_W = pxW; DEV_H = pxH; }
-    lastFill = fieldLocked && inField && !isWide;
+    lastFill = fieldLocked && phase === "play" && !isWide;
     netLW = netFixedLW();
     LW = lw; LH = lh; SCALE = cssScale;
     if (STAGING_UI_FONT) {
@@ -1230,8 +1228,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     cancelRunPreparation?.();
     NET.cancelRanked();
     NET.cancelDuel();
-    duelReplay = null;
-    duelReplayWidth = 0;
     /* Same payout as a finished run: map record, profile best, and the usual coins. No second pay once world.paid. */
     if (phase === "play" && world && !cancelPendingStartingBonuses(world) && !world.netRanked) payout();
     bonusPicker = null; tutorial = null; shopFromLeague = false;
@@ -1432,7 +1428,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       }
       if (id === "duel:search") { NET.searchDuel(); return; }
     }
-    if (phase === "duel-replay" && id === "duel:replay:back") { closeDuelReplay(); return; }
     if (id === "results:share" && phase === "results") {
       shareRunResult();
       return;
@@ -1674,7 +1669,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     rect(ctx, bx + Math.min(bw - 1, fw), by - 1, 1, 7, C.gold);
   }
   function onPtrDown(e: any) {
-    if (phase === "duel-replay") return;
     e.preventDefault();
     const pointer = e.pointerId ?? 1;
     if (phase === "progression" && careerDrag && careerDrag.pointer !== pointer) return;
@@ -1738,7 +1732,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     requestAbility();
   }
   function onPtrMove(e: any) {
-    if (phase === "duel-replay") return;
     var loc = toLogic(e.clientX, e.clientY);
     if (languageOpen) {
       if (languageDrag?.pointer === e.pointerId) {
@@ -1794,7 +1787,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     recomputeHold();
   }
   function onPtrUp(e: any) {
-    if (phase === "duel-replay") return;
     if (e.type === "pointerup" && e.pointerType !== "mouse") audioUnlock();
     var pid = e.pointerId != null ? e.pointerId : 1;
     if (languageOpen) {
@@ -1905,10 +1897,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (phase === "play" && world && world.net && world.players[0] && !world.players[0].alive && (k === "ArrowLeft" || k === "ArrowRight") && typeof NET !== "undefined" && NET.cycleWatch) {
       if (down) NET.cycleWatch(world, k === "ArrowLeft" ? -1 : 1);
       e.preventDefault();
-      return;
-    }
-    if (phase === "duel-replay") {
-      if (down && k === "Escape") { e.preventDefault(); closeDuelReplay(); }
       return;
     }
     if (k === "ArrowLeft" || k === "a" || k === "A" || k === "ф" || k === "Ф") { held.kl = down; e.preventDefault(); return; }
@@ -2519,9 +2507,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     wins: number;
     resetsAt: number;
     totals?: { duels: number; wins: number };
-    milestones: { goal: number; icon?: string; reached: boolean; reward: null }[];
-    history?: { id?: string; outcome: "win" | "loss" | "draw"; opponent: string; finishedAt: number;
-      height?: number | null; opponentHeight?: number | null; replayPid?: number | null }[];
+    milestones: { goal: number; reached: boolean; reward: null }[];
+    history?: { outcome: "win" | "loss" | "draw"; opponent: string; finishedAt: number }[];
     avatarRewards?: DuelAvatar[];
   };
   let duelData: DuelProgress | null = null;
@@ -2529,9 +2516,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   let duelRefreshPending = false;
   let duelOwner = "";
   let duelError = "";
-  let duelReplayError = "";
-  let duelReplayWidth = 0;
-  let duelReplay: ReturnType<typeof createDuelReplay> | null = null;
   function duelSearchActive() {
     return NET.duelSearching || (NET.room?.duel && !NET.startInfo);
   }
@@ -2542,50 +2526,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     NET.err = "";
     duelData = null;
     duelError = "";
-    duelReplayError = "";
     loadDuels();
     return true;
-  }
-  async function openDuelReplay(matchId: string) {
-    const owner = profileOwner();
-    const entry = duelOwner === owner && duelData?.history?.find(item => item.id === matchId);
-    if (!entry || entry.replayPid == null || phase !== "duels" || duelSearchActive()) return false;
-    duelReplayError = "";
-    try {
-      const response = await PROFILE.duelReplay(matchId);
-      if (owner !== profileOwner() || phase !== "duels" || duelSearchActive() || sessionNote) return false;
-      const data: DuelReplayData | undefined = response.ok ? response.data?.replay : undefined;
-      if (!data || data.version !== 1 || data.players.length !== 2 || !Number.isFinite(data.duration)) {
-        duelReplayError = t("duel.replay_unavailable");
-        return false;
-      }
-      NET.leave();
-      duelReplayWidth = data.lw;
-      phase = "duel-replay";
-      fieldLocked = false;
-      paused = false;
-      resize();
-      duelReplay = createDuelReplay(data, entry.replayPid, NET.replayPose);
-      world = duelReplay.world();
-      VIEW_SHIFT = 0;
-      fieldLocked = true;
-      resize();
-      return true;
-    } catch {
-      if (owner === profileOwner()) {
-        if (phase === "duel-replay") closeDuelReplay();
-        if (phase === "duels") duelReplayError = t("duel.replay_unavailable");
-      }
-      return false;
-    }
-  }
-  function closeDuelReplay() {
-    duelReplay = null;
-    duelReplayWidth = 0;
-    phase = "duels";
-    world = null;
-    fieldLocked = false;
-    resize();
   }
   async function loadDuels() {
     if (!initialProfileReady || duelLoading) return;
@@ -4636,7 +4578,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     }
   }
   const abilityHudIconSize = 18, abilityHudIconGap = 3, abilityHudCoolantWidth = 12;
-  function drawPlay(replaying = false) {
+  function drawPlay() {
     hits = [];
     var w = world, i;
     var reviveAge = w.tick - w.secondLifeAt;
@@ -4776,7 +4718,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         var faceDraw = p.wall === -1 ? 1 : p.wall === 1 ? -1 : p.face;
         drawFxBack(p, sy, cam, pose, faceDraw, w.tick);
         ctx.save();
-        ctx.globalAlpha = !replaying && p.id !== 0 ? remoteAlpha(friendlyMatch) : 1; /* own hero always opaque */
+        ctx.globalAlpha = p.id !== 0 ? remoteAlpha(friendlyMatch) : 1; /* own hero always opaque */
         if (!(w.pullFields && !p.alive && p.why === "hole")) {
           if (p.pullShrink > 0) {
             const x = p.x + PW / 2, y = sy + PH / 2;
@@ -4792,12 +4734,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
             drawJumper(ctx, p.x, sy, p.look, faceDraw, pose, blink, p.alive, 1, "play", false, p.freezeT);
         }
         ctx.restore();
-        if (p.id === 0 && !replaying) drawReadyPip(p, sy);
+        if (p.id === 0) drawReadyPip(p, sy);
         drawFxFront(p, sy, w.tick, pose);
         p.x = ox;
       };
       drawHeroAt(p.wallT > 0 ? sx : wrapDrawX(sx, PW));
-      const ownLivingHero = !replaying && p.id === 0 && p.alive;
+      const ownLivingHero = p.id === 0 && p.alive;
       if (w.mode === "squad" && (!ownLivingHero || showLocalMarker)) {
         const labelOffset = friendlyMatch && ownLivingHero ? 19 : 13;
         tags.push({ p: p, x: sx + 6, y: Math.round(sy) - labelOffset });
@@ -4806,7 +4748,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     tags.sort(function (a: any, b: any) { return b.y - a.y; });
     for (i = 0; i < tags.length; i++) {
       var tg = tags[i];
-      var isMe = !replaying && tg.p.id === 0;
+      var isMe = tg.p.id === 0;
       var tgNm = String(tg.p.name || t('lobby.bot'));
       const isBot = tg.p.bot || tg.p.isBot;
       const watchedPeer = !me0.alive && w.watchP === tg.p && !isBot;
@@ -4853,7 +4795,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (showHitboxes) drawWorldHitboxes(ctx, w, cam);
     ctx.restore();
     ctx.restore();
-    if (replaying) return;
 
     var me = w.players[0];
     var wantPause = !tutorial && !w.startBonusesPending && !w.startBonusesRetry;
@@ -5763,10 +5704,6 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     } else acc = 0;
     if (phase === "play" && world?.phase === "results") enterResults();
     if (phase === "play" && world && !tutorial) noteEncyEncounters();
-    if (phase === "duel-replay" && duelReplay && !phoneLand && !sessionNote) {
-      duelReplay.advance(dt * 1000);
-      world = duelReplay.world();
-    }
     // A WebView can reset the canvas context without changing the viewport.
     applyCanvasTransform();
     hits = [];
@@ -5791,8 +5728,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     else if (phase === "net") { hits = []; NET.draw(netApi); drawFlash(); }
     if (phase === "daily") drawFlash();
     netStatusBottom = 0;
-    if (phase === "duel-replay" && world) drawPlay(true);
-    else if (phase !== "play") drawWallet();
+    if (phase !== "play") drawWallet();
     else {
       drawPlay();
       if (tutorial) drawTutorial();
@@ -5823,7 +5759,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       ctx.fillRect(0, 0, DEV_W, FIELD_OY); ctx.fillRect(0, FIELD_OY + LH * pScale, DEV_W, DEV_H - FIELD_OY - LH * pScale);
       ctx.restore();
     }
-    if (netFixedLW() !== netLW || (fieldLocked && (phase === "play" || phase === "duel-replay") && !isWide) !== lastFill) resize();
+    if (netFixedLW() !== netLW || (fieldLocked && phase === "play" && !isWide) !== lastFill) resize();
     if (audioUnlocked) hopMusic(musicCue(phase, (phase === "play" && world && world.map) || save.bg || "city"));
     if (fpsCounter && !fpsCounter.hidden && !driving && !document.hidden) {
       if (!fpsSince || frameMs > 1500) { fpsSince = now; fpsFrames = 0; }
@@ -6122,7 +6058,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   var onKU = function (e: any) { onKey(e, false); };
   var noScroll = function (e: Event) {
     if (activeDialog?.contains(e.target as Node)) return;
-    if (e.target instanceof Element && e.target.closest(".menu-backdrop, #duel-replay-controls, dialog[open]")) return;
+    if (e.target instanceof Element && e.target.closest(".menu-backdrop, dialog[open]")) return;
     e.preventDefault();
   };
   function onListWheel(e: any) {
@@ -6294,14 +6230,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         return {
           data, loading: duelLoading || !initialProfileReady,
           search: duelSearchActive() ? { elapsed: NET.duelTime(), seats: NET.room?.players.length ?? 1 } : null,
-          error: NET.err || duelReplayError || duelError,
+          error: NET.err || duelError,
         };
       },
-      openDuelReplay,
-      duelReplay: () => phase === "duel-replay" ? duelReplay?.controls() : null,
-      seekDuelReplay: (ms: number) => duelReplay?.seek(ms),
-      toggleDuelReplay: () => duelReplay?.toggle(),
-      followDuelReplay: (pid: number) => duelReplay?.follow(pid),
       leagueRequirement,
       leagueRules: () => leagueRulesData,
       league: function () {

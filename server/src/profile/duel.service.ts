@@ -1,10 +1,7 @@
 import { HttpException, HttpStatus, Injectable, Optional } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { promisify } from 'node:util';
-import { gzip } from 'node:zlib';
 import { DataSource, type EntityManager } from 'typeorm';
-import type { DuelReplay } from '../duel-replay';
-import { DUEL_AVATARS, DUEL_DAILY_REWARDS, DUEL_DAY_TIME_ZONE, DUEL_INITIAL_RATING, duelRatingDelta, type DuelFinish } from '../duel-rules';
+import { DUEL_AVATARS, DUEL_DAILY_WIN_GOALS, DUEL_DAY_TIME_ZONE, DUEL_INITIAL_RATING, duelRatingDelta, type DuelFinish } from '../duel-rules';
 import { displayName } from './display-name';
 import { MAP_GOAL, MAP_IDS } from './limits';
 
@@ -12,7 +9,6 @@ export const DUEL_UNLOCK_MAP = MAP_IDS[0];
 export type RatedDuelFinish = DuelFinish & { rating: number; opponentRating: number };
 
 const DUEL_HISTORY_LIMIT = 20;
-const compressReplay = promisify(gzip);
 const DUEL_OUTCOME = { '-1': 'loss', 0: 'draw', 1: 'win' } as const;
 type HistoryRow = {
   match_id: string;
@@ -21,9 +17,6 @@ type HistoryRow = {
   opponent_id: string | null;
   first_name: string | null;
   username: string | null;
-  height: number | null;
-  opponent_height: number | null;
-  replay_pid: number | null;
 };
 
 export async function readDuelWins(db: EntityManager, playerId: string) {
@@ -80,10 +73,10 @@ export class DuelService {
         GROUP BY clock.day`, [id, DUEL_DAY_TIME_ZONE]),
       db.query<HistoryRow[]>(`
         WITH per_match AS (
-          SELECT DISTINCT ON (result.match_id) result.*, p.id AS player_id
+          SELECT DISTINCT ON (result.match_id) result.match_id, p.id AS player_id, result.outcome, result.finished_at
           FROM player p
           CROSS JOIN LATERAL (
-            SELECT match_id, outcome, finished_at, height, opponent_height, player_pid
+            SELECT match_id, outcome, finished_at
             FROM duel_result WHERE player_id = p.id
             ORDER BY finished_at DESC, match_id DESC LIMIT $2
           ) result
@@ -93,11 +86,8 @@ export class DuelService {
           SELECT * FROM per_match ORDER BY finished_at DESC, match_id DESC LIMIT $2
         )
         SELECT recent.match_id, recent.outcome, recent.finished_at, opponent.id AS opponent_id,
-          recent.height, recent.opponent_height,
-          CASE WHEN replay.match_id IS NOT NULL THEN recent.player_pid END AS replay_pid,
           tg.first_name, tg.username
         FROM recent
-        LEFT JOIN duel_replay replay ON replay.match_id = recent.match_id
         LEFT JOIN duel_result rival ON rival.match_id = recent.match_id AND rival.player_id <> recent.player_id
         LEFT JOIN player peer ON peer.id = rival.player_id
         LEFT JOIN player opponent ON opponent.id = COALESCE(NULLIF(peer.merged_into, $1), rival.player_id)
@@ -109,43 +99,23 @@ export class DuelService {
       wins, resetsAt: resets_at.getTime(),
       totals: { duels: total_duels, wins: total_wins },
       avatarRewards: DUEL_AVATARS.map(avatar => ({ ...avatar, earned: total_wins >= avatar.goal })),
-      milestones: DUEL_DAILY_REWARDS.map(({ goal, icon }) => ({ goal, icon, reached: wins >= goal, reward: null })),
+      milestones: DUEL_DAILY_WIN_GOALS.map(goal => ({ goal, reached: wins >= goal, reward: null })),
       history: history.map(item => ({
-        id: item.match_id,
         outcome: DUEL_OUTCOME[item.outcome],
         opponent: displayName(item.first_name, item.username, item.opponent_id ?? item.match_id),
         finishedAt: item.finished_at.getTime(),
-        height: item.height,
-        opponentHeight: item.opponent_height,
-        replayPid: item.replay_pid,
       })),
     };
   }
 
-  async replay(id: string, matchId: unknown) {
-    if (typeof matchId !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(matchId)) {
-      duelError('DUEL_INVALID_MATCH', HttpStatus.BAD_REQUEST);
-    }
-    const [row] = await this.database().query<{ recording: Buffer }[]>(`
-      SELECT replay.recording FROM duel_replay replay
-      WHERE replay.match_id = $2 AND EXISTS (
-        SELECT 1 FROM duel_result result JOIN player p ON p.id = result.player_id
-        WHERE result.match_id = replay.match_id AND (p.id = $1 OR p.merged_into = $1)
-      )`, [id, matchId]);
-    if (!row) duelError('DUEL_REPLAY_UNAVAILABLE', HttpStatus.NOT_FOUND);
-    return row.recording;
-  }
-
-  async finish(matchId: string, results: RatedDuelFinish[], finishedAt: number, replay?: DuelReplay) {
+  async finish(matchId: string, results: RatedDuelFinish[], finishedAt: number) {
     const ordered = results.slice().sort((a, b) => a.id.localeCompare(b.id));
-    const recording = replay && ordered.length ? await compressReplay(JSON.stringify({ ok: true, replay })) : null;
     await this.database().transaction(async em => {
       for (const result of ordered) {
         const outcome = 2 * result.score - 1;
         const inserted: { player_id: string }[] = await em.query(`
-          INSERT INTO duel_result (match_id, player_id, outcome, finished_at, height, opponent_height, player_pid)
-          VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING RETURNING player_id`,
-        [matchId, result.id, outcome, new Date(finishedAt), result.height, result.opponentHeight, result.pid]);
+          INSERT INTO duel_result (match_id, player_id, outcome, finished_at) VALUES ($1, $2, $3, $4)
+          ON CONFLICT DO NOTHING RETURNING player_id`, [matchId, result.id, outcome, new Date(finishedAt)]);
         if (!inserted.length) continue;
         const delta = duelRatingDelta(result.rating, result.opponentRating, result.score);
         await em.query(`
@@ -153,8 +123,6 @@ export class DuelService {
           ON CONFLICT (player_id) DO UPDATE SET rating = GREATEST(0, duel_rating.rating + $3::int)`,
         [result.id, result.rating, delta]);
       }
-      if (recording) await em.query(`
-        INSERT INTO duel_replay (match_id, recording) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [matchId, recording]);
     });
   }
 }
