@@ -689,10 +689,14 @@
         <p class="duel-reset" id="duel-reset" role="timer" dir="auto"></p>
       </div>
       <p id="duel-status" class="duel-status" role="status"></p>
+      <button id="duel-history-retry" type="button" class="menu-button menu-button--compact"
+        data-menu-text="common.retry" hidden>Ещё раз</button>
     </header>
     <div class="duel-history-space">
       <div class="match-scroll" aria-labelledby="duels-title" role="region" tabindex="0">
-        <ol class="duel-history" id="duel-history"></ol>
+        <div class="duel-history-track">
+          <ol class="duel-history" id="duel-history"></ol>
+        </div>
       </div>
     </div>
     <footer class="match-footer duel-footer">

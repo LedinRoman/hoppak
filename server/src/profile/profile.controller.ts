@@ -233,6 +233,17 @@ export class ProfileController {
     return { ok: true, duels: await this.duels.status(player.id) };
   }
 
+  @Post('profile/duels/history')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  async duelHistory(@Req() req: Request, @Headers('authorization') auth?: string,
+    @Body() body?: { before?: unknown }) {
+    const { bearer, cookie } = this.tokens(req, auth);
+    const { player } = await this.profiles.playerFromRequest(bearer, cookie);
+    if (!this.duels) throw new HttpException({ ok: false, error: 'DUEL_UNAVAILABLE' }, HttpStatus.SERVICE_UNAVAILABLE);
+    return { ok: true, ...await this.duels.history(player.id, body?.before) };
+  }
+
   @Post('profile/duels/replay')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')

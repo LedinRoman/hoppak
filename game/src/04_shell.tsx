@@ -2589,18 +2589,23 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     loadLeague();
   }
   type DuelAvatar = { id: string; goal: number; earned: boolean };
-  type DuelProgress = {
+  type DuelHistoryPage = {
+    history?: { id?: string; outcome: "win" | "loss" | "draw"; opponent: string; finishedAt: number;
+      height?: number | null; opponentHeight?: number | null; replayPid?: number | null }[];
+    historyCursor?: string | null;
+  };
+  type DuelProgress = DuelHistoryPage & {
     wins: number;
     resetsAt: number;
     totals?: { duels: number; wins: number };
     milestones: { goal: number; icon?: string; reached: boolean; reward: { coins: number; fragments: number } | null }[];
-    history?: { id?: string; outcome: "win" | "loss" | "draw"; opponent: string; finishedAt: number;
-      height?: number | null; opponentHeight?: number | null; replayPid?: number | null }[];
     avatarRewards?: DuelAvatar[];
   };
   let duelData: DuelProgress | null = null;
   let duelLoading = false;
   let duelRefreshPending = false;
+  let duelHistoryRequest: { owner: string; before: string } | null = null;
+  let duelHistoryError = false;
   let duelOwner = "";
   let duelError = "";
   let duelReplayError = "";
@@ -2615,6 +2620,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     phase = "duels";
     NET.err = "";
     duelData = null;
+    duelHistoryRequest = null;
+    duelHistoryError = false;
     duelError = "";
     duelReplayError = "";
     loadDuels();
@@ -2661,17 +2668,53 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     fieldLocked = false;
     resize();
   }
+  async function loadOlderDuels(before: string, retry = false) {
+    const owner = profileOwner();
+    if (phase !== "duels" || duelOwner !== owner || !before || duelData?.historyCursor !== before ||
+      duelLoading || duelHistoryRequest || (duelHistoryError && !retry)) return;
+    const request = { owner, before };
+    duelHistoryRequest = request;
+    duelHistoryError = false;
+    try {
+      const result = await PROFILE.duelHistory(before);
+      const current = duelData;
+      if (duelHistoryRequest !== request || owner !== profileOwner() || current?.historyCursor !== before) return;
+      const page: DuelHistoryPage | undefined = result.ok ? result.data : undefined;
+      if (!Array.isArray(page?.history) || page.historyCursor === before) { duelHistoryError = true; return; }
+      duelData = {
+        ...current,
+        history: [...(current.history ?? []), ...page.history],
+        historyCursor: page.historyCursor,
+      };
+    } catch {
+      if (duelHistoryRequest === request && owner === profileOwner()) duelHistoryError = true;
+    } finally {
+      if (duelHistoryRequest === request) duelHistoryRequest = null;
+    }
+  }
   async function loadDuels() {
     if (!initialProfileReady || duelLoading) return;
     const owner = profileOwner();
-    if (duelOwner !== owner) { duelData = null; duelError = ""; }
+    if (duelOwner !== owner) {
+      duelData = null;
+      duelHistoryRequest = null;
+      duelHistoryError = false;
+      duelError = "";
+    }
     duelOwner = owner;
     duelLoading = true;
     try {
       const result = await PROFILE.duels();
       if (owner !== profileOwner()) return;
-      const data = result.ok ? result.data?.duels : null;
-      if (data) duelData = data;
+      const data: DuelProgress | null = result.ok ? result.data?.duels : null;
+      if (data) {
+        const previous = duelData?.history ?? [];
+        const last = data.history?.at(-1)?.id;
+        const overlap = last ? previous.findIndex(item => item.id === last) : -1;
+        duelData = data.history && overlap >= 0 && overlap < previous.length - 1
+          ? { ...data, history: [...data.history, ...previous.slice(overlap + 1)], historyCursor: duelData?.historyCursor }
+          : data;
+      }
       duelError = data ? "" : t('duel.progress_unavailable');
     } catch {
       if (owner === profileOwner()) duelError = t('duel.progress_unavailable');
@@ -6451,11 +6494,13 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         }
         if (phase === "duels" && !duelError && (!data || expired)) loadDuels();
         return {
-          data, loading: duelLoading || !initialProfileReady,
+          data, loading: duelLoading || duelHistoryRequest?.owner === profileOwner() || !initialProfileReady,
+          historyError: duelOwner === profileOwner() && duelHistoryError,
           search: duelSearchActive() ? { elapsed: NET.duelTime(), seats: NET.room?.players.length ?? 1 } : null,
           error: NET.err || duelReplayError || duelError,
         };
       },
+      loadOlderDuels,
       openDuelReplay,
       duelReplay: () => phase === "duel-replay" ? duelReplay?.controls() : null,
       seekDuelReplay: (ms: number) => duelReplay?.seek(ms),

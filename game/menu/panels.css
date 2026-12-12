@@ -1200,6 +1200,7 @@ summary.guide-entry-row:active,
 #duels-screen {
   --duel-history-row: 74px;
   --duel-history-gap: 7px;
+  grid-template-rows: auto minmax(var(--duel-history-row), 1fr) auto;
 }
 .duel-totals {
   display: grid;
@@ -1331,14 +1332,17 @@ summary.guide-entry-row:active,
   max-block-size: 100%;
   padding-block: 0;
   scroll-padding-block: 0;
-  scroll-snap-type: y mandatory;
+  overflow-anchor: none;
+  overscroll-behavior-y: none;
 }
 .duel-history {
+  position: sticky;
+  inset-block-start: 0;
   display: grid;
   gap: var(--duel-history-gap);
-  padding-block-end: var(--duel-history-gap);
 }
 .duel-history li {
+  box-sizing: border-box;
   display: grid;
   align-items: center;
   grid-template-columns: minmax(0, 1fr) fit-content(44%) auto;
@@ -1348,7 +1352,6 @@ summary.guide-entry-row:active,
   border: 1px solid #7195c761;
   background: linear-gradient(95deg, #1a1d39f5, #1b2649eb);
   line-height: 1.12;
-  scroll-snap-align: start;
 }
 .duel-history li > div {
   display: grid;
@@ -1391,6 +1394,7 @@ summary.guide-entry-row:active,
   text-align: center;
 }
 .duel-status:not(:empty) { margin: 5px 0 12px; }
+#duel-history-retry { margin-inline: auto; }
 .duel-footer {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
