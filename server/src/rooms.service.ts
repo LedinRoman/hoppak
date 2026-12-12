@@ -11,7 +11,7 @@ import {
 import { setAccountKick } from './session-kick';
 import { RANKED_CUT_MS, RANKED_DURATION_MS, RANKED_SEATS, RANKED_START_DELAY_MS, RANKED_TIERS, type RankedFinishEntry } from './ranked-rules';
 import type { RankedBot, RankedBotResult } from './ranked-bots';
-import { DUEL_SEATS, duelWinner, type DuelFinish } from './duel-rules';
+import { DUEL_SEATS, duelWinner, type DuelDailyReward, type DuelFinish } from './duel-rules';
 import { DuelReplayRecorder, type DuelReplay } from './duel-replay';
 import { HERO_IDS, type HeroStars } from './profile/hero-upgrades';
 
@@ -86,8 +86,9 @@ export interface Room {
   };
   duel?: CompetitiveRound & {
     results?: { round: number; ranking: RankingRow[]; duel: true };
+    rewards?: DuelDailyReward[];
     recording?: DuelReplayRecorder;
-    settle: (entries: DuelFinish[], finishedAt: number, replay?: DuelReplay) => Promise<void>;
+    settle: (entries: DuelFinish[], finishedAt: number, replay?: DuelReplay) => Promise<DuelDailyReward[]>;
   };
 }
 
@@ -160,6 +161,12 @@ export class RoomsService implements OnModuleDestroy {
   broadcast(r: Room, event: string, data: unknown, exceptPid = -1) {
     if (event === 'ev') r.duel?.recording?.event(data, Date.now());
     for (const p of r.players) if (p.pid !== exceptPid) this.send(p.ws, event, data);
+  }
+  sendDuelResults(r: Room, player: Player) {
+    const results = r.duel?.results;
+    if (!results) return;
+    const dailyRewards = results.ranking[0]?.pid === player.pid ? r.duel?.rewards : undefined;
+    this.send(player.ws, 'results', { ...results, dailyRewards });
   }
   /** Each player gets the room view with its own `you`/`token`. */
   pushRoom(r: Room) {
@@ -720,9 +727,13 @@ export class RoomsService implements OnModuleDestroy {
     r.phase = 'results';
     r.touched = now;
     this.stopTimers(r);
-    void duel.settle(entries, now, replay).catch(error => this.log.error(error)).then(() => {
+    void duel.settle(entries, now, replay).catch(error => {
+      this.log.error(error);
+      return [];
+    }).then(rewards => {
       duel.results = { round: r.round, ranking, duel: true };
-      this.broadcast(r, 'results', duel.results);
+      duel.rewards = rewards;
+      for (const player of r.players) this.sendDuelResults(r, player);
     });
   }
 

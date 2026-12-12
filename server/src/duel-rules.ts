@@ -1,4 +1,5 @@
 import { randomInt } from 'node:crypto';
+import type { HeroFragments } from './profile/hero-upgrades';
 import { RANKED_TIERS } from './ranked-rules';
 
 export const DUEL_SEATS = 2;
@@ -7,9 +8,9 @@ export const DUEL_SEARCH_MAX_MS = 15_000;
 export const DUEL_INITIAL_RATING = 1000;
 export const DUEL_MAX_RATING_GAP = 150;
 export const DUEL_DAILY_REWARDS = [
-  { goal: 5, icon: 'coin' },
-  { goal: 10, icon: 'boost' },
-  { goal: 20, icon: 'mystery' },
+  { goal: 5, icon: 'coin', reward: { coins: 150, fragments: 0 } },
+  { goal: 10, icon: 'boost', reward: null },
+  { goal: 20, icon: 'mystery', reward: { coins: 0, fragments: 5 } },
 ] as const;
 export const DUEL_DAY_TIME_ZONE = 'Europe/Moscow';
 export const DUEL_AVATARS = [1, 10, 50, 100, 250, 500, 1000].map(goal => ({ id: 'duel:' + goal, goal }));
@@ -20,6 +21,7 @@ const ELO_SCALE = 400;
 
 export type DuelScore = 0 | 0.5 | 1;
 export type DuelFinish = { id: string; pid: number; score: DuelScore; height: number; opponentHeight: number };
+export type DuelDailyReward = { goal: number; coins: number; fragments: HeroFragments };
 
 export function duelSearchDelay() {
   return randomInt(DUEL_SEARCH_MIN_MS, DUEL_SEARCH_MAX_MS + 1);

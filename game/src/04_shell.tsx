@@ -2593,7 +2593,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     wins: number;
     resetsAt: number;
     totals?: { duels: number; wins: number };
-    milestones: { goal: number; icon?: string; reached: boolean; reward: null }[];
+    milestones: { goal: number; icon?: string; reached: boolean; reward: { coins: number; fragments: number } | null }[];
     history?: { id?: string; outcome: "win" | "loss" | "draw"; opponent: string; finishedAt: number;
       height?: number | null; opponentHeight?: number | null; replayPid?: number | null }[];
     avatarRewards?: DuelAvatar[];
@@ -2670,8 +2670,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     try {
       const result = await PROFILE.duels();
       if (owner !== profileOwner()) return;
-      duelData = result.ok ? result.data?.duels ?? null : null;
-      duelError = duelData ? "" : t('duel.progress_unavailable');
+      const data = result.ok ? result.data?.duels : null;
+      if (data) duelData = data;
+      duelError = data ? "" : t('duel.progress_unavailable');
     } catch {
       if (owner === profileOwner()) duelError = t('duel.progress_unavailable');
     } finally {
@@ -6443,8 +6444,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       canOpenChests,
       duelRequirement,
       duels: function () {
-        const data = duelOwner === profileOwner() ? duelData : null;
-        if (phase === "duels" && !duelError && (!data || Date.now() >= data.resetsAt)) loadDuels();
+        let data = duelOwner === profileOwner() ? duelData : null;
+        const expired = data && Date.now() >= data.resetsAt;
+        if (expired && data && data.wins > 0) {
+          data = duelData = { ...data, wins: 0, milestones: data.milestones.map(milestone => ({ ...milestone, reached: false })) };
+        }
+        if (phase === "duels" && !duelError && (!data || expired)) loadDuels();
         return {
           data, loading: duelLoading || !initialProfileReady,
           search: duelSearchActive() ? { elapsed: NET.duelTime(), seats: NET.room?.players.length ?? 1 } : null,
@@ -6771,6 +6776,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         return { map: mapInfo(world.map).name, meters: runResultMeters(player), record: mapBest(mapIdx(world.map)),
           newBest: !!world.newBest, earned: world.earned || 0, balance: save.coins,
           limit: limitLabel(world.limited), squad: world.mode === "squad", ranked, duel,
+          duelRewards: duel ? world.duelDailyRewards || [] : [],
           standings: world.players.slice().sort((a: any, b: any) => a.place - b.place).map((entry: any) => ({
             place: entry.place, name: !ranked && !duel && (entry.bot || entry.isBot)
               ? t("lobby.bot_named", { n: gameBotNumber(entry) }) : entry.name,

@@ -1,4 +1,4 @@
-import { panelUI, stageArtUrl } from "./panel-ui.js";
+import { panelUI, portrait, stageArtUrl, textNode } from "./panel-ui.js";
 import { createRewardAdPlayer } from "./reward-ad-dialog.js";
 
 const CHEST_KINDS = ["day", "week"];
@@ -147,7 +147,11 @@ export function createChestsPanel(game, shell) {
         ? ui.text("daily.refresh_in", { time: timeUntil(chest.freeResetAt, now) })
         : ui.text("chest." + kind + "_interval");
       card.coins.textContent = ui.text("chest.coins_range", { min: ui.number(chest.coins[0]), max: ui.number(chest.coins[1]) });
-      card.fragments.textContent = ui.text("chest.fragments_range", { min: ui.number(chest.fragments[0]), max: ui.number(chest.fragments[1]) });
+      const [min, max] = chest.fragments;
+      card.fragments.closest("li").hidden = max === 0;
+      card.fragments.textContent = min === max
+        ? ui.text("chest.fragments_exact", { n: ui.number(max) })
+        : ui.text("chest.fragments_range", { min: ui.number(min), max: ui.number(max) });
       card.boost.hidden = !chest.boost;
       card.boost.querySelector("span").textContent = ui.text("chest.random_boost");
       card.free.disabled = busy || loading || loadFailed || isLocked || (!chest.free && !canRecoverFree);
@@ -188,12 +192,17 @@ export function createChestsPanel(game, shell) {
 
   function showReward(kind, reward) {
     const coins = rewardDialog.querySelector('[data-reward="coins"]');
-    const fragments = rewardDialog.querySelector('[data-reward="fragments"]');
     const boost = rewardDialog.querySelector('[data-reward="boost"]');
     coins.querySelector("strong").textContent = "+" + ui.number(reward.coins);
-    fragments.querySelector("strong").textContent = "+" + ui.number(reward.fragments);
-    fragments.querySelector("img").src = "menu/art/hero-portraits/large/" + reward.hero + "@2x.png";
-    fragments.querySelector("span").textContent = ui.text("chest.hero_fragments", { hero: ui.text("hero." + reward.hero + ".name") });
+    rewardDialog.querySelectorAll('[data-reward="fragments"]').forEach(item => item.remove());
+    const fragments = reward.heroFragments ?? (reward.fragments ? { [reward.hero]: reward.fragments } : {});
+    for (const [hero, count] of Object.entries(fragments)) {
+      const item = document.createElement("li");
+      item.dataset.reward = "fragments";
+      item.append(portrait(hero, 49), textNode("strong", "+" + ui.number(count)),
+        textNode("span", ui.text("chest.hero_fragments", { hero: ui.text("hero." + hero + ".name") })));
+      boost.before(item);
+    }
     boost.hidden = !reward.booster;
     if (reward.booster) {
       boost.querySelector("img").src = stageArtUrl("menu/art/shop/" + reward.booster + ".png");
