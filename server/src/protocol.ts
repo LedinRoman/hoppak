@@ -60,8 +60,8 @@ export const PRE_VOLCANO_WORLD_GEN = '1.0.18';
 export const PRE_VOLCANO_STAGE_GEN = '1.0.19-stage';
 export const PRE_OCEAN_WORLD_GEN = '1.0.20';
 export const PRE_OCEAN_STAGE_GEN = '1.0.21-stage';
-export const WORLD_GEN = '1.0.22';
-export const STAGE_MOTION_GEN = '1.0.23-stage';
+export const WORLD_GEN = '1.0.24';
+export const STAGE_MOTION_GEN = '1.0.25-stage';
 export const ACTIVE_WORLD_GEN = process.env.HOP_STAGE_MOTION === '1' ? STAGE_MOTION_GEN : WORLD_GEN;
 export const WORLD_TICK_MS = 20;
 
