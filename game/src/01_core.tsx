@@ -218,7 +218,7 @@ const HERO_PERKS: Record<string, HeroPerks[]> = {
   ninja: [{ shurikens: true }, { cooldownReduction: 1, wallSeconds: 1 }, { shadowRevive: true }],
   robot: [{ overloadBreak: true }, { cooldownReduction: 5 }],
   mage: [{ fireballs: true }, { cooldownReduction: 3 }],
-  knight: [{ cooldownReduction: 1 }],
+  knight: [{ cooldownReduction: 3 }],
 };
 
 function heroPerks(id: string, stars: number): HeroPerks {
