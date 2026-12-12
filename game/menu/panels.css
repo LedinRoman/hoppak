@@ -2406,22 +2406,26 @@ summary.guide-entry-row:active,
   color: #ffe0a2;
   font: 400 20px/1.15 var(--hoppak-ui-family);
 }
-.profile-avatar-option[data-duel-goal] {
+.profile-avatar-group .profile-avatar-option {
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
   place-items: center;
   padding: 5px;
   color: #ffedce;
-  font: 400 15px/1.05 var(--hoppak-ui-family);
+  font: 400 clamp(11px, 3.7vw, 15px)/1.05 var(--hoppak-ui-family);
+  text-align: center;
 }
-.profile-avatar-option[data-duel-goal] img {
+.profile-avatar-group .profile-avatar-option span {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+.profile-avatar-group .profile-avatar-option img {
   position: static;
   inline-size: min(100%, 64px);
   block-size: 100%;
   margin: 0;
   image-rendering: pixelated;
 }
-.profile-avatar-option[data-duel-goal][data-locked] img { filter: saturate(.45) brightness(.7); }
 .avatar-unlock {
   inset: 0;
   margin: auto;
