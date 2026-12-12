@@ -125,6 +125,9 @@ parts.append("MOB_SPRITES.penguin = { ...GLACIER_PENGUIN_SPRITE, src: " + json.d
 owl_sheet = art_dir / "mobs-staging" / "glacier-owl.png"
 owl_src = owl_sheet.as_posix() if staging_art else png_uri(owl_sheet)
 parts.append("MOB_SPRITES.owl = { ...GLACIER_OWL_SPRITE, src: " + json.dumps(owl_src) + " };")
+frost_sheet = art_dir / "mobs-staging" / "glacier-frost-spirit.png"
+frost_src = frost_sheet.as_posix() if staging_art else png_uri(frost_sheet)
+parts.append("MOB_SPRITES.frost = { ...GLACIER_FROST_SPRITE, src: " + json.dumps(frost_src) + " };")
 city_sprites = {
     "trash": ("trash", dict(fw=256, fh=256, n=2, cols=1, ox=-4, oy=-12, scale=0.125, smooth=True)),
 }
