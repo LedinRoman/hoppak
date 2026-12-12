@@ -12,6 +12,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   const useWebsiteFrame = stagingPlayArt && isWebsite;
   const stagePauseDialog = document.getElementById("pause-screen") as HTMLDialogElement | null;
   const stageTutorialDialog = document.getElementById("tutorial-screen") as HTMLDialogElement | null;
+  const stageBonusStatus = document.getElementById("play-bonus-status");
+  const stageBonusRetryDialog = document.getElementById("play-bonus-retry") as HTMLDialogElement | null;
   let menuBackHandler: (() => boolean) | null = null;
   let menuResultsHandler: (() => void) | null = null;
   var phase = "menu"; /* menu | shop | items | camp | ency | lobby | play | results | font */
@@ -530,6 +532,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     canvas.style.width = cssWpx + "px";
     canvas.style.height = cssHpx + "px";
     canvas.style.imageRendering = "pixelated";
+    if (stageBonusStatus) {
+      stageBonusStatus.style.insetBlockStart = Math.round(canvas.offsetTop + (hudY(28) - viewTop()) * cssScale) + "px";
+    }
     var hintEl = document.getElementById("desk-hint");
     if (hintEl) {
       var deskHasAb = !!(CHARS[save.char] && CHARS[save.char].ab);
@@ -1054,6 +1059,22 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     PROFILE.settleStartingBonuses(run, false);
     return true;
   }
+  function runBonusNotice(run: any) {
+    if (run.secondLifePending || run.secondLifeFlash > run.tick) {
+      return { item: SECOND_LIFE_ITEM, key: run.secondLifePending ? "second_life.checking" : "second_life.title" };
+    }
+    if (run.startBonusesPending) {
+      return run.startingItems.some((item: ShopItem) => item.key === COOLANT_KEY)
+        ? { item: COOLANT_ITEM, key: "run_bonuses.checking" }
+        : { item: START_BOOST_ITEM, key: "start_boost.checking" };
+    }
+    const flight = run.players[0].startBoostFlight;
+    if (flight || run.startBoostNotice > run.tick) {
+      const key = flight && flight.tick < START_BOOST_FLIGHT_TICKS ? "start_boost.flying" : "start_boost.active";
+      return { item: START_BOOST_ITEM, key };
+    }
+    return null;
+  }
   function runCoinsCollected(w: any) { return (w.runCoins || 0) + (w.bonusCoins || 0); }
   function prepareRunStart(map: string, start: () => void, training = false) {
     cancelRunPreparation?.();
@@ -1100,7 +1121,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     phase = "play"; fieldLocked = false; resize();
     var s = seed != null ? seed : ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0);
     world = createWorld(s, mode, training ? 0 : save.char, training ? makeLook(0, "base", "none") : lookNow(),
-      mapId || (mode === "squad" ? lobbyMap : save.bg), netInfo ? netInfo.g || "" : LOCAL_WORLD_GEN, !!netInfo);
+      mapId || (mode === "squad" ? lobbyMap : save.bg), netInfo ? netInfo.g || "" : WORLD_GEN, !!netInfo);
     world.training = training;
     if (stagingPlayArt) preparePlayBackdrops(world.map);
     if (netInfo) NET.attachWorld(world, netInfo);
@@ -1803,7 +1824,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     pressId = null;
   }
   function onKey(e: any, down: boolean) {
-    if (activeDialog?.open || stagePauseDialog?.open || stageTutorialDialog?.open) return;
+    if (activeDialog?.open || stagePauseDialog?.open || stageTutorialDialog?.open || stageBonusRetryDialog?.open) return;
     var k = e.key;
     if (sessionNote) {
       if (down && !e.repeat && (k === "Enter" || k === " ")) activate("session:takeover");
@@ -1859,12 +1880,17 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (k === "ArrowLeft" || k === "a" || k === "A" || k === "ф" || k === "Ф") { held.kl = down; e.preventDefault(); return; }
     if (k === "ArrowRight" || k === "d" || k === "D" || k === "в" || k === "В") { held.kr = down; e.preventDefault(); return; }
     if (!down) return;
-    if (phase === "play" && paused && (k === " " || k === "Enter" || k === "Escape")) {
-      if (landPause || resumeCd <= 0) startResumeCountdown();
+    const pauseKey = k === "Escape" || (e.code === "KeyP" && !e.metaKey && !e.ctrlKey && !e.altKey && !world?.netRanked);
+    if (phase === "play" && paused && (k === " " || k === "Enter" || pauseKey)) {
+      if (!e.repeat && (landPause || resumeCd <= 0)) startResumeCountdown();
       e.preventDefault(); return;
     }
     if (phase === "play" && (k === " " || k === "ArrowUp" || k === "w" || k === "W" || k === "ц" || k === "Ц" || k === "Shift")) { requestAbility(); e.preventDefault(); return; }
-    if (k === "Escape" && phase === "play") { activate("pause"); return; }
+    if (pauseKey && phase === "play") {
+      e.preventDefault();
+      if (!e.repeat) activate("pause");
+      return;
+    }
     if (k === "Escape" && phase !== "menu" && phase !== "play") {
       const onlineBack = NET.sub === "code" ? "net:home" : NET.room ? "net:leave" : "net:back";
       const back: Record<string, string> = {
@@ -4732,16 +4758,13 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       }
     }
     drawBonusHud(me);
-    var boostNotice = w.startBonusesPending || flight || w.startBoostNotice > w.tick;
-    var coolantPending = w.startBonusesPending && w.startingItems.some(function (item: ShopItem) { return item.key === COOLANT_KEY; });
-    if (w.secondLifePending || w.secondLifeFlash > w.tick || boostNotice) {
-      var reviveNotice = w.secondLifePending || w.secondLifeFlash > w.tick;
-      var label = t(reviveNotice ? (w.secondLifePending ? 'second_life.checking' : 'second_life.title') :
-        (w.startBonusesPending ? (coolantPending ? 'run_bonuses.checking' : 'start_boost.checking') : flight && flight.tick < START_BOOST_FLIGHT_TICKS ? 'start_boost.flying' : 'start_boost.active'));
-      var labelWidth = textWidth(label, TYPE.M) + 25, labelY = hudY(28);
-      var labelX = Math.round((LW - labelWidth) / 2);
+    const bonusNotice = stageBonusStatus ? null : runBonusNotice(w);
+    if (bonusNotice) {
+      const label = t(bonusNotice.key);
+      const labelWidth = textWidth(label, TYPE.M) + 25, labelY = hudY(28);
+      const labelX = Math.round((LW - labelWidth) / 2);
       box(ctx, labelX, labelY, labelWidth, 15, C.navy, C.mint);
-      drawItemIcon64(reviveNotice ? "secondLife" : coolantPending ? "coolant" : "startBoost", labelX + 3, labelY + 2, 11);
+      drawItemIcon64(bonusNotice.item.stock, labelX + 3, labelY + 2, 11);
       drawText(ctx, label, labelX + 17, labelY + 4, TYPECOL.mint, TYPE.M, "left");
     }
     /* Floating/intro hint plaques (break, ability names, tap tutorial) are disabled for v1.0. */
@@ -4757,7 +4780,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       }
       /* liftWarn keeps the edge flash, without the «ЛЕЗЬ ВВЕРХ» text plaque. */
     }
-    if (w.startBonusesRetry && !paused) {
+    if (!stageBonusRetryDialog && w.startBonusesRetry && !paused) {
       dimView(ctx, "rgba(8,6,20,0.55)");
       var retryX = colX(), retryY = Math.round((viewY0() + viewY1() - 66) / 2);
       box(ctx, retryX, retryY, 152, 66, C.navy, C.gold);
@@ -5503,7 +5526,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   };
   function syncCanvasControls() {
     // A native modal dialog handles focus and makes the canvas controls inert until it closes.
-    if (activeDialog?.open || stagePauseDialog?.open || stageTutorialDialog?.open) return;
+    if (activeDialog?.open || stagePauseDialog?.open || stageTutorialDialog?.open || stageBonusRetryDialog?.open) return;
     let view = phase;
     if (sessionNote) view = "replaced";
     else if (bonusPicker) view = "bonuses";
@@ -6076,6 +6099,12 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       pauseState: function () {
         if (phase !== "play" || !paused || world?.netRanked || sessionNote || bonusPicker || tutorialModal()) return null;
         return { countdown: resumeCd, rotate: landPause, sound: audioOn };
+      },
+      runBonusStatus: function () {
+        return phase === "play" && !paused && world ? runBonusNotice(world) : null;
+      },
+      canRetryRunBonuses: function () {
+        return phase === "play" && !paused && Boolean(world?.startBonusesRetry);
       },
       tutorialPrompt: function () {
         if (!tutorial || !tutorialModal() || paused || sessionNote) return null;

@@ -120,8 +120,6 @@ var WORLD_GEN = "1.0.16";
 const STAGE_MOTION_GEN = "1.0.17-stage";
 const STAGE_RUN_TEMPO = 1.25;
 const STAGE_JUMP_HEIGHT = 1.10;
-declare const HOP_STAGE_MOTION: boolean;
-const LOCAL_WORLD_GEN = typeof HOP_STAGE_MOTION !== "undefined" && HOP_STAGE_MOTION ? STAGE_MOTION_GEN : WORLD_GEN;
 var INK = "#0c0818";
 
 var C: any = {
