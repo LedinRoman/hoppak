@@ -2400,7 +2400,7 @@ summary.guide-entry-row:active,
 .profile-avatar-option:disabled { cursor: default; }
 .profile-avatar-option[data-locked] { border-color: #77658988; background: #261e36dc; }
 .profile-avatar-option[data-locked] img { filter: brightness(0) drop-shadow(0 1px 2px #856ba1); opacity: .8; }
-.profile-duel-avatars h2 {
+.profile-avatar-group > h2 {
   inline-size: min(100%, 340px);
   margin: 15px auto 7px;
   color: #ffe0a2;
