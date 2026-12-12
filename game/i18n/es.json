@@ -354,7 +354,7 @@
   "shop.category.animations": "Animaciones",
   "shop.category.other": "Otros",
   "shop.fragments_title": "Fragmentos de héroe",
-  "shop.fragments_description": "{n} fragmentos al azar. Una compra con monedas y un paquete al día al ver un anuncio.",
+  "shop.fragments_description": "{n} fragmentos. Una compra con monedas y un paquete al día al ver un anuncio.",
   "shop.fragments_reward": "Recibiste los fragmentos",
   "shop.fragments_done": "Listo",
   "shop.looks_heroes": "Héroes para elegir aspecto",

@@ -352,7 +352,7 @@
   "shop.category.animations": "アニメ",
   "shop.category.other": "その他",
   "shop.fragments_title": "ヒーローのかけら",
-  "shop.fragments_description": "ランダムなかけら{n}個。コインで1回購入でき、広告を見ると1日1パック受け取れます。",
+  "shop.fragments_description": "かけら{n}個。コインで1回購入でき、広告を見ると1日1パック受け取れます。",
   "shop.fragments_reward": "かけらを獲得",
   "shop.fragments_done": "完了",
   "shop.looks_heroes": "スキンを選ぶヒーロー",

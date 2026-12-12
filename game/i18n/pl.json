@@ -355,7 +355,7 @@
   "shop.category.animations": "Animacje",
   "shop.category.other": "Inne",
   "shop.fragments_title": "Odłamki bohaterów",
-  "shop.fragments_description": "Losowe odłamki ×{n}. Jeden zakup za monety i jedna paczka dziennie po obejrzeniu reklamy.",
+  "shop.fragments_description": "{n} odłamków. Jeden zakup za monety i jedna paczka dziennie po obejrzeniu reklamy.",
   "shop.fragments_reward": "Odłamki odebrane",
   "shop.fragments_done": "Gotowe",
   "shop.looks_heroes": "Bohaterowie do wyboru skórki",
