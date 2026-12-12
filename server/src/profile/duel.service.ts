@@ -13,6 +13,7 @@ export const DUEL_UNLOCK_MAP = MAP_IDS[0];
 export type RatedDuelFinish = DuelFinish & { rating: number; opponentRating: number };
 
 const DUEL_HISTORY_LIMIT = 20;
+const DUEL_MATCH_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const compressReplay = promisify(gzip);
 const DUEL_OUTCOME = { '-1': 'loss', 0: 'draw', 1: 'win' } as const;
 type HistoryRow = {
@@ -64,7 +65,7 @@ export class DuelService {
 
   async status(id: string) {
     const db = this.database();
-    const [[totals], history] = await Promise.all([
+    const [[totals], page] = await Promise.all([
       db.query<{ wins: number; total_duels: number; total_wins: number; resets_at: Date }[]>(`
         WITH clock AS (
           SELECT date_trunc('day', now() AT TIME ZONE $2) AS day
@@ -79,13 +80,35 @@ export class DuelService {
         LEFT JOIN player p ON p.id = $1 OR p.merged_into = $1
         LEFT JOIN duel_result result ON result.player_id = p.id
         GROUP BY clock.day`, [id, DUEL_DAY_TIME_ZONE]),
-      db.query<HistoryRow[]>(`
-        WITH per_match AS (
+      this.history(id),
+    ]);
+    const { wins, total_duels, total_wins, resets_at } = totals;
+    return {
+      wins, resetsAt: resets_at.getTime(),
+      totals: { duels: total_duels, wins: total_wins },
+      avatarRewards: DUEL_AVATARS.map(avatar => ({ ...avatar, earned: total_wins >= avatar.goal })),
+      milestones: DUEL_DAILY_REWARDS.map(milestone => ({ ...milestone, reached: wins >= milestone.goal })),
+      ...page,
+    };
+  }
+
+  async history(id: string, before?: unknown) {
+    if (before !== undefined && (typeof before !== 'string' || !DUEL_MATCH_ID.test(before))) {
+      duelError('DUEL_INVALID_MATCH', HttpStatus.BAD_REQUEST);
+    }
+    const matches = await this.database().query<HistoryRow[]>(`
+        WITH cursor AS (
+          SELECT result.finished_at, result.match_id
+          FROM duel_result result JOIN player owner ON owner.id = result.player_id
+          WHERE result.match_id = $3 AND (owner.id = $1 OR owner.merged_into = $1)
+          ORDER BY (owner.id = $1) DESC, owner.id LIMIT 1
+        ), per_match AS (
           SELECT DISTINCT ON (result.match_id) result.*, p.id AS player_id
           FROM player p
           CROSS JOIN LATERAL (
             SELECT match_id, outcome, finished_at, height, opponent_height, player_pid
-            FROM duel_result WHERE player_id = p.id
+            FROM duel_result WHERE player_id = p.id AND ($3::uuid IS NULL OR
+              (finished_at, match_id) < (SELECT finished_at, match_id FROM cursor))
             ORDER BY finished_at DESC, match_id DESC LIMIT $2
           ) result
           WHERE p.id = $1 OR p.merged_into = $1
@@ -103,15 +126,11 @@ export class DuelService {
         LEFT JOIN player peer ON peer.id = rival.player_id
         LEFT JOIN player opponent ON opponent.id = COALESCE(NULLIF(peer.merged_into, $1), rival.player_id)
         LEFT JOIN player_telegram tg ON tg.player_id = opponent.id
-        ORDER BY recent.finished_at DESC, recent.match_id DESC`, [id, DUEL_HISTORY_LIMIT]),
-    ]);
-    const { wins, total_duels, total_wins, resets_at } = totals;
+        ORDER BY recent.finished_at DESC, recent.match_id DESC`, [id, DUEL_HISTORY_LIMIT + 1, before ?? null]);
+    const page = matches.slice(0, DUEL_HISTORY_LIMIT);
     return {
-      wins, resetsAt: resets_at.getTime(),
-      totals: { duels: total_duels, wins: total_wins },
-      avatarRewards: DUEL_AVATARS.map(avatar => ({ ...avatar, earned: total_wins >= avatar.goal })),
-      milestones: DUEL_DAILY_REWARDS.map(milestone => ({ ...milestone, reached: wins >= milestone.goal })),
-      history: history.map(item => ({
+      historyCursor: matches.length > DUEL_HISTORY_LIMIT ? page[DUEL_HISTORY_LIMIT - 1].match_id : null,
+      history: page.map(item => ({
         id: item.match_id,
         outcome: DUEL_OUTCOME[item.outcome],
         opponent: displayName(item.first_name, item.username, item.opponent_id ?? item.match_id),
@@ -124,7 +143,7 @@ export class DuelService {
   }
 
   async replay(id: string, matchId: unknown) {
-    if (typeof matchId !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(matchId)) {
+    if (typeof matchId !== 'string' || !DUEL_MATCH_ID.test(matchId)) {
       duelError('DUEL_INVALID_MATCH', HttpStatus.BAD_REQUEST);
     }
     const [row] = await this.database().query<{ recording: Buffer }[]>(`
