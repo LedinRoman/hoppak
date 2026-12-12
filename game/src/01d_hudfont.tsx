@@ -4,11 +4,8 @@ var HUD_S: any = { gw: 5, gh: 7, adv: 7, outline: 1, height: 9, line: 10, space:
 var HUD_M: any = { gw: 10, gh: 14, adv: 14, outline: 2, height: 18, line: 20, space: 8 };
 var hudGlyphCache: any = {};
 function hudRole(role: string) { return role === "M" ? HUD_M : HUD_S; }
-function hudKey(ch: string) {
-  return String(ch).toUpperCase();
-}
 function hudGlyph(ch: string) {
-  return FONT[hudKey(ch)] || null;
+  return FONT[ch] || null;
 }
 function hudAdv(ch: string, role: string, tight: number) {
   var m = hudRole(role);
@@ -17,7 +14,7 @@ function hudAdv(ch: string, role: string, tight: number) {
 }
 /* Width of the ink+outline bbox. y in hudText is the top of this box. */
 function hudWidth(s: string, role?: string, tight = 0) {
-  if (localizedTextEnabled()) return localizedWidth(String(s || ""), role === "M" ? 18 : 9);
+  if (localizedTextEnabled(s)) return localizedWidth(String(s || ""), role === "M" ? 18 : 9);
   var m = hudRole(role || "S");
   s = String(s || "");
   var pen = m.outline, maxX = 0, i, mat, gx, gy, k = m.outline, has = false;
@@ -33,7 +30,7 @@ function hudWidth(s: string, role?: string, tight = 0) {
   return maxX;
 }
 function hudChars(s: string) {
-  if (localizedTextEnabled()) return String(s || "");
+  if (localizedTextEnabled(s)) return String(s || "");
   s = String(s || "");
   var out = "", i, ch;
   for (i = 0; i < s.length; i++) {
@@ -43,7 +40,7 @@ function hudChars(s: string) {
   return out;
 }
 function hudLines(s: string, role: string, maxW: number, tight = 0) {
-  if (localizedTextEnabled()) return localizedLines(String(s || ""), maxW, word => hudWidth(word, role, tight));
+  if (localizedTextEnabled(s)) return localizedLines(String(s || ""), maxW, word => hudWidth(word, role, tight));
   s = hudChars(s);
   if (!s) return [""];
   if (hudWidth(s, role, tight) <= maxW) return [s];
@@ -74,7 +71,7 @@ function hudLines(s: string, role: string, maxW: number, tight = 0) {
 function hudGlyphCanvas(ch: string, role: string, color: string, outline: string) {
   var mat = hudGlyph(ch);
   if (!mat) return null;
-  var key = hudKey(ch) + ":" + (role === "M" ? "M" : "S") + ":" + color + ":" + outline;
+  var key = ch + ":" + (role === "M" ? "M" : "S") + ":" + color + ":" + outline;
   if (hudGlyphCache[key]) return hudGlyphCache[key];
   var m = hudRole(role), k = role === "M" ? 2 : 1, ow = m.outline;
   var cv = document.createElement("canvas");
@@ -100,7 +97,7 @@ function hudGlyphCanvas(ch: string, role: string, color: string, outline: string
 }
 /* x,y = top-left of the ink+outline bbox (or its centre / right edge if align is set). */
 function hudText(ctx: Ctx, s: string, x: number, y: number, color: string, role?: string, align?: string, tight = 0) {
-  if (localizedTextEnabled()) return drawLocalized(ctx, String(s || ""), x, y, color, role === "M" ? 18 : 9, align, undefined, HUDCOL.outline);
+  if (localizedTextEnabled(s)) return drawLocalized(ctx, String(s || ""), x, y, color, role === "M" ? 18 : 9, align, undefined, HUDCOL.outline);
   role = role === "M" ? "M" : "S";
   var m = hudRole(role);
   s = hudChars(s);

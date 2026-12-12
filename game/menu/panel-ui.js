@@ -14,23 +14,11 @@ export function createHeroCooldownLine(text, label) {
   return line;
 }
 
-export function angleText(value, locale) {
-  const text = String(value ?? "");
-  if (text !== text.toLocaleUpperCase(locale)) return text;
-  return text.toLocaleLowerCase(locale).replace(/(^|[.!?]\s+)(\p{L})/gu,
-    (_match, prefix, letter) => prefix + letter.toLocaleUpperCase(locale))
-    .replace(/(^|[^\p{L}])(fps|xp|ufo|нло)(?=$|[^\p{L}])/giu,
-      (_match, prefix, abbreviation) => prefix + abbreviation.toLocaleUpperCase(locale));
-}
-
 export function panelUI(shell) {
   function number(value) { return Number(value || 0).toLocaleString(shell.language()); }
   return {
-    text(key, values) { return angleText(shell.text(key, values), shell.language()); },
-    sentence(value) {
-      const locale = shell.language();
-      return angleText(value, locale);
-    },
+    text: shell.text,
+    sentence: shell.label,
     number,
     balance(node, value) {
       node.textContent = number(value);

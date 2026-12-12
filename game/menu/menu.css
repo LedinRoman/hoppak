@@ -203,7 +203,6 @@ html[data-website-frame] body > .menu-backdrop {
 .menu-button {
   --edge: 4px 4px 5px 4px;
   --tone: grayscale(1) brightness(var(--lightness));
-  --hover-skin: url("../ui/menu/btn_sec_hover.png");
   --pressed-skin: url("../ui/menu/btn_sec_pressed.png");
   position: relative;
   isolation: isolate;
@@ -298,10 +297,9 @@ a.menu-button { text-decoration: none; }
 }
 .menu-button span { white-space: nowrap; }
 @media (hover: hover) {
-  .menu-button:is(:enabled, [href]):hover { --skin: var(--hover-skin); --lightness: 1.05; }
+  .menu-button:is(:enabled, [href]):hover { --lightness: 1.05; }
 }
 .menu-button:is(:enabled, [href]):focus-visible:where(:not(#friends-add-dialog *)) {
-  --skin: var(--hover-skin);
   --lightness: 1.05;
   z-index: 1;
 }

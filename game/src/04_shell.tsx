@@ -743,7 +743,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       return glyphsOf(raw, full ? 16 : 24);
     }
     var tag = guestTag();
-    return full ? ("GUEST HOPPER-" + tag) : ("HOP-" + tag);
+    return full ? ("Guest hopper-" + tag) : ("Hop-" + tag);
   }
   var CHIP = 15, CHIP_IN = 13;
   function quantizeChip(px: any, size: number) {
@@ -1279,7 +1279,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     if (!stagingPlayArt && controlTip) { body += " " + controlTip; controlTip = ""; }
     var lines = typeLines(body, "M", 132);
     var controls = controlTip ? typeLines(controlTip, "M", 113) : [];
-    var lineHeight = localizedTextEnabled() ? 11 : 10;
+    var lineHeight = localizedTextEnabled(body) ? 11 : 10;
     var x = colX(), h = 29 + lines.length * lineHeight + (controls.length ? 7 + controls.length * lineHeight : 0) + (modal ? 27 : 0);
     var y = modal ? Math.round((Math.max(hudY(24), viewY0()) + viewY1() - h) / 2) : hudY(29);
     if (modal) {
@@ -1954,7 +1954,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function drawFlash() {
     if (flashT <= 0) return;
     if (phase !== flashPh) { flashT = 0; return; }
-    var unlock = flash.indexOf("ОТКРЫТ") >= 0 || /UNLOCK|OPENED/i.test(flash);
+    var unlock = /открыт|unlock|opened/i.test(flash);
     var sc = TYPE.M, fy = LH - 64, fh = 13;
     if (unlock && phase === "camp") {
       if (campCard >= 0) { fy = Math.round(LH / 2 - 70) + 84; fh = 16; }
@@ -3043,7 +3043,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     const inviteY = invite && topNoticeHeight >= compactNoticeHeight
       ? Math.min(L.tagBot + 2, Math.floor(L.heroTop) - topNoticeHeight - 3) : null;
     var logoKey = (L.logoSc === TYPE.XL && uiImgReady("menu_logo_x2")) ? "menu_logo_x2" : (uiImgReady("menu_logo") ? "menu_logo" : "");
-    var logoW = logoKey === "menu_logo_x2" ? 136 : logoKey === "menu_logo" ? 68 : bigWidth(t('menu.title'), L.logoSc, true);
+    var logoW = logoKey === "menu_logo_x2" ? 136 : logoKey === "menu_logo" ? 68 : bigWidth(t('menu.title'), L.logoSc);
     var logoH = logoKey === "menu_logo_x2" ? 30 : logoKey === "menu_logo" ? 15 : 7 * L.logoSc;
     var logoX = Math.round((LW - logoW) / 2);
     /* Anchor the logo above the existing tagline so hop room / hero / platform stay as they are. */
@@ -3052,7 +3052,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     const showTag = inviteY == null || L.tagBot <= inviteY || L.tagY >= inviteY + topNoticeHeight;
     if (showLogo) {
       if (logoKey) drawUiPx(ctx, logoKey, logoX, logoY, 1);
-      else drawBig(ctx, t('menu.title'), LW / 2, L.logoY, TITLE.face, L.logoSc, "center", TITLE.outline, TITLE.shadow, true);
+      else drawBig(ctx, t('menu.title'), LW / 2, L.logoY, TITLE.face, L.logoSc, "center", TITLE.outline, TITLE.shadow);
     }
     if (showTag) drawTextO(ctx, t('menu.tagline'), LW / 2, L.tagY, TYPECOL.primary, "center");
     menuLay = {
@@ -4098,7 +4098,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     var ty = contentTop();
     var title = t('ency.title');
     var tw = hudWidth(title, "M") + 12;
-    var titlePad = localizedTextEnabled() ? 6 : 3;
+    var titlePad = localizedTextEnabled(title) ? 6 : 3;
     var th = HUD_M.height + 2 * titlePad;
     var hx = Math.round(LW / 2 - tw / 2);
     box(ctx, hx, ty, tw, th, C.navy, C.cream);
@@ -4148,8 +4148,8 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       }
       top += HUD_S.line + 2;
       if (hint === "E" && items.length > 6) {
-        var ew = hudWidth("ЕЩЁ", "S");
-        hudText(ctx, "ЕЩЁ", LW / 2 - 4, top, HUDCOL.secondary, "S", "center");
+        var ew = hudWidth("Ещё", "S");
+        hudText(ctx, "Ещё", LW / 2 - 4, top, HUDCOL.secondary, "S", "center");
         drawEncyChevron(LW / 2 + Math.round(ew / 2) + 1, top + 2);
         top += HUD_S.line + 1;
       }
@@ -4231,7 +4231,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
   function lobbyNames() {
     var out: any[] = [{ kind: save.char, look: lookNow(), name: CHARS[save.char].name, tag: t('lobby.you') }];
     var bk = botKinds(save.char);
-    for (var k = 0; k < bk.length; k++) out.push({ kind: bk[k], look: makeLook(bk[k], "base", "none"), name: t('lobby.bot_number', { n: k + 1 }), tag: CHARS[bk[k]].name.toUpperCase() });
+    for (var k = 0; k < bk.length; k++) out.push({ kind: bk[k], look: makeLook(bk[k], "base", "none"), name: t('lobby.bot_number', { n: k + 1 }), tag: CHARS[bk[k]].name });
     return out;
   }
 
@@ -6070,6 +6070,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       },
       language: gameLanguage,
       text: t,
+      label: menuLabel,
       sessionBusy: function () { return !!PROFILE.takingOver; },
       insets: function () { return { top: insetTopCss(), right: insetSideCss("right"), bottom: insetBottomUiCss() }; },
       pauseState: function () {

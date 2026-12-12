@@ -10,6 +10,8 @@ var gameLanguageChoice = "en";
 var gameTranslations: Record<string, GameDictionary> = Object.create(null);
 var gamePluralRules: Record<string, Intl.PluralRules> = Object.create(null);
 var gameMissingTranslations = new Set<string>();
+var gameDisplayMessages: Record<string, Map<string, string>> = Object.create(null);
+const gameMessageParameter = /\{([a-z][a-z0-9_]*)\}/gi;
 
 function supportsGameLanguage(locale: unknown): locale is string {
   return typeof locale === "string" && Object.prototype.hasOwnProperty.call(GAME_I18N_LANGUAGES, locale);
@@ -88,6 +90,24 @@ function setGameLanguage(locale: string, remember = true) {
   if (remember) try { localStorage.setItem(gameLanguageKey, locale); } catch (_e) {}
 }
 
+function menuLabel(value: unknown, locale = gameLanguage()) {
+  const text = String(value ?? "");
+  const literal = text.replace(gameMessageParameter, "");
+  if (!/\p{Lu}/u.test(literal) || /\p{Ll}/u.test(literal)) return text;
+  return text.replace(/\{[a-z][a-z0-9_]*\}|[^{}]+/gi, (part, start: number) => {
+    if (part.startsWith("{")) return part;
+    return part.replace(/[\p{Lu}\p{M}]+/gu, (word, offset: number) => {
+      if (/^(FPS|XP|UFO|НЛО)$/u.test(word) || (locale === "en" && word === "I")) return word;
+      const lower = word.toLocaleLowerCase(locale);
+      if (lower === "telegram") return "Telegram";
+      if (/(?:^|[.!?…]\s+)[\p{P}\p{S}\s]*$/u.test(text.slice(0, start + offset))) {
+        return lower.replace(/^\p{L}/u, first => first.toLocaleUpperCase(locale));
+      }
+      return lower;
+    });
+  });
+}
+
 function t(key: string, params: Record<string, string | number> = {}) {
   var lang = gameLanguage();
   function resolve(locale: string) {
@@ -102,9 +122,16 @@ function t(key: string, params: Record<string, string | number> = {}) {
       gameMissingTranslations.add(lang + ":" + key);
       console.warn("Missing game translation", lang, key);
     }
-    text = resolve("en") ?? key;
+    lang = "en";
+    text = resolve(lang) ?? key;
   }
-  return text.replace(/\{([a-z][a-z0-9_]*)\}/gi, function (match, name) {
+  const messages = gameDisplayMessages[lang] ||= new Map<string, string>();
+  let label = messages.get(text);
+  if (label === undefined) {
+    label = menuLabel(text, lang);
+    messages.set(text, label);
+  }
+  return label.replace(gameMessageParameter, function (match, name) {
     return Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : match;
   });
 }

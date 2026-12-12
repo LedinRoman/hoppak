@@ -1203,8 +1203,8 @@ var STAGING_UI_FONT = typeof HOP_STAGING !== "undefined" && HOP_STAGING;
 var STAGING_UI_FONT_SIZE = 9;
 var STAGING_UI_FONT_FAMILY = '"Schueler SuperHyperXP Plus"';
 
-function localizedTextEnabled() {
-  if (STAGING_UI_FONT) return true;
+function localizedTextEnabled(text: string) {
+  if (STAGING_UI_FONT || /\p{Ll}/u.test(text)) return true;
   var locale = typeof gameLanguage === "function" ? gameLanguage() : "en";
   return locale !== "en" && locale !== "ru";
 }
@@ -1314,25 +1314,24 @@ function localizedLines(s: string, maxW: number, measure: (s: string) => number,
   return lines.length ? lines : [s];
 }
 
-/* Use the original bitmap alphabet for the two legacy locales. */
 function drawableChars(s: string) {
-  if (localizedTextEnabled()) return String(s);
+  if (localizedTextEnabled(s)) return String(s);
   return bitmapChars(s);
 }
 function bitmapChars(s: string) {
-  s = String(s).toUpperCase();
+  s = String(s);
   var out = "";
   for (var i = 0; i < s.length; i++) if (FONT[s[i]]) out += s[i];
   return out;
 }
 function textWidth(s: string, sc: number) {
-  if (localizedTextEnabled()) return localizedWidth(String(s), 9 * sc);
+  if (localizedTextEnabled(s)) return localizedWidth(String(s), 9 * sc);
   var n = drawableChars(s).length;
   return n ? n * 6 * sc : 0;
 }
 function drawText(ctx: Ctx, s: string, x: number, y: number, color: string, sc?: number, align?: string, maxW?: number) {
   var k = sc || 1;
-  if (localizedTextEnabled()) return drawLocalized(ctx, String(s), x, y, color, 9 * k, align, maxW);
+  if (localizedTextEnabled(s)) return drawLocalized(ctx, String(s), x, y, color, 9 * k, align, maxW);
   s = drawableChars(s);
   var w = s.length ? (s.length * 6 - 1) * k : 0;
   var xx = Math.round(align === "center" ? x - w / 2 : align === "right" ? x - w : x);
@@ -1377,14 +1376,14 @@ var TINY: any = {
   "·": [0, 0, 4, 0, 0], "—": [0, 0, 15, 0, 0], "−": [0, 0, 14, 0, 0]
 };
 function tinyChars(s: string) {
-  if (localizedTextEnabled()) return String(s);
-  s = String(s).toUpperCase();
+  if (localizedTextEnabled(s)) return String(s);
+  s = String(s);
   var out = "";
   for (var i = 0; i < s.length; i++) if (TINY[s[i]]) out += s[i];
   return out;
 }
 function tinyWidth(s: string) {
-  if (localizedTextEnabled()) return localizedWidth(String(s), 6.5);
+  if (localizedTextEnabled(s)) return localizedWidth(String(s), 6.5);
   s = tinyChars(s);
   var width = 0;
   for (var i = 0; i < s.length; i++) width += TINY_ADVANCE[s[i]];
@@ -1394,7 +1393,7 @@ var TINY_ADVANCE = Object.fromEntries(Object.keys(TINY).map(function (ch) {
   return [ch, TINY[ch].some(function (row: number) { return row & 1; }) ? 5 : 4];
 }));
 function drawTiny(ctx: Ctx, s: string, x: number, y: number, color: string, align?: string, maxW?: number) {
-  if (localizedTextEnabled()) return drawLocalized(ctx, String(s), x, y, color, 6.5, align, maxW);
+  if (localizedTextEnabled(s)) return drawLocalized(ctx, String(s), x, y, color, 6.5, align, maxW);
   s = tinyChars(s);
   var w = s.length ? tinyWidth(s) : 0;
   var xx = Math.round(align === "center" ? x - w / 2 : align === "right" ? x - w : x);
@@ -1409,11 +1408,6 @@ function drawTiny(ctx: Ctx, s: string, x: number, y: number, color: string, alig
 }
 
 function typeH(role: string) { return role === "S" ? 5 : 7 * (TYPE[role] || 1); }
-function menuLabel(label: string) {
-  const locale = gameLanguage();
-  return label === label.toLocaleUpperCase(locale)
-    ? label.charAt(0) + label.slice(1).toLocaleLowerCase(locale) : label;
-}
 function gameMeters(value: number) {
   if (!STAGING_UI_FONT) return t("unit.meters", { n: value });
   const locale = gameLanguage();
@@ -1424,7 +1418,7 @@ function uiWidth(s: string, role: string) {
 }
 function typeLines(s: string, role: string, maxW: number) {
   s = String(s || "");
-  if (localizedTextEnabled()) return localizedLines(s, maxW, word => uiWidth(word, role));
+  if (localizedTextEnabled(s)) return localizedLines(s, maxW, word => uiWidth(word, role));
   if (uiWidth(s, role) <= maxW) return [s];
   if (role === "S") return tinyLines(s, maxW);
   var parts = s.split(" ");
@@ -1681,7 +1675,7 @@ function applyMobContrast(ctx: Ctx, fn: any, mapId?: string) {
 function applyCoinContrast(ctx: Ctx, fn: any) { applyContrast(ctx, VISUAL_CONTRAST.coins, fn); }
 function applyShieldContrast(ctx: Ctx, fn: any) { applyContrast(ctx, VISUAL_CONTRAST.shield, fn); }
 function tinyLines(s: string, maxW: number) {
-  if (localizedTextEnabled()) return localizedLines(String(s), maxW, tinyWidth);
+  if (localizedTextEnabled(s)) return localizedLines(String(s), maxW, tinyWidth);
   s = tinyChars(s);
   if (tinyWidth(s) <= maxW) return [s];
   var parts = s.split(" ");
@@ -2112,19 +2106,19 @@ function bigGlyph(ch: string, k: number) {
   }
   BIGF[k][ch] = out; return out;
 }
-function bigWidth(s: string, k: number, logo = false) {
-  if (localizedTextEnabled() && !(STAGING_UI_FONT && logo)) return localizedWidth(String(s), 9 * k);
+function bigWidth(s: string, k: number) {
+  if (localizedTextEnabled(s)) return localizedWidth(String(s), 9 * k);
   var n = bitmapChars(s).length;
   return n ? n * 6 * k - k : 0;
 }
-function drawBig(ctx: Ctx, s: string, x: number, y: number, face: string, k: number, align: string, outline?: string, shadow?: string, logo = false) {
-  if (localizedTextEnabled() && !(STAGING_UI_FONT && logo)) {
+function drawBig(ctx: Ctx, s: string, x: number, y: number, face: string, k: number, align: string, outline?: string, shadow?: string) {
+  if (localizedTextEnabled(s)) {
     var available = align === "center" ? Math.min(x, LW - x) * 2 - 4 : align === "right" ? x - 2 : LW - x - 2;
     if (shadow) drawLocalized(ctx, s, x, y + 2, shadow, 9 * k, align, available, shadow);
     return drawLocalized(ctx, s, x, y, face, 9 * k, align, available, outline);
   }
   s = bitmapChars(s);
-  var w = bigWidth(s, k, logo);
+  var w = bigWidth(s, k);
   var x0 = Math.round(align === "center" ? x - w / 2 : align === "right" ? x - w : x); y = Math.round(y);
   function pass(dx: number, dy: number, col: string) {
     ctx.fillStyle = col;
