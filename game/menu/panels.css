@@ -1310,27 +1310,15 @@ summary.guide-entry-row:active,
 .duel-milestones [data-reached]::before { background: #ffe2a1; }
 .duel-milestones [data-reached] img { filter: drop-shadow(0 0 6px #ffc45ea6); }
 .duel-fragment {
-  position: relative;
-  display: grid;
+  --fragment-icon-size: 34px;
   isolation: isolate;
-  place-items: center;
-  inline-size: 34px;
-  block-size: 34px;
   color: #f3dfff;
   filter: drop-shadow(0 0 5px #a480ff66);
 }
-.duel-fragment::before,
-.duel-fragment::after {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 11% 22%;
-  clip-path: polygon(52% 0%, 88% 18%, 100% 44%, 82% 61%, 74% 89%, 39% 100%, 26% 81%, 5% 60%, 11% 37%, 35% 30%);
-  background: #9d7dd9;
-}
-.duel-fragment::after {
-  inset: 16% 27%;
-  background: linear-gradient(145deg, #43335f 18%, #1b142c 72%);
+.duel-fragment > span {
+  grid-area: 1 / 1;
+  z-index: 1;
+  text-shadow: 0 1px 2px #221339;
 }
 .duel-history-space { min-block-size: 0; }
 #duels-screen .match-scroll {
