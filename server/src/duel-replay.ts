@@ -7,7 +7,7 @@ const WORLD_EVENTS = new Set(['brk', 'rst', 'mob', 'coin', 'item', 'shuriken', '
 
 type Sample = [ms: number, x: number, y: number, vx: number, vy: number, face: number,
   alive: number, height: number, flags: number, pose: number[] | null];
-type ReplayPlayer = Pick<PlayerInfo, 'pid' | 'slot' | 'name' | 'kind' | 'stars'> & { samples: Sample[] };
+type ReplayPlayer = Pick<PlayerInfo, 'pid' | 'slot' | 'name' | 'kind' | 'stars' | 'skin'> & { samples: Sample[] };
 type ReplayEvent = [ms: number, data: Record<string, unknown>];
 type ReplayWorld = { seed: number; map: string; g: string; lw: number };
 export type DuelReplay = ReplayWorld & { version: 1; duration: number; players: ReplayPlayer[]; events: ReplayEvent[] };
@@ -17,8 +17,8 @@ export class DuelReplayRecorder {
   private readonly events: ReplayEvent[] = [];
 
   constructor(private readonly world: ReplayWorld, private readonly startAt: number, players: PlayerInfo[]) {
-    for (const { pid, slot, name, kind, stars } of players) {
-      this.tracks.set(pid, { entry: { pid, slot, name, kind, stars, samples: [] }, interval: 0 });
+    for (const { pid, slot, name, kind, stars, skin } of players) {
+      this.tracks.set(pid, { entry: { pid, slot, name, kind, stars, ...(skin ? { skin } : {}), samples: [] }, interval: 0 });
     }
   }
 
