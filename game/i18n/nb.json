@@ -383,6 +383,7 @@
   "league.play": "Kjemp",
   "league.minimums": "Rating grenser",
   "league.rules_title": "Ligaregler",
+  "league.rewards": "Belønninger",
   "league.rules_start": "Du starter i Treligaen med {n} ratingpoeng.",
   "league.rules_cycle": "Hver gruppe har {n} plasser. Ligaene oppdateres hver {days}. dag.",
   "league.rules_maps": "Kampen spilles på et kart alle deltakerne har låst opp.",

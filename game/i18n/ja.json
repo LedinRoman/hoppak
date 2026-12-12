@@ -382,6 +382,7 @@
   "league.play": "対戦",
   "league.minimums": "評価限界",
   "league.rules_title": "リーグのルール",
+  "league.rewards": "報酬",
   "league.rules_start": "ウッドリーグからレート {n} でスタートします。",
   "league.rules_cycle": "各グループは {n} 枠です。リーグの集計は {days} 日ごとです。",
   "league.rules_maps": "対戦は全員が解放済みのマップで行われます。",

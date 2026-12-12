@@ -383,6 +383,7 @@
   "league.play": "Taistele",
   "league.minimums": "Rating raja-arvo",
   "league.rules_title": "Liigojen säännöt",
+  "league.rewards": "Palkinnot",
   "league.rules_start": "Aloitat Puuliigassa {n} luokituspisteellä.",
   "league.rules_cycle": "Ryhmässä on {n} paikkaa. Liigat lasketaan uudelleen {days} päivän välein.",
   "league.rules_maps": "Ottelu pelataan kartalla, jonka kaikki osallistujat ovat avanneet.",

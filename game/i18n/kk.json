@@ -383,6 +383,7 @@
   "league.play": "Шайқас",
   "league.minimums": "Рейтинг шектері",
   "league.rules_title": "Лига ережелері",
+  "league.rewards": "Марапаттар",
   "league.rules_start": "Ағаш лигасында {n} рейтинг ұпайымен бастайсың.",
   "league.rules_cycle": "Әр топта {n} орын бар. Лигалар әр {days} күн сайын жаңарады.",
   "league.rules_maps": "Матч барлық ойыншы ашқан картада өтеді.",

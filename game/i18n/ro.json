@@ -384,6 +384,7 @@
   "league.play": "Luptă",
   "league.minimums": "Limitele de rating",
   "league.rules_title": "Regulile ligilor",
+  "league.rewards": "Recompense",
   "league.rules_start": "Începi în Liga Lemn cu {n} puncte de clasament.",
   "league.rules_cycle": "Fiecare grupă are {n} locuri. Ligile se actualizează la fiecare {days} zile.",
   "league.rules_maps": "Meciul se joacă pe o hartă deblocată de toți participanții.",

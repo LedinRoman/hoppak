@@ -45,6 +45,7 @@ export function createLeaguePanel(game, shell) {
   const rulesDialog = document.getElementById("league-rules-dialog");
   const rulesBody = rulesDialog.querySelector("#league-rules-body");
   const rulesButton = find("rules-open");
+  const footerOptions = find("footer-options");
   const seenRules = new Set();
   let displayedRules = "";
   let introOwner = "";
@@ -123,7 +124,7 @@ export function createLeaguePanel(game, shell) {
     const pickerChanged = choosingBonuses !== Boolean(picker);
     choosingBonuses = Boolean(picker);
     overview.hidden = !data;
-    rulesButton.hidden = !data?.rules;
+    footerOptions.hidden = !data?.rules;
     cover.hidden = !state.cover;
     if (state.cover && cover.getAttribute("src") !== state.cover) cover.src = state.cover;
     screen.style.setProperty("--league-accent", state.accent || "#ffe0a4");

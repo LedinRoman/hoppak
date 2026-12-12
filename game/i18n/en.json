@@ -384,6 +384,7 @@
   "league.play": "BATTLE",
   "league.minimums": "RATING THRESHOLDS",
   "league.rules_title": "League rules",
+  "league.rewards": "Rewards",
   "league.rules_start": "You start in Wood with {n} rating points.",
   "league.rules_cycle": "A group has {n} seats. Leagues update every {days} days.",
   "league.rules_maps": "Matches use a map unlocked by every player in the match.",

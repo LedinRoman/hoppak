@@ -383,6 +383,7 @@
   "league.play": "Kämpfen",
   "league.minimums": "Ratinggrenze",
   "league.rules_title": "Ligaregeln",
+  "league.rewards": "Belohnungen",
   "league.rules_start": "Du startest in der Holzliga mit {n} Wertungspunkten.",
   "league.rules_cycle": "Eine Gruppe hat {n} Plätze. Die Ligen werden alle {days} Tage neu berechnet.",
   "league.rules_maps": "Gespielt wird auf einer Karte, die alle Beteiligten freigeschaltet haben.",

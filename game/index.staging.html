@@ -562,7 +562,6 @@
           <div><dt data-menu-text="league.ticket_refill">Новые билеты через</dt><dd id="league-tickets-reset"></dd></div>
           <div><dt data-menu-text="league.standings_update">Пересчёт лиг через</dt><dd id="league-cycle-end"></dd></div>
         </dl>
-        <button class="menu-button menu-button--wide" id="league-rules-open" type="button" hidden><span data-menu-text="league.rules_title">Правила лиг</span></button>
       </div>
       <div class="league-status" id="league-status" role="status" hidden>
         <p id="league-status-text"></p>
@@ -582,6 +581,10 @@
     </div>
     <footer class="league-footer">
       <p class="league-active-note" id="league-active-note" role="status" hidden></p>
+      <div class="league-footer-options" id="league-footer-options" hidden>
+        <button class="menu-button menu-button--wide" id="league-rules-open" type="button"><span data-menu-text="league.rules_title">Правила лиг</span></button>
+        <button class="menu-button menu-button--wide" id="league-rewards" type="button" disabled><span data-menu-text="league.rewards">Награды</span></button>
+      </div>
       <button class="menu-button menu-button--wide" type="button" data-screen="league-back"><span data-menu-text="common.back">Назад</span></button>
       <button class="menu-button menu-button--wide menu-button--play" id="league-action" type="button" hidden><span></span></button>
     </footer>

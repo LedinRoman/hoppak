@@ -382,6 +382,7 @@
   "league.play": "开战",
   "league.minimums": "评级限制",
   "league.rules_title": "联赛规则",
+  "league.rewards": "奖励",
   "league.rules_start": "你从木级联赛开始，初始积分为 {n}。",
   "league.rules_cycle": "每组有 {n} 个名额。联赛每 {days} 天结算一次。",
   "league.rules_maps": "比赛使用所有参赛玩家都已解锁的地图。",
