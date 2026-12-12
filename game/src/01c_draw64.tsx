@@ -37,7 +37,7 @@ function addPlatformOutlineInset(image: ImageData) {
   }
 }
 
-function thinPlatformOutline(atlas: HTMLCanvasElement, outlined: boolean) {
+function thinSpriteOutline(atlas: HTMLCanvasElement, outlined: boolean) {
   const width = atlas.width, height = atlas.height;
   const source = atlas.getContext("2d");
   if (!source) return atlas;
@@ -107,8 +107,8 @@ function art64Cv(key: string, src: string) {
   if (art64Cache[key] === undefined) {
     const sprite = src ? pngToCanvas(src) : null;
     const platform = key.startsWith("p:") && ART64.plat[key.slice(2)];
-    const outline = platform && !key.startsWith("p:spring") && key !== "p:bubble_pop";
-    art64Cache[key] = sprite && outline ? thinPlatformOutline(sprite, platform.outlined === true) : sprite;
+    const outline = key === "runCoin" || (platform && !key.startsWith("p:spring") && key !== "p:bubble_pop");
+    art64Cache[key] = sprite && outline ? thinSpriteOutline(sprite, platform?.outlined === true) : sprite;
   }
   return art64Cache[key];
 }
@@ -202,9 +202,10 @@ function drawCoin64(ctx: Ctx, x: number, y: number, tick: number) {
   const cv = art64Cv("runCoin", atlas.src);
   if (!cv) return;
   const frame = Math.floor(tick / 7) % atlas.n;
+  const frameWidth = cv.width / atlas.n;
   const smooth = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(cv, frame * atlas.cw, 0, atlas.cw, atlas.ch,
+  ctx.drawImage(cv, frame * frameWidth, 0, frameWidth, cv.height,
     x + COIN_CENTER_OFFSET - atlas.cw / 4, y + COIN_CENTER_OFFSET - atlas.ch / 4,
     atlas.cw / 2, atlas.ch / 2);
   ctx.imageSmoothingEnabled = smooth;
