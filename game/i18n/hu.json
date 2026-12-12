@@ -353,7 +353,7 @@
   "shop.category.animations": "Animációk",
   "shop.category.other": "Egyéb",
   "shop.fragments_title": "Hőstöredékek",
-  "shop.fragments_description": "{n} véletlenszerű töredék. Érmével egyszer vásárolhatsz, reklámnézéssel naponta egy csomagot kaphatsz.",
+  "shop.fragments_description": "{n} töredék. Érmével egyszer vásárolhatsz, reklámnézéssel naponta egy csomagot kaphatsz.",
   "shop.fragments_reward": "Megkaptad a töredékeket",
   "shop.fragments_done": "Kész",
   "shop.looks_heroes": "Hősök a kinézet kiválasztásához",

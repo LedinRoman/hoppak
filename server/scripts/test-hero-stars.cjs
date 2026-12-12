@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { compileFunction } = require('node:vm');
-const { POSE_LIMITS, PEER_ROBOT_BOOST_T, PEER_ROBOT_BOOST_X, PEER_ROBOT_BOOST_Y, PEER_SHADOW_T } = require('../dist/protocol');
+const { POSE_LIMITS, PEER_ROBOT_BOOST_T, PEER_ROBOT_BOOST_X, PEER_ROBOT_BOOST_Y, PEER_ROBOT_CHARGE_T,
+  PEER_SHADOW_T } = require('../dist/protocol');
 
 const source = readFileSync(join(__dirname, '../dist/ranked-sim.js'), 'utf8');
 const game = compileFunction(source + '\nreturn { createWorld, makeLook, mkMob, mkPlat, useAbility, tickWorld, ' +
@@ -214,6 +215,13 @@ assert.ok(Math.abs(stompRise(2) / ordinaryStomp - 1.3) < 0.003, 'Knight stomps r
     game.landOn(world, player, platform);
     assert.equal(player.robotPoweredJump, jump % 6 === 0, 'Robot boosts every sixth bounce');
     assert.ok(!platform.broken, 'the passive boost leaves the platform intact');
+    if (jump % 6 === 5) {
+      assert.ok(player.robotChargeT > 0, 'the fifth bounce plays the charge animation');
+      const charge = game.peerPosePacket(player, world.tick)[PEER_ROBOT_CHARGE_T];
+      assert.equal(charge, POSE_LIMITS[PEER_ROBOT_CHARGE_T], 'the charging pose is sent to peers');
+    } else {
+      assert.equal(player.robotChargeT, 0, 'other bounces do not play the charge animation');
+    }
     if (jump % 6 === 0) {
       assert.equal(player.vy, boost.player.vy);
       const pose = game.peerPosePacket(player, world.tick);
