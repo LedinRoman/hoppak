@@ -3,14 +3,16 @@
 .shop-purchase-notice:empty,
 .shop-status:empty { display: none; }
 
-.shop-screen { --shop-money-size: 18px; --shop-tab-height: 38px; }
-.shop-screen :is(.shop-price, .shop-pay, #shop-balance) {
-  --hoppak-ui-size: var(--shop-money-size);
+.shop-screen { --shop-price-size: 16px; --shop-tab-height: 38px; }
+.shop-screen :is(.shop-price, .shop-pay),
+.shop-screen #shop-balance {
+  --hoppak-ui-size: var(--shop-price-size);
   --hoppak-ui-weight: 700;
-  font-size: var(--shop-money-size);
+  font-size: var(--hoppak-ui-size);
   font-weight: var(--hoppak-ui-weight);
   font-variant-numeric: tabular-nums;
 }
+.shop-screen #shop-balance { --hoppak-ui-size: 18px; }
 
 .shop-scroll {
   --shop-list-start: calc(var(--title-clearance) + var(--shop-tab-height) + 10px);
@@ -2700,6 +2702,11 @@ summary.guide-entry-row:active,
   gap: 4px;
   padding-inline: 8px;
   font-size: 14px;
+}
+.shop-look-actions .menu-button[data-look-price] {
+  --hoppak-ui-size: 13px;
+  font-size: var(--hoppak-ui-size);
+  font-variant-numeric: tabular-nums;
 }
 
 .shop-appearance-empty {

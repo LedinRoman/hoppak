@@ -1089,30 +1089,31 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     return null;
   }
   function runCoinsCollected(w: any) { return (w.runCoins || 0) + (w.bonusCoins || 0); }
-  function prepareRunStart(map: string, start: () => void, training = false) {
+  const runArtWaitMs = 10_000;
+  function warmRunArt(map: string, kinds: number[], priority: ArtPriority) {
+    if (stagingPlayArt) void Promise.allSettled(stageRunArt(map, kinds, visualStartup, priority));
+  }
+  function warmRoomArt(map: string, players: { kind: number }[], priority: ArtPriority = "low") {
+    if (stagingPlayArt) warmRunArt(map, players.map(player => player.kind), priority);
+  }
+  function prepareRunStart(map: string, start: () => void, { training = false, squad = false } = {}) {
     cancelRunPreparation?.();
-    if (!stagingPlayArt) { start(); return; }
-    preparePlayBackdrops(map);
-    const regionalArt = training ? null : map === "lava" ? prepareVolcanoArt("high")
-      : map === "aqua" ? prepareOceanArt("high") : null;
-    if ((training ? tutorialArtReady : gameArtReady) && (!regionalArt || (map === "lava" ? volcanoArtReady : oceanArtReady))) {
-      start(); return;
-    }
-    const assets = training ? stageTutorialArt() : stageGameArt(visualStartup);
-    const ready = regionalArt ? [...assets, regionalArt] : assets;
+    if (!stagingPlayArt || (training && tutorialArtReady)) { start(); return; }
+    const assets = training ? stageTutorialArt(visualStartup)
+      : stageRunArt(map, squad ? CHARS.map((_hero, kind) => kind) : [save.char], visualStartup, "high");
     const previous = phase;
     const finish = () => {
       if (cancelRunPreparation !== cancel) return;
       cancel();
       if (running && !sessionNote && phase === previous) start();
     };
-    const timer = window.setTimeout(finish, 10000);
+    const timer = window.setTimeout(finish, runArtWaitMs);
     function cancel() {
       window.clearTimeout(timer);
       cancelRunPreparation = null;
     }
     cancelRunPreparation = cancel;
-    void Promise.allSettled(ready).then(finish);
+    void Promise.allSettled(assets).then(finish);
   }
   function startSquad(seed?: number, bonuses?: RunBonuses) {
     /* Bot-only run. Online rooms will call a net start later; keep this off the lobby draw path. */
@@ -1120,10 +1121,11 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     prepareRunStart(map, () => {
       mode = "squad";
       startRun(seed != null ? seed : (((Date.now() + ((room && room.round) || 0) * 40503) >>> 0)), map, bonuses);
-    });
+    }, { squad: true });
   }
   function startNet(info: any, bonuses?: RunBonuses) { /* net: synchronized online run, seed + map come from the server */
     if (sessionNote) return;
+    warmRoomArt(info.map, info.players, "high");
     mode = "solo";
     bonusPicker = null;
     if (info.ranked && currentLeagueTheme()) leagueData.activeMatch = true;
@@ -1148,11 +1150,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     world = createWorld(s, mode, kind, makeLook(kind, save.color, save.hat, skin),
       mapId || (mode === "squad" ? lobbyMap : save.bg), netInfo ? netInfo.g || "" : WORLD_GEN, !!netInfo, stars);
     world.training = training;
-    if (stagingPlayArt) {
-      preparePlayBackdrops(world.map);
-      if (world.map === "lava") void prepareVolcanoArt("high");
-      if (world.map === "aqua") void prepareOceanArt("high");
-    }
+    if (stagingPlayArt) preparePlayBackdrops(world.map);
     if (netInfo) NET.attachWorld(world, netInfo);
     var mi = mapIdx(world.map);
     world.recM = mapBest(mi);
@@ -1273,7 +1271,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       tutorial = { lesson, retry: false, used: false, stompAt: 0,
         target: setUpTutorialLesson(world, step) };
       if (step) world.players[0].vy = JUMP_V * world.jumpScale;
-    }, true);
+    }, { training: true });
   }
   function shouldOfferTutorial() {
     if (!initialProfileReady || !running || phase !== "menu" || showSet || showProf ||
@@ -2649,6 +2647,14 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       if (!data || data.version !== 1 || data.players.length !== 2 || !Number.isFinite(data.duration)) {
         duelReplayError = t("duel.replay_unavailable");
         return false;
+      }
+      if (stagingPlayArt) {
+        const art = Promise.allSettled(stageRunArt(data.map, data.players.map(player => player.kind), visualStartup, "high"));
+        let timer = 0;
+        const deadline = new Promise<void>(resolve => { timer = window.setTimeout(resolve, runArtWaitMs); });
+        await Promise.race([art, deadline]);
+        window.clearTimeout(timer);
+        if (owner !== profileOwner() || phase !== "duels" || duelSearchActive() || sessionNote) return false;
       }
       NET.leave();
       duelReplayWidth = data.lw;
@@ -4042,14 +4048,9 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     return encyMobCanvas(it.kind, !it.open);
   }
   type EncyMobVariant = { frame: number; map?: string; caption?: string };
-  function encyMobSprite(kind: string, map = "city") {
-    if (kind === "bat" && map === "city" && MOB_SPRITES.cityBat) return "cityBat";
-    if (OCEAN_MOB_ART[kind]) return OCEAN_MOB_ART[kind];
-    return kind === "frog" && MOB_SPRITES.jungleFrog ? "jungleFrog" : kind;
-  }
   function encyMobCanvas(kind: string, locked: boolean, variant?: EncyMobVariant) {
     /* The legacy grid uses the 64-pixel art scale, including for high-resolution mobs. */
-    const art = encyMobSprite(kind, variant?.map);
+    const art = OCEAN_MOB_ART[kind] || mapMobSprite(kind, variant?.map);
     const sheet = MOB_SPRITES[art];
     if (!sheet) return null;
     const chosenFrame = variant?.frame ?? ENCY_MOB_FRAME[kind] ?? 0;
@@ -6094,7 +6095,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
     ui: function () { return ui; }, save: function () { return save; }, saveNow: function () { writeSave(save); },
     world: function () { return world; }, phase: function () { return phase; },
     setPhase: function (p: string) { if (!sessionNote) phase = p; }, goMenu: goMenu,
-    bots: function () { activate("mp"); }, friends: openFriends, startNet: startNet, chooseBonuses: chooseRunBonuses
+    bots: function () { activate("mp"); }, friends: openFriends, startNet: startNet, warmRoomArt, chooseBonuses: chooseRunBonuses
   };
   NET.bind(netApi);
   var profileApi: any = {
@@ -6491,7 +6492,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       },
       ready: function () { return initialProfileReady; },
       startupTutorial: function () {
-        if (tutorialFirstVisit) stageTutorialArt();
+        if (tutorialFirstVisit) stageTutorialArt(visualStartup);
         return profileStartup.then(shouldOfferTutorial);
       },
       startupLanguage: function () { return languageStartup; },
@@ -6499,7 +6500,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         return art64Cv("p:normal_city", ART64.plat.normal_city.src)?.toDataURL();
       },
       bootAssets: function (training = false) {
-        return training ? stageTutorialArt() : stageGameArt(visualStartup);
+        return training ? stageTutorialArt(visualStartup) : [stageHeroArt(save.char, false), visualStartup];
       },
       bootReady: function () {
         if (!bootLoading) return;
@@ -6628,9 +6629,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
         const connection = (navigator as any).connection;
         if (!stagingPlayArt || connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType || "")) return;
         const target = map || save.bg;
-        preparePlayBackdrops(target, true);
-        if (target === "lava") void prepareVolcanoArt("low");
-        if (target === "aqua") void prepareOceanArt("low");
+        warmRunArt(target, [save.char], "low");
       },
       warmCanvasArt: warmUiImages,
       preparingRun: function () { return cancelRunPreparation !== null; },
@@ -6833,7 +6832,7 @@ function startHoppak(canvas: HTMLCanvasElement): any {
       },
       guideIcon: async function (section: string, id: string, variant?: EncyMobVariant) {
         if (section === "bonuses") return encyBonusCanvas(id);
-        const source = MOB_SPRITES[encyMobSprite(id, variant?.map)]?.src;
+        const source = MOB_SPRITES[OCEAN_MOB_ART[id] || mapMobSprite(id, variant?.map)]?.src;
         if (source?.startsWith("art64/")) await requestStageSprite(source).ready;
         return encyMobCanvas(id, false, variant);
       },

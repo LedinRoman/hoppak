@@ -220,6 +220,7 @@ export function createShopLooks(screen, shell, profile, update) {
     action.dataset.lookAction = "";
     action.disabled = !ready || busy || selected || (!owned && (!price || coins < price));
     if (!owned) {
+      action.dataset.lookPrice = "";
       action.setAttribute("aria-label", title + " · " + ui.text("unit.coins", { n: ui.number(price) }));
       action.setAttribute("aria-haspopup", "dialog");
       action.append(art(COIN, 16, "shop-coin"));
